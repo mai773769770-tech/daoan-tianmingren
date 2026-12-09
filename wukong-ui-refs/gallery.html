@@ -1,0 +1,1306 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>《黑神话：悟空》UI界面与元素全集 · 道安天命人视觉参考图谱</title>
+<style>
+  :root {
+    --lacquer: #110e0c;
+    --lacquer-2: #191411;
+    --lacquer-3: #221c18;
+    --paper: #e8decb;
+    --paper-ink: #1e1712;
+    --gold: #cfa968;
+    --gold-dim: #7c6540;
+    --vermilion: #a43025;
+    --ink: #ebe3d5;
+    --muted: #9b8f80;
+    --line: rgba(207, 169, 104, 0.18);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: radial-gradient(circle at 18% 0%, #241b14 0%, var(--lacquer) 52%, #0a0807 100%);
+    color: var(--ink);
+    font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    line-height: 1.6;
+    min-height: 100vh;
+  }
+  header {
+    position: sticky; top: 0; z-index: 50;
+    background: rgba(17, 14, 12, 0.94);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--line);
+    padding: 16px 28px 12px;
+  }
+  .top-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .brand-seal {
+    writing-mode: vertical-rl; background: var(--vermilion); color: #f6ede0;
+    font-family: "STKaiti", "Kaiti SC", serif; font-size: 12px; padding: 4px 3px;
+    border-radius: 2px; letter-spacing: 2px; border: 1px solid rgba(255,220,200,.25);
+  }
+  h1 { font-family: "STKaiti", "Kaiti SC", "Songti SC", serif; color: var(--gold); font-size: 24px; letter-spacing: .08em; font-weight: 600; }
+  .sub { color: var(--muted); font-size: 13px; }
+  .search-box {
+    display: flex; align-items: center; gap: 10px;
+  }
+  .search-box input {
+    width: 280px; padding: 7px 12px; background: var(--lacquer-2); color: var(--ink);
+    border: 1px solid var(--line); border-radius: 2px; font-size: 13px; outline: none;
+  }
+  .search-box input:focus { border-color: var(--gold); }
+  .tabs {
+    display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px;
+  }
+  .tab-btn {
+    background: transparent; color: var(--muted); border: none;
+    padding: 5px 12px; font-size: 13px; cursor: pointer; position: relative;
+    transition: all .18s; font-family: "STKaiti", "Kaiti SC", serif; letter-spacing: .04em;
+  }
+  .tab-btn:hover { color: var(--ink); }
+  .tab-btn.active {
+    background: var(--paper); color: var(--paper-ink); font-weight: 600;
+    clip-path: polygon(1% 4%, 99% 0%, 100% 94%, 97% 100%, 2% 97%, 0% 88%);
+  }
+  .tab-btn.active::after {
+    content: ""; position: absolute; left: 50%; bottom: -4px; transform: translateX(-50%);
+    width: 5px; height: 5px; border-radius: 50%; background: var(--vermilion);
+  }
+  .cnt { opacity: .65; font-size: 11px; margin-left: 3px; }
+  main { max-width: 1480px; margin: 0 auto; padding: 28px 28px 80px; }
+  .sec { margin-bottom: 48px; }
+  .sec-head {
+    display: flex; justify-content: space-between; align-items: flex-end; gap: 16px;
+    padding-bottom: 12px; margin-bottom: 18px; border-bottom: 1px solid var(--line);
+  }
+  .seal {
+    display: inline-block; background: rgba(164, 48, 37, 0.2); color: #e28378;
+    border: 1px solid rgba(164, 48, 37, 0.55); font-size: 11px; padding: 1px 8px;
+    margin-bottom: 6px; letter-spacing: .06em;
+  }
+  h2 { font-family: "STKaiti", "Kaiti SC", serif; color: var(--gold); font-size: 21px; font-weight: 600; letter-spacing: .06em; }
+  .sec-map { color: var(--muted); font-size: 13px; margin-top: 4px; max-width: 960px; }
+  .sec-count { color: var(--gold-dim); font-size: 12px; white-space: nowrap; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 18px; }
+  .card {
+    background: var(--lacquer-2); border: 1px solid var(--line);
+    display: flex; flex-direction: column; overflow: hidden; transition: border-color .2s, transform .2s;
+  }
+  .card:hover { border-color: rgba(207, 169, 104, 0.45); transform: translateY(-2px); }
+  .thumb-wrap {
+    position: relative; aspect-ratio: 16/9; background: #0c0a08; overflow: hidden; cursor: zoom-in;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .thumb { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .thumb.icon-fit { object-fit: contain; padding: 14px; background: repeating-conic-gradient(#1a1613 0% 25%, #120f0d 0% 50%) 50%/16px 16px; }
+  .zoom-hint {
+    position: absolute; right: 8px; bottom: 8px; background: rgba(17,14,12,.82);
+    color: var(--gold); font-size: 11px; padding: 2px 7px; opacity: 0; transition: opacity .15s;
+    border: 1px solid var(--line);
+  }
+  .thumb-wrap:hover .zoom-hint { opacity: 1; }
+  .card-body { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+  .card-title { font-size: 14px; color: var(--ink); font-weight: 600; }
+  .card-desc { font-size: 12.5px; color: var(--muted); flex: 1; }
+  .card-meta code { font-size: 11px; color: var(--gold-dim); word-break: break-all; }
+
+  /* Lightbox */
+  .lb {
+    position: fixed; inset: 0; z-index: 100; background: rgba(8, 6, 5, 0.94);
+    display: none; flex-direction: column; align-items: center; justify-content: center; padding: 24px;
+  }
+  .lb.open { display: flex; }
+  .lb img { max-width: 92vw; max-height: 78vh; border: 1px solid var(--line); box-shadow: 0 20px 60px rgba(0,0,0,.7); }
+  .lb-info { margin-top: 14px; text-align: center; max-width: 820px; }
+  .lb-title { color: var(--gold); font-family: "STKaiti", serif; font-size: 19px; }
+  .lb-desc { color: var(--muted); font-size: 13px; margin-top: 4px; }
+  .lb-close {
+    position: fixed; top: 18px; right: 24px; background: var(--paper); color: var(--paper-ink);
+    border: none; padding: 6px 14px; cursor: pointer; font-weight: 600;
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="top-row">
+    <div class="brand">
+      <div class="brand-seal">道安图鉴</div>
+      <div>
+        <h1>《黑神话：悟空》界面与元素视觉全集</h1>
+        <div class="sub">共收录 94 项官方实机UI截图、章末4K画卷、行旅图、六根、影神图、打坐点、禁字法与拆包UI元件 · 1:1 映射「道安天命人」</div>
+      </div>
+    </div>
+    <div class="search-box">
+      <input id="q" type="search" placeholder="筛选关键词：如 土地庙 / 六根 / 影神图 / 禁字法 / 宣纸..." oninput="applySearch()" />
+    </div>
+  </div>
+  <div class="tabs">
+    <button class="tab-btn active" data-target="all" onclick="filterSection('all')">全部 <span class="cnt">94</span></button>
+    <button class="tab-btn" data-target="01_main_hud_menu" onclick="filterSection('01_main_hud_menu')">一·视觉五要素 <span class="cnt">16</span></button><button class="tab-btn" data-target="02_six_menu_tabs" onclick="filterSection('02_six_menu_tabs')">二·菜单六标签转译 <span class="cnt">13</span></button><button class="tab-btn" data-target="03_six_roots_sparks" onclick="filterSection('03_six_roots_sparks')">三·M1成长引擎 <span class="cnt">10</span></button><button class="tab-btn" data-target="04_shrine_map_talisman" onclick="filterSection('04_shrine_map_talisman')">四·M2地图调度 <span class="cnt">8</span></button><button class="tab-btn" data-target="05_yingshentu_portraits" onclick="filterSection('05_yingshentu_portraits')">五·M8影神图 <span class="cnt">6</span></button><button class="tab-btn" data-target="06_six_chapters_scrolls" onclick="filterSection('06_six_chapters_scrolls')">六·六大场景 <span class="cnt">20</span></button><button class="tab-btn" data-target="07_meditation_spellbinder" onclick="filterSection('07_meditation_spellbinder')">七·M7三重留白 <span class="cnt">7</span></button><button class="tab-btn" data-target="08_ui_ornaments_icons" onclick="filterSection('08_ui_ornaments_icons')">八·可直接复用的元素原型 <span class="cnt">14</span></button>
+  </div>
+</header>
+<main>
+    <section class="sec" id="sec-01_main_hud_menu" data-sec="01_main_hud_menu">
+      <div class="sec-head">
+        <div>
+          <span class="seal">视觉五要素 / 主HUD</span>
+          <h2>一、主界面、极简HUD与五要素基调</h2>
+          <p class="sec-map">对应需求：暗褐老漆器底色、水墨/宣纸毛边选择条（无高亮边框）、淡金哑光行书、朱砂印章、极简三条资源条（研学值/思辨值/心力值）、低干扰浮窗与提示。</p>
+        </div>
+        <span class="sec-count">16 项素材</span>
+      </div>
+      <div class="grid">
+        <article class="card" data-search="主标题界面 水墨行草大字底纹 + 右上朱砂竖印 + 墨痕笔触选中条（无发光框） black-myth-wukong-main-menu.png 视觉五要素 / 主hud">
+          <div class="thumb-wrap" onclick="openLightbox('01_main_hud_menu/black-myth-wukong-main-menu.png', '主标题界面', '水墨行草大字底纹 + 右上朱砂竖印 + 墨痕笔触选中条（无发光框）')">
+            <img loading="lazy" class="thumb" src="01_main_hud_menu/black-myth-wukong-main-menu.png" alt="主标题界面" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">主标题界面</h3>
+            <p class="card-desc">水墨行草大字底纹 + 右上朱砂竖印 + 墨痕笔触选中条（无发光框）</p>
+            <div class="card-meta"><code>01_main_hud_menu/black-myth-wukong-main-menu.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="云山标题屏 青绿水墨云山 + 飞白行草「悟空」+ 朱砂印章 title_ink_mountains_seal.png 视觉五要素 / 主hud">
+          <div class="thumb-wrap" onclick="openLightbox('01_main_hud_menu/title_ink_mountains_seal.png', '云山标题屏', '青绿水墨云山 + 飞白行草「悟空」+ 朱砂印章')">
+            <img loading="lazy" class="thumb" src="01_main_hud_menu/title_ink_mountains_seal.png" alt="云山标题屏" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">云山标题屏</h3>
+            <p class="card-desc">青绿水墨云山 + 飞白行草「悟空」+ 朱砂印章</p>
+            <div class="card-meta"><code>01_main_hud_menu/title_ink_mountains_seal.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="起始屏（淡金行书提示） 暗金哑光文字与极简留白构图 title_press_any_button.png 视觉五要素 / 主hud">
+          <div class="thumb-wrap" onclick="openLightbox('01_main_hud_menu/title_press_any_button.png', '起始屏（淡金行书提示）', '暗金哑光文字与极简留白构图')">
+            <img loading="lazy" class="thumb" src="01_main_hud_menu/title_press_any_button.png" alt="起始屏（淡金行书提示）" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">起始屏（淡金行书提示）</h3>
+            <p class="card-desc">暗金哑光文字与极简留白构图</p>
+            <div class="card-meta"><code>01_main_hud_menu/title_press_any_button.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="局内极简三条资源条hud + 影神图更新提示 左下葫芦+白/蓝/金黄三条极简切角条（对应研学/思辨/心力）；右上细金成长条；右侧影神图解锁浮条 hud_three_bars_and_codex_toast.png 视觉五要素 / 主hud">
+          <div class="thumb-wrap" onclick="openLightbox('01_main_hud_menu/hud_three_bars_and_codex_toast.png', '局内极简三条资源条HUD + 影神图更新提示', '左下葫芦+白/蓝/金黄三条极简切角条（对应研学/思辨/心力）；右上细金成长条；右侧影神图解锁浮条')">
+            <img loading="lazy" class="thumb" src="01_main_hud_menu/hud_three_bars_and_codex_toast.png" alt="局内极简三条资源条HUD + 影神图更新提示" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">局内极简三条资源条HUD + 影神图更新提示</h3>
+            <p class="card-desc">左下葫芦+白/蓝/金黄三条极简切角条（对应研学/思辨/心力）；右上细金成长条；右侧影神图解锁浮条</p>
+            <div class="card-meta"><code>01_main_hud_menu/hud_three_bars_and_codex_toast.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="战斗hud（六边形法术槽+棍势豆+云纹进度条） 右下六边形法器槽与发光点数环；底部祥云纹缠绕长进度条（可转译零死亡安全贡献条） black-myth-wukong-hud.png 视觉五要素 / 主hud">
+          <div class="thumb-wrap" onclick="openLightbox('01_main_hud_menu/black-myth-wukong-hud.png', '战斗HUD（六边形法术槽+棍势豆+云纹进度条）', '右下六边形法器槽与发光点数环；底部祥云纹缠绕长进度条（可转译零死亡安全贡献条）')">
+            <img loading="lazy" class="thumb" src="01_main_hud_menu/black-myth-wukong-hud.png" alt="战斗HUD（六边形法术槽+棍势豆+云纹进度条）" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">战斗HUD（六边形法术槽+棍势豆+云纹进度条）</h3>
+            <p class="card-desc">右下六边形法器槽与发光点数环；底部祥云纹缠绕长进度条（可转译零死亡安全贡献条）</p>
+            <div class="card-meta"><code>01_main_hud_menu/black-myth-wukong-hud.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="中文菜单栏实机切换动图 原版中文菜单「修行/披挂/行囊/游记/设置」宣纸毛边切页动态参考 menu_browse_cn.gif 视觉五要素 / 主hud">
+          <div class="thumb-wrap" onclick="openLightbox('01_main_hud_menu/menu_browse_cn.gif', '中文菜单栏实机切换动图', '原版中文菜单「修行/披挂/行囊/游记/设置」宣纸毛边切页动态参考')">
+            <img loading="lazy" class="thumb" src="01_main_hud_menu/menu_browse_cn.gif" alt="中文菜单栏实机切换动图" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">中文菜单栏实机切换动图</h3>
+            <p class="card-desc">原版中文菜单「修行/披挂/行囊/游记/设置」宣纸毛边切页动态参考</p>
+            <div class="card-meta"><code>01_main_hud_menu/menu_browse_cn.gif</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="水墨晕染侧边任务/引导浮窗 可转译m3「项目任务书面板」与打坐引导侧栏 tutorial_ink_sidebar_meditation.png 视觉五要素 / 主hud">
+          <div class="thumb-wrap" onclick="openLightbox('01_main_hud_menu/tutorial_ink_sidebar_meditation.png', '水墨晕染侧边任务/引导浮窗', '可转译M3「项目任务书面板」与打坐引导侧栏')">
+            <img loading="lazy" class="thumb" src="01_main_hud_menu/tutorial_ink_sidebar_meditation.png" alt="水墨晕染侧边任务/引导浮窗" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">水墨晕染侧边任务/引导浮窗</h3>
+            <p class="card-desc">可转译M3「项目任务书面板」与打坐引导侧栏</p>
+            <div class="card-meta"><code>01_main_hud_menu/tutorial_ink_sidebar_meditation.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="暂停菜单 暗褐漆器半透遮罩 + 宣纸选中条 black-myth-wukong-pause.png 视觉五要素 / 主hud">
+          <div class="thumb-wrap" onclick="openLightbox('01_main_hud_menu/black-myth-wukong-pause.png', '暂停菜单', '暗褐漆器半透遮罩 + 宣纸选中条')">
+            <img loading="lazy" class="thumb" src="01_main_hud_menu/black-myth-wukong-pause.png" alt="暂停菜单" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">暂停菜单</h3>
+            <p class="card-desc">暗褐漆器半透遮罩 + 宣纸选中条</p>
+            <div class="card-meta"><code>01_main_hud_menu/black-myth-wukong-pause.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="二次确认弹窗 极简细金分割线 + 无霓虹边框确认框 black-myth-wukong-confirmation.png 视觉五要素 / 主hud">
+          <div class="thumb-wrap" onclick="openLightbox('01_main_hud_menu/black-myth-wukong-confirmation.png', '二次确认弹窗', '极简细金分割线 + 无霓虹边框确认框')">
+            <img loading="lazy" class="thumb" src="01_main_hud_menu/black-myth-wukong-confirmation.png" alt="二次确认弹窗" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">二次确认弹窗</h3>
+            <p class="card-desc">极简细金分割线 + 无霓虹边框确认框</p>
+            <div class="card-meta"><code>01_main_hud_menu/black-myth-wukong-confirmation.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="底部/侧边提示条 克制淡金提示条，可转译m6人机协同超阈值提醒 black-myth-wukong-hint.png 视觉五要素 / 主hud">
+          <div class="thumb-wrap" onclick="openLightbox('01_main_hud_menu/black-myth-wukong-hint.png', '底部/侧边提示条', '克制淡金提示条，可转译M6人机协同超阈值提醒')">
+            <img loading="lazy" class="thumb" src="01_main_hud_menu/black-myth-wukong-hint.png" alt="底部/侧边提示条" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">底部/侧边提示条</h3>
+            <p class="card-desc">克制淡金提示条，可转译M6人机协同超阈值提醒</p>
+            <div class="card-meta"><code>01_main_hud_menu/black-myth-wukong-hint.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="自动存档图标 右上角极简动态光纹存档标 black-myth-wukong-autosave.png 视觉五要素 / 主hud">
+          <div class="thumb-wrap" onclick="openLightbox('01_main_hud_menu/black-myth-wukong-autosave.png', '自动存档图标', '右上角极简动态光纹存档标')">
+            <img loading="lazy" class="thumb" src="01_main_hud_menu/black-myth-wukong-autosave.png" alt="自动存档图标" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">自动存档图标</h3>
+            <p class="card-desc">右上角极简动态光纹存档标</p>
+            <div class="card-meta"><code>01_main_hud_menu/black-myth-wukong-autosave.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="加载转场 纯黑留白 + 极简文字/图标加载态 black-myth-wukong-loading.png 视觉五要素 / 主hud">
+          <div class="thumb-wrap" onclick="openLightbox('01_main_hud_menu/black-myth-wukong-loading.png', '加载转场', '纯黑留白 + 极简文字/图标加载态')">
+            <img loading="lazy" class="thumb" src="01_main_hud_menu/black-myth-wukong-loading.png" alt="加载转场" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">加载转场</h3>
+            <p class="card-desc">纯黑留白 + 极简文字/图标加载态</p>
+            <div class="card-meta"><code>01_main_hud_menu/black-myth-wukong-loading.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="照相模式面板 多参数滑块与极简图标排布参考 black-myth-wukong-photo-mode.png 视觉五要素 / 主hud">
+          <div class="thumb-wrap" onclick="openLightbox('01_main_hud_menu/black-myth-wukong-photo-mode.png', '照相模式面板', '多参数滑块与极简图标排布参考')">
+            <img loading="lazy" class="thumb" src="01_main_hud_menu/black-myth-wukong-photo-mode.png" alt="照相模式面板" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">照相模式面板</h3>
+            <p class="card-desc">多参数滑块与极简图标排布参考</p>
+            <div class="card-meta"><code>01_main_hud_menu/black-myth-wukong-photo-mode.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="字幕与对话排版 无弹窗极简居中衬线字幕 black-myth-wukong-subtitles.png 视觉五要素 / 主hud">
+          <div class="thumb-wrap" onclick="openLightbox('01_main_hud_menu/black-myth-wukong-subtitles.png', '字幕与对话排版', '无弹窗极简居中衬线字幕')">
+            <img loading="lazy" class="thumb" src="01_main_hud_menu/black-myth-wukong-subtitles.png" alt="字幕与对话排版" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">字幕与对话排版</h3>
+            <p class="card-desc">无弹窗极简居中衬线字幕</p>
+            <div class="card-meta"><code>01_main_hud_menu/black-myth-wukong-subtitles.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="土地公/老猴子对话过场 极简过场叙事字幕，可参考「老猴子」脚手架引导 cutscene_subtitle_minimal.png 视觉五要素 / 主hud">
+          <div class="thumb-wrap" onclick="openLightbox('01_main_hud_menu/cutscene_subtitle_minimal.png', '土地公/老猴子对话过场', '极简过场叙事字幕，可参考「老猴子」脚手架引导')">
+            <img loading="lazy" class="thumb" src="01_main_hud_menu/cutscene_subtitle_minimal.png" alt="土地公/老猴子对话过场" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">土地公/老猴子对话过场</h3>
+            <p class="card-desc">极简过场叙事字幕，可参考「老猴子」脚手架引导</p>
+            <div class="card-meta"><code>01_main_hud_menu/cutscene_subtitle_minimal.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="场景交互轻提示 暗底细字轻交互标签 world_interact_prompt_gather.png 视觉五要素 / 主hud">
+          <div class="thumb-wrap" onclick="openLightbox('01_main_hud_menu/world_interact_prompt_gather.png', '场景交互轻提示', '暗底细字轻交互标签')">
+            <img loading="lazy" class="thumb" src="01_main_hud_menu/world_interact_prompt_gather.png" alt="场景交互轻提示" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">场景交互轻提示</h3>
+            <p class="card-desc">暗底细字轻交互标签</p>
+            <div class="card-meta"><code>01_main_hud_menu/world_interact_prompt_gather.png</code></div>
+          </div>
+        </article></div>
+    </section>
+    <section class="sec" id="sec-02_six_menu_tabs" data-sec="02_six_menu_tabs">
+      <div class="sec-head">
+        <div>
+          <span class="seal">菜单六标签转译</span>
+          <h2>二、菜单栏六大标签体系（本事/神通/披挂/行囊/游记/设置）</h2>
+          <p class="sec-map">对应需求：本事→修养（知识与能力图谱）、神通→法器（AI与专业工具）、披挂→装备（规范文本与分析模板）、行囊→材料（项目证据袋）、游记→影神图、设置→设置。注意每页左上巨幅暗墨书法水印字！</p>
+        </div>
+        <span class="sec-count">13 项素材</span>
+      </div>
+      <div class="grid">
+        <article class="card" data-search="【修行总览】本事 + 灵光点星盘 + 神通 左菱形「本事」、中三花聚顶「灵光点」、右六边形「神通」，背景暗墨大字「修行」 black-myth-wukong-skill-tree.png 菜单六标签转译">
+          <div class="thumb-wrap" onclick="openLightbox('02_six_menu_tabs/black-myth-wukong-skill-tree.png', '【修行总览】本事 + 灵光点星盘 + 神通', '左菱形「本事」、中三花聚顶「灵光点」、右六边形「神通」，背景暗墨大字「修行」')">
+            <img loading="lazy" class="thumb" src="02_six_menu_tabs/black-myth-wukong-skill-tree.png" alt="【修行总览】本事 + 灵光点星盘 + 神通" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">【修行总览】本事 + 灵光点星盘 + 神通</h3>
+            <p class="card-desc">左菱形「本事」、中三花聚顶「灵光点」、右六边形「神通」，背景暗墨大字「修行」</p>
+            <div class="card-meta"><code>02_six_menu_tabs/black-myth-wukong-skill-tree.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="【本事→修养】经络天赋树 左巨幅暗墨「本事」+ 三列水墨连线天赋树 + 如意云头纹大节点 + 右侧宣纸标题与实机预览 abilities_benshi_skill_tree.png 菜单六标签转译">
+          <div class="thumb-wrap" onclick="openLightbox('02_six_menu_tabs/abilities_benshi_skill_tree.png', '【本事→修养】经络天赋树', '左巨幅暗墨「本事」+ 三列水墨连线天赋树 + 如意云头纹大节点 + 右侧宣纸标题与实机预览')">
+            <img loading="lazy" class="thumb" src="02_six_menu_tabs/abilities_benshi_skill_tree.png" alt="【本事→修养】经络天赋树" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">【本事→修养】经络天赋树</h3>
+            <p class="card-desc">左巨幅暗墨「本事」+ 三列水墨连线天赋树 + 如意云头纹大节点 + 右侧宣纸标题与实机预览</p>
+            <div class="card-meta"><code>02_six_menu_tabs/abilities_benshi_skill_tree.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="【神通/精魄→法器】法器选择与演示面板 左侧暗格矩阵 + 中间法器说明卡片 + 底部宣纸长按装备条 + 右侧属性对比 black-myth-wukong-spirits.png 菜单六标签转译">
+          <div class="thumb-wrap" onclick="openLightbox('02_six_menu_tabs/black-myth-wukong-spirits.png', '【神通/精魄→法器】法器选择与演示面板', '左侧暗格矩阵 + 中间法器说明卡片 + 底部宣纸长按装备条 + 右侧属性对比')">
+            <img loading="lazy" class="thumb" src="02_six_menu_tabs/black-myth-wukong-spirits.png" alt="【神通/精魄→法器】法器选择与演示面板" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">【神通/精魄→法器】法器选择与演示面板</h3>
+            <p class="card-desc">左侧暗格矩阵 + 中间法器说明卡片 + 底部宣纸长按装备条 + 右侧属性对比</p>
+            <div class="card-meta"><code>02_six_menu_tabs/black-myth-wukong-spirits.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="【披挂→装备】装备槽与角色状态总览 左巨幅「披挂」+ 暗底品质细边槽 + 右上圆形等级环 + 右侧极简数值列 black-myth-wukong-inventory.png 菜单六标签转译">
+          <div class="thumb-wrap" onclick="openLightbox('02_six_menu_tabs/black-myth-wukong-inventory.png', '【披挂→装备】装备槽与角色状态总览', '左巨幅「披挂」+ 暗底品质细边槽 + 右上圆形等级环 + 右侧极简数值列')">
+            <img loading="lazy" class="thumb" src="02_six_menu_tabs/black-myth-wukong-inventory.png" alt="【披挂→装备】装备槽与角色状态总览" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">【披挂→装备】装备槽与角色状态总览</h3>
+            <p class="card-desc">左巨幅「披挂」+ 暗底品质细边槽 + 右上圆形等级环 + 右侧极简数值列</p>
+            <div class="card-meta"><code>02_six_menu_tabs/black-myth-wukong-inventory.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="【披挂】满槽位形态（含法宝/精魄/葫芦） 完整槽位与暗墨壁画底纹层次 equipment_pigua_full_view.png 菜单六标签转译">
+          <div class="thumb-wrap" onclick="openLightbox('02_six_menu_tabs/equipment_pigua_full_view.png', '【披挂】满槽位形态（含法宝/精魄/葫芦）', '完整槽位与暗墨壁画底纹层次')">
+            <img loading="lazy" class="thumb" src="02_six_menu_tabs/equipment_pigua_full_view.png" alt="【披挂】满槽位形态（含法宝/精魄/葫芦）" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">【披挂】满槽位形态（含法宝/精魄/葫芦）</h3>
+            <p class="card-desc">完整槽位与暗墨壁画底纹层次</p>
+            <div class="card-meta"><code>02_six_menu_tabs/equipment_pigua_full_view.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="【披挂-兵器】武器/核心工具详情页 规范/工具详情卡片 + 对比箭头 black-myth-wukong-weapon.png 菜单六标签转译">
+          <div class="thumb-wrap" onclick="openLightbox('02_six_menu_tabs/black-myth-wukong-weapon.png', '【披挂-兵器】武器/核心工具详情页', '规范/工具详情卡片 + 对比箭头')">
+            <img loading="lazy" class="thumb" src="02_six_menu_tabs/black-myth-wukong-weapon.png" alt="【披挂-兵器】武器/核心工具详情页" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">【披挂-兵器】武器/核心工具详情页</h3>
+            <p class="card-desc">规范/工具详情卡片 + 对比箭头</p>
+            <div class="card-meta"><code>02_six_menu_tabs/black-myth-wukong-weapon.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="【披挂-葫芦/泡酒物】组合装配界面 可参考「问题链/模板装配」组合槽位 black-myth-wukong-soak.png 菜单六标签转译">
+          <div class="thumb-wrap" onclick="openLightbox('02_six_menu_tabs/black-myth-wukong-soak.png', '【披挂-葫芦/泡酒物】组合装配界面', '可参考「问题链/模板装配」组合槽位')">
+            <img loading="lazy" class="thumb" src="02_six_menu_tabs/black-myth-wukong-soak.png" alt="【披挂-葫芦/泡酒物】组合装配界面" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">【披挂-葫芦/泡酒物】组合装配界面</h3>
+            <p class="card-desc">可参考「问题链/模板装配」组合槽位</p>
+            <div class="card-meta"><code>02_six_menu_tabs/black-myth-wukong-soak.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="【行囊→材料】项目证据袋与材料网格 左巨幅「行囊」+ 顶部图标子标签（宣纸选中底）+ 选中格宣纸高亮 + 右侧3d物品鉴赏 black-myth-wukong-materials.png 菜单六标签转译">
+          <div class="thumb-wrap" onclick="openLightbox('02_six_menu_tabs/black-myth-wukong-materials.png', '【行囊→材料】项目证据袋与材料网格', '左巨幅「行囊」+ 顶部图标子标签（宣纸选中底）+ 选中格宣纸高亮 + 右侧3D物品鉴赏')">
+            <img loading="lazy" class="thumb" src="02_six_menu_tabs/black-myth-wukong-materials.png" alt="【行囊→材料】项目证据袋与材料网格" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">【行囊→材料】项目证据袋与材料网格</h3>
+            <p class="card-desc">左巨幅「行囊」+ 顶部图标子标签（宣纸选中底）+ 选中格宣纸高亮 + 右侧3D物品鉴赏</p>
+            <div class="card-meta"><code>02_six_menu_tabs/black-myth-wukong-materials.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="【行囊-要紧物事】关键证据/任务道具栏 对应华村立交审计报告、大连湾图纸等项目证据袋 black-myth-wukong-items.png 菜单六标签转译">
+          <div class="thumb-wrap" onclick="openLightbox('02_six_menu_tabs/black-myth-wukong-items.png', '【行囊-要紧物事】关键证据/任务道具栏', '对应华村立交审计报告、大连湾图纸等项目证据袋')">
+            <img loading="lazy" class="thumb" src="02_six_menu_tabs/black-myth-wukong-items.png" alt="【行囊-要紧物事】关键证据/任务道具栏" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">【行囊-要紧物事】关键证据/任务道具栏</h3>
+            <p class="card-desc">对应华村立交审计报告、大连湾图纸等项目证据袋</p>
+            <div class="card-meta"><code>02_six_menu_tabs/black-myth-wukong-items.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="【设置】键位与指引图 左巨幅「設置」+ 宣纸选中条 + 极简线框示意图 settings_controls_keymap.png 菜单六标签转译">
+          <div class="thumb-wrap" onclick="openLightbox('02_six_menu_tabs/settings_controls_keymap.png', '【设置】键位与指引图', '左巨幅「設置」+ 宣纸选中条 + 极简线框示意图')">
+            <img loading="lazy" class="thumb" src="02_six_menu_tabs/settings_controls_keymap.png" alt="【设置】键位与指引图" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">【设置】键位与指引图</h3>
+            <p class="card-desc">左巨幅「設置」+ 宣纸选中条 + 极简线框示意图</p>
+            <div class="card-meta"><code>02_six_menu_tabs/settings_controls_keymap.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="【设置】表单项宣纸选中条 列表项选中态为整条宣纸毛边条，无蓝框高光 settings_language_ricepaper_bar.png 菜单六标签转译">
+          <div class="thumb-wrap" onclick="openLightbox('02_six_menu_tabs/settings_language_ricepaper_bar.png', '【设置】表单项宣纸选中条', '列表项选中态为整条宣纸毛边条，无蓝框高光')">
+            <img loading="lazy" class="thumb" src="02_six_menu_tabs/settings_language_ricepaper_bar.png" alt="【设置】表单项宣纸选中条" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">【设置】表单项宣纸选中条</h3>
+            <p class="card-desc">列表项选中态为整条宣纸毛边条，无蓝框高光</p>
+            <div class="card-meta"><code>02_six_menu_tabs/settings_language_ricepaper_bar.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="【设置-显示】多选项列表排版 暗漆底+哑光文字+细横线排版 black-myth-wukong-display.png 菜单六标签转译">
+          <div class="thumb-wrap" onclick="openLightbox('02_six_menu_tabs/black-myth-wukong-display.png', '【设置-显示】多选项列表排版', '暗漆底+哑光文字+细横线排版')">
+            <img loading="lazy" class="thumb" src="02_six_menu_tabs/black-myth-wukong-display.png" alt="【设置-显示】多选项列表排版" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">【设置-显示】多选项列表排版</h3>
+            <p class="card-desc">暗漆底+哑光文字+细横线排版</p>
+            <div class="card-meta"><code>02_six_menu_tabs/black-myth-wukong-display.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="【设置-控制】交互映射面板 结构化教学快捷键/权限说明参考 black-myth-wukong-control-map.png 菜单六标签转译">
+          <div class="thumb-wrap" onclick="openLightbox('02_six_menu_tabs/black-myth-wukong-control-map.png', '【设置-控制】交互映射面板', '结构化教学快捷键/权限说明参考')">
+            <img loading="lazy" class="thumb" src="02_six_menu_tabs/black-myth-wukong-control-map.png" alt="【设置-控制】交互映射面板" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">【设置-控制】交互映射面板</h3>
+            <p class="card-desc">结构化教学快捷键/权限说明参考</p>
+            <div class="card-meta"><code>02_six_menu_tabs/black-myth-wukong-control-map.png</code></div>
+          </div>
+        </article></div>
+    </section>
+    <section class="sec" id="sec-03_six_roots_sparks" data-sec="03_six_roots_sparks">
+      <div class="sec-head">
+        <div>
+          <span class="seal">M1成长引擎 / 灵光点</span>
+          <h2>三、六根进度环（眼耳鼻舌身意）与灵光点符号系统</h2>
+          <p class="sec-map">对应需求：M1六根进度环收集六大项目能力徽章（眼/耳/鼻/舌/身/意）；特色组件⑤灵光点图形沿用「三花聚顶、如意云头纹」式符号系统。</p>
+        </div>
+        <span class="sec-count">10 项素材</span>
+      </div>
+      <div class="grid">
+        <article class="card" data-search="【核心必看】中文版六根星环全貌 五根外环 + 第六根「意见欲（紧箍）」居中！未解锁暗墨白线、已解锁宣纸亮章 + 莲花曼荼罗底纹 relic_respec_ui.png m1成长引擎 / 灵光点">
+          <div class="thumb-wrap" onclick="openLightbox('03_six_roots_sparks/relic_respec_ui.png', '【核心必看】中文版六根星环全貌', '五根外环 + 第六根「意见欲（紧箍）」居中！未解锁暗墨白线、已解锁宣纸亮章 + 莲花曼荼罗底纹')">
+            <img loading="lazy" class="thumb" src="03_six_roots_sparks/relic_respec_ui.png" alt="【核心必看】中文版六根星环全貌" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">【核心必看】中文版六根星环全貌</h3>
+            <p class="card-desc">五根外环 + 第六根「意见欲（紧箍）」居中！未解锁暗墨白线、已解锁宣纸亮章 + 莲花曼荼罗底纹</p>
+            <div class="card-meta"><code>03_six_roots_sparks/relic_respec_ui.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="六根详情页（眼看喜 + 三选一金徽章） 左侧六根环 + 中间三选一圆金能力节点 + 右侧根器意象立绘 + 巨幅「根器」墨字 black-myth-wukong-relics.png m1成长引擎 / 灵光点">
+          <div class="thumb-wrap" onclick="openLightbox('03_six_roots_sparks/black-myth-wukong-relics.png', '六根详情页（眼看喜 + 三选一金徽章）', '左侧六根环 + 中间三选一圆金能力节点 + 右侧根器意象立绘 + 巨幅「根器」墨字')">
+            <img loading="lazy" class="thumb" src="03_six_roots_sparks/black-myth-wukong-relics.png" alt="六根详情页（眼看喜 + 三选一金徽章）" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">六根详情页（眼看喜 + 三选一金徽章）</h3>
+            <p class="card-desc">左侧六根环 + 中间三选一圆金能力节点 + 右侧根器意象立绘 + 巨幅「根器」墨字</p>
+            <div class="card-meta"><code>03_six_roots_sparks/black-myth-wukong-relics.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="六根解锁全屏过场星盘 通关一卷后点亮对应根器节点的仪式感画面 black-myth-wukong-relic.png m1成长引擎 / 灵光点">
+          <div class="thumb-wrap" onclick="openLightbox('03_six_roots_sparks/black-myth-wukong-relic.png', '六根解锁全屏过场星盘', '通关一卷后点亮对应根器节点的仪式感画面')">
+            <img loading="lazy" class="thumb" src="03_six_roots_sparks/black-myth-wukong-relic.png" alt="六根解锁全屏过场星盘" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">六根解锁全屏过场星盘</h3>
+            <p class="card-desc">通关一卷后点亮对应根器节点的仪式感画面</p>
+            <div class="card-meta"><code>03_six_roots_sparks/black-myth-wukong-relic.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="获得灵光点时的局内祥云环弹显 三花聚顶圆盘 + 左右水墨祥云舒展动效 hud_spark_acquired_cloud_ring.png m1成长引擎 / 灵光点">
+          <div class="thumb-wrap" onclick="openLightbox('03_six_roots_sparks/hud_spark_acquired_cloud_ring.png', '获得灵光点时的局内祥云环弹显', '三花聚顶圆盘 + 左右水墨祥云舒展动效')">
+            <img loading="lazy" class="thumb" src="03_six_roots_sparks/hud_spark_acquired_cloud_ring.png" alt="获得灵光点时的局内祥云环弹显" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">获得灵光点时的局内祥云环弹显</h3>
+            <p class="card-desc">三花聚顶圆盘 + 左右水墨祥云舒展动效</p>
+            <div class="card-meta"><code>03_six_roots_sparks/hud_spark_acquired_cloud_ring.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="原版灵光点图标（三旋火纹/三花聚顶） 可直接参考绘制学习点数图标 icon_spark_lingguangdian.png m1成长引擎 / 灵光点">
+          <div class="thumb-wrap" onclick="openLightbox('03_six_roots_sparks/icon_spark_lingguangdian.png', '原版灵光点图标（三旋火纹/三花聚顶）', '可直接参考绘制学习点数图标')">
+            <img loading="lazy" class="thumb icon-fit" src="03_six_roots_sparks/icon_spark_lingguangdian.png" alt="原版灵光点图标（三旋火纹/三花聚顶）" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">原版灵光点图标（三旋火纹/三花聚顶）</h3>
+            <p class="card-desc">可直接参考绘制学习点数图标</p>
+            <div class="card-meta"><code>03_six_roots_sparks/icon_spark_lingguangdian.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="灵光点消耗图标态 加点消耗视觉反馈 spark_ui_spend.png m1成长引擎 / 灵光点">
+          <div class="thumb-wrap" onclick="openLightbox('03_six_roots_sparks/spark_ui_spend.png', '灵光点消耗图标态', '加点消耗视觉反馈')">
+            <img loading="lazy" class="thumb" src="03_six_roots_sparks/spark_ui_spend.png" alt="灵光点消耗图标态" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">灵光点消耗图标态</h3>
+            <p class="card-desc">加点消耗视觉反馈</p>
+            <div class="card-meta"><code>03_six_roots_sparks/spark_ui_spend.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="灵光点满天赋展示 修满能力图谱后的高光星盘状态 spark_ui_full.png m1成长引擎 / 灵光点">
+          <div class="thumb-wrap" onclick="openLightbox('03_six_roots_sparks/spark_ui_full.png', '灵光点满天赋展示', '修满能力图谱后的高光星盘状态')">
+            <img loading="lazy" class="thumb" src="03_six_roots_sparks/spark_ui_full.png" alt="灵光点满天赋展示" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">灵光点满天赋展示</h3>
+            <p class="card-desc">修满能力图谱后的高光星盘状态</p>
+            <div class="card-meta"><code>03_six_roots_sparks/spark_ui_full.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="第六根「意见欲」金箍造型 直接呼应「戴箍重训 / 摘箍仪式」核心意象！ relic_06_yijianyu_model.png m1成长引擎 / 灵光点">
+          <div class="thumb-wrap" onclick="openLightbox('03_six_roots_sparks/relic_06_yijianyu_model.png', '第六根「意见欲」金箍造型', '直接呼应「戴箍重训 / 摘箍仪式」核心意象！')">
+            <img loading="lazy" class="thumb" src="03_six_roots_sparks/relic_06_yijianyu_model.png" alt="第六根「意见欲」金箍造型" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">第六根「意见欲」金箍造型</h3>
+            <p class="card-desc">直接呼应「戴箍重训 / 摘箍仪式」核心意象！</p>
+            <div class="card-meta"><code>03_six_roots_sparks/relic_06_yijianyu_model.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="第六根「意见欲」图标 圆形纹章风格参考 relic_06_yijianyu_icon.png m1成长引擎 / 灵光点">
+          <div class="thumb-wrap" onclick="openLightbox('03_six_roots_sparks/relic_06_yijianyu_icon.png', '第六根「意见欲」图标', '圆形纹章风格参考')">
+            <img loading="lazy" class="thumb icon-fit" src="03_six_roots_sparks/relic_06_yijianyu_icon.png" alt="第六根「意见欲」图标" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">第六根「意见欲」图标</h3>
+            <p class="card-desc">圆形纹章风格参考</p>
+            <div class="card-meta"><code>03_six_roots_sparks/relic_06_yijianyu_icon.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="成就图标：六根齐聚七十四难 六根圆满勋章参考 achievement_six_roots.jpg m1成长引擎 / 灵光点">
+          <div class="thumb-wrap" onclick="openLightbox('03_six_roots_sparks/achievement_six_roots.jpg', '成就图标：六根齐聚七十四难', '六根圆满勋章参考')">
+            <img loading="lazy" class="thumb" src="03_six_roots_sparks/achievement_six_roots.jpg" alt="成就图标：六根齐聚七十四难" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">成就图标：六根齐聚七十四难</h3>
+            <p class="card-desc">六根圆满勋章参考</p>
+            <div class="card-meta"><code>03_six_roots_sparks/achievement_six_roots.jpg</code></div>
+          </div>
+        </article></div>
+    </section>
+    <section class="sec" id="sec-04_shrine_map_talisman" data-sec="04_shrine_map_talisman">
+      <div class="sec-head">
+        <div>
+          <span class="seal">M2地图调度 / 土地庙 / 缩地青符</span>
+          <h2>四、土地庙上香存档、行旅图（取经地图）与缩地青符</h2>
+          <p class="sec-map">对应需求：M2山径串联六个土地庙节点（未解锁水墨淡影、通关点亮金）；特色组件①土地庙上香存档+枯枝开梅花；②缩地青符快速跳转回资源库；卷一「黑云散尽见五洲」羊皮散云地图。</p>
+        </div>
+        <span class="sec-count">8 项素材</span>
+      </div>
+      <div class="grid">
+        <article class="card" data-search="【核心必看】土地庙上香界面 + 枯枝开梅花 右侧真实木龛土地庙+香炉一柱香+枯枝绽梅；左侧宣纸选中条+红点+左下三条极简资源条 black-myth-wukong-checkpoint.png m2地图调度 / 土地庙 / 缩地青符">
+          <div class="thumb-wrap" onclick="openLightbox('04_shrine_map_talisman/black-myth-wukong-checkpoint.png', '【核心必看】土地庙上香界面 + 枯枝开梅花', '右侧真实木龛土地庙+香炉一柱香+枯枝绽梅；左侧宣纸选中条+红点+左下三条极简资源条')">
+            <img loading="lazy" class="thumb" src="04_shrine_map_talisman/black-myth-wukong-checkpoint.png" alt="【核心必看】土地庙上香界面 + 枯枝开梅花" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">【核心必看】土地庙上香界面 + 枯枝开梅花</h3>
+            <p class="card-desc">右侧真实木龛土地庙+香炉一柱香+枯枝绽梅；左侧宣纸选中条+红点+左下三条极简资源条</p>
+            <div class="card-meta"><code>04_shrine_map_talisman/black-myth-wukong-checkpoint.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="【核心必看】中文行旅图（顶部六回古篆印记+羊皮散云） 顶部「黑/黄/白/紫/红/竟」六回古篆导航！左下红木卷轴缩略图 + 宣纸云雾散开效果 xinglvtu_ui_features.png m2地图调度 / 土地庙 / 缩地青符">
+          <div class="thumb-wrap" onclick="openLightbox('04_shrine_map_talisman/xinglvtu_ui_features.png', '【核心必看】中文行旅图（顶部六回古篆印记+羊皮散云）', '顶部「黑/黄/白/紫/红/竟」六回古篆导航！左下红木卷轴缩略图 + 宣纸云雾散开效果')">
+            <img loading="lazy" class="thumb" src="04_shrine_map_talisman/xinglvtu_ui_features.png" alt="【核心必看】中文行旅图（顶部六回古篆印记+羊皮散云）" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">【核心必看】中文行旅图（顶部六回古篆印记+羊皮散云）</h3>
+            <p class="card-desc">顶部「黑/黄/白/紫/红/竟」六回古篆导航！左下红木卷轴缩略图 + 宣纸云雾散开效果</p>
+            <div class="card-meta"><code>04_shrine_map_talisman/xinglvtu_ui_features.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="缩地传送列表 + 羊皮青绿古地图双栏界面 左暗褐列表（宣纸选中条）+ 右青绿山水地图+朱红古匾地名+香炉土地庙节点 map_travel_shrine_split_view.png m2地图调度 / 土地庙 / 缩地青符">
+          <div class="thumb-wrap" onclick="openLightbox('04_shrine_map_talisman/map_travel_shrine_split_view.png', '缩地传送列表 + 羊皮青绿古地图双栏界面', '左暗褐列表（宣纸选中条）+ 右青绿山水地图+朱红古匾地名+香炉土地庙节点')">
+            <img loading="lazy" class="thumb" src="04_shrine_map_talisman/map_travel_shrine_split_view.png" alt="缩地传送列表 + 羊皮青绿古地图双栏界面" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">缩地传送列表 + 羊皮青绿古地图双栏界面</h3>
+            <p class="card-desc">左暗褐列表（宣纸选中条）+ 右青绿山水地图+朱红古匾地名+香炉土地庙节点</p>
+            <div class="card-meta"><code>04_shrine_map_talisman/map_travel_shrine_split_view.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="全屏青绿羊皮古地图（散云迷雾探索态） 卷一「五洲观澜」黑云散尽羊皮地图的直接视觉母本 black-myth-wukong-map.png m2地图调度 / 土地庙 / 缩地青符">
+          <div class="thumb-wrap" onclick="openLightbox('04_shrine_map_talisman/black-myth-wukong-map.png', '全屏青绿羊皮古地图（散云迷雾探索态）', '卷一「五洲观澜」黑云散尽羊皮地图的直接视觉母本')">
+            <img loading="lazy" class="thumb" src="04_shrine_map_talisman/black-myth-wukong-map.png" alt="全屏青绿羊皮古地图（散云迷雾探索态）" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">全屏青绿羊皮古地图（散云迷雾探索态）</h3>
+            <p class="card-desc">卷一「五洲观澜」黑云散尽羊皮地图的直接视觉母本</p>
+            <div class="card-meta"><code>04_shrine_map_talisman/black-myth-wukong-map.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="行旅图4k羊皮山水原画底图 纯净羊皮纸质感、山脉水墨勾勒与青绿设色参考 xinglvtu_parchment_map.jpg m2地图调度 / 土地庙 / 缩地青符">
+          <div class="thumb-wrap" onclick="openLightbox('04_shrine_map_talisman/xinglvtu_parchment_map.jpg', '行旅图4K羊皮山水原画底图', '纯净羊皮纸质感、山脉水墨勾勒与青绿设色参考')">
+            <img loading="lazy" class="thumb" src="04_shrine_map_talisman/xinglvtu_parchment_map.jpg" alt="行旅图4K羊皮山水原画底图" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">行旅图4K羊皮山水原画底图</h3>
+            <p class="card-desc">纯净羊皮纸质感、山脉水墨勾勒与青绿设色参考</p>
+            <div class="card-meta"><code>04_shrine_map_talisman/xinglvtu_parchment_map.jpg</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="行旅图功能介绍页 地图交互图例与图标体系 xinglvtu_intro.png m2地图调度 / 土地庙 / 缩地青符">
+          <div class="thumb-wrap" onclick="openLightbox('04_shrine_map_talisman/xinglvtu_intro.png', '行旅图功能介绍页', '地图交互图例与图标体系')">
+            <img loading="lazy" class="thumb" src="04_shrine_map_talisman/xinglvtu_intro.png" alt="行旅图功能介绍页" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">行旅图功能介绍页</h3>
+            <p class="card-desc">地图交互图例与图标体系</p>
+            <div class="card-meta"><code>04_shrine_map_talisman/xinglvtu_intro.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="【特色组件②】缩地青符原版图标 道家青绿符箓视觉符号，对应「快速返回资源库」按钮 suodi_qingfu_icon.png m2地图调度 / 土地庙 / 缩地青符">
+          <div class="thumb-wrap" onclick="openLightbox('04_shrine_map_talisman/suodi_qingfu_icon.png', '【特色组件②】缩地青符原版图标', '道家青绿符箓视觉符号，对应「快速返回资源库」按钮')">
+            <img loading="lazy" class="thumb icon-fit" src="04_shrine_map_talisman/suodi_qingfu_icon.png" alt="【特色组件②】缩地青符原版图标" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">【特色组件②】缩地青符原版图标</h3>
+            <p class="card-desc">道家青绿符箓视觉符号，对应「快速返回资源库」按钮</p>
+            <div class="card-meta"><code>04_shrine_map_talisman/suodi_qingfu_icon.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="缩地青符施法回城动图 符箓化光传送的动效节奏参考 suodi_qingfu_use.gif m2地图调度 / 土地庙 / 缩地青符">
+          <div class="thumb-wrap" onclick="openLightbox('04_shrine_map_talisman/suodi_qingfu_use.gif', '缩地青符施法回城动图', '符箓化光传送的动效节奏参考')">
+            <img loading="lazy" class="thumb" src="04_shrine_map_talisman/suodi_qingfu_use.gif" alt="缩地青符施法回城动图" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">缩地青符施法回城动图</h3>
+            <p class="card-desc">符箓化光传送的动效节奏参考</p>
+            <div class="card-meta"><code>04_shrine_map_talisman/suodi_qingfu_use.gif</code></div>
+          </div>
+        </article></div>
+    </section>
+    <section class="sec" id="sec-05_yingshentu_portraits" data-sec="05_yingshentu_portraits">
+      <div class="sec-head">
+        <div>
+          <span class="seal">M8影神图 / 老猴子契约</span>
+          <h2>五、影神图资源库与「老猴子」契约形象</h2>
+          <p class="sec-map">对应需求：M8真实事故/思政/超级工程案例以「影神图」体例入库（白描肖像+短诗+事件本事）；「老猴子契约」中AI作为老猴子（讲背景、指方向、记过程、给脚手架）。</p>
+        </div>
+        <span class="sec-count">6 项素材</span>
+      </div>
+      <div class="grid">
+        <article class="card" data-search="【核心必看】影神图标准版式 左暗墨「遊記」+目录列表；中淡金标题+短诗+本事正文；右宣纸卷轴白描肖像+竖排题诗+朱砂圆印！ black-myth-wukong-codex.png m8影神图 / 老猴子契约">
+          <div class="thumb-wrap" onclick="openLightbox('05_yingshentu_portraits/black-myth-wukong-codex.png', '【核心必看】影神图标准版式', '左暗墨「遊記」+目录列表；中淡金标题+短诗+本事正文；右宣纸卷轴白描肖像+竖排题诗+朱砂圆印！')">
+            <img loading="lazy" class="thumb" src="05_yingshentu_portraits/black-myth-wukong-codex.png" alt="【核心必看】影神图标准版式" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">【核心必看】影神图标准版式</h3>
+            <p class="card-desc">左暗墨「遊記」+目录列表；中淡金标题+短诗+本事正文；右宣纸卷轴白描肖像+竖排题诗+朱砂圆印！</p>
+            <div class="card-meta"><code>05_yingshentu_portraits/black-myth-wukong-codex.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="影神图（含未解锁 ??? 锁定态 + 古旧残纸白描） 清晰展示未点亮条目的 ??? 隐藏状态与古籍残边宣纸质感 yingshentu_locked_scroll_view.png m8影神图 / 老猴子契约">
+          <div class="thumb-wrap" onclick="openLightbox('05_yingshentu_portraits/yingshentu_locked_scroll_view.png', '影神图（含未解锁 ??? 锁定态 + 古旧残纸白描）', '清晰展示未点亮条目的 ??? 隐藏状态与古籍残边宣纸质感')">
+            <img loading="lazy" class="thumb" src="05_yingshentu_portraits/yingshentu_locked_scroll_view.png" alt="影神图（含未解锁 ??? 锁定态 + 古旧残纸白描）" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">影神图（含未解锁 ??? 锁定态 + 古旧残纸白描）</h3>
+            <p class="card-desc">清晰展示未点亮条目的 ??? 隐藏状态与古籍残边宣纸质感</p>
+            <div class="card-meta"><code>05_yingshentu_portraits/yingshentu_locked_scroll_view.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="【老猴子契约】原版「老猴子」人物形象 讲背景、指方向、递脚手架的ai引路人视觉原型 portrait_old_monkey.png m8影神图 / 老猴子契约">
+          <div class="thumb-wrap" onclick="openLightbox('05_yingshentu_portraits/portrait_old_monkey.png', '【老猴子契约】原版「老猴子」人物形象', '讲背景、指方向、递脚手架的AI引路人视觉原型')">
+            <img loading="lazy" class="thumb" src="05_yingshentu_portraits/portrait_old_monkey.png" alt="【老猴子契约】原版「老猴子」人物形象" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">【老猴子契约】原版「老猴子」人物形象</h3>
+            <p class="card-desc">讲背景、指方向、递脚手架的AI引路人视觉原型</p>
+            <div class="card-meta"><code>05_yingshentu_portraits/portrait_old_monkey.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="「大圣残躯」形象 对应m1最高职级「大圣（首席审计师）」与摘箍认证意象 portrait_great_sage_shell.png m8影神图 / 老猴子契约">
+          <div class="thumb-wrap" onclick="openLightbox('05_yingshentu_portraits/portrait_great_sage_shell.png', '「大圣残躯」形象', '对应M1最高职级「大圣（首席审计师）」与摘箍认证意象')">
+            <img loading="lazy" class="thumb" src="05_yingshentu_portraits/portrait_great_sage_shell.png" alt="「大圣残躯」形象" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">「大圣残躯」形象</h3>
+            <p class="card-desc">对应M1最高职级「大圣（首席审计师）」与摘箍认证意象</p>
+            <div class="card-meta"><code>05_yingshentu_portraits/portrait_great_sage_shell.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="「土地公」形象 对应土地庙存档复盘节点npc意象 portrait_keeper_shrine.png m8影神图 / 老猴子契约">
+          <div class="thumb-wrap" onclick="openLightbox('05_yingshentu_portraits/portrait_keeper_shrine.png', '「土地公」形象', '对应土地庙存档复盘节点NPC意象')">
+            <img loading="lazy" class="thumb" src="05_yingshentu_portraits/portrait_keeper_shrine.png" alt="「土地公」形象" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">「土地公」形象</h3>
+            <p class="card-desc">对应土地庙存档复盘节点NPC意象</p>
+            <div class="card-meta"><code>05_yingshentu_portraits/portrait_keeper_shrine.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="影神图/鉴赏列表横向画廊版式 适用于案例库/卷二多方音轨界面参考 black-myth-wukong-music-library.png m8影神图 / 老猴子契约">
+          <div class="thumb-wrap" onclick="openLightbox('05_yingshentu_portraits/black-myth-wukong-music-library.png', '影神图/鉴赏列表横向画廊版式', '适用于案例库/卷二多方音轨界面参考')">
+            <img loading="lazy" class="thumb" src="05_yingshentu_portraits/black-myth-wukong-music-library.png" alt="影神图/鉴赏列表横向画廊版式" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">影神图/鉴赏列表横向画廊版式</h3>
+            <p class="card-desc">适用于案例库/卷二多方音轨界面参考</p>
+            <div class="card-meta"><code>05_yingshentu_portraits/black-myth-wukong-music-library.png</code></div>
+          </div>
+        </article></div>
+    </section>
+    <section class="sec" id="sec-06_six_chapters_scrolls" data-sec="06_six_chapters_scrolls">
+      <div class="sec-head">
+        <div>
+          <span class="seal">六大场景 / 章末画卷 / 肃穆时刻</span>
+          <h2>六、六回章末可交互画卷、六大场景色调与「肃穆时刻」过场</h2>
+          <p class="sec-map">对应需求：六卷场景界面色调（黑云/风沙/霜白/蛛网/火焰/晚霞）；特色组件③章末可交互画卷；④「肃穆时刻」30秒无台词静思过场；以及M4多主体评价结算与通关横幅。</p>
+        </div>
+        <span class="sec-count">20 项素材</span>
+      </div>
+      <div class="grid">
+        <article class="card" data-search="【核心必看】章末可交互画卷实机ui 微斜展开的绫罗裱边长卷 + 底部「上一卷/行囊/下一卷/视角/缩放」极简控制条 chapter_end_interactive_scroll_ui.png 六大场景 / 章末画卷 / 肃穆时刻">
+          <div class="thumb-wrap" onclick="openLightbox('06_six_chapters_scrolls/chapter_end_interactive_scroll_ui.png', '【核心必看】章末可交互画卷实机UI', '微斜展开的绫罗裱边长卷 + 底部「上一卷/行囊/下一卷/视角/缩放」极简控制条')">
+            <img loading="lazy" class="thumb" src="06_six_chapters_scrolls/chapter_end_interactive_scroll_ui.png" alt="【核心必看】章末可交互画卷实机UI" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">【核心必看】章末可交互画卷实机UI</h3>
+            <p class="card-desc">微斜展开的绫罗裱边长卷 + 底部「上一卷/行囊/下一卷/视角/缩放」极简控制条</p>
+            <div class="card-meta"><code>06_six_chapters_scrolls/chapter_end_interactive_scroll_ui.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="章末结算古铜金圆盘 斑驳铜金圆环+三花聚顶内纹+单一细进度条+灵光点/灵蕴结算（可结合m4四维雷达图） black-myth-wukong-chapter-complete.png 六大场景 / 章末画卷 / 肃穆时刻">
+          <div class="thumb-wrap" onclick="openLightbox('06_six_chapters_scrolls/black-myth-wukong-chapter-complete.png', '章末结算古铜金圆盘', '斑驳铜金圆环+三花聚顶内纹+单一细进度条+灵光点/灵蕴结算（可结合M4四维雷达图）')">
+            <img loading="lazy" class="thumb" src="06_six_chapters_scrolls/black-myth-wukong-chapter-complete.png" alt="章末结算古铜金圆盘" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">章末结算古铜金圆盘</h3>
+            <p class="card-desc">斑驳铜金圆环+三花聚顶内纹+单一细进度条+灵光点/灵蕴结算（可结合M4四维雷达图）</p>
+            <div class="card-meta"><code>06_six_chapters_scrolls/black-myth-wukong-chapter-complete.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="章末奖励/徽章发放页 暗化壁画底+方格徽章列+诗句评语+底部翻页点 chapter_complete_rewards_panel.png 六大场景 / 章末画卷 / 肃穆时刻">
+          <div class="thumb-wrap" onclick="openLightbox('06_six_chapters_scrolls/chapter_complete_rewards_panel.png', '章末奖励/徽章发放页', '暗化壁画底+方格徽章列+诗句评语+底部翻页点')">
+            <img loading="lazy" class="thumb" src="06_six_chapters_scrolls/chapter_complete_rewards_panel.png" alt="章末奖励/徽章发放页" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">章末奖励/徽章发放页</h3>
+            <p class="card-desc">暗化壁画底+方格徽章列+诗句评语+底部翻页点</p>
+            <div class="card-meta"><code>06_six_chapters_scrolls/chapter_complete_rewards_panel.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="通关/听证胜出「得勝」水墨朱砂印横幅 左右狂草「得勝」+居中朱砂方印+细金渐隐横线 victory_banner_ink_desheng_seal.png 六大场景 / 章末画卷 / 肃穆时刻">
+          <div class="thumb-wrap" onclick="openLightbox('06_six_chapters_scrolls/victory_banner_ink_desheng_seal.png', '通关/听证胜出「得勝」水墨朱砂印横幅', '左右狂草「得勝」+居中朱砂方印+细金渐隐横线')">
+            <img loading="lazy" class="thumb" src="06_six_chapters_scrolls/victory_banner_ink_desheng_seal.png" alt="通关/听证胜出「得勝」水墨朱砂印横幅" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">通关/听证胜出「得勝」水墨朱砂印横幅</h3>
+            <p class="card-desc">左右狂草「得勝」+居中朱砂方印+细金渐隐横线</p>
+            <div class="card-meta"><code>06_six_chapters_scrolls/victory_banner_ink_desheng_seal.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="解锁新本事/能力菱形宣纸仪式弹窗 白玉菱形框+对称墨云焰纹+墨条标题 unlock_modal_spell_diamond.png 六大场景 / 章末画卷 / 肃穆时刻">
+          <div class="thumb-wrap" onclick="openLightbox('06_six_chapters_scrolls/unlock_modal_spell_diamond.png', '解锁新本事/能力菱形宣纸仪式弹窗', '白玉菱形框+对称墨云焰纹+墨条标题')">
+            <img loading="lazy" class="thumb" src="06_six_chapters_scrolls/unlock_modal_spell_diamond.png" alt="解锁新本事/能力菱形宣纸仪式弹窗" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">解锁新本事/能力菱形宣纸仪式弹窗</h3>
+            <p class="card-desc">白玉菱形框+对称墨云焰纹+墨条标题</p>
+            <div class="card-meta"><code>06_six_chapters_scrolls/unlock_modal_spell_diamond.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="解锁新法器六边形宣纸仪式弹窗 六边形框+对称墨云焰纹，适合ai法器解锁提示 unlock_modal_vessel_hexagon.png 六大场景 / 章末画卷 / 肃穆时刻">
+          <div class="thumb-wrap" onclick="openLightbox('06_six_chapters_scrolls/unlock_modal_vessel_hexagon.png', '解锁新法器六边形宣纸仪式弹窗', '六边形框+对称墨云焰纹，适合AI法器解锁提示')">
+            <img loading="lazy" class="thumb" src="06_six_chapters_scrolls/unlock_modal_vessel_hexagon.png" alt="解锁新法器六边形宣纸仪式弹窗" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">解锁新法器六边形宣纸仪式弹窗</h3>
+            <p class="card-desc">六边形框+对称墨云焰纹，适合AI法器解锁提示</p>
+            <div class="card-meta"><code>06_six_chapters_scrolls/unlock_modal_vessel_hexagon.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="解锁神通仪式弹窗（定身法） 暗焦背景+居中六边形白玉印章+简洁一句评语 black-myth-wukong-celebration.png 六大场景 / 章末画卷 / 肃穆时刻">
+          <div class="thumb-wrap" onclick="openLightbox('06_six_chapters_scrolls/black-myth-wukong-celebration.png', '解锁神通仪式弹窗（定身法）', '暗焦背景+居中六边形白玉印章+简洁一句评语')">
+            <img loading="lazy" class="thumb" src="06_six_chapters_scrolls/black-myth-wukong-celebration.png" alt="解锁神通仪式弹窗（定身法）" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">解锁神通仪式弹窗（定身法）</h3>
+            <p class="card-desc">暗焦背景+居中六边形白玉印章+简洁一句评语</p>
+            <div class="card-meta"><code>06_six_chapters_scrolls/black-myth-wukong-celebration.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="章节过场黑屏标 极简章节切换留白 black-myth-wukong-chapter.png 六大场景 / 章末画卷 / 肃穆时刻">
+          <div class="thumb-wrap" onclick="openLightbox('06_six_chapters_scrolls/black-myth-wukong-chapter.png', '章节过场黑屏标', '极简章节切换留白')">
+            <img loading="lazy" class="thumb" src="06_six_chapters_scrolls/black-myth-wukong-chapter.png" alt="章节过场黑屏标" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">章节过场黑屏标</h3>
+            <p class="card-desc">极简章节切换留白</p>
+            <div class="card-meta"><code>06_six_chapters_scrolls/black-myth-wukong-chapter.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="第一回画卷《火照黑云》4k原画 对应卷一「五洲观澜」：黑云散尽、金焰破雾 scroll_ch1_火照黑云.jpg 六大场景 / 章末画卷 / 肃穆时刻">
+          <div class="thumb-wrap" onclick="openLightbox('06_six_chapters_scrolls/scroll_ch1_火照黑云.jpg', '第一回画卷《火照黑云》4K原画', '对应卷一「五洲观澜」：黑云散尽、金焰破雾')">
+            <img loading="lazy" class="thumb" src="06_six_chapters_scrolls/scroll_ch1_火照黑云.jpg" alt="第一回画卷《火照黑云》4K原画" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">第一回画卷《火照黑云》4K原画</h3>
+            <p class="card-desc">对应卷一「五洲观澜」：黑云散尽、金焰破雾</p>
+            <div class="card-meta"><code>06_six_chapters_scrolls/scroll_ch1_火照黑云.jpg</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="第二回画卷《风起黄昏》4k原画 对应卷二「守望归途」：黄土风沙、兼听明辨 scroll_ch2_风起黄昏.jpg 六大场景 / 章末画卷 / 肃穆时刻">
+          <div class="thumb-wrap" onclick="openLightbox('06_six_chapters_scrolls/scroll_ch2_风起黄昏.jpg', '第二回画卷《风起黄昏》4K原画', '对应卷二「守望归途」：黄土风沙、兼听明辨')">
+            <img loading="lazy" class="thumb" src="06_six_chapters_scrolls/scroll_ch2_风起黄昏.jpg" alt="第二回画卷《风起黄昏》4K原画" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">第二回画卷《风起黄昏》4K原画</h3>
+            <p class="card-desc">对应卷二「守望归途」：黄土风沙、兼听明辨</p>
+            <div class="card-meta"><code>06_six_chapters_scrolls/scroll_ch2_风起黄昏.jpg</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="第三回画卷《夜生白露》4k原画 对应卷三「智行合一」：霜白冷峻、照妖辨真 scroll_ch3_夜生白露.jpg 六大场景 / 章末画卷 / 肃穆时刻">
+          <div class="thumb-wrap" onclick="openLightbox('06_six_chapters_scrolls/scroll_ch3_夜生白露.jpg', '第三回画卷《夜生白露》4K原画', '对应卷三「智行合一」：霜白冷峻、照妖辨真')">
+            <img loading="lazy" class="thumb" src="06_six_chapters_scrolls/scroll_ch3_夜生白露.jpg" alt="第三回画卷《夜生白露》4K原画" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">第三回画卷《夜生白露》4K原画</h3>
+            <p class="card-desc">对应卷三「智行合一」：霜白冷峻、照妖辨真</p>
+            <div class="card-meta"><code>06_six_chapters_scrolls/scroll_ch3_夜生白露.jpg</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="第四回画卷《曲度紫鸳》4k原画 对应卷四「把脉通衢」：盘丝蛛网、织网路脉 scroll_ch4_曲度紫鸳.jpg 六大场景 / 章末画卷 / 肃穆时刻">
+          <div class="thumb-wrap" onclick="openLightbox('06_six_chapters_scrolls/scroll_ch4_曲度紫鸳.jpg', '第四回画卷《曲度紫鸳》4K原画', '对应卷四「把脉通衢」：盘丝蛛网、织网路脉')">
+            <img loading="lazy" class="thumb" src="06_six_chapters_scrolls/scroll_ch4_曲度紫鸳.jpg" alt="第四回画卷《曲度紫鸳》4K原画" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">第四回画卷《曲度紫鸳》4K原画</h3>
+            <p class="card-desc">对应卷四「把脉通衢」：盘丝蛛网、织网路脉</p>
+            <div class="card-meta"><code>06_six_chapters_scrolls/scroll_ch4_曲度紫鸳.jpg</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="第五回画卷《日落红尘》4k原画 对应卷五「鉴往知来」：暗红熔岩、数据洪流 scroll_ch5_日落红尘.jpg 六大场景 / 章末画卷 / 肃穆时刻">
+          <div class="thumb-wrap" onclick="openLightbox('06_six_chapters_scrolls/scroll_ch5_日落红尘.jpg', '第五回画卷《日落红尘》4K原画', '对应卷五「鉴往知来」：暗红熔岩、数据洪流')">
+            <img loading="lazy" class="thumb" src="06_six_chapters_scrolls/scroll_ch5_日落红尘.jpg" alt="第五回画卷《日落红尘》4K原画" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">第五回画卷《日落红尘》4K原画</h3>
+            <p class="card-desc">对应卷五「鉴往知来」：暗红熔岩、数据洪流</p>
+            <div class="card-meta"><code>06_six_chapters_scrolls/scroll_ch5_日落红尘.jpg</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="第六回画卷《未竟》4k原画 对应卷六「审患护安」：晚霞苍茫、听证终局 scroll_ch6_未竟.jpg 六大场景 / 章末画卷 / 肃穆时刻">
+          <div class="thumb-wrap" onclick="openLightbox('06_six_chapters_scrolls/scroll_ch6_未竟.jpg', '第六回画卷《未竟》4K原画', '对应卷六「审患护安」：晚霞苍茫、听证终局')">
+            <img loading="lazy" class="thumb" src="06_six_chapters_scrolls/scroll_ch6_未竟.jpg" alt="第六回画卷《未竟》4K原画" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">第六回画卷《未竟》4K原画</h3>
+            <p class="card-desc">对应卷六「审患护安」：晚霞苍茫、听证终局</p>
+            <div class="card-meta"><code>06_six_chapters_scrolls/scroll_ch6_未竟.jpg</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="前尘影事过场①《看见》 「肃穆时刻」章末静思美学参考：国风二维手绘质感 cutscene_ch1_看见.png 六大场景 / 章末画卷 / 肃穆时刻">
+          <div class="thumb-wrap" onclick="openLightbox('06_six_chapters_scrolls/cutscene_ch1_看见.png', '前尘影事过场①《看见》', '「肃穆时刻」章末静思美学参考：国风二维手绘质感')">
+            <img loading="lazy" class="thumb" src="06_six_chapters_scrolls/cutscene_ch1_看见.png" alt="前尘影事过场①《看见》" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">前尘影事过场①《看见》</h3>
+            <p class="card-desc">「肃穆时刻」章末静思美学参考：国风二维手绘质感</p>
+            <div class="card-meta"><code>06_six_chapters_scrolls/cutscene_ch1_看见.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="前尘影事过场②《聋》 定格偶动画/陕北说书式叙事静思感 cutscene_ch2_聋.png 六大场景 / 章末画卷 / 肃穆时刻">
+          <div class="thumb-wrap" onclick="openLightbox('06_six_chapters_scrolls/cutscene_ch2_聋.png', '前尘影事过场②《聋》', '定格偶动画/陕北说书式叙事静思感')">
+            <img loading="lazy" class="thumb" src="06_six_chapters_scrolls/cutscene_ch2_聋.png" alt="前尘影事过场②《聋》" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">前尘影事过场②《聋》</h3>
+            <p class="card-desc">定格偶动画/陕北说书式叙事静思感</p>
+            <div class="card-meta"><code>06_six_chapters_scrolls/cutscene_ch2_聋.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="前尘影事过场③《屁》 工笔水墨长卷式思辨静默 cutscene_ch3_屁.png 六大场景 / 章末画卷 / 肃穆时刻">
+          <div class="thumb-wrap" onclick="openLightbox('06_six_chapters_scrolls/cutscene_ch3_屁.png', '前尘影事过场③《屁》', '工笔水墨长卷式思辨静默')">
+            <img loading="lazy" class="thumb" src="06_six_chapters_scrolls/cutscene_ch3_屁.png" alt="前尘影事过场③《屁》" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">前尘影事过场③《屁》</h3>
+            <p class="card-desc">工笔水墨长卷式思辨静默</p>
+            <div class="card-meta"><code>06_six_chapters_scrolls/cutscene_ch3_屁.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="前尘影事过场④《勿听》 极简留白与冷暖反差情绪张力 cutscene_ch4_勿听.png 六大场景 / 章末画卷 / 肃穆时刻">
+          <div class="thumb-wrap" onclick="openLightbox('06_six_chapters_scrolls/cutscene_ch4_勿听.png', '前尘影事过场④《勿听》', '极简留白与冷暖反差情绪张力')">
+            <img loading="lazy" class="thumb" src="06_six_chapters_scrolls/cutscene_ch4_勿听.png" alt="前尘影事过场④《勿听》" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">前尘影事过场④《勿听》</h3>
+            <p class="card-desc">极简留白与冷暖反差情绪张力</p>
+            <div class="card-meta"><code>06_six_chapters_scrolls/cutscene_ch4_勿听.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="前尘影事过场⑤《不由己》 悲剧宿命与工程伦理反思氛围 cutscene_ch5_不由己.png 六大场景 / 章末画卷 / 肃穆时刻">
+          <div class="thumb-wrap" onclick="openLightbox('06_six_chapters_scrolls/cutscene_ch5_不由己.png', '前尘影事过场⑤《不由己》', '悲剧宿命与工程伦理反思氛围')">
+            <img loading="lazy" class="thumb" src="06_six_chapters_scrolls/cutscene_ch5_不由己.png" alt="前尘影事过场⑤《不由己》" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">前尘影事过场⑤《不由己》</h3>
+            <p class="card-desc">悲剧宿命与工程伦理反思氛围</p>
+            <div class="card-meta"><code>06_six_chapters_scrolls/cutscene_ch5_不由己.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="前尘影事过场⑥《未竟》 留白未竟——呼应「零死亡愿景永不封顶」 cutscene_ch6_未竟.png 六大场景 / 章末画卷 / 肃穆时刻">
+          <div class="thumb-wrap" onclick="openLightbox('06_six_chapters_scrolls/cutscene_ch6_未竟.png', '前尘影事过场⑥《未竟》', '留白未竟——呼应「零死亡愿景永不封顶」')">
+            <img loading="lazy" class="thumb" src="06_six_chapters_scrolls/cutscene_ch6_未竟.png" alt="前尘影事过场⑥《未竟》" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">前尘影事过场⑥《未竟》</h3>
+            <p class="card-desc">留白未竟——呼应「零死亡愿景永不封顶」</p>
+            <div class="card-meta"><code>06_six_chapters_scrolls/cutscene_ch6_未竟.png</code></div>
+          </div>
+        </article></div>
+    </section>
+    <section class="sec" id="sec-07_meditation_spellbinder" data-sec="07_meditation_spellbinder">
+      <div class="sec-head">
+        <div>
+          <span class="seal">M7三重留白 / 无AI空间</span>
+          <h2>七、三重留白（打坐蒲团）与无AI空间（禁字法）</h2>
+          <p class="sec-map">对应需求：①时间留白「打坐点」（全屏雪景/山巅静默、AI熄屏、倒计时独立思考）；④无AI空间「禁字诀」（借用游戏「禁字法」，封禁全部AI工具、只凭真本事）。</p>
+        </div>
+        <span class="sec-count">7 项素材</span>
+      </div>
+      <div class="grid">
+        <article class="card" data-search="【时间留白】浮屠界冰崖底·雪景打坐蒲团（4k） 冰崖、枯树、雪地蒲团、远方两点微烛——零ui全屏雪景静默的完美原型！ meditation_snow_futujie.png m7三重留白 / 无ai空间">
+          <div class="thumb-wrap" onclick="openLightbox('07_meditation_spellbinder/meditation_snow_futujie.png', '【时间留白】浮屠界冰崖底·雪景打坐蒲团（4K）', '冰崖、枯树、雪地蒲团、远方两点微烛——零UI全屏雪景静默的完美原型！')">
+            <img loading="lazy" class="thumb" src="07_meditation_spellbinder/meditation_snow_futujie.png" alt="【时间留白】浮屠界冰崖底·雪景打坐蒲团（4K）" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">【时间留白】浮屠界冰崖底·雪景打坐蒲团（4K）</h3>
+            <p class="card-desc">冰崖、枯树、雪地蒲团、远方两点微烛——零UI全屏雪景静默的完美原型！</p>
+            <div class="card-meta"><code>07_meditation_spellbinder/meditation_snow_futujie.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="【时间留白】一念壁石道旁·山巅悬崖打坐（4k） 云海山巅蒲团，极高视野留白 meditation_cliff_yinianbi.png m7三重留白 / 无ai空间">
+          <div class="thumb-wrap" onclick="openLightbox('07_meditation_spellbinder/meditation_cliff_yinianbi.png', '【时间留白】一念壁石道旁·山巅悬崖打坐（4K）', '云海山巅蒲团，极高视野留白')">
+            <img loading="lazy" class="thumb" src="07_meditation_spellbinder/meditation_cliff_yinianbi.png" alt="【时间留白】一念壁石道旁·山巅悬崖打坐（4K）" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">【时间留白】一念壁石道旁·山巅悬崖打坐（4K）</h3>
+            <p class="card-desc">云海山巅蒲团，极高视野留白</p>
+            <div class="card-meta"><code>07_meditation_spellbinder/meditation_cliff_yinianbi.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="【时间留白】枕石坪枯松下·风沙枯松打坐（4k） 枯松奇石蒲团，适合卷二风沙章节打坐点 meditation_pine_zhenshiping.png m7三重留白 / 无ai空间">
+          <div class="thumb-wrap" onclick="openLightbox('07_meditation_spellbinder/meditation_pine_zhenshiping.png', '【时间留白】枕石坪枯松下·风沙枯松打坐（4K）', '枯松奇石蒲团，适合卷二风沙章节打坐点')">
+            <img loading="lazy" class="thumb" src="07_meditation_spellbinder/meditation_pine_zhenshiping.png" alt="【时间留白】枕石坪枯松下·风沙枯松打坐（4K）" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">【时间留白】枕石坪枯松下·风沙枯松打坐（4K）</h3>
+            <p class="card-desc">枯松奇石蒲团，适合卷二风沙章节打坐点</p>
+            <div class="card-meta"><code>07_meditation_spellbinder/meditation_pine_zhenshiping.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="【时间留白】戒语廊佛像前·古刹打坐（4k） 「戒语」二字暗合静默独立思考、禁用ai对话！ meditation_temple_jieyulang.png m7三重留白 / 无ai空间">
+          <div class="thumb-wrap" onclick="openLightbox('07_meditation_spellbinder/meditation_temple_jieyulang.png', '【时间留白】戒语廊佛像前·古刹打坐（4K）', '「戒语」二字暗合静默独立思考、禁用AI对话！')">
+            <img loading="lazy" class="thumb" src="07_meditation_spellbinder/meditation_temple_jieyulang.png" alt="【时间留白】戒语廊佛像前·古刹打坐（4K）" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">【时间留白】戒语廊佛像前·古刹打坐（4K）</h3>
+            <p class="card-desc">「戒语」二字暗合静默独立思考、禁用AI对话！</p>
+            <div class="card-meta"><code>07_meditation_spellbinder/meditation_temple_jieyulang.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="成就图标：入定蒲团五十五难 打坐完成徽章图标参考 achievement_meditation.jpg m7三重留白 / 无ai空间">
+          <div class="thumb-wrap" onclick="openLightbox('07_meditation_spellbinder/achievement_meditation.jpg', '成就图标：入定蒲团五十五难', '打坐完成徽章图标参考')">
+            <img loading="lazy" class="thumb" src="07_meditation_spellbinder/achievement_meditation.jpg" alt="成就图标：入定蒲团五十五难" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">成就图标：入定蒲团五十五难</h3>
+            <p class="card-desc">打坐完成徽章图标参考</p>
+            <div class="card-meta"><code>07_meditation_spellbinder/achievement_meditation.jpg</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="【无ai空间】中文「禁字法」符文与经络技能树 顶部「禁字法」标题+菱形分隔线+封印符文图标+如意云头纹节点+灵光点金珠！ jinzifa_skill_tree_cn.png m7三重留白 / 无ai空间">
+          <div class="thumb-wrap" onclick="openLightbox('07_meditation_spellbinder/jinzifa_skill_tree_cn.png', '【无AI空间】中文「禁字法」符文与经络技能树', '顶部「禁字法」标题+菱形分隔线+封印符文图标+如意云头纹节点+灵光点金珠！')">
+            <img loading="lazy" class="thumb" src="07_meditation_spellbinder/jinzifa_skill_tree_cn.png" alt="【无AI空间】中文「禁字法」符文与经络技能树" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">【无AI空间】中文「禁字法」符文与经络技能树</h3>
+            <p class="card-desc">顶部「禁字法」标题+菱形分隔线+封印符文图标+如意云头纹节点+灵光点金珠！</p>
+            <div class="card-meta"><code>07_meditation_spellbinder/jinzifa_skill_tree_cn.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="「禁字法」原版中文释义面板 「耗尽法力拍下禁字，所有法术无法施展」——无ai空间密室关卡的直译母本 jinzifa_desc_cn.png m7三重留白 / 无ai空间">
+          <div class="thumb-wrap" onclick="openLightbox('07_meditation_spellbinder/jinzifa_desc_cn.png', '「禁字法」原版中文释义面板', '「耗尽法力拍下禁字，所有法术无法施展」——无AI空间密室关卡的直译母本')">
+            <img loading="lazy" class="thumb" src="07_meditation_spellbinder/jinzifa_desc_cn.png" alt="「禁字法」原版中文释义面板" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">「禁字法」原版中文释义面板</h3>
+            <p class="card-desc">「耗尽法力拍下禁字，所有法术无法施展」——无AI空间密室关卡的直译母本</p>
+            <div class="card-meta"><code>07_meditation_spellbinder/jinzifa_desc_cn.png</code></div>
+          </div>
+        </article></div>
+    </section>
+    <section class="sec" id="sec-08_ui_ornaments_icons" data-sec="08_ui_ornaments_icons">
+      <div class="sec-head">
+        <div>
+          <span class="seal">可直接复用的元素原型</span>
+          <h2>八、原版拆包 UI 装饰件、边框、分隔符与基础图标</h2>
+          <p class="sec-map">对应需求：暗漆质感古文框、两线抱圆分隔符、左右祥云/细线分隔符、淡金装备底框、三项基础资源图标与菱形列表锚点。</p>
+        </div>
+        <span class="sec-count">14 项素材</span>
+      </div>
+      <div class="grid">
+        <article class="card" data-search="原版古文/诗句框装饰底图 适合项目任务书、影神图判词、老猴子契约框 ui_ancient_text_frame.png 可直接复用的元素原型">
+          <div class="thumb-wrap" onclick="openLightbox('08_ui_ornaments_icons/ui_ancient_text_frame.png', '原版古文/诗句框装饰底图', '适合项目任务书、影神图判词、老猴子契约框')">
+            <img loading="lazy" class="thumb icon-fit" src="08_ui_ornaments_icons/ui_ancient_text_frame.png" alt="原版古文/诗句框装饰底图" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">原版古文/诗句框装饰底图</h3>
+            <p class="card-desc">适合项目任务书、影神图判词、老猴子契约框</p>
+            <div class="card-meta"><code>08_ui_ornaments_icons/ui_ancient_text_frame.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="原版分界符（两线抱圆） 用于标题下方与模块之间的中式细线分隔 ui_divider_circle.png 可直接复用的元素原型">
+          <div class="thumb-wrap" onclick="openLightbox('08_ui_ornaments_icons/ui_divider_circle.png', '原版分界符（两线抱圆）', '用于标题下方与模块之间的中式细线分隔')">
+            <img loading="lazy" class="thumb icon-fit" src="08_ui_ornaments_icons/ui_divider_circle.png" alt="原版分界符（两线抱圆）" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">原版分界符（两线抱圆）</h3>
+            <p class="card-desc">用于标题下方与模块之间的中式细线分隔</p>
+            <div class="card-meta"><code>08_ui_ornaments_icons/ui_divider_circle.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="原版左侧细线分隔装饰 用于标题对称修饰 ui_divider_left.png 可直接复用的元素原型">
+          <div class="thumb-wrap" onclick="openLightbox('08_ui_ornaments_icons/ui_divider_left.png', '原版左侧细线分隔装饰', '用于标题对称修饰')">
+            <img loading="lazy" class="thumb icon-fit" src="08_ui_ornaments_icons/ui_divider_left.png" alt="原版左侧细线分隔装饰" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">原版左侧细线分隔装饰</h3>
+            <p class="card-desc">用于标题对称修饰</p>
+            <div class="card-meta"><code>08_ui_ornaments_icons/ui_divider_left.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="原版右侧细线分隔装饰 用于标题对称修饰 ui_divider_right.png 可直接复用的元素原型">
+          <div class="thumb-wrap" onclick="openLightbox('08_ui_ornaments_icons/ui_divider_right.png', '原版右侧细线分隔装饰', '用于标题对称修饰')">
+            <img loading="lazy" class="thumb icon-fit" src="08_ui_ornaments_icons/ui_divider_right.png" alt="原版右侧细线分隔装饰" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">原版右侧细线分隔装饰</h3>
+            <p class="card-desc">用于标题对称修饰</p>
+            <div class="card-meta"><code>08_ui_ornaments_icons/ui_divider_right.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="神珍（淡金）品质卡片底纹 适合首席审计师/通关徽章底板 ui_equip_bg_gold.png 可直接复用的元素原型">
+          <div class="thumb-wrap" onclick="openLightbox('08_ui_ornaments_icons/ui_equip_bg_gold.png', '神珍（淡金）品质卡片底纹', '适合首席审计师/通关徽章底板')">
+            <img loading="lazy" class="thumb icon-fit" src="08_ui_ornaments_icons/ui_equip_bg_gold.png" alt="神珍（淡金）品质卡片底纹" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">神珍（淡金）品质卡片底纹</h3>
+            <p class="card-desc">适合首席审计师/通关徽章底板</p>
+            <div class="card-meta"><code>08_ui_ornaments_icons/ui_equip_bg_gold.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="神珍品质底部极细金边条 克制品质识别条（不抢视觉） ui_equip_bar_gold.png 可直接复用的元素原型">
+          <div class="thumb-wrap" onclick="openLightbox('08_ui_ornaments_icons/ui_equip_bar_gold.png', '神珍品质底部极细金边条', '克制品质识别条（不抢视觉）')">
+            <img loading="lazy" class="thumb icon-fit" src="08_ui_ornaments_icons/ui_equip_bar_gold.png" alt="神珍品质底部极细金边条" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">神珍品质底部极细金边条</h3>
+            <p class="card-desc">克制品质识别条（不抢视觉）</p>
+            <div class="card-meta"><code>08_ui_ornaments_icons/ui_equip_bar_gold.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="白色书法logo标 行草+衬线双字标排版参考 ui_logo_white.png 可直接复用的元素原型">
+          <div class="thumb-wrap" onclick="openLightbox('08_ui_ornaments_icons/ui_logo_white.png', '白色书法Logo标', '行草+衬线双字标排版参考')">
+            <img loading="lazy" class="thumb icon-fit" src="08_ui_ornaments_icons/ui_logo_white.png" alt="白色书法Logo标" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">白色书法Logo标</h3>
+            <p class="card-desc">行草+衬线双字标排版参考</p>
+            <div class="card-meta"><code>08_ui_ornaments_icons/ui_logo_white.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="游戏主logo参考 书法字+印章比例关系 black-myth-wukong-logo.png 可直接复用的元素原型">
+          <div class="thumb-wrap" onclick="openLightbox('08_ui_ornaments_icons/black-myth-wukong-logo.png', '游戏主Logo参考', '书法字+印章比例关系')">
+            <img loading="lazy" class="thumb icon-fit" src="08_ui_ornaments_icons/black-myth-wukong-logo.png" alt="游戏主Logo参考" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">游戏主Logo参考</h3>
+            <p class="card-desc">书法字+印章比例关系</p>
+            <div class="card-meta"><code>08_ui_ornaments_icons/black-myth-wukong-logo.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="灵蕴图标（莲花火焰纹） 可转译成长值/安全贡献值图标 icon_will_lingyun.png 可直接复用的元素原型">
+          <div class="thumb-wrap" onclick="openLightbox('08_ui_ornaments_icons/icon_will_lingyun.png', '灵蕴图标（莲花火焰纹）', '可转译成长值/安全贡献值图标')">
+            <img loading="lazy" class="thumb icon-fit" src="08_ui_ornaments_icons/icon_will_lingyun.png" alt="灵蕴图标（莲花火焰纹）" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">灵蕴图标（莲花火焰纹）</h3>
+            <p class="card-desc">可转译成长值/安全贡献值图标</p>
+            <div class="card-meta"><code>08_ui_ornaments_icons/icon_will_lingyun.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="生命图标 可转译研学值/状态指标图标 icon_hp.png 可直接复用的元素原型">
+          <div class="thumb-wrap" onclick="openLightbox('08_ui_ornaments_icons/icon_hp.png', '生命图标', '可转译研学值/状态指标图标')">
+            <img loading="lazy" class="thumb icon-fit" src="08_ui_ornaments_icons/icon_hp.png" alt="生命图标" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">生命图标</h3>
+            <p class="card-desc">可转译研学值/状态指标图标</p>
+            <div class="card-meta"><code>08_ui_ornaments_icons/icon_hp.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="法力图标（祥云气纹） 可转译思辨值图标 icon_mana.png 可直接复用的元素原型">
+          <div class="thumb-wrap" onclick="openLightbox('08_ui_ornaments_icons/icon_mana.png', '法力图标（祥云气纹）', '可转译思辨值图标')">
+            <img loading="lazy" class="thumb icon-fit" src="08_ui_ornaments_icons/icon_mana.png" alt="法力图标（祥云气纹）" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">法力图标（祥云气纹）</h3>
+            <p class="card-desc">可转译思辨值图标</p>
+            <div class="card-meta"><code>08_ui_ornaments_icons/icon_mana.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="气力图标（闪电势纹） 可转译心力值图标 icon_stamina.png 可直接复用的元素原型">
+          <div class="thumb-wrap" onclick="openLightbox('08_ui_ornaments_icons/icon_stamina.png', '气力图标（闪电势纹）', '可转译心力值图标')">
+            <img loading="lazy" class="thumb icon-fit" src="08_ui_ornaments_icons/icon_stamina.png" alt="气力图标（闪电势纹）" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">气力图标（闪电势纹）</h3>
+            <p class="card-desc">可转译心力值图标</p>
+            <div class="card-meta"><code>08_ui_ornaments_icons/icon_stamina.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="法术图标 可转译ai法器库总图标 icon_spell.png 可直接复用的元素原型">
+          <div class="thumb-wrap" onclick="openLightbox('08_ui_ornaments_icons/icon_spell.png', '法术图标', '可转译AI法器库总图标')">
+            <img loading="lazy" class="thumb icon-fit" src="08_ui_ornaments_icons/icon_spell.png" alt="法术图标" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">法术图标</h3>
+            <p class="card-desc">可转译AI法器库总图标</p>
+            <div class="card-meta"><code>08_ui_ornaments_icons/icon_spell.png</code></div>
+          </div>
+        </article>
+        <article class="card" data-search="原版列表菱形锚点 用于菜单与工作单条目起首小标 icon_diamond_bullet.png 可直接复用的元素原型">
+          <div class="thumb-wrap" onclick="openLightbox('08_ui_ornaments_icons/icon_diamond_bullet.png', '原版列表菱形锚点', '用于菜单与工作单条目起首小标')">
+            <img loading="lazy" class="thumb icon-fit" src="08_ui_ornaments_icons/icon_diamond_bullet.png" alt="原版列表菱形锚点" />
+            <span class="zoom-hint">点击放大</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">原版列表菱形锚点</h3>
+            <p class="card-desc">用于菜单与工作单条目起首小标</p>
+            <div class="card-meta"><code>08_ui_ornaments_icons/icon_diamond_bullet.png</code></div>
+          </div>
+        </article></div>
+    </section></main>
+
+<div class="lb" id="lb" onclick="if(event.target===this) closeLightbox()">
+  <button class="lb-close" onclick="closeLightbox()">关闭 (ESC)</button>
+  <img id="lb-img" src="" alt="" />
+  <div class="lb-info">
+    <div class="lb-title" id="lb-title"></div>
+    <div class="lb-desc" id="lb-desc"></div>
+  </div>
+</div>
+
+<script>
+  let activeSec = 'all';
+  function filterSection(id) {
+    activeSec = id;
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.target === id));
+    applySearch();
+  }
+  function applySearch() {
+    const q = document.getElementById('q').value.trim().toLowerCase();
+    document.querySelectorAll('.sec').forEach(sec => {
+      const secMatch = activeSec === 'all' || sec.dataset.sec === activeSec;
+      let visible = 0;
+      sec.querySelectorAll('.card').forEach(c => {
+        const show = secMatch && (!q || c.dataset.search.includes(q));
+        c.style.display = show ? '' : 'none';
+        if (show) visible++;
+      });
+      sec.style.display = visible > 0 ? '' : 'none';
+    });
+  }
+  function openLightbox(src, title, desc) {
+    document.getElementById('lb-img').src = src;
+    document.getElementById('lb-title').textContent = title;
+    document.getElementById('lb-desc').textContent = desc + '  [' + src + ']';
+    document.getElementById('lb').classList.add('open');
+  }
+  function closeLightbox() { document.getElementById('lb').classList.remove('open'); }
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeLightbox(); });
+</script>
+</body>
+</html>

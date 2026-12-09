@@ -1,0 +1,845 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>道安书院 · 教师教学与平台治理工作台</title>
+<style>
+  :root {
+    --paper-bg: #f4efe3;
+    --paper-side: #ebe4d5;
+    --paper-card: #fbf8f1;
+    --paper-hover: #f2ebdc;
+    --ink: #1f1a16;
+    --ink-2: #554c42;
+    --muted: #867b6e;
+    --celadon: #2d5c4e;
+    --celadon-soft: rgba(45, 92, 78, 0.1);
+    --cinnabar: #a83226;
+    --cinnabar-soft: rgba(168, 50, 38, 0.09);
+    --bronze: #8e6c3a;
+    --bronze-soft: rgba(142, 108, 58, 0.11);
+    --line: rgba(31, 26, 22, 0.11);
+    --line-strong: rgba(31, 26, 22, 0.22);
+    --kaiti: "STKaiti", "Kaiti SC", "Songti SC", "STSong", serif;
+    --sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%; background: var(--paper-bg); color: var(--ink);
+    font-family: var(--sans); font-size: 14px; line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+  .tabular { font-variant-numeric: tabular-nums; }
+  .kaiti { font-family: var(--kaiti); letter-spacing: 0.05em; }
+
+  /* 整体书院布局 */
+  .layout { display: grid; grid-template-columns: 244px 1fr; min-height: 100vh; }
+
+  /* 左侧宣纸折页侧栏 */
+  .sidebar {
+    background: var(--paper-side);
+    border-right: 1px solid var(--line);
+    display: flex; flex-direction: column; justify-content: space-between;
+    position: sticky; top: 0; height: 100vh; overflow-y: auto;
+  }
+  .side-brand {
+    padding: 20px 20px 16px;
+    border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; gap: 11px;
+  }
+  .academy-seal {
+    writing-mode: vertical-rl; background: var(--cinnabar); color: #fbf6ef;
+    font-family: var(--kaiti); font-size: 12px; letter-spacing: 2px;
+    padding: 5px 3px; border-radius: 2px;
+  }
+  .side-brand h1 { font-family: var(--kaiti); font-size: 21px; color: var(--ink); font-weight: 600; }
+  .side-brand p { font-size: 11px; color: var(--muted); }
+
+  .side-nav { padding: 14px 12px; flex: 1; }
+  .nav-group-title {
+    font-size: 11px; color: var(--muted); letter-spacing: 0.14em;
+    padding: 12px 10px 6px; font-weight: 600;
+  }
+  .nav-btn {
+    width: 100%; text-align: left; background: transparent; border: none;
+    padding: 9px 12px; margin-bottom: 3px; border-radius: 2px;
+    color: var(--ink-2); font-size: 13.5px; cursor: pointer;
+    display: flex; align-items: center; justify-content: space-between;
+    border-left: 2.5px solid transparent; transition: all 0.15s;
+  }
+  .nav-btn:hover { background: rgba(31,26,22,0.04); color: var(--ink); }
+  .nav-btn.active {
+    background: var(--paper-card); color: var(--celadon); font-weight: 600;
+    border-left-color: var(--celadon);
+    box-shadow: 0 2px 8px rgba(31,26,22,0.05);
+  }
+  .nav-badge {
+    font-size: 11px; padding: 0 6px; border-radius: 2px;
+    background: var(--cinnabar-soft); color: var(--cinnabar); font-weight: 600;
+  }
+  .side-foot {
+    padding: 14px 16px; border-top: 1px solid var(--line);
+    font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 6px;
+  }
+  .side-foot a { color: var(--celadon); text-decoration: none; font-weight: 500; }
+  .side-foot a:hover { text-decoration: underline; }
+
+  /* 右侧工作区 */
+  .workspace {
+    display: flex; flex-direction: column; min-width: 0; position: relative;
+    background: url("assets/academy_paper_wash.png") right bottom / cover no-repeat fixed;
+  }
+  .topbar {
+    position: sticky; top: 0; z-index: 30;
+    height: 58px; padding: 0 28px;
+    background: rgba(246, 242, 232, 0.86); backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  }
+  .ctx-left { display: flex; align-items: center; gap: 12px; }
+  .class-select {
+    background: var(--paper-card); border: 1px solid var(--line-strong);
+    color: var(--ink); padding: 5px 10px; font-size: 13px; border-radius: 2px;
+  }
+  .ctx-right { display: flex; align-items: center; gap: 10px; }
+  .role-pills {
+    display: flex; background: var(--paper-side); padding: 2px; border: 1px solid var(--line);
+  }
+  .role-pill {
+    background: transparent; border: none; padding: 4px 10px; font-size: 12px;
+    color: var(--ink-2); cursor: pointer;
+  }
+  .role-pill.active { background: var(--paper-card); color: var(--celadon); font-weight: 600; }
+
+  .content-legacy-removed { display: none; }
+  .section { display: none; }
+  .section.active { display: block; }
+
+  /* 通用组件 */
+  .sec-head {
+    display: flex; justify-content: space-between; align-items: flex-end; gap: 16px;
+    margin-bottom: 20px; flex-wrap: wrap;
+  }
+  .sec-head h2 { font-family: var(--kaiti); font-size: 26px; color: var(--ink); font-weight: 600; }
+  .sec-sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
+
+  .kpi-row {
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    background: rgba(251, 248, 241, 0.88); backdrop-filter: blur(4px);
+    border-top: 1.5px solid var(--line-strong);
+    border-bottom: 1px solid var(--line); margin-bottom: 24px;
+  }
+  .kpi {
+    padding: 18px 22px; position: relative;
+    border-right: 1px solid var(--line);
+  }
+  .kpi:last-child { border-right: none; }
+  .kpi-label { font-size: 12px; color: var(--muted); letter-spacing: 0.06em; }
+  .kpi-val { font-size: 30px; font-weight: 600; color: var(--ink); margin: 4px 0 2px; }
+  .kpi-note { font-size: 12px; color: var(--ink-2); }
+  .kpi.alert .kpi-val { color: var(--cinnabar); }
+  .kpi.jade .kpi-val { color: var(--celadon); }
+  .kpi.gold .kpi-val { color: var(--bronze); }
+  .academy-wash {
+    position: fixed; right: 0; bottom: 0; width: 460px; height: 320px;
+    pointer-events: none; z-index: 0; opacity: 0.12;
+  }
+  .content { position: relative; z-index: 1; padding: 26px 32px 60px; max-width: 1320px; width: 100%; }
+
+  .card {
+    background: rgba(251, 248, 241, 0.88); backdrop-filter: blur(4px);
+    border: 1px solid var(--line); padding: 20px 22px;
+  }
+  .card-title {
+    font-family: var(--kaiti); font-size: 18px; color: var(--ink); font-weight: 600;
+    margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center;
+  }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-bottom: 18px; }
+  .grid-12 { display: grid; grid-template-columns: 1.25fr 0.75fr; gap: 18px; margin-bottom: 18px; }
+
+  .btn-primary {
+    background: var(--celadon); color: #fbf8f1; border: none;
+    padding: 8px 16px; font-size: 13px; cursor: pointer; border-radius: 2px; font-weight: 500;
+  }
+  .btn-primary:hover { filter: brightness(1.08); }
+  .btn-outline {
+    background: var(--paper-card); color: var(--ink); border: 1px solid var(--line-strong);
+    padding: 7px 14px; font-size: 13px; cursor: pointer; border-radius: 2px;
+  }
+  .btn-outline:hover { border-color: var(--celadon); color: var(--celadon); }
+  .btn-cinnabar {
+    background: var(--cinnabar-soft); color: var(--cinnabar); border: 1px solid rgba(168,50,38,0.35);
+    padding: 7px 14px; font-size: 13px; cursor: pointer; border-radius: 2px; font-weight: 500;
+  }
+  .btn-cinnabar:hover { background: var(--cinnabar); color: #fbf8f1; }
+
+  .pill {
+    display: inline-flex; align-items: center; font-size: 11.5px;
+    padding: 2px 8px; border-radius: 2px; font-weight: 500;
+  }
+  .pill.jade { background: var(--celadon-soft); color: var(--celadon); }
+  .pill.gold { background: var(--bronze-soft); color: var(--bronze); }
+  .pill.red { background: var(--cinnabar-soft); color: var(--cinnabar); }
+  .pill.ink { background: rgba(31,26,22,0.06); color: var(--ink-2); }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th {
+    text-align: left; font-weight: 600; color: var(--muted); font-size: 12px;
+    padding: 10px 12px; border-bottom: 1px solid var(--line-strong);
+    background: rgba(31,26,22,0.02);
+  }
+  td { padding: 11px 12px; border-bottom: 1px solid var(--line); color: var(--ink); vertical-align: middle; }
+  tr:hover td { background: rgba(45,92,78,0.025); }
+
+  .blind-item {
+    padding: 14px 16px; background: var(--paper-bg);
+    border-left: 3px solid var(--cinnabar); margin-bottom: 12px;
+  }
+  .blind-item:last-child { margin-bottom: 0; }
+  .input-box, .textarea-box {
+    width: 100%; background: #fffdf8; border: 1px solid var(--line-strong);
+    padding: 8px 10px; font-size: 13.5px; color: var(--ink); font-family: var(--sans);
+  }
+  .textarea-box { min-height: 76px; resize: vertical; }
+
+  .toast {
+    position: fixed; right: 24px; bottom: 24px; z-index: 80;
+    background: var(--ink); color: #f6f0e4; padding: 12px 18px;
+    border-left: 3px solid var(--celadon); box-shadow: 0 10px 26px rgba(31,26,22,0.22);
+    max-width: 400px; display: none; font-size: 13px;
+  }
+  .toast.show { display: block; }
+
+  @media (max-width: 1040px) {
+    .layout { grid-template-columns: 1fr; }
+    .sidebar { position: static; height: auto; }
+    .kpi-row, .grid-2, .grid-12 { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+  <!-- 左侧宣纸书院导航 -->
+  <aside class="sidebar">
+    <div>
+      <div class="side-brand">
+        <span class="academy-seal">书院</span>
+        <div>
+          <h1>道安书院工作台</h1>
+          <p>浅色新中式 · 教研与治理后台</p>
+        </div>
+      </div>
+
+      <nav class="side-nav">
+        <div class="nav-group-title">教学与双师</div>
+        <button class="nav-btn active" data-sec="analytics" onclick="openSec('analytics')">
+          <span>循证数据中枢</span><span class="nav-badge">3 盲区</span>
+        </button>
+        <button class="nav-btn" data-sec="eval" onclick="openSec('eval')">
+          <span>双师评价工作台</span><span class="nav-badge">3 待评</span>
+        </button>
+        <button class="nav-btn" data-sec="curriculum" onclick="openSec('curriculum')">
+          <span>六卷编排与发布</span>
+        </button>
+        <button class="nav-btn" data-sec="rules" onclick="openSec('rules')">
+          <span>三重留白规则</span>
+        </button>
+        <button class="nav-btn" data-sec="classes" onclick="openSec('classes')">
+          <span>班级与分组</span>
+        </button>
+        <button class="nav-btn" data-sec="cert" onclick="openSec('cert')">
+          <span>补训与摘箍认证</span><span class="nav-badge">2</span>
+        </button>
+
+        <div class="nav-group-title">平台治理</div>
+        <button class="nav-btn" data-sec="admin-tools" onclick="openSec('admin-tools')">
+          <span>内容与工具接入</span>
+        </button>
+        <button class="nav-btn" data-sec="admin-ops" onclick="openSec('admin-ops')">
+          <span>系统任务与留痕</span><span class="nav-badge">1 失败</span>
+        </button>
+      </nav>
+    </div>
+
+    <div class="side-foot">
+      <div>数据隔离：仅访问所授班级</div>
+      <a href="student.html">切换预览学生端（天命人视角） ↗</a>
+      <a href="index.html">返回角色登录入口</a>
+    </div>
+  </aside>
+
+  <!-- 右侧工作区 -->
+  <div class="workspace">
+    <header class="topbar">
+      <div class="ctx-left">
+        <select class="class-select" aria-label="选择班级">
+          <option>2026秋 · 交通工程 2023 级 01 班（42 人 / 7 组）</option>
+          <option>2026秋 · 交通安全审计实务试点班（28 人 / 5 组）</option>
+        </select>
+        <span class="pill jade">教学版 v1.2</span>
+      </div>
+      <div class="ctx-right">
+        <span id="roleScopeTag" style="font-size:12px;color:var(--muted);">陈明远 · 仅访问所授班级</span>
+        <div class="role-pills">
+          <button class="role-pill active" data-role="teacher" onclick="setRole('teacher')">任课教师</button>
+          <button class="role-pill" data-role="dual" onclick="setRole('dual')">双师专家</button>
+          <button class="role-pill" data-role="admin" onclick="setRole('admin')">平台管理员</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="content">
+      <!-- 1. 循证数据中枢 JS-05 -->
+      <section id="sec-analytics" class="section active"></section>
+
+      <!-- 2. 双师评价工作台 JS-04 -->
+      <section id="sec-eval" class="section"></section>
+
+      <!-- 3. 六卷编排与发布 JS-02 -->
+      <section id="sec-curriculum" class="section"></section>
+
+      <!-- 4. 三重留白与任务配置 JS-03 -->
+      <section id="sec-rules" class="section"></section>
+
+      <!-- 5. 班级、分组与双师 JS-01 -->
+      <section id="sec-classes" class="section"></section>
+
+      <!-- 6. 补训与摘箍认证 JS-06 -->
+      <section id="sec-cert" class="section"></section>
+
+      <!-- 7. 内容与工具接入 GL-01 -->
+      <section id="sec-admin-tools" class="section"></section>
+
+      <!-- 8. 系统任务与操作留痕 GL-02 -->
+      <section id="sec-admin-ops" class="section"></section>
+    </main>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="data.js"></script>
+<script>
+const D = window.DAOAN_DATA;
+const T = D.teacher;
+
+const tState = {
+  sec: 'analytics',
+  role: 'teacher',
+  selectedEvalId: 'EV-301',
+  bindPendingGameAsRequired: false,
+  publishVersion: 1.2,
+  dualComment: '工作单证据链清晰，准确引用了 GB/T 39901 第 4.2 条；建议在价值层补充面向公众的智驾安全科普对策。',
+  dualScoreInput: 87
+};
+
+function notify(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(window._nt);
+  window._nt = setTimeout(() => el.classList.remove('show'), 3600);
+}
+
+function setRole(role) {
+  tState.role = role;
+  document.querySelectorAll('.role-pill').forEach(b => b.classList.toggle('active', b.dataset.role === role));
+  const map = {
+    teacher: '当前视角：任课教师（陈明远 · 仅访问所授班级）',
+    dual: '当前视角：双师评价专家（林致远 · 仅访问获分配评阅对象）',
+    admin: '当前视角：平台管理员（维护资源与工具接入 · 不默认修改已发布成绩）'
+  };
+  document.getElementById('roleScopeTag').textContent = map[role];
+  if (role === 'dual') openSec('eval');
+  else if (role === 'admin') openSec('admin-tools');
+  else openSec('analytics');
+}
+
+function openSec(sec) {
+  tState.sec = sec;
+  location.hash = sec;
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.sec === sec));
+  document.querySelectorAll('.section').forEach(s => s.classList.toggle('active', s.id === 'sec-' + sec));
+  renderAll();
+}
+
+function renderAll() {
+  renderAnalytics();
+  renderEval();
+  renderCurriculum();
+  renderRules();
+  renderClasses();
+  renderCert();
+  renderAdminTools();
+  renderAdminOps();
+}
+
+/* ===== 1. JS-05 循证数据中枢 ===== */
+function renderAnalytics() {
+  const funnel = [
+    ['卷一 · 五洲观澜', 42, 100],
+    ['卷二 · 守望归途', 40, 95],
+    ['卷三 · 智行合一', 31, 74],
+    ['卷四 · 把脉通衢', 12, 29],
+    ['卷五 · 鉴往知来', 0, 0],
+    ['卷六 · 审患护安', 0, 0]
+  ];
+  document.getElementById('sec-analytics').innerHTML = `
+    <div class="sec-head">
+      <div>
+        <h2>循证数据中枢与学情诊断</h2>
+        <div class="sec-sub">全过程伴随式数据聚合，所有诊断结论均可追溯至具体小测、工作单与独立考核样本</div>
+      </div>
+      <div style="display:flex;gap:10px;">
+        <button class="btn-outline" onclick="openSec('curriculum')">调整六卷教学节奏</button>
+        <button class="btn-primary" onclick="openSec('eval')">进入双师待评工作台（3）</button>
+      </div>
+    </div>
+
+    <div class="kpi-row">
+      <div class="kpi jade">
+        <div class="kpi-label">在修天命人 / 卷三提交率</div>
+        <div class="kpi-val tabular">31 / 42</div>
+        <div class="kpi-note">卷三提交率 73.8% · 2 组正在互评</div>
+      </div>
+      <div class="kpi gold">
+        <div class="kpi-label">待双师评阅 / AI 复核</div>
+        <div class="kpi-val tabular">3 份</div>
+        <div class="kpi-note">含 1 份 AI 评分超时（保持待评价）</div>
+      </div>
+      <div class="kpi alert">
+        <div class="kpi-label">班级共性盲区预警</div>
+        <div class="kpi-val tabular">3 项</div>
+        <div class="kpi-note">最高错项：识别视距与停车视距混淆（42.9%）</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">禁字诀独立考核通过率</div>
+        <div class="kpi-val tabular">88.1%</div>
+        <div class="kpi-note">1 人高 AI 依赖预警（结合独立考综合判定）</div>
+      </div>
+    </div>
+
+    <div class="grid-12">
+      <div class="card">
+        <div class="card-title">
+          <span>班级共性盲区诊断（可追溯循证依据）</span>
+          <span class="pill red">供调整下次课节奏</span>
+        </div>
+        ${T.blindSpots.map(b => `
+          <div class="blind-item">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+              <strong style="font-size:14.5px;">${b.title}</strong>
+              <span class="pill red tabular">${b.affected} 人受影响（${b.rate}）</span>
+            </div>
+            <div style="font-size:12.5px;color:var(--ink-2);margin-bottom:6px;">
+              <strong>证据来源（${b.chapter}）：</strong>${b.evidence}
+            </div>
+            <div style="font-size:12.5px;color:var(--celadon);">
+              <strong>教学调整建议：</strong>${b.advice}
+            </div>
+          </div>
+        `).join('')}
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>六卷项目推进与四维能力均值</span>
+          <span class="pill jade">常规闭环 v1.2</span>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:11px;margin-bottom:20px;">
+          ${funnel.map(([name, cnt, pct]) => `
+            <div>
+              <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px;">
+                <span>${name}</span>
+                <span class="tabular" style="color:var(--ink-2);">${cnt} / 42 人（${pct}%）</span>
+              </div>
+              <div style="height:7px;background:rgba(31,26,22,0.08);">
+                <div style="width:${pct}%;height:100%;background:${pct>70?'var(--celadon)':'var(--bronze)'};"></div>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+        <div style="border-top:1px solid var(--line);padding-top:14px;">
+          <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">班级四维能力分布</div>
+          <svg viewBox="0 0 340 206" style="width:100%;max-width:300px;display:block;margin:0 auto;">
+            <polygon points="170,32 238,100 170,168 102,100" fill="none" stroke="rgba(31,26,22,0.14)"/>
+            <polygon points="170,66 204,100 170,134 136,100" fill="none" stroke="rgba(31,26,22,0.1)"/>
+            <line x1="170" y1="32" x2="170" y2="168" stroke="rgba(31,26,22,0.1)"/>
+            <line x1="102" y1="100" x2="238" y2="100" stroke="rgba(31,26,22,0.1)"/>
+            <polygon points="170,43 224,100 170,160 113,100" fill="rgba(45,92,78,0.16)" stroke="#2d5c4e" stroke-width="1.8"/>
+            <text x="170" y="20" text-anchor="middle" fill="#1f1a16" font-size="12">专业知识 84.2</text>
+            <text x="248" y="104" text-anchor="start" fill="#1f1a16" font-size="12">创新思维 79.5</text>
+            <text x="170" y="188" text-anchor="middle" fill="#1f1a16" font-size="12">职业素养 89.1</text>
+            <text x="92" y="104" text-anchor="end" fill="#1f1a16" font-size="12">团队协作 83.6</text>
+          </svg>
+        </div>
+      </div>
+    </div>`;
+}
+
+/* ===== 2. JS-04 双师评价工作台 ===== */
+function renderEval() {
+  const cur = T.evalQueue.find(e => e.id === tState.selectedEvalId) || T.evalQueue[0];
+  const calcReady = cur.selfScore != null && cur.peerScore != null && cur.aiScore != null && cur.dualTeacherA != null && cur.dualTeacherB != null;
+  const dualAvg = cur.dualTeacherA != null && cur.dualTeacherB != null ? (cur.dualTeacherA + cur.dualTeacherB) / 2 : null;
+  const total = calcReady ? (cur.selfScore*0.2 + cur.peerScore*0.1 + dualAvg*0.6 + cur.aiScore*0.1).toFixed(1) : null;
+
+  document.getElementById('sec-eval').innerHTML = `
+    <div class="sec-head">
+      <div>
+        <h2>多主体与双师评价工作台</h2>
+        <div class="sec-sub">权重口径：自评 20% + 同伴互评 10% + 双师评价 60% + AI 评分 10%（必需评价未到齐保持「待评价」，绝不按零分结算）</div>
+      </div>
+      <span class="pill gold">生效量表：道路安全审计量表 v1.2</span>
+    </div>
+
+    <div class="grid-12">
+      <div class="card">
+        <div class="card-title"><span>评阅详情 · ${cur.student}（${cur.chapter}）</span><span class="pill ${calcReady?'jade':'gold'}">${cur.status}</span></div>
+        <div style="padding:12px 14px;background:var(--paper-bg);margin-bottom:14px;font-size:13px;">
+          <div><strong>提交版本：</strong>${cur.version}（${cur.submittedAt}） · 小组：${cur.group}</div>
+          <div style="margin-top:6px;color:var(--ink-2);"><strong>成果摘要：</strong>${cur.summary}</div>
+          <div style="margin-top:6px;color:var(--bronze);"><strong>AI 评分核查信息：</strong>${cur.aiNote}</div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px;">
+          <div style="padding:10px;border:1px solid var(--line);text-align:center;">
+            <div style="font-size:11.5px;color:var(--muted);">自评（20%）</div>
+            <div class="tabular" style="font-size:20px;font-weight:600;">${cur.selfScore ?? '待评'}</div>
+          </div>
+          <div style="padding:10px;border:1px solid var(--line);text-align:center;">
+            <div style="font-size:11.5px;color:var(--muted);">同伴互评（10%）</div>
+            <div class="tabular" style="font-size:20px;font-weight:600;">${cur.peerScore ?? '待评'}</div>
+          </div>
+          <div style="padding:10px;border:1px solid var(--line);text-align:center;">
+            <div style="font-size:11.5px;color:var(--muted);">双师（60%）</div>
+            <div class="tabular" style="font-size:20px;font-weight:600;color:var(--celadon);">${dualAvg ? dualAvg.toFixed(1) : '待双师齐'}</div>
+          </div>
+          <div style="padding:10px;border:1px solid var(--line);text-align:center;">
+            <div style="font-size:11.5px;color:var(--muted);">AI 评分（10%）</div>
+            <div class="tabular" style="font-size:20px;font-weight:600;color:${cur.aiScore==null?'var(--cinnabar)':'var(--ink)'};">${cur.aiScore ?? '超时待复核'}</div>
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:160px 1fr;gap:12px;margin-bottom:14px;">
+          <div>
+            <label style="font-size:12px;color:var(--muted);">行业专家/双师打分</label>
+            <input id="dualScoreInp" type="number" class="input-box tabular" min="0" max="100" value="${cur.dualTeacherB ?? tState.dualScoreInput}" />
+          </div>
+          <div>
+            <label style="font-size:12px;color:var(--muted);">双师评语与修改留痕</label>
+            <textarea id="dualCommentInp" class="textarea-box">${tState.dualComment}</textarea>
+          </div>
+        </div>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+          <div style="font-size:13px;">
+            当前计算总分：<strong class="tabular" style="font-size:18px;color:var(--celadon);">${total ? total + ' 分' : '待全部必需项到齐'}</strong>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            ${cur.aiScore == null ? `<button class="btn-outline" onclick="retryAiEval('${cur.id}')">重跑 AI 评分 / 人工替代复核</button>` : ''}
+            <button class="btn-cinnabar" onclick="returnForRedo('${cur.id}')">退回补做</button>
+            <button class="btn-primary" onclick="saveDualEval('${cur.id}')">提交双师评分（留痕）</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>待评与异常处理队列</span><span class="pill ink">${T.evalQueue.length} 项</span></div>
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          ${T.evalQueue.map(e => `
+            <div onclick="tState.selectedEvalId='${e.id}';renderEval()" style="padding:12px 14px;cursor:pointer;border:1px solid ${e.id===cur.id?'var(--celadon)':'var(--line)'};background:${e.id===cur.id?'var(--celadon-soft)':'var(--paper-bg)'};">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <strong>${e.student} · ${e.chapter}</strong>
+                <span class="tabular" style="font-size:12px;color:var(--muted);">${e.version}</span>
+              </div>
+              <div style="font-size:12px;color:${e.aiScore==null?'var(--cinnabar)':'var(--ink-2)'};margin-top:4px;">${e.status}</div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    </div>`;
+}
+
+function saveDualEval(id) {
+  if (tState.role === 'admin') { notify('权限提示：平台管理员不默认具备修改已发布成绩的权限。'); return; }
+  const cur = T.evalQueue.find(e => e.id === id);
+  const val = Number(document.getElementById('dualScoreInp').value);
+  cur.dualTeacherB = val;
+  if (cur.aiScore != null) cur.status = '四主体已齐 · 可发布结算';
+  T.auditLogs.unshift({ time: '刚刚', actor: '双师评价', action: `提交 ${cur.student} 卷三双师评分`, detail: `评分 ${val} 分，已保存独立版本留痕（不重复发放成长值）` });
+  notify(`已保存 ${cur.student} 的双师评分（${val} 分），历史版本已留痕。`);
+  renderAll();
+}
+
+function retryAiEval(id) {
+  const cur = T.evalQueue.find(e => e.id === id);
+  cur.aiScore = 88;
+  cur.status = 'AI 评分已重试完成 · 可发布结算';
+  notify(`已按替代/重试规则补齐 ${cur.student} 的 AI 评分（88 分），未静默重分配权重。`);
+  renderAll();
+}
+
+function returnForRedo(id) {
+  const cur = T.evalQueue.find(e => e.id === id);
+  cur.status = '已退回补做（保留历史快照）';
+  notify(`已将 ${cur.student} 的成果退回补做，原提交快照完整保留，将触发新版本重交。`);
+  renderAll();
+}
+
+/* ===== 3. JS-02 六卷编排与发布检查 ===== */
+function renderCurriculum() {
+  const blocked = tState.bindPendingGameAsRequired;
+  document.getElementById('sec-curriculum').innerHTML = `
+    <div class="sec-head">
+      <div>
+        <h2>六卷项目编排与发布检查</h2>
+        <div class="sec-sub">配置六卷顺序、开放条件与截止时间；系统在发布前自动校验缺失配置与待定游戏依赖</div>
+      </div>
+      <span class="pill jade">当前生效版本：v${tState.publishVersion.toFixed(1)}</span>
+    </div>
+
+    <div class="card" style="margin-bottom:18px;">
+      <div class="card-title"><span>六卷教学顺序与游戏状态占位</span><span class="pill gold">玩法待定项目不可误设为必需通关依赖</span></div>
+      <table>
+        <thead><tr><th>卷次与章名</th><th>根器</th><th>教学主题</th><th>截止时间</th><th>游戏配置状态</th><th>当前发布状态</th></tr></thead>
+        <tbody>
+          ${D.chapters.map(c => `
+            <tr>
+              <td><strong>${c.vol} · ${c.title}</strong></td>
+              <td>${c.rootFull}</td>
+              <td>${c.topic}</td>
+              <td class="tabular">${c.deadline}</td>
+              <td><span class="pill gold">玩法待定 / 尚未配置</span></td>
+              <td><span class="pill ${c.status==='locked'?'ink':'jade'}">${c.status==='locked'?'按前置解锁':'已对学生开放'}</span></td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card" style="border-left:3px solid ${blocked?'var(--cinnabar)':'var(--celadon)'};">
+      <div class="card-title"><span>发布前完整性检查清单</span></div>
+      <label style="display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--paper-bg);margin-bottom:14px;cursor:pointer;">
+        <input type="checkbox" ${blocked?'checked':''} onchange="tState.bindPendingGameAsRequired=this.checked;renderCurriculum()" />
+        <span><strong>测试拦截场景：</strong>勾选“将尚未配置完成的「卷三互动游戏」设为必需通关依赖”</span>
+      </label>
+      <div style="display:flex;flex-direction:column;gap:8px;font-size:13px;margin-bottom:16px;">
+        <div>✅ 六卷前置条件无循环冲突</div>
+        <div>✅ 评价权重总和校验通过（20% + 10% + 60% + 10% = 100%）</div>
+        <div style="color:${blocked?'var(--cinnabar)':'var(--celadon)'};">
+          ${blocked ? '❌ 拦截：卷三互动游戏处于「玩法待定 / 尚未配置」状态，禁止作为必需通关依赖发布！' : '✅ 卷三按「常规任务闭环（任务书 + 工作单 + 独立考核）」发布，无待定游戏强依赖。'}
+        </div>
+      </div>
+      <button class="btn-primary" onclick="publishCourseVersion()" style="opacity:${blocked?'0.45':'1'};">生成新教学版本并发布至本班</button>
+    </div>`;
+}
+
+function publishCourseVersion() {
+  if (tState.bindPendingGameAsRequired) {
+    notify('发布被拦截：未配置完成的游戏不能作为必需通关依赖发布，请先取消强依赖勾选。');
+    return;
+  }
+  tState.publishVersion = Number((tState.publishVersion + 0.1).toFixed(1));
+  T.auditLogs.unshift({ time: '刚刚', actor: '陈明远（教师）', action: `发布教学版本 v${tState.publishVersion.toFixed(1)}`, detail: '通过发布前检查清单，进行中的任务继续绑定旧版本避免成绩失据' });
+  notify(`已成功发布教学版本 v${tState.publishVersion.toFixed(1)}（不覆盖学生进行中的已有任务版本）。`);
+  renderAll();
+}
+
+/* ===== 4. JS-03 三重留白与任务配置 ===== */
+function renderRules() {
+  document.getElementById('sec-rules').innerHTML = `
+    <div class="sec-head">
+      <div><h2>三重留白与独立考核规则配置</h2><div class="sec-sub">集中配置一人一难差异化分配、打坐点时长、门槛资质小测与禁字诀生效范围</div></div>
+      <button class="btn-primary" onclick="notify('已保存本班三重留白规则草稿，将在下一发布版本生效。')">保存规则配置</button>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-title"><span>① 时间留白（打坐点）与 ④ 禁字诀</span></div>
+        <div style="display:flex;flex-direction:column;gap:12px;font-size:13px;">
+          <div><label style="color:var(--muted);">卷三打坐点静默思考时长（服务器计时核验）</label><input class="input-box tabular" value="180 秒（3 分钟）" /></div>
+          <div><label style="color:var(--muted);">卷六华村立交「肃穆时刻」时长</label><input class="input-box tabular" value="30 秒（不可跳过，保留顶栏）" /></div>
+          <div><label style="color:var(--muted);">禁字诀生效方式</label><input class="input-box" value="服务端撤销受限 AI 许可并中止在途输出，切页不解除" /></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title"><span>② 一人一难（任务留白）与 ③ 门槛资质</span></div>
+        <div style="display:flex;flex-direction:column;gap:12px;font-size:13px;">
+          <div><label style="color:var(--muted);">卷二 / 卷三 / 卷四 差异化分配策略</label><input class="input-box" value="按学号与组内角色自动分配独立样本参数，启用行级访问隔离" /></div>
+          <div><label style="color:var(--muted);">门槛资质小测达标线（解锁 AI 协同前置）</label><input class="input-box tabular" value="80 分通过（未通过保持 AI 关闭，允许补测）" /></div>
+          <div><label style="color:var(--muted);">老猴子契约系统提示约束</label><input class="input-box" value="禁止生成最终审计结论、禁止替代听证质证" /></div>
+        </div>
+      </div>
+    </div>`;
+}
+
+/* ===== 5. JS-01 班级、分组与双师 ===== */
+function renderClasses() {
+  document.getElementById('sec-classes').innerHTML = `
+    <div class="sec-head">
+      <div><h2>班级成员、小组与双师权限管理</h2><div class="sec-sub">交通工程 2023 级 01 班 · 教师默认仅访问所授班级，双师专家仅访问获分配的评价对象</div></div>
+      <button class="btn-outline" onclick="notify('已复制班级邀请码：DAOAN-2026-01（亦支持学号名册批量导入）')">获取班级邀请码</button>
+    </div>
+    <div class="card">
+      <table>
+        <thead><tr><th>学生 / 学号</th><th>小组</th><th>学习等级</th><th>六卷进度</th><th>门槛资质</th><th>禁字诀独立考</th><th>AI 调用与风险</th><th>当前状态</th></tr></thead>
+        <tbody>
+          ${T.students.map(s => `
+            <tr>
+              <td><strong>${s.name}</strong><div class="tabular" style="font-size:11.5px;color:var(--muted);">${s.no}</div></td>
+              <td>${s.group}</td>
+              <td><span class="pill gold">${s.rank}</span></td>
+              <td class="tabular">${s.progress}</td>
+              <td>${s.qual}</td>
+              <td>${s.noAi}</td>
+              <td><span class="tabular">${s.aiCalls} 次</span> · <span class="pill ${s.aiRisk==='正常'?'jade':'red'}">${s.aiRisk}</span></td>
+              <td>${s.evalStatus}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    </div>`;
+}
+
+/* ===== 6. JS-06 补训与摘箍认证 ===== */
+function renderCert() {
+  document.getElementById('sec-cert').innerHTML = `
+    <div class="sec-head">
+      <div><h2>补训安排与结课「摘箍仪式」审核</h2><div class="sec-sub">核验六卷全部达标、禁字诀独立能力证据与异常记录，由教师签核课程认证或下发重训</div></div>
+    </div>
+    <div class="card">
+      <table>
+        <thead><tr><th>学生</th><th>六卷完成</th><th>无 AI 独立考核</th><th>综合均分</th><th>认证核验状态</th><th>操作</th></tr></thead>
+        <tbody>
+          ${T.students.filter(s => s.cert !== '修习中').map(s => `
+            <tr>
+              <td><strong>${s.name}</strong>（${s.group}）</td>
+              <td class="tabular">${s.progress}</td>
+              <td>${s.noAi}</td>
+              <td class="tabular">${s.totalScore ?? '-'}</td>
+              <td><span class="pill ${s.cert==='已获首席认证'?'jade':(s.cert==='建议重训'?'red':'gold')}">${s.cert}</span></td>
+              <td style="display:flex;gap:8px;">
+                ${s.cert==='待摘箍审核' ? `<button class="btn-primary" onclick="approveCert('${s.id}')">核准摘箍 · 颁首席认证</button>` : ''}
+                ${s.cert==='建议重训' ? `<button class="btn-cinnabar" onclick="assignRetrain('${s.id}')">下发认知金箍补训</button>` : ''}
+                ${s.cert==='已获首席认证' ? `<span style="font-size:12px;color:var(--celadon);">已记录审核人与签核原因</span>` : ''}
+              </td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    </div>`;
+}
+
+function approveCert(id) {
+  const s = T.students.find(x => x.id === id);
+  s.cert = '已获首席认证';
+  s.rank = '大圣';
+  T.auditLogs.unshift({ time: '刚刚', actor: '陈明远（教师）', action: `核准 ${s.name} 摘箍认证`, detail: '六卷与全部无 AI 独立考核证据齐全，颁发首席审计师课程认证' });
+  notify(`已核准 ${s.name} 触发「摘箍仪式」并获得首席审计师认证。`);
+  renderAll();
+}
+
+function assignRetrain(id) {
+  const s = T.students.find(x => x.id === id);
+  notify(`已向 ${s.name} 下发「认知金箍」独立补训任务，历史提交与原成绩均完整保留。`);
+}
+
+/* ===== 7. GL-01 平台管理：内容与工具接入 ===== */
+function renderAdminTools() {
+  document.getElementById('sec-admin-tools').innerHTML = `
+    <div class="sec-head">
+      <div>
+        <h2>公共内容与工具接入管理（平台管理后台）</h2>
+        <div class="sec-sub">职责分离：平台管理员负责「工具能否接入与连接健康」，任课教师负责「本课程何时允许学生使用」</div>
+      </div>
+      <span class="pill red">密钥与连接参数仅存于服务端管理后台</span>
+    </div>
+    <div class="card" style="margin-bottom:18px;">
+      <div class="card-title"><span>AI 与专业工具接入矩阵（可切换启停，实时联动学生端「法器」）</span></div>
+      <table>
+        <thead><tr><th>工具名称</th><th>分类</th><th>实际接入与留痕方式</th><th>平台状态</th><th>操作</th></tr></thead>
+        <tbody>
+          ${D.tools.map(t => `
+            <tr>
+              <td><strong>${t.name}</strong></td>
+              <td>${t.category}</td>
+              <td style="font-size:12.5px;color:var(--ink-2);">${t.mode}</td>
+              <td><span class="pill ${t.platformEnabled?'jade':'red'}">${t.platformEnabled?'已接入 · 正常':'已停用 / 未接入'}</span></td>
+              <td><button class="btn-outline" onclick="toggleAdminTool('${t.id}')">${t.platformEnabled?'停用接入':'启用接入'}</button></td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    </div>
+    <div class="card">
+      <div class="card-title"><span>公共国标规范与影神图案例版本库</span><span class="pill jade">已发布任务绑定历史版本</span></div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;font-size:13px;">
+        <div style="padding:12px;background:var(--paper-bg);"><strong>国标规范库</strong><div style="color:var(--muted);margin-top:4px;">已收录 3 部有效版本（JTG B05-2015 等），停用旧版不影响在修任务引用。</div></div>
+        <div style="padding:12px;background:var(--paper-bg);"><strong>影神图公共案例库</strong><div style="color:var(--muted);margin-top:4px;">已审核发布 4 卷（华村立交、大连湾、雅西、智驾AEB），2 卷待教研审核。</div></div>
+        <div style="padding:12px;background:var(--paper-bg);"><strong>分析模板库</strong><div style="color:var(--muted);margin-top:4px;">四层问题链工作单 v2.1、照妖镜核查表 v1.4 均已绑定课程模板。</div></div>
+      </div>
+    </div>`;
+}
+
+function toggleAdminTool(id) {
+  const t = D.tools.find(x => x.id === id);
+  t.platformEnabled = !t.platformEnabled;
+  T.auditLogs.unshift({ time: '刚刚', actor: '平台管理员', action: `${t.platformEnabled?'启用':'停用'}工具 ${t.name}`, detail: '平台连接状态变更，已记录操作日志' });
+  notify(`已${t.platformEnabled?'启用':'停用'}「${t.name}」的平台接入状态。`);
+  renderAll();
+}
+
+/* ===== 8. GL-02 系统任务与操作留痕 ===== */
+function renderAdminOps() {
+  document.getElementById('sec-admin-ops').innerHTML = `
+    <div class="sec-head">
+      <div><h2>系统异步任务与操作审计留痕</h2><div class="sec-sub">监控 AI 评分、仿真与盲区聚合等长任务运行状态，支持失败重试与关键教学行为追溯</div></div>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-title"><span>异步任务队列</span></div>
+        <table>
+          <thead><tr><th>任务编号</th><th>类型</th><th>对象</th><th>状态</th><th>操作</th></tr></thead>
+          <tbody>
+            ${T.asyncJobs.map(j => `
+              <tr>
+                <td class="tabular">${j.id}</td>
+                <td>${j.type}</td>
+                <td>${j.target}</td>
+                <td><span class="pill ${j.retryable?'red':'jade'}">${j.status}</span></td>
+                <td>${j.retryable ? `<button class="btn-primary" style="padding:4px 10px;font-size:12px;" onclick="retryJob('${j.id}')">重试任务</button>` : '<span style="color:var(--muted);font-size:12px;">—</span>'}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+      <div class="card">
+        <div class="card-title"><span>关键操作审计日志（不含密钥与敏感隐私）</span></div>
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          ${T.auditLogs.map(l => `
+            <div style="padding:10px 12px;background:var(--paper-bg);border-left:2px solid var(--celadon);font-size:13px;">
+              <div style="display:flex;justify-content:space-between;"><strong>${l.action}</strong><span class="tabular" style="color:var(--muted);font-size:12px;">${l.time} · ${l.actor}</span></div>
+              <div style="color:var(--ink-2);font-size:12.5px;margin-top:3px;">${l.detail}</div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    </div>`;
+}
+
+function retryJob(id) {
+  const j = T.asyncJobs.find(x => x.id === id);
+  j.status = '已完成（重试成功）';
+  j.retryable = false;
+  T.auditLogs.unshift({ time: '刚刚', actor: '平台管理员', action: `重试异步任务 ${id}`, detail: `${j.target} 已重新调度并执行完成` });
+  notify(`异步任务 ${id} 已重试成功！`);
+  renderAll();
+}
+
+// 启动路由
+const initHash = location.hash.replace('#', '');
+openSec(['analytics','eval','curriculum','rules','classes','cert','admin-tools','admin-ops'].includes(initHash) ? initHash : 'analytics');
+</script>
+</body>
+</html>

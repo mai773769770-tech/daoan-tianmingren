@@ -1,0 +1,1150 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>道安天命人 · 界面层级与信息架构交互原型</title>
+  <style>
+    :root {
+      --bg-lacquer: #120f0d;
+      --bg-panel: #1a1512;
+      --bg-card: #221c18;
+      --bg-elevated: #2a221d;
+      --paper: #efe6d4;
+      --paper-dark: #dfd1b8;
+      --paper-ink: #241d17;
+      --paper-muted: #5d4f40;
+
+      --gold: #cfa968;
+      --gold-bright: #e5c384;
+      --gold-dim: #7f663e;
+      --vermilion: #a83226;
+      --vermilion-bright: #cf4436;
+      --jade: #5a8a73;
+      --ink-text: #ebe3d5;
+      --ink-secondary: #a89c8c;
+      --ink-muted: #6e6357;
+
+      --hairline: rgba(207, 169, 104, 0.16);
+      --hairline-strong: rgba(207, 169, 104, 0.36);
+
+      --font-display: "STKaiti", "Kaiti SC", "Songti SC", "STSong", "Noto Serif SC", Georgia, serif;
+      --font-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, sans-serif;
+      --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%;
+      background: var(--bg-lacquer);
+      color: var(--ink-text);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      line-height: 1.55;
+      overflow: hidden;
+    }
+
+    .display-font { font-family: var(--font-display); letter-spacing: 0.06em; }
+    .tabular { font-variant-numeric: tabular-nums; }
+
+    /* 朱砂印章 */
+    .seal {
+      display: inline-flex; align-items: center; justify-content: center;
+      background: var(--vermilion); color: #f8efe0;
+      font-family: var(--font-display); font-weight: 700;
+      border: 1px solid rgba(255, 226, 210, 0.25);
+      box-shadow: inset 0 0 0 1px rgba(18, 15, 13, 0.35), 0 2px 8px rgba(168, 50, 38, 0.35);
+      border-radius: 2px; user-select: none;
+    }
+    .seal-sm { font-size: 11px; padding: 1px 6px; }
+    .seal-lg { width: 38px; height: 38px; font-size: 13px; line-height: 1.1; text-align: center; }
+
+    /* 水墨笔触选中条 */
+    .ink-btn {
+      background: transparent; color: var(--ink-secondary);
+      border: 1px solid var(--hairline);
+      padding: 6px 14px; border-radius: 2px; cursor: pointer;
+      font-family: var(--font-sans); font-size: 12px;
+      transition: all 0.2s ease; position: relative;
+    }
+    .ink-btn:hover { color: var(--gold-bright); border-color: var(--gold-dim); background: rgba(207, 169, 104, 0.06); }
+    .ink-btn.active {
+      color: var(--gold-bright);
+      background: linear-gradient(90deg, rgba(207,169,104,0.18), rgba(207,169,104,0.04));
+      border-color: var(--gold);
+    }
+    .ink-btn.primary {
+      background: linear-gradient(135deg, rgba(168,50,38,0.85), rgba(120,30,22,0.9));
+      color: #f8efe0; border-color: rgba(229,195,132,0.3);
+    }
+    .ink-btn.primary:hover { filter: brightness(1.12); }
+    .ink-btn.disabled, .ink-btn:disabled {
+      opacity: 0.38; cursor: not-allowed; filter: grayscale(1);
+    }
+
+    /* 顶部原型透视调试栏 */
+    #proto-bar {
+      height: 40px;
+      background: #0b0908;
+      border-bottom: 1px solid var(--hairline-strong);
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 14px; z-index: 100; position: relative;
+    }
+    .proto-left, .proto-right { display: flex; align-items: center; gap: 10px; }
+    .layer-badge {
+      font-family: var(--font-mono); font-size: 11px;
+      padding: 2px 8px; border-radius: 2px;
+      background: rgba(207,169,104,0.14); color: var(--gold-bright);
+      border: 1px solid var(--gold-dim);
+    }
+    .proto-tip { color: var(--ink-muted); font-size: 11px; }
+
+    /* 主容器 */
+    #stage {
+      height: calc(100vh - 40px);
+      width: 100%;
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* 通用视图切换 */
+    .view-layer {
+      position: absolute; inset: 0;
+      display: none; flex-direction: column;
+      overflow: hidden;
+    }
+    .view-layer.active { display: flex; }
+
+    /* ================= L0 启程层 ================= */
+    #view-l0 {
+      align-items: center; justify-content: center;
+      background: radial-gradient(circle at 50% 40%, #241c17 0%, #120f0d 70%);
+    }
+    .contract-scroll {
+      width: 640px; max-width: 92vw;
+      background: var(--paper); color: var(--paper-ink);
+      padding: 36px 42px; border-radius: 3px;
+      box-shadow: 0 24px 64px rgba(0,0,0,0.75), inset 0 0 0 1px rgba(93,79,64,0.25);
+      position: relative;
+    }
+    .contract-scroll::before {
+      content: ""; position: absolute; inset: 10px;
+      border: 1px solid rgba(93,79,64,0.28); pointer-events: none;
+    }
+    .contract-title {
+      font-size: 26px; text-align: center; color: var(--paper-ink);
+      margin-bottom: 6px;
+    }
+    .contract-sub { text-align: center; color: var(--paper-muted); font-size: 12px; margin-bottom: 22px; }
+    .contract-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 22px;
+    }
+    .contract-box {
+      background: rgba(93,79,64,0.08); border: 1px solid rgba(93,79,64,0.22);
+      padding: 12px; border-radius: 2px;
+    }
+    .contract-box h4 { font-family: var(--font-display); font-size: 15px; margin-bottom: 6px; color: var(--vermilion); }
+    .contract-box p { font-size: 12px; color: var(--paper-muted); }
+
+    /* ================= 常驻极简 HUD ================= */
+    #hud-bar {
+      height: 54px;
+      background: linear-gradient(180deg, rgba(18,15,13,0.96), rgba(18,15,13,0.78));
+      border-bottom: 1px solid var(--hairline);
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 20px; flex-shrink: 0; z-index: 20;
+      transition: opacity 0.3s;
+    }
+    #hud-bar.hidden-hud { opacity: 0; pointer-events: none; height: 0; padding: 0; overflow: hidden; border: none; }
+
+    .hud-roots { display: flex; align-items: center; gap: 8px; }
+    .root-orb {
+      width: 28px; height: 28px; border-radius: 50%;
+      border: 1px solid var(--gold-dim);
+      display: flex; align-items: center; justify-content: center;
+      font-family: var(--font-display); font-size: 12px; color: var(--ink-muted);
+      background: rgba(255,255,255,0.02); cursor: pointer; transition: all 0.25s;
+    }
+    .root-orb.lit {
+      border-color: var(--gold-bright); color: #120f0d;
+      background: radial-gradient(circle, var(--gold-bright), var(--gold));
+      box-shadow: 0 0 12px rgba(207,169,104,0.45);
+    }
+
+    .hud-bars { display: flex; align-items: center; gap: 18px; }
+    .res-item { display: flex; flex-direction: column; gap: 3px; width: 108px; }
+    .res-label { display: flex; justify-content: space-between; font-size: 11px; color: var(--ink-secondary); }
+    .res-track { height: 4px; background: rgba(255,255,255,0.08); border-radius: 2px; overflow: hidden; }
+    .res-fill { height: 100%; transition: width 0.4s ease; }
+    .fill-study { background: var(--gold); }
+    .fill-think { background: var(--jade); }
+    .fill-heart { background: var(--vermilion-bright); }
+    .fill-safe { background: linear-gradient(90deg, var(--gold-dim), var(--gold-bright)); }
+
+    .hud-actions { display: flex; align-items: center; gap: 10px; }
+
+    /* ================= L1 取经地图 ================= */
+    .map-workspace {
+      flex: 1; display: flex; position: relative; overflow: hidden;
+      background: radial-gradient(ellipse at 50% 55%, #261e19 0%, #120f0d 75%);
+    }
+    .map-canvas {
+      flex: 1; position: relative; display: flex; flex-direction: column;
+      justify-content: space-between; padding: 20px 28px;
+    }
+    .map-header { display: flex; justify-content: space-between; align-items: flex-start; }
+    .map-title h2 { font-size: 24px; color: var(--gold-bright); }
+    .map-title p { color: var(--ink-secondary); font-size: 12px; }
+
+    /* 枯枝梅花组件 */
+    .plum-widget {
+      background: rgba(26,21,18,0.85); border: 1px solid var(--hairline);
+      padding: 10px 14px; border-radius: 2px; display: flex; align-items: center; gap: 12px;
+    }
+    .plum-blossoms { display: flex; gap: 5px; }
+    .blossom {
+      width: 14px; height: 14px; border-radius: 50%;
+      border: 1px dashed var(--ink-muted); opacity: 0.4; transition: all 0.4s;
+    }
+    .blossom.bloom {
+      background: radial-gradient(circle, #f28b82, var(--vermilion));
+      border: 1px solid #ffd5cc; opacity: 1;
+      box-shadow: 0 0 8px rgba(207, 68, 54, 0.65);
+    }
+
+    /* 山径与六个土地庙节点 */
+    .journey-path {
+      flex: 1; display: flex; align-items: center; justify-content: space-between;
+      position: relative; padding: 0 24px; margin: 10px 0;
+    }
+    .journey-line {
+      position: absolute; left: 60px; right: 60px; top: 50%; height: 2px;
+      background: repeating-linear-gradient(90deg, var(--gold-dim) 0 8px, transparent 8px 16px);
+      opacity: 0.45; z-index: 0;
+    }
+    .shrine-node {
+      position: relative; z-index: 2; width: 150px;
+      background: rgba(26,21,18,0.9); border: 1px solid var(--hairline);
+      padding: 14px 12px; border-radius: 3px; cursor: pointer;
+      transition: all 0.25s ease; text-align: center;
+    }
+    .shrine-node:nth-child(even) { transform: translateY(-28px); }
+    .shrine-node:nth-child(odd) { transform: translateY(28px); }
+    .shrine-node:hover { border-color: var(--gold); transform: translateY(-34px) scale(1.03); }
+    .shrine-node:nth-child(odd):hover { transform: translateY(22px) scale(1.03); }
+    .shrine-node.locked { opacity: 0.45; filter: grayscale(0.8); }
+    .shrine-node.cleared { border-color: var(--gold-bright); box-shadow: 0 0 18px rgba(207,169,104,0.18); }
+
+    .shrine-vol { font-size: 11px; color: var(--gold); letter-spacing: 0.1em; }
+    .shrine-name { font-family: var(--font-display); font-size: 18px; color: var(--ink-text); margin: 4px 0; }
+    .shrine-proj { font-size: 11px; color: var(--ink-secondary); min-height: 32px; }
+    .shrine-tag {
+      margin-top: 8px; display: inline-block; font-size: 10px; padding: 1px 7px;
+      border: 1px solid var(--hairline); color: var(--ink-muted); border-radius: 2px;
+    }
+    .shrine-node.cleared .shrine-tag { color: var(--gold-bright); border-color: var(--gold-dim); }
+
+    /* 底部 L2 六标签导航 */
+    .l2-dock {
+      display: flex; justify-content: center; gap: 10px;
+      padding: 10px 0 4px; border-top: 1px solid var(--hairline);
+    }
+    .dock-tab {
+      background: rgba(34,28,24,0.9); border: 1px solid var(--hairline);
+      color: var(--ink-secondary); padding: 8px 20px; cursor: pointer;
+      font-family: var(--font-display); font-size: 15px; border-radius: 2px;
+      transition: all 0.2s; display: flex; align-items: center; gap: 6px;
+    }
+    .dock-tab:hover { color: var(--gold-bright); border-color: var(--gold-dim); }
+    .dock-tab.banned {
+      opacity: 0.45; border-color: var(--vermilion); color: var(--vermilion-bright);
+    }
+
+    /* ================= L2 行囊六标签抽屉 ================= */
+    #l2-drawer {
+      position: absolute; inset: 54px 0 0 0;
+      background: rgba(14,11,9,0.94); backdrop-filter: blur(8px);
+      z-index: 40; display: none; flex-direction: column;
+      padding: 20px 32px;
+    }
+    #l2-drawer.open { display: flex; }
+    .drawer-top {
+      display: flex; justify-content: space-between; align-items: center;
+      border-bottom: 1px solid var(--hairline); padding-bottom: 12px; margin-bottom: 18px;
+    }
+    .drawer-tabs { display: flex; gap: 8px; }
+    .drawer-body { flex: 1; overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    .panel-card {
+      background: var(--bg-panel); border: 1px solid var(--hairline);
+      padding: 18px; border-radius: 2px;
+    }
+    .panel-card h3 { font-family: var(--font-display); font-size: 18px; color: var(--gold-bright); margin-bottom: 10px; }
+
+    /* ================= L3 关卡与场景层 ================= */
+    #view-l3 { background: var(--bg-lacquer); }
+    .l3-shell {
+      flex: 1; display: grid; grid-template-columns: 280px 1fr 310px;
+      gap: 12px; padding: 12px 16px; overflow: hidden;
+    }
+    .l3-col {
+      background: var(--bg-panel); border: 1px solid var(--hairline);
+      border-radius: 2px; display: flex; flex-direction: column; overflow: hidden;
+    }
+    .l3-col-head {
+      padding: 10px 14px; border-bottom: 1px solid var(--hairline);
+      display: flex; justify-content: space-between; align-items: center;
+      background: rgba(255,255,255,0.02);
+    }
+    .l3-col-body { flex: 1; padding: 14px; overflow-y: auto; }
+
+    /* 六卷专属视觉皮肤 */
+    .scene-canvas {
+      flex: 1; padding: 18px; display: flex; flex-direction: column; justify-content: space-between;
+      position: relative; transition: background 0.4s;
+    }
+    .skin-v1 { background: radial-gradient(circle at 50% 45%, #3d3326 0%, #1d1712 80%); }
+    .skin-v2 { background: linear-gradient(160deg, #2b231b 0%, #171310 100%); }
+    .skin-v3 { background: radial-gradient(circle at 50% 30%, #243038 0%, #11161a 85%); }
+    .skin-v4 { background: radial-gradient(circle at 50% 50%, #1c2824 0%, #101513 85%); }
+    .skin-v5 { background: radial-gradient(circle at 50% 50%, #3a1714 0%, #140c0b 85%); }
+    .skin-v6 { background: linear-gradient(180deg, #3b2219 0%, #1a120f 70%); }
+
+    .game-interactive-box {
+      flex: 1; margin: 12px 0; border: 1px dashed var(--hairline-strong);
+      border-radius: 3px; padding: 16px; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 12px;
+      background: rgba(0,0,0,0.25);
+    }
+    .mini-items { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+    .mini-chip {
+      padding: 8px 14px; border: 1px solid var(--gold-dim); background: rgba(26,21,18,0.85);
+      color: var(--ink-text); cursor: pointer; border-radius: 2px; font-size: 12px;
+    }
+    .mini-chip.done { border-color: var(--jade); color: #9ad8ba; background: rgba(90,138,115,0.16); }
+
+    /* ================= L3-S 强状态隔离层 ================= */
+    #isolation-overlay {
+      position: absolute; inset: 0; z-index: 60;
+      display: none; flex-direction: column; align-items: center; justify-content: center;
+      padding: 28px;
+    }
+    #isolation-overlay.active { display: flex; }
+    #isolation-overlay.mode-meditate {
+      background: radial-gradient(circle at 50% 30%, #2b353c 0%, #0d1114 80%);
+    }
+    #isolation-overlay.mode-gate { background: rgba(14,11,9,0.95); }
+    #isolation-overlay.mode-solo { background: rgba(20,16,13,0.96); }
+
+    /* 禁字诀全屏边框 */
+    .ban-frame {
+      position: fixed; inset: 40px 0 0 0; pointer-events: none; z-index: 55;
+      border: 3px solid rgba(168, 50, 38, 0.75);
+      box-shadow: inset 0 0 40px rgba(168, 50, 38, 0.25);
+      display: none;
+    }
+    .ban-frame.active { display: block; }
+    .ban-watermark {
+      position: absolute; top: 14px; right: 20px;
+      pointer-events: auto;
+    }
+
+    /* ================= L4 结算与仪式 ================= */
+    #view-l4 {
+      align-items: center; justify-content: center;
+      background: radial-gradient(circle at 50% 45%, #241b16 0%, #0d0b0a 80%);
+      padding: 24px;
+    }
+    .l4-card {
+      width: 780px; max-width: 94vw; background: var(--bg-panel);
+      border: 1px solid var(--hairline-strong); padding: 28px 34px; border-radius: 3px;
+    }
+
+    /* ================= 教师端 M5 ================= */
+    #view-teacher {
+      background: #f3ece0; color: var(--paper-ink);
+      padding: 20px 28px; overflow-y: auto;
+    }
+    .t-header {
+      display: flex; justify-content: space-between; align-items: center;
+      border-bottom: 2px solid rgba(93,79,64,0.25); padding-bottom: 12px; margin-bottom: 18px;
+    }
+    .t-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 16px; }
+    .t-card {
+      background: #faf5ec; border: 1px solid rgba(93,79,64,0.24);
+      padding: 16px; border-radius: 3px;
+    }
+    .t-card h4 { font-family: var(--font-display); font-size: 16px; color: var(--vermilion); margin-bottom: 8px; }
+
+    /* 土地庙弹窗 */
+    #shrine-modal {
+      position: absolute; inset: 0; background: rgba(10,8,7,0.82);
+      z-index: 70; display: none; align-items: center; justify-content: center;
+    }
+    #shrine-modal.open { display: flex; }
+
+    textarea, input[type="text"] {
+      width: 100%; background: rgba(0,0,0,0.3); border: 1px solid var(--hairline);
+      color: var(--ink-text); padding: 8px 10px; border-radius: 2px; font-family: var(--font-sans);
+      font-size: 12px; resize: vertical;
+    }
+  </style>
+</head>
+<body>
+
+<!-- 顶部原型逻辑透视栏 -->
+<div id="proto-bar">
+  <div class="proto-left">
+    <span class="seal seal-sm">IA原型</span>
+    <span class="layer-badge" id="current-layer-badge">L0 启程层 · 老猴子契约</span>
+    <span class="proto-tip" id="proto-tip">点击下方按钮按课程流转体验，或右侧一键切换端/状态</span>
+  </div>
+  <div class="proto-right">
+    <button class="ink-btn active" id="btn-role-student" onclick="switchRole('student')">学生端（天命人）</button>
+    <button class="ink-btn" id="btn-role-teacher" onclick="switchRole('teacher')">教师端（循证中枢 M5）</button>
+    <span style="color:var(--hairline-strong)">|</span>
+    <button class="ink-btn" onclick="openL4EndingDemo()">预览终局（摘箍/戴箍）</button>
+    <button class="ink-btn" onclick="resetPrototype()">重置流程</button>
+  </div>
+</div>
+
+<!-- 禁字诀全局边界框 -->
+<div class="ban-frame" id="ban-frame">
+  <div class="ban-watermark">
+    <span class="seal seal-sm">禁字诀生效中 · 无AI空间</span>
+  </div>
+</div>
+
+<div id="stage">
+  <!-- 常驻极简 HUD (L1 & L3 共用，L0/打坐点/教师端隐藏) -->
+  <div id="hud-bar" class="hidden-hud">
+    <div style="display:flex;align-items:center;gap:14px;">
+      <span class="display-font" style="font-size:17px;color:var(--gold-bright);">道安天命人</span>
+      <div class="hud-roots" title="六根进度环（眼耳鼻舌身意）">
+        <div class="root-orb lit" id="orb-0">眼</div>
+        <div class="root-orb" id="orb-1">耳</div>
+        <div class="root-orb" id="orb-2">鼻</div>
+        <div class="root-orb" id="orb-3">舌</div>
+        <div class="root-orb" id="orb-4">身</div>
+        <div class="root-orb" id="orb-5">意</div>
+      </div>
+    </div>
+
+    <div class="hud-bars">
+      <div class="res-item">
+        <div class="res-label"><span>研学值</span><span class="tabular" id="val-study">62</span></div>
+        <div class="res-track"><div class="res-fill fill-study" id="bar-study" style="width:62%"></div></div>
+      </div>
+      <div class="res-item">
+        <div class="res-label"><span>思辨值</span><span class="tabular" id="val-think">54</span></div>
+        <div class="res-track"><div class="res-fill fill-think" id="bar-think" style="width:54%"></div></div>
+      </div>
+      <div class="res-item">
+        <div class="res-label"><span>心力值</span><span class="tabular" id="val-heart">70</span></div>
+        <div class="res-track"><div class="res-fill fill-heart" id="bar-heart" style="width:70%"></div></div>
+      </div>
+      <div class="res-item" style="width:130px;">
+        <div class="res-label"><span>安全贡献(永不封顶)</span><span class="tabular" id="val-safe">94.2%</span></div>
+        <div class="res-track"><div class="res-fill fill-safe" style="width:94.2%"></div></div>
+      </div>
+    </div>
+
+    <div class="hud-actions">
+      <button class="ink-btn" onclick="openL2('zhuangbei')">⚡ 缩地青符 · 规范库</button>
+      <button class="ink-btn" id="btn-back-map" style="display:none;" onclick="goToL1()">← 返回取经地图</button>
+    </div>
+  </div>
+
+  <!-- ================= L0 启程层 ================= -->
+  <div id="view-l0" class="view-layer active">
+    <div class="contract-scroll">
+      <h1 class="contract-title display-font">老猴子契约 · 启程文书</h1>
+      <p class="contract-sub">交通安全审计师成长计划 · 人机边界第一课</p>
+      <div class="contract-grid">
+        <div class="contract-box">
+          <h4>天命人（学生）</h4>
+          <p>负责核心判断、道路线形设计、听证质证与生命伦理决策。</p>
+        </div>
+        <div class="contract-box">
+          <h4>老猴子（AI法器）</h4>
+          <p>仅负责讲背景、指方向、记录过程与提供脚手架，绝不越俎代庖。</p>
+        </div>
+        <div class="contract-box">
+          <h4>绝对禁区</h4>
+          <p>无AI空间（禁字诀）不响应；不得直接生成审计结论；不得代替质证。</p>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid rgba(93,79,64,0.22);padding-top:16px;">
+        <span style="font-size:12px;color:var(--paper-muted);">当前职阶：吗喽（见习审计员） · 签署后开启六卷取经路</span>
+        <button class="ink-btn primary" onclick="signContract()">朱砂画押 · 启程入山</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= L1 取经地图枢纽 ================= -->
+  <div id="view-l1" class="view-layer">
+    <div class="map-workspace">
+      <div class="map-canvas">
+        <div class="map-header">
+          <div class="map-title">
+            <h2 class="display-font">六卷取经山径 · 土地庙节点</h2>
+            <p>点击任意土地庙进入对应项目关卡；未解锁呈水墨淡影，通关点亮金光。</p>
+          </div>
+          <div class="plum-widget">
+            <div>
+              <div style="font-size:12px;color:var(--gold-bright);" class="display-font">枯枝梅花（存档印记）</div>
+              <div style="font-size:11px;color:var(--ink-secondary);">每在土地庙上香存档一次，开出一朵梅花</div>
+            </div>
+            <div class="plum-blossoms" id="plum-blossoms">
+              <div class="blossom bloom"></div>
+              <div class="blossom"></div>
+              <div class="blossom"></div>
+              <div class="blossom"></div>
+              <div class="blossom"></div>
+              <div class="blossom"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="journey-path" id="journey-path">
+          <div class="journey-line"></div>
+          <!-- JS 渲染 6 个土地庙节点 -->
+        </div>
+
+        <!-- L2 全局六标签入口 -->
+        <div class="l2-dock">
+          <button class="dock-tab" onclick="openL2('xiuyang')">修养 <small style="font-size:10px;color:var(--ink-muted)">本事</small></button>
+          <button class="dock-tab" id="dock-faqi" onclick="openL2('faqi')">法器 <small style="font-size:10px;color:var(--ink-muted)">神通</small></button>
+          <button class="dock-tab" onclick="openL2('zhuangbei')">装备 <small style="font-size:10px;color:var(--ink-muted)">披挂</small></button>
+          <button class="dock-tab" onclick="openL2('cailiao')">材料 <small style="font-size:10px;color:var(--ink-muted)">行囊</small></button>
+          <button class="dock-tab" onclick="openL2('yingshen')">影神图 <small style="font-size:10px;color:var(--ink-muted)">游记</small></button>
+          <button class="dock-tab" onclick="openL2('shezhi')">设置</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= L2 行囊六标签抽屉 ================= -->
+  <div id="l2-drawer">
+    <div class="drawer-top">
+      <div class="drawer-tabs">
+        <button class="ink-btn" data-tab="xiuyang" onclick="openL2('xiuyang')">修养（成长引擎）</button>
+        <button class="ink-btn" data-tab="faqi" onclick="openL2('faqi')">法器（AI工具库）</button>
+        <button class="ink-btn" data-tab="zhuangbei" onclick="openL2('zhuangbei')">装备（规范模板）</button>
+        <button class="ink-btn" data-tab="cailiao" onclick="openL2('cailiao')">材料（证据袋）</button>
+        <button class="ink-btn" data-tab="yingshen" onclick="openL2('yingshen')">影神图（案例图鉴）</button>
+        <button class="ink-btn" data-tab="shezhi" onclick="openL2('shezhi')">设置</button>
+      </div>
+      <button class="ink-btn" onclick="closeL2()">✕ 收起行囊</button>
+    </div>
+    <div class="drawer-body" id="l2-content"></div>
+  </div>
+
+  <!-- ================= L3 关卡与场景层 ================= -->
+  <div id="view-l3" class="view-layer">
+    <div class="l3-shell">
+      <!-- 左栏：任务书 + 材料袋 + 留白/禁字诀触发 -->
+      <div class="l3-col">
+        <div class="l3-col-head">
+          <span class="display-font" style="color:var(--gold-bright);">项目任务书 · 留白控制</span>
+          <span class="seal seal-sm" id="l3-root-badge">眼根</span>
+        </div>
+        <div class="l3-col-body" style="display:flex;flex-direction:column;gap:12px;">
+          <div>
+            <div style="font-size:11px;color:var(--gold);" id="l3-vol-label">卷一 · 五洲观澜</div>
+            <h3 class="display-font" style="font-size:17px;margin:2px 0 6px;" id="l3-proj-title">全球道路交通安全蓝图概览</h3>
+            <p style="font-size:12px;color:var(--ink-secondary);" id="l3-proj-desc"></p>
+          </div>
+          <div style="border-top:1px solid var(--hairline);padding-top:10px;">
+            <div style="font-size:11px;color:var(--ink-muted);margin-bottom:6px;">案例材料袋（M3 通用）</div>
+            <div id="l3-materials" style="display:flex;flex-direction:column;gap:6px;"></div>
+          </div>
+          <div style="border-top:1px solid var(--hairline);padding-top:10px;display:flex;flex-direction:column;gap:6px;">
+            <div style="font-size:11px;color:var(--ink-muted);">三重留白与边界切换（演示逻辑）</div>
+            <button class="ink-btn" onclick="triggerShrine()">🏮 土地庙上香存档</button>
+            <button class="ink-btn" onclick="enterIsolation('gate')">🔒 工具留白：门槛资质核验</button>
+            <button class="ink-btn" onclick="enterIsolation('meditate')">❄️ 时间留白：进入打坐点</button>
+            <button class="ink-btn" onclick="enterIsolation('solo')">🧩 任务留白：查看一人一难</button>
+            <button class="ink-btn" id="btn-toggle-ban" onclick="toggleBanMode()">🈲 切换无AI空间（禁字诀）</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 中栏：六卷专属小游戏画布 -->
+      <div class="l3-col">
+        <div class="scene-canvas skin-v1" id="l3-scene-canvas">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div>
+              <span class="seal seal-sm" id="l3-skin-tag">羊皮地图式世界界面</span>
+              <span style="margin-left:8px;color:var(--gold-bright);" class="display-font" id="l3-scene-motto">黑云散尽见五洲</span>
+            </div>
+            <button class="ink-btn" id="btn-l3-faqi" onclick="openL2('faqi')">✨ 呼出法器（AI协同）</button>
+          </div>
+
+          <div class="game-interactive-box" id="l3-game-box">
+            <!-- JS 动态渲染对应卷小游戏 -->
+          </div>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--ink-secondary);">
+            <span>Jigsaw 碎片交换：已连接同组 3 名审计师</span>
+            <span>当前人机协同分：<strong style="color:var(--gold-bright);" id="l3-ai-score">88 分（正常）</strong></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 右栏：四层问题链电子工作单 -->
+      <div class="l3-col">
+        <div class="l3-col-head">
+          <span class="display-font" style="color:var(--gold-bright);">问题链电子工作单</span>
+          <span style="font-size:11px;color:var(--ink-muted);">四层递进</span>
+        </div>
+        <div class="l3-col-body" style="display:flex;flex-direction:column;gap:10px;">
+          <div>
+            <label style="font-size:11px;color:var(--gold);">1. 现象层（看到了什么隐患/数据？）</label>
+            <textarea rows="2" placeholder="例：华村立交出口匝道视距受阻，标志前置距离不足..."></textarea>
+          </div>
+          <div>
+            <label style="font-size:11px;color:var(--gold);">2. 本质层（违反了哪条规范或人因机理？）</label>
+            <textarea rows="2" placeholder="例：不符合《公路项目安全性评价规范》识别视距要求..."></textarea>
+          </div>
+          <div>
+            <label style="font-size:11px;color:var(--gold);">3. 方法层（如何通过工程/数智手段改善？）</label>
+            <textarea rows="2" placeholder="例：调整线形平曲线半径，增设三级预告标志..."></textarea>
+          </div>
+          <div>
+            <label style="font-size:11px;color:var(--gold);">4. 价值层（对“零死亡愿景”的职业担当）</label>
+            <textarea rows="2" placeholder="例：审计师的每一笔复核都在为普通出行者守住归途..."></textarea>
+          </div>
+          <button class="ink-btn primary" style="margin-top:auto;" onclick="submitChapter()">提交本卷探究 → 进入 M4 评价结算</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= L3-S 隔离态覆层 ================= -->
+  <div id="isolation-overlay"></div>
+
+  <!-- ================= L4 结算与仪式层 ================= -->
+  <div id="view-l4" class="view-layer">
+    <div class="l4-card" id="l4-content"></div>
+  </div>
+
+  <!-- ================= 教师端 M5 循证数据中枢 ================= -->
+  <div id="view-teacher" class="view-layer">
+    <div class="t-header">
+      <div>
+        <h2 class="display-font" style="font-size:24px;color:var(--paper-ink);">循证数据中枢 · 教师工作台（M5）</h2>
+        <p style="font-size:12px;color:var(--paper-muted);">伴随式数据采集 · 共性盲区诊断 · 三重留白与 AI 阈值调度</p>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <span class="seal seal-sm">双师评价通道在线</span>
+      </div>
+    </div>
+
+    <div class="t-grid">
+      <div class="t-card">
+        <h4>班级取经进度全景（42人）</h4>
+        <p style="font-size:12px;margin-bottom:8px;">卷一 已通关：42/42 · 卷四 探究中：28/42 · 禁字诀密室中：9人</p>
+        <div style="font-size:11px;color:var(--paper-muted);">可配置解锁顺序：当前为【标准六卷递进】</div>
+      </div>
+      <div class="t-card">
+        <h4>共性盲区诊断（AI 自动聚合）</h4>
+        <p style="font-size:12px;color:var(--vermilion);">⚠ 64% 学生在卷四“问题链·本质层”混淆运行速度与设计速度判定。</p>
+        <div style="font-size:11px;color:var(--paper-muted);margin-top:4px;">建议：下次课前 10 分钟强化《规范》第 5.2 节案例讲评。</div>
+      </div>
+      <div class="t-card">
+        <h4>人机边界预警（M6 留痕）</h4>
+        <p style="font-size:12px;">本周 AI 调用超阈值：<strong style="color:var(--vermilion);">3 名学生</strong>（存在直接索要审计结论倾向）</p>
+        <div style="font-size:11px;color:var(--paper-muted);margin-top:4px;">已自动触发“门槛资质”复测提醒。</div>
+      </div>
+    </div>
+
+    <div class="t-grid" style="grid-template-columns: 1.2fr 1fr;">
+      <div class="t-card">
+        <h4>双师评价与听证席打分台（占 M4 总评 60%）</h4>
+        <div style="display:flex;flex-direction:column;gap:8px;font-size:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:8px;background:#f3ece0;border:1px solid rgba(93,79,64,0.2);">
+            <span><strong>张天命</strong>（卷六·华村立交听证质证）</span>
+            <button class="ink-btn" style="color:var(--paper-ink);border-color:var(--paper-muted);" onclick="alert('已录入双师评分：92分（专业严谨，无AI代劳）')">亮分 92 · 批注</button>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:8px;background:#f3ece0;border:1px solid rgba(93,79,64,0.2);">
+            <span><strong>李行者</strong>（卷四·路网线形织网优化）</span>
+            <button class="ink-btn" style="color:var(--paper-ink);border-color:var(--paper-muted);" onclick="alert('已录入双师评分：85分（需补充本质层规范条文）')">亮分 85 · 批注</button>
+          </div>
+        </div>
+      </div>
+      <div class="t-card">
+        <h4>关卡调度与留白参数配置（M2/M7）</h4>
+        <div style="display:flex;flex-direction:column;gap:8px;font-size:12px;">
+          <label><input type="checkbox" checked /> 启用卷前“门槛资质”小测锁定法器</label>
+          <label><input type="checkbox" checked /> 启用卷六结算后 30 秒“肃穆时刻”</label>
+          <label><input type="checkbox" checked /> 卷二/卷四自动分发“一人一难”差异化参数</label>
+          <div style="margin-top:4px;">单卷 AI 调用警戒阈值：<strong>15 次 / 卷</strong></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 土地庙上香弹窗 -->
+  <div id="shrine-modal">
+    <div class="panel-card" style="width:440px;border-color:var(--gold-bright);">
+      <h3 class="display-font">🏮 土地庙 · 上香存档</h3>
+      <p style="font-size:12px;color:var(--ink-secondary);margin-bottom:14px;">上香可完成阶段复盘、资料传送与能力解锁，并点亮地图枯枝上的一朵梅花。</p>
+      <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:16px;">
+        <div style="padding:8px;background:rgba(255,255,255,0.03);border:1px solid var(--hairline);font-size:12px;">✔ 阶段复盘：已保存当前四层问题链草稿</div>
+        <div style="padding:8px;background:rgba(255,255,255,0.03);border:1px solid var(--hairline);font-size:12px;">✔ 资料传送：同步 2 份现场踏勘照片至行囊</div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button class="ink-btn" onclick="closeShrine()">暂不上香</button>
+        <button class="ink-btn primary" onclick="confirmIncense()">敬香存档（枯枝开梅 +1）</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const CHAPTERS = [
+    {
+      id: 1, vol: '卷一', name: '五洲观澜', project: '全球道路交通安全蓝图概览',
+      root: '眼', skin: 'skin-v1', skinTag: '羊皮地图式世界界面', motto: '黑云散尽见五洲',
+      desc: '拨开全球交通伤亡统计的迷雾，收集五大洲“零死亡愿景”标杆图鉴。',
+      materials: ['WHO 全球道路安全现状报告.pdf', '瑞典零死亡愿景白皮书.pdf'],
+      gamePrompt: '小游戏：世界地图“散云”图鉴收集（点击拨开迷雾）',
+      gameItems: ['北欧·零死亡愿景', '日本·人车分离体系', '中国·生命至上工程', '澳大利亚·安全系统框架']
+    },
+    {
+      id: 2, vol: '卷二', name: '守望归途', project: '交通安全出行守护者行为',
+      root: '耳', skin: 'skin-v2', skinTag: '风沙听声多音轨界面', motto: '风沙听声辨真言',
+      desc: '倾听驾驶员、行人、交警、工程设计师的多方陈述，拼合事故完整因果。',
+      materials: ['夜间路口多方笔录音轨.mp3', '弱势出行者访谈摘要.docx'],
+      gamePrompt: '小游戏：多方陈述“兼听”拼图（点击校准各视角音轨）',
+      gameItems: ['货车司机盲区陈述', '过街老人视距证词', '值勤交警现场勘查', '信号配时工程师记录']
+    },
+    {
+      id: 3, vol: '卷三', name: '智行合一', project: '汽车主动安全技术前沿',
+      root: '鼻', skin: 'skin-v3', skinTag: '霜白科技座舱仪表界面', motto: '霜白照妖辨虚实',
+      desc: '用工程标准作为“照妖镜”，甄别车企智驾宣传话术中的夸大与安全边界。',
+      materials: ['AEB 自动紧急制动国标条款.pdf', '某智驾发布会宣传切片.mp4'],
+      gamePrompt: '小游戏：智驾宣传“照妖镜”真伪判别（点击识别宣传陷阱）',
+      gameItems: ['“全天候零接管”话术', '“夜间120km/h静止物刹停”', 'L2级辅助驾驶免责条款', '激光雷达雨雾衰减实测']
+    },
+    {
+      id: 4, vol: '卷四', name: '把脉通衢', project: '信号交叉口设计隐患诊断',
+      root: '舌', skin: 'skin-v4', skinTag: '蛛网路脉三维线形界面', motto: '蛛网路脉理经络',
+      desc: '诊断复杂信号交叉口与互通立交的线形冲突，重新编织安全通行流线。',
+      materials: ['大连湾交叉口CAD线形图.dwg', '早高峰冲突点流量表.xlsx'],
+      gamePrompt: '小游戏：路网线形“织网”优化（点击消除交织冲突点）',
+      gameItems: ['左转二次过街岛增设', '右转渠化视距三角区清理', '信号相位冲突解耦', '非机动车道物理隔离']
+    },
+    {
+      id: 5, vol: '卷五', name: '鉴往知来', project: '道路交通事故数据深度分析实验',
+      root: '身', skin: 'skin-v5', skinTag: '红尘火焰暗红数据洪流', motto: '红尘数据觅真凶',
+      desc: '在海量事故热力与时空特征中抽丝剥茧，还原高发黑点的深层致因。',
+      materials: ['近三年事故时空脱敏数据集.csv', 'Python 核密度分析脚本模板.ipynb'],
+      gamePrompt: '小游戏：影神图式数据侦探（点击锁定关键致因特征）',
+      gameItems: ['凌晨2-4点疲劳峰值', '长下坡连续弯道聚类', '重型车与非机动车混行', '雨天路面抗滑系数骤降']
+    },
+    {
+      id: 6, vol: '卷六', name: '审患护安', project: '道路交通安全审计·华村立交审计',
+      root: '意', skin: 'skin-v6', skinTag: '晚霞环形听证大厅界面', motto: '晚霞听证守安途',
+      desc: '终局实战：在环形听证大厅直面设计方与建设方质证，出具独立审计报告。',
+      materials: ['华村立交全套审计报告.pdf', '施工图设计变更备忘录.pdf'],
+      gamePrompt: '小游戏：终局听证会对决（点击发起关键质证）',
+      gameItems: ['质证1：主线分流鼻端防撞垫缺失', '质证2：匝道平曲线超高渐变不足', '质证3：夜间照明与反光标志盲区']
+    }
+  ];
+
+  const state = {
+    role: 'student',
+    layer: 'L0',
+    unlockedUpTo: 6, // 原型默认开放全部6卷方便体验，也可标示已通关数
+    clearedCount: 1,
+    plumCount: 1,
+    currentChapter: 1,
+    banMode: false,
+    gatePassed: true,
+    aiCalls: 3,
+    study: 62,
+    think: 54,
+    heart: 70
+  };
+
+  function setBadge(text) {
+    document.getElementById('current-layer-badge').textContent = text;
+  }
+
+  function showView(viewId) {
+    document.querySelectorAll('.view-layer').forEach(el => el.classList.remove('active'));
+    document.getElementById(viewId).classList.add('active');
+    const hud = document.getElementById('hud-bar');
+    if (viewId === 'view-l0' || viewId === 'view-teacher' || viewId === 'view-l4') {
+      hud.classList.add('hidden-hud');
+    } else {
+      hud.classList.remove('hidden-hud');
+    }
+    document.getElementById('btn-back-map').style.display = (viewId === 'view-l3') ? 'inline-block' : 'none';
+  }
+
+  function switchRole(role) {
+    state.role = role;
+    document.getElementById('btn-role-student').classList.toggle('active', role === 'student');
+    document.getElementById('btn-role-teacher').classList.toggle('active', role === 'teacher');
+    closeL2();
+    if (role === 'teacher') {
+      document.getElementById('ban-frame').classList.remove('active');
+      showView('view-teacher');
+      setBadge('教师端 · 循证数据中枢 M5');
+    } else {
+      if (state.layer === 'L0') {
+        showView('view-l0');
+        setBadge('L0 启程层 · 老猴子契约');
+      } else {
+        goToL1();
+      }
+    }
+  }
+
+  function signContract() {
+    state.layer = 'L1';
+    goToL1();
+  }
+
+  function goToL1() {
+    state.layer = 'L1';
+    state.banMode = false;
+    updateBanUI();
+    closeL2();
+    renderJourneyMap();
+    showView('view-l1');
+    setBadge('L1 枢纽层 · 取经地图主界面');
+  }
+
+  function renderJourneyMap() {
+    const container = document.getElementById('journey-path');
+    container.innerHTML = '<div class="journey-line"></div>';
+    CHAPTERS.forEach((ch, idx) => {
+      const isCleared = idx < state.clearedCount;
+      const div = document.createElement('div');
+      div.className = `shrine-node ${isCleared ? 'cleared' : ''}`;
+      div.innerHTML = `
+        <div class="shrine-vol">${ch.vol} · ${ch.root}根</div>
+        <div class="shrine-name">${ch.name}</div>
+        <div class="shrine-proj">${ch.project}</div>
+        <div class="shrine-tag">${isCleared ? '✔ 已点亮金光' : '土地庙 · 待探究'}</div>
+      `;
+      div.onclick = () => enterChapter(ch.id);
+      container.appendChild(div);
+    });
+  }
+
+  function enterChapter(id) {
+    state.currentChapter = id;
+    state.layer = 'L3';
+    const ch = CHAPTERS.find(c => c.id === id);
+    document.getElementById('l3-root-badge').textContent = ch.root + '根';
+    document.getElementById('l3-vol-label').textContent = `${ch.vol} · ${ch.name}`;
+    document.getElementById('l3-proj-title').textContent = ch.project;
+    document.getElementById('l3-proj-desc').textContent = ch.desc;
+    document.getElementById('l3-skin-tag').textContent = ch.skinTag;
+    document.getElementById('l3-scene-motto').textContent = ch.motto;
+
+    const canvas = document.getElementById('l3-scene-canvas');
+    canvas.className = `scene-canvas ${ch.skin}`;
+
+    const matEl = document.getElementById('l3-materials');
+    matEl.innerHTML = ch.materials.map(m => `<div style="padding:6px 8px;background:rgba(255,255,255,0.03);border:1px solid var(--hairline);font-size:11px;">📄 ${m}</div>`).join('');
+
+    const gameBox = document.getElementById('l3-game-box');
+    gameBox.innerHTML = `
+      <div style="font-size:13px;color:var(--gold-bright);" class="display-font">${ch.gamePrompt}</div>
+      <div class="mini-items">
+        ${ch.gameItems.map(item => `<button class="mini-chip" onclick="this.classList.toggle('done');bumpStudy();">${item}</button>`).join('')}
+      </div>
+      <div style="font-size:11px;color:var(--ink-muted);">（点击上方交互节点可模拟推进小游戏并增加研学值）</div>
+    `;
+
+    showView('view-l3');
+    setBadge(`L3 关卡层 · ${ch.vol} ${ch.name}（${ch.skinTag}）`);
+  }
+
+  function bumpStudy() {
+    state.study = Math.min(100, state.study + 3);
+    document.getElementById('val-study').textContent = state.study;
+    document.getElementById('bar-study').style.width = state.study + '%';
+  }
+
+  /* L2 六标签 */
+  function openL2(tab) {
+    if (tab === 'faqi' && state.banMode) {
+      alert('【禁字诀生效中】当前处于无AI空间，所有AI法器已封禁，请凭真本事完成质证与作答！');
+      return;
+    }
+    if (tab === 'faqi' && !state.gatePassed) {
+      alert('【工具留白提醒】请先通过本卷“门槛资质”规范小测，方可解锁AI法器协同权限。');
+      return;
+    }
+    document.getElementById('l2-drawer').classList.add('open');
+    document.querySelectorAll('#l2-drawer .drawer-tabs .ink-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.tab === tab);
+    });
+    setBadge(`L2 行囊层 · ${tab}`);
+    renderL2Content(tab);
+  }
+
+  function closeL2() {
+    document.getElementById('l2-drawer').classList.remove('open');
+    if (state.layer === 'L1') setBadge('L1 枢纽层 · 取经地图主界面');
+    if (state.layer === 'L3') {
+      const ch = CHAPTERS.find(c => c.id === state.currentChapter);
+      setBadge(`L3 关卡层 · ${ch.vol} ${ch.name}`);
+    }
+  }
+
+  function renderL2Content(tab) {
+    const el = document.getElementById('l2-content');
+    if (tab === 'xiuyang') {
+      el.innerHTML = `
+        <div class="panel-card">
+          <h3>天命人成长引擎（M1）</h3>
+          <p style="font-size:12px;color:var(--ink-secondary);margin-bottom:12px;">当前职阶：<strong style="color:var(--gold-bright);">猴子猴孙（审计师）</strong> → 下一阶：天命人（资深审计师）</p>
+          <div style="display:flex;gap:8px;margin-bottom:12px;">
+            <span class="seal seal-sm">吗喽 ✔</span>
+            <span class="seal seal-sm">猴子猴孙 · 当前</span>
+            <span class="ink-btn" style="padding:2px 8px;">天命人</span>
+            <span class="ink-btn" style="padding:2px 8px;">大圣</span>
+          </div>
+          <p style="font-size:12px;color:var(--ink-muted);">灵光点（三花聚顶）：已积累 <strong>18 点</strong>，可用于点亮高级审计方法节点。</p>
+        </div>
+        <div class="panel-card">
+          <h3>四维能力雷达图（M4 实时聚合）</h3>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:12px;">
+            <div>专业知识：<strong>86</strong></div>
+            <div>创新思维：<strong>79</strong></div>
+            <div>职业素养：<strong>92</strong></div>
+            <div>团队协作：<strong>84</strong></div>
+          </div>
+        </div>`;
+    } else if (tab === 'faqi') {
+      el.innerHTML = `
+        <div class="panel-card">
+          <h3>AI 法器库（M6 人机边界引擎）</h3>
+          <p style="font-size:12px;color:var(--ink-secondary);margin-bottom:10px;">每次调用自动留痕，计入“人机协同分”。当前本卷已调用 <strong>${state.aiCalls}/15</strong> 次。</p>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;">
+            ${['DeepSeek', '秘塔AI', '腾讯IMA', 'SUMO仿真', 'Python分析', 'Cursor', '国标查询智能体'].map(t =>
+              `<button class="ink-btn" onclick="state.aiCalls++;renderL2Content('faqi');">${t}（点击模拟留痕）</button>`
+            ).join('')}
+          </div>
+        </div>
+        <div class="panel-card">
+          <h3>老猴子边界守则</h3>
+          <p style="font-size:12px;color:var(--ink-secondary);">法器仅提供规范条文检索、代码脚手架与思路启发；严禁直接代写《问题链》本质层与价值层结论。</p>
+        </div>`;
+    } else if (tab === 'zhuangbei') {
+      el.innerHTML = `
+        <div class="panel-card">
+          <h3>披挂 · 国家规范库</h3>
+          <ul style="padding-left:18px;font-size:12px;color:var(--ink-secondary);line-height:2;">
+            <li>《公路项目安全性评价规范》（JTG B05-2015）</li>
+            <li>《道路交通标志和标线》（GB 5768）</li>
+            <li>《城市道路交叉口设计规程》（CJJ 152）</li>
+          </ul>
+        </div>
+        <div class="panel-card">
+          <h3>数据分析模板</h3>
+          <p style="font-size:12px;color:var(--ink-secondary);">提供事故核密度聚类、视距三角区校核表等标准模板。</p>
+        </div>`;
+    } else if (tab === 'cailiao') {
+      el.innerHTML = `
+        <div class="panel-card" style="grid-column:span 2;">
+          <h3>行囊 · 项目证据袋</h3>
+          <p style="font-size:12px;color:var(--ink-secondary);">已归档：华村立交审计报告、大连湾线形CAD图纸、卷二多方访谈碎片（4/4）。</p>
+        </div>`;
+    } else if (tab === 'yingshen') {
+      el.innerHTML = `
+        <div class="panel-card">
+          <h3>影神图 · 华村立交沉思录</h3>
+          <p style="font-size:12px;color:var(--gold);font-family:var(--font-display);margin-bottom:6px;">“一念疏忽百里危，十重审慎万家安。”</p>
+          <p style="font-size:12px;color:var(--ink-secondary);">【事件本事】真实改造案例，通过系统性安全审计消除出口分流鼻端重大隐患，入选超级工程思政图鉴。</p>
+        </div>
+        <div class="panel-card" style="opacity:0.5;">
+          <h3>影神图 · 未解锁图鉴（5组）</h3>
+          <p style="font-size:12px;color:var(--ink-muted);">通关对应卷次后自动点亮白描肖像与事件本事。</p>
+        </div>`;
+    } else {
+      el.innerHTML = `<div class="panel-card" style="grid-column:span 2;"><h3>系统设置</h3><p style="font-size:12px;color:var(--ink-secondary);">水墨粒子特效：开启 · 古琴音效：开启 · 《老猴子契约》状态：已签署</p></div>`;
+    }
+  }
+
+  /* 土地庙上香 */
+  function triggerShrine() { document.getElementById('shrine-modal').classList.add('open'); }
+  function closeShrine() { document.getElementById('shrine-modal').classList.remove('open'); }
+  function confirmIncense() {
+    state.plumCount = Math.min(6, state.plumCount + 1);
+    const orbs = document.querySelectorAll('#plum-blossoms .blossom');
+    orbs.forEach((o, i) => o.classList.toggle('bloom', i < state.plumCount));
+    closeShrine();
+    alert(`上香存档成功！地图枯枝已开出第 ${state.plumCount} 朵梅花。`);
+  }
+
+  /* 禁字诀与隔离态 */
+  function toggleBanMode() {
+    state.banMode = !state.banMode;
+    updateBanUI();
+  }
+  function updateBanUI() {
+    document.getElementById('ban-frame').classList.toggle('active', state.banMode);
+    const btnFaqi = document.getElementById('btn-l3-faqi');
+    const dockFaqi = document.getElementById('dock-faqi');
+    if (btnFaqi) btnFaqi.classList.toggle('disabled', state.banMode);
+    if (dockFaqi) dockFaqi.classList.toggle('banned', state.banMode);
+    if (state.banMode) {
+      setBadge('L3-S 无AI空间 · 禁字诀生效中');
+    } else if (state.layer === 'L3') {
+      const ch = CHAPTERS.find(c => c.id === state.currentChapter);
+      setBadge(`L3 关卡层 · ${ch.vol} ${ch.name}`);
+    }
+  }
+
+  function enterIsolation(mode) {
+    const ov = document.getElementById('isolation-overlay');
+    ov.className = `active mode-${mode}`;
+    document.getElementById('hud-bar').classList.add('hidden-hud');
+
+    if (mode === 'meditate') {
+      setBadge('L3-S 时间留白 · 打坐点（AI熄屏）');
+      ov.innerHTML = `
+        <div style="text-align:center;max-width:540px;">
+          <div class="seal seal-sm" style="margin-bottom:14px;">蒲团打坐 · 灵光自生</div>
+          <h2 class="display-font" style="font-size:28px;color:var(--gold-bright);margin-bottom:10px;">雪山静默 · 先想清楚</h2>
+          <p style="color:var(--ink-secondary);font-size:13px;margin-bottom:22px;">此时 AI 法器界面已全屏熄灭，请独立思考并写下你的第一判断（倒计时：<strong id="med-timer">30s</strong>）</p>
+          <textarea rows="3" placeholder="思考题：如果不依赖任何算法模型，仅从驾驶员夜间视觉心理出发，该立交最危险的一处在哪里？" style="margin-bottom:16px;"></textarea>
+          <button class="ink-btn primary" onclick="exitIsolation()">完成静思 · 获灵光点 (+1)</button>
+        </div>`;
+    } else if (mode === 'gate') {
+      state.gatePassed = false;
+      setBadge('L3-S 工具留白 · 门槛资质核验');
+      ov.innerHTML = `
+        <div class="panel-card" style="width:520px;border-color:var(--gold-bright);">
+          <h3 class="display-font">🔒 门槛资质核验（未达标前锁定法器）</h3>
+          <p style="font-size:12px;color:var(--ink-secondary);margin-bottom:12px;">依据《公路项目安全性评价规范》，当设计速度为 80km/h 时，判定出口匝道识别视距是否达标，需先完成基础校核：</p>
+          <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:16px;">
+            <button class="ink-btn" onclick="state.gatePassed=true;exitIsolation();">A. 需同时满足停车视距与识别视距双重校核（正确）</button>
+            <button class="ink-btn" onclick="alert('判断有误，请查阅《装备》中的规范条文后再试')">B. 仅需满足平面圆曲线最小半径即可</button>
+          </div>
+          <button class="ink-btn" onclick="exitIsolation()">暂不解锁法器，返回关卡</button>
+        </div>`;
+    } else if (mode === 'solo') {
+      setBadge('L3-S 任务留白 · 一人一难');
+      ov.innerHTML = `
+        <div class="panel-card" style="width:520px;border-color:var(--vermilion);">
+          <h3 class="display-font">🧩 一人一难 · 独立参数卡</h3>
+          <p style="font-size:12px;color:var(--ink-secondary);margin-bottom:12px;">系统已为你生成专属任务参数（组内不可互换、不可由 AI 代答）：</p>
+          <div style="padding:12px;background:rgba(168,50,38,0.12);border:1px solid var(--vermilion);font-size:12px;margin-bottom:16px;">
+            <strong>你的专属分配：</strong> 东侧辅道汇入角 = 14° · 货车比例 = 32% · 雨夜能见度 = 60m
+          </div>
+          <button class="ink-btn primary" onclick="exitIsolation()">领命返回探究</button>
+        </div>`;
+    }
+  }
+
+  function exitIsolation() {
+    document.getElementById('isolation-overlay').className = '';
+    document.getElementById('hud-bar').classList.remove('hidden-hud');
+    const ch = CHAPTERS.find(c => c.id === state.currentChapter);
+    setBadge(`L3 关卡层 · ${ch.vol} ${ch.name}`);
+  }
+
+  /* L4 结算与仪式 */
+  function submitChapter() {
+    state.layer = 'L4';
+    const ch = CHAPTERS.find(c => c.id === state.currentChapter);
+    if (state.clearedCount < ch.id) state.clearedCount = ch.id;
+    document.getElementById(`orb-${ch.id - 1}`).classList.add('lit');
+    showView('view-l4');
+    setBadge(`L4 结算层 · ${ch.vol} 多主体评价`);
+
+    const l4 = document.getElementById('l4-content');
+    l4.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+        <h2 class="display-font" style="font-size:24px;color:var(--gold-bright);">${ch.vol} · ${ch.name} 评价结算（M4）</h2>
+        <span class="seal seal-sm">点亮 ${ch.root}根</span>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:18px;">
+        <div class="panel-card"><div>自评 (20%)</div><strong style="font-size:18px;color:var(--gold-bright);">88</strong></div>
+        <div class="panel-card"><div>生生互评 (10%)</div><strong style="font-size:18px;color:var(--gold-bright);">90</strong></div>
+        <div class="panel-card"><div>双师评价 (60%)</div><strong style="font-size:18px;color:var(--gold-bright);">91</strong></div>
+        <div class="panel-card"><div>AI 评分 (10%)</div><strong style="font-size:18px;color:var(--gold-bright);">89</strong></div>
+      </div>
+      <div style="padding:12px;background:rgba(207,169,104,0.08);border:1px solid var(--hairline);margin-bottom:18px;font-size:12px;">
+        综合得分：<strong style="color:var(--gold-bright);font-size:16px;">90.1 分</strong> · 已点亮《影神图》对应案例图鉴，并获灵光点 +3。
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:10px;">
+        ${ch.id === 6 ? `<button class="ink-btn primary" onclick="triggerSilentMoment()">进入卷六「肃穆时刻」（30秒静思）</button>` : `<button class="ink-btn primary" onclick="openScrollRecap()">展开章末画卷 → 返回取经地图</button>`}
+      </div>
+    `;
+  }
+
+  function triggerSilentMoment() {
+    setBadge('L4 仪式层 · 肃穆时刻（不可跳过）');
+    const l4 = document.getElementById('l4-content');
+    let sec = 5; // 原型演示5秒，标注正式版30秒
+    l4.innerHTML = `
+      <div style="text-align:center;padding:30px 10px;">
+        <h2 class="display-font" style="font-size:26px;color:var(--ink-text);margin-bottom:12px;">肃穆时刻</h2>
+        <p style="color:var(--ink-secondary);font-size:13px;max-width:460px;margin:0 auto 22px;">
+          每一个隐患参数背后，都是真实家庭的出行归途。<br/>请静默思考 30 秒（原型演示加速为 5 秒，不可跳过）。
+        </p>
+        <div class="tabular" id="silent-count" style="font-size:32px;color:var(--gold-bright);margin-bottom:20px;">${sec}s</div>
+        <button class="ink-btn primary" id="btn-after-silent" disabled onclick="openL4EndingDemo()">静思中...</button>
+      </div>`;
+    const timer = setInterval(() => {
+      sec--;
+      const el = document.getElementById('silent-count');
+      if (el) el.textContent = sec + 's';
+      if (sec <= 0) {
+        clearInterval(timer);
+        const btn = document.getElementById('btn-after-silent');
+        if (btn) { btn.disabled = false; btn.textContent = '静思毕 · 进入终局认证仪式'; }
+      }
+    }, 1000);
+  }
+
+  function openScrollRecap() {
+    alert('章末画卷已展开：本卷学习轨迹已铭刻，影神图已点亮！');
+    goToL1();
+  }
+
+  function openL4EndingDemo() {
+    state.layer = 'L4';
+    showView('view-l4');
+    setBadge('L4 终局仪式 · 摘箍 vs 戴箍');
+    document.getElementById('l4-content').innerHTML = `
+      <h2 class="display-font" style="font-size:24px;color:var(--gold-bright);margin-bottom:14px;">终局认证仪式：证明你配得上工具</h2>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:18px;">
+        <div class="panel-card" style="border-color:var(--gold-bright);">
+          <h3>✨ 摘箍仪式（通关无AI空间）</h3>
+          <p style="font-size:12px;color:var(--ink-secondary);margin-bottom:10px;">完成全部“禁字诀”挑战且人机协同分达标，褪去认知金箍。</p>
+          <span class="seal seal-sm">授予：大圣 · 首席审计师</span>
+        </div>
+        <div class="panel-card" style="border-color:var(--vermilion);">
+          <h3>⭕ 戴上认知金箍（过度依赖AI）</h3>
+          <p style="font-size:12px;color:var(--ink-secondary);margin-bottom:10px;">全程依赖AI代办结论者，触发重训闭环，须重修无AI密室关卡。</p>
+          <span class="seal seal-sm" style="background:#555;">触发：重训流程</span>
+        </div>
+      </div>
+      <div style="text-align:right;">
+        <button class="ink-btn primary" onclick="goToL1()">返回取经地图</button>
+      </div>`;
+  }
+
+  function resetPrototype() {
+    state.layer = 'L0';
+    state.banMode = false;
+    state.gatePassed = true;
+    state.clearedCount = 1;
+    state.plumCount = 1;
+    updateBanUI();
+    switchRole('student');
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>道安天命人 · 交通安全审计师成长计划</title>
+<style>
+  :root {
+    --lacquer: #110e0c;
+    --lacquer-panel: #191411;
+    --gold: #cfa968;
+    --gold-bright: #e3c283;
+    --vermilion: #a83226;
+    --ink: #efe7d9;
+    --muted: #a29584;
+    --paper: #f5efe2;
+    --paper-card: #fbf8f1;
+    --academy-ink: #1f1a16;
+    --academy-muted: #655b50;
+    --celadon: #2f5d50;
+    --kaiti: "STKaiti", "Kaiti SC", "Songti SC", "STSong", serif;
+    --sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    min-height: 100vh;
+    font-family: var(--sans);
+    background: var(--lacquer);
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+  }
+  .split {
+    min-height: 100vh;
+    display: grid;
+    grid-template-columns: 1.08fr 0.92fr;
+  }
+  /* 左侧：学生端暗漆国风（黑悟空官网×游戏延伸风） */
+  .side-student {
+    position: relative;
+    padding: 52px 60px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    background:
+      linear-gradient(125deg, rgba(12,10,8,0.88) 0%, rgba(12,10,8,0.52) 52%, rgba(12,10,8,0.92) 100%),
+      url("assets/hero_pilgrimage_ink.jpg") left center/cover no-repeat;
+    border-right: 1px solid rgba(207,169,104,0.22);
+    overflow: hidden;
+  }
+  .watermark {
+    position: absolute; right: 28px; bottom: 24px;
+    font-family: var(--kaiti); font-size: 180px; line-height: 0.95;
+    color: rgba(255,255,255,0.035); writing-mode: vertical-rl; pointer-events: none;
+  }
+  .brand-row { display: flex; align-items: center; gap: 14px; position: relative; z-index: 2; }
+  .seal-v {
+    writing-mode: vertical-rl;
+    background: var(--vermilion); color: #f8efe4;
+    font-family: var(--kaiti); font-size: 13px; letter-spacing: 2px;
+    padding: 6px 4px; border-radius: 2px;
+    border: 1px solid rgba(255,220,200,0.28);
+  }
+  .brand-text h1 {
+    font-family: var(--kaiti); font-size: 28px; color: var(--gold-bright);
+    letter-spacing: 0.1em; font-weight: 600;
+  }
+  .brand-text p { font-size: 12px; color: var(--muted); letter-spacing: 0.16em; margin-top: 2px; }
+
+  .hero-block { position: relative; z-index: 2; max-width: 540px; margin: 40px 0; }
+  .role-tag {
+    display: inline-block; font-size: 12px; letter-spacing: 0.16em;
+    color: var(--gold); border-bottom: 1px solid rgba(207,169,104,0.45);
+    padding-bottom: 4px; margin-bottom: 18px;
+  }
+  .hero-title {
+    font-family: var(--kaiti); font-size: 52px; line-height: 1.15;
+    color: #f4ece0; letter-spacing: 0.08em; font-weight: 600;
+  }
+  .hero-desc {
+    margin-top: 16px; color: #c7bba9; font-size: 14.5px; line-height: 1.75;
+  }
+  .course-box {
+    margin-top: 28px; padding: 18px 20px;
+    background: rgba(17,14,12,0.82);
+    border: 1px solid rgba(207,169,104,0.24);
+  }
+  .course-box label { display: block; font-size: 12px; color: var(--gold); letter-spacing: 0.1em; margin-bottom: 8px; }
+  .course-select {
+    width: 100%; padding: 10px 12px; background: #130f0d; color: var(--ink);
+    border: 1px solid rgba(207,169,104,0.3); font-size: 14px; font-family: var(--sans);
+  }
+  .btn-gold-torn {
+    margin-top: 22px; display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+    padding: 13px 44px; text-decoration: none;
+    background: linear-gradient(95deg, #dec07f 0%, #cfa458 50%, #b8893f 100%);
+    color: #16100a; font-family: var(--kaiti); font-size: 22px; font-weight: 700; letter-spacing: 0.18em;
+    clip-path: polygon(0.5% 5%, 99.3% 0%, 100% 93%, 98.2% 100%, 0.8% 96%, 0% 87%);
+    box-shadow: 0 12px 28px rgba(0,0,0,0.45);
+    transition: filter 0.18s, transform 0.15s;
+  }
+  .btn-gold-torn:hover { filter: brightness(1.08); transform: translateY(-1px); }
+  .meta-foot {
+    position: relative; z-index: 2;
+    display: flex; gap: 22px; font-size: 12px; color: var(--muted);
+  }
+
+  /* 右侧：教师端 & 平台管理端（宣纸素雅、浅色新中式、书院气质） */
+  .side-academy {
+    padding: 52px 56px;
+    background: url("assets/academy_paper_wash.png") right bottom / cover no-repeat;
+    color: var(--academy-ink);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .academy-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding-bottom: 16px; border-bottom: 1px solid rgba(31,26,22,0.1);
+  }
+  .academy-mark {
+    display: flex; align-items: center; gap: 10px;
+    font-family: var(--kaiti); font-size: 20px; color: var(--celadon); letter-spacing: 0.1em;
+  }
+  .academy-pill {
+    font-size: 12px; color: var(--academy-muted);
+    background: rgba(47,93,80,0.08); padding: 3px 10px; border-radius: 2px;
+  }
+  .academy-main { margin: 36px 0; }
+  .academy-kicker {
+    font-size: 12px; letter-spacing: 0.16em; color: var(--celadon); font-weight: 600;
+  }
+  .academy-title {
+    font-family: var(--kaiti); font-size: 38px; line-height: 1.2;
+    color: var(--academy-ink); margin-top: 10px; letter-spacing: 0.06em;
+  }
+  .academy-sub {
+    margin-top: 12px; font-size: 14px; color: var(--academy-muted); line-height: 1.75;
+  }
+  .role-cards {
+    margin-top: 28px; display: flex; flex-direction: column; gap: 14px;
+  }
+  .role-card {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    padding: 18px 20px; text-decoration: none; color: inherit;
+    background: var(--paper-card);
+    border: 1px solid rgba(31,26,22,0.12);
+    border-left: 3px solid var(--celadon);
+    transition: border-color 0.18s, transform 0.15s, box-shadow 0.18s;
+  }
+  .role-card:hover {
+    border-color: var(--celadon); transform: translateX(3px);
+    box-shadow: 0 8px 22px rgba(31,26,22,0.07);
+  }
+  .role-card.dual { border-left-color: #8f6d3b; }
+  .role-card.admin { border-left-color: var(--vermilion); }
+  .role-card h3 {
+    font-family: var(--kaiti); font-size: 20px; color: var(--academy-ink); letter-spacing: 0.06em;
+  }
+  .role-card p { font-size: 13px; color: var(--academy-muted); margin-top: 4px; }
+  .role-arrow {
+    font-size: 13px; color: var(--celadon); font-weight: 600; white-space: nowrap;
+  }
+  .role-card.dual .role-arrow { color: #8f6d3b; }
+  .role-card.admin .role-arrow { color: var(--vermilion); }
+
+  .academy-foot {
+    padding-top: 16px; border-top: 1px solid rgba(31,26,22,0.1);
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 12px; color: var(--academy-muted);
+  }
+  .academy-foot a { color: var(--celadon); text-decoration: none; }
+  .academy-foot a:hover { text-decoration: underline; }
+
+  @media (max-width: 980px) {
+    .split { grid-template-columns: 1fr; }
+    .side-student, .side-academy { padding: 36px 24px; }
+    .hero-title { font-size: 38px; }
+  }
+</style>
+</head>
+<body>
+<div class="split">
+  <!-- 左侧：学生端入口（黑悟空延伸风格） -->
+  <section class="side-student">
+    <div class="watermark">天命</div>
+    <header class="brand-row">
+      <div class="seal-v">道安</div>
+      <div class="brand-text">
+        <h1>道安天命人</h1>
+        <p>交通安全审计师成长计划 · v0.2</p>
+      </div>
+    </header>
+
+    <div class="hero-block">
+      <div class="role-tag">学生端 · 暗漆金墨沉浸取经</div>
+      <h2 class="hero-title">直面隐患<br/>修得真本事</h2>
+      <p class="hero-desc">
+        以“六卷取经地图”为主页学习入口，顶部常驻「修养 · 法器 · 装备 · 材料 · 影神图 · 设置」六大模块；融合打坐点时间留白、一人一难、门槛资质与禁字诀无 AI 考核。
+      </p>
+
+      <div class="course-box">
+        <label for="courseSel">已加入课程与班级（登录后默认进入课程主页）</label>
+        <select id="courseSel" class="course-select">
+          <option value="CRS-2026-AUT-01">2026 秋 · 道路交通安全工程（交通工程 2023 级 01 班 · 陆青川）</option>
+          <option value="CRS-2026-AUT-02">2026 秋 · 交通安全审计实务专题班（试点班）</option>
+        </select>
+      </div>
+
+      <a class="btn-gold-torn" href="student.html">进入天命人主页 →</a>
+    </div>
+
+    <footer class="meta-foot">
+      <span>六卷取经 · 交通安全审计师成长计划</span>
+      <span>·</span>
+      <span>以零死亡为尺，以真本事为杖</span>
+    </footer>
+  </section>
+
+  <!-- 右侧：教师端 & 平台管理端入口（宣纸素雅书院风格） -->
+  <section class="side-academy">
+    <header class="academy-head">
+      <div class="academy-mark">
+        <span>道安书院 · 教学与治理工作台</span>
+      </div>
+      <span class="academy-pill">独立工作台 · 宣纸素雅</span>
+    </header>
+
+    <div class="academy-main">
+      <div class="academy-kicker">教研、双师评阅与平台运维</div>
+      <h2 class="academy-title">清雅书院气度<br/>循证精准施教</h2>
+      <p class="academy-sub">
+        教师与平台管理人员工作台独立于学生端六大模块之外，采用温润宣纸底色与松烟墨排版，聚焦班级编排、双师评价、共性盲区循证诊断与 AI 工具权限治理。
+      </p>
+
+      <div class="role-cards">
+        <a class="role-card" href="teacher.html#analytics">
+          <div>
+            <h3>任课教师工作台（陈明远 教授）</h3>
+            <p>循证数据中枢、班级共性盲区、六卷项目编排、三重留白规则与补训认证</p>
+          </div>
+          <span class="role-arrow">进入书院台 →</span>
+        </a>
+
+        <a class="role-card dual" href="teacher.html#eval">
+          <div>
+            <h3>双师评价专家席（林致远 · 交研院总工）</h3>
+            <p>查看授权班级提交快照与四层问题链证据，完成 60% 双师量表评分与复核</p>
+          </div>
+          <span class="role-arrow">进入评阅席 →</span>
+        </a>
+
+        <a class="role-card admin" href="teacher.html#admin-tools">
+          <div>
+            <h3>平台管理后台（系统管理员）</h3>
+            <p>公共案例与规范库版本维护、AI/专业工具接入状态治理、异步任务重试与审计日志</p>
+          </div>
+          <span class="role-arrow">进入治理台 →</span>
+        </a>
+      </div>
+    </div>
+
+    <footer class="academy-foot">
+      <span>角色与班级数据按授权严格隔离</span>
+      <a href="../wukong-ui-refs/gallery.html">查看黑悟空视觉素材参考库 ↗</a>
+    </footer>
+  </section>
+</div>
+</body>
+</html>

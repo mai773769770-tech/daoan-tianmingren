@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>道安天命人 · 黑悟空延伸风格可交互概念原型</title>
+<style>
+  :root {
+    --lacquer: #110e0c;
+    --lacquer-2: #191411;
+    --paper: #e6dcc8;
+    --gold-leaf: #d7b26d;
+    --gold-matte: #cfa968;
+    --gold-dim: #7c6540;
+    --vermilion: #a83226;
+    --ink: #ebe3d5;
+    --muted: #9b8f80;
+    --font-kaiti: "STKaiti", "Kaiti SC", "Songti SC", "STSong", serif;
+    --font-song: "Songti SC", "STSong", "Noto Serif SC", Georgia, serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #0b0907; color: var(--ink);
+    font-family: var(--font-song);
+  }
+  #stage-wrap {
+    width: 100vw; height: 100vh;
+    display: flex; align-items: center; justify-content: center;
+    background: #0b0907;
+  }
+  #stage {
+    width: 1920px; height: 1080px;
+    transform-origin: center center;
+    position: relative; overflow: hidden;
+    background: var(--lacquer);
+    box-shadow: 0 0 80px rgba(0,0,0,0.9);
+  }
+  .scene { position: relative; width: 1920px; height: 1080px; display: none; overflow: hidden; }
+  .scene.active { display: block; }
+
+  .torn-paper {
+    background: linear-gradient(92deg, #ebe2d0 0%, #dfd3bc 65%, #cfc0a4 100%);
+    color: #1c1510;
+    clip-path: polygon(0.5% 6%, 99.2% 0%, 100% 92%, 97.5% 100%, 1.2% 96%, 0% 86%);
+  }
+  .torn-gold {
+    background: linear-gradient(95deg, #dec07f 0%, #cfa458 48%, #b98b40 100%);
+    color: #16100a;
+    clip-path: polygon(0.4% 4%, 99.4% 0%, 100% 94%, 98.4% 100%, 0.8% 96%, 0% 88%);
+    box-shadow: 0 12px 32px rgba(0,0,0,0.55);
+    cursor: pointer; transition: filter 0.18s, transform 0.15s;
+  }
+  .torn-gold:hover { filter: brightness(1.08); transform: translateY(-1px); }
+  .clickable { cursor: pointer; transition: all 0.18s; }
+  .clickable:hover { color: #f6efe2; }
+  .seal-v {
+    writing-mode: vertical-rl;
+    background: var(--vermilion); color: #f6ede0;
+    font-family: var(--font-kaiti); padding: 8px 5px;
+    font-size: 16px; letter-spacing: 3px;
+    border: 1px solid rgba(255,220,200,0.28); border-radius: 2px;
+    box-shadow: inset 0 0 0 1px rgba(17,14,12,0.35), 0 4px 14px rgba(168,50,38,0.45);
+  }
+  .seal-round {
+    width: 48px; height: 48px; border-radius: 50%;
+    border: 2px solid var(--vermilion); color: var(--vermilion);
+    font-family: var(--font-kaiti); font-size: 13px; line-height: 1.05;
+    display: flex; align-items: center; justify-content: center;
+    text-align: center; opacity: 0.88; transform: rotate(-6deg);
+  }
+  .hairline {
+    height: 1px;
+    background: linear-gradient(90deg, rgba(207,169,104,0.55) 0%, rgba(207,169,104,0.18) 70%, transparent 100%);
+  }
+  .hairline-c {
+    height: 1px;
+    background: linear-gradient(90deg, transparent 0%, rgba(207,169,104,0.6) 50%, transparent 100%);
+  }
+
+  /* Quick switcher dock at top-right */
+  .proto-dock {
+    position: absolute; right: 28px; top: 22px; z-index: 60;
+    display: flex; gap: 8px; align-items: center;
+    background: rgba(17,14,12,0.86); border: 1px solid rgba(207,169,104,0.28);
+    padding: 6px 10px;
+  }
+  .proto-btn {
+    background: transparent; border: none; color: var(--muted);
+    font-family: var(--font-kaiti); font-size: 14px; padding: 4px 10px; cursor: pointer;
+  }
+  .proto-btn:hover { color: var(--ink); }
+  .proto-btn.on { background: var(--paper); color: #1a140f; font-weight: 700; }
+
+  /* SCENE 1 */
+  #s1-bg {
+    position: absolute; inset: 0;
+    background:
+      radial-gradient(circle at 68% 48%, rgba(17,14,12,0.22) 0%, rgba(17,14,12,0.82) 64%, #0d0a08 100%),
+      url("04_shrine_map_talisman/xinglvtu_parchment_map.jpg") center/cover no-repeat;
+    filter: saturate(0.85) contrast(1.06);
+  }
+  .s1-vignette {
+    position: absolute; inset: 0;
+    background:
+      linear-gradient(90deg, rgba(14,11,9,0.92) 0%, rgba(14,11,9,0.42) 30%, rgba(14,11,9,0.15) 60%, rgba(14,11,9,0.88) 100%),
+      linear-gradient(180deg, rgba(14,11,9,0.88) 0%, transparent 18%, transparent 78%, rgba(14,11,9,0.94) 100%);
+  }
+  .s1-nav {
+    position: absolute; left: 64px; top: 56px; z-index: 5;
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  .s1-nav-item {
+    font-family: var(--font-kaiti); font-size: 20px; letter-spacing: 0.14em;
+    color: rgba(235,227,213,0.68); padding: 5px 18px 5px 14px; position: relative;
+    cursor: pointer; user-select: none;
+  }
+  .s1-nav-item:hover { color: var(--ink); }
+  .s1-nav-item.active { color: #1b140f; font-weight: 700; width: 190px; }
+  .s1-nav-item.active::after {
+    content: ""; position: absolute; left: -12px; top: 50%; transform: translateY(-50%);
+    width: 6px; height: 6px; border-radius: 50%; background: var(--vermilion);
+  }
+  .s1-top-center {
+    position: absolute; top: 26px; left: 50%; transform: translateX(-50%); z-index: 5;
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+  }
+  .chapters-strip {
+    display: flex; align-items: center; gap: 28px; padding: 6px 28px;
+    background: linear-gradient(90deg, transparent, rgba(17,14,12,0.72) 20%, rgba(17,14,12,0.72) 80%, transparent);
+  }
+  .ch-glyph {
+    width: 38px; height: 38px; border-radius: 50%;
+    border: 1px solid rgba(207,169,104,0.28);
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--font-kaiti); font-size: 16px; color: var(--muted);
+    cursor: pointer; transition: transform 0.15s;
+  }
+  .ch-glyph:hover { transform: scale(1.1); }
+  .ch-glyph.done {
+    border-color: var(--gold-matte); color: var(--gold-leaf);
+    background: radial-gradient(circle, rgba(207,169,104,0.22), transparent 70%);
+    box-shadow: 0 0 16px rgba(207,169,104,0.25);
+  }
+  .ch-glyph.current {
+    border-color: #ebe3d5; color: #16100a; background: var(--paper); font-weight: 700;
+  }
+  .roots-label { font-size: 12px; letter-spacing: 0.25em; color: var(--gold-matte); opacity: 0.85; }
+  .s1-hero-right {
+    position: absolute; right: 76px; top: 220px; z-index: 5;
+    display: flex; flex-direction: column; align-items: flex-end; text-align: right;
+  }
+  .s1-title-row { display: flex; align-items: flex-start; gap: 18px; }
+  .s1-big-title {
+    font-family: var(--font-kaiti); font-size: 74px; line-height: 1.05;
+    color: #efe7d6; letter-spacing: 0.12em; text-shadow: 0 6px 28px rgba(0,0,0,0.85);
+  }
+  .s1-sub-en { font-size: 13px; letter-spacing: 0.42em; color: var(--gold-matte); margin-top: 8px; }
+  .s1-slogan {
+    font-family: var(--font-kaiti); font-size: 36px; letter-spacing: 0.18em;
+    color: #f3ecde; margin-top: 28px; text-shadow: 0 4px 18px rgba(0,0,0,0.9);
+  }
+  .s1-cta {
+    margin-top: 18px; padding: 14px 64px;
+    font-family: var(--font-kaiti); font-size: 28px; font-weight: 700; letter-spacing: 0.22em;
+  }
+  .s1-rank-card {
+    margin-top: 28px; width: 380px; padding: 16px 20px;
+    background: rgba(17,14,12,0.84); border: 1px solid rgba(207,169,104,0.22);
+    text-align: left;
+  }
+  .s1-hud-bl {
+    position: absolute; left: 64px; bottom: 48px; z-index: 5;
+    display: flex; align-items: center; gap: 18px;
+  }
+  .gourd-badge {
+    width: 64px; height: 64px; border-radius: 50%;
+    border: 1px solid rgba(207,169,104,0.4);
+    background: radial-gradient(circle, rgba(235,227,213,0.16), rgba(17,14,12,0.9));
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--font-kaiti); font-size: 22px; color: var(--gold-leaf);
+  }
+  .bars-col { display: flex; flex-direction: column; gap: 9px; width: 290px; }
+  .bar-row { display: flex; align-items: center; gap: 10px; }
+  .bar-lbl { font-size: 12px; color: var(--muted); width: 42px; letter-spacing: 0.08em; }
+  .bar-track {
+    flex: 1; height: 8px; background: rgba(255,255,255,0.12);
+    clip-path: polygon(0 0, 100% 0, 97% 100%, 0 100%); overflow: hidden;
+  }
+  .bar-fill-hp { width: 82%; height: 100%; background: linear-gradient(90deg, #dcd4c6, #f5efe4); }
+  .bar-fill-mp { width: 68%; height: 100%; background: linear-gradient(90deg, #4b789c, #7eb0d6); }
+  .bar-fill-st { width: 76%; height: 100%; background: linear-gradient(90deg, #a67e3d, #deb86c); }
+  .s1-hud-bc {
+    position: absolute; bottom: 46px; left: 50%; transform: translateX(-50%); z-index: 5;
+    width: 620px; display: flex; flex-direction: column; align-items: center; gap: 6px;
+  }
+  .s1-hud-bc-top {
+    width: 100%; display: flex; justify-content: space-between;
+    font-family: var(--font-kaiti); font-size: 15px; color: var(--paper); letter-spacing: 0.1em;
+  }
+  .s1-boss-track { width: 100%; height: 7px; background: rgba(255,255,255,0.12); border: 1px solid rgba(207,169,104,0.3); }
+  .s1-boss-fill { width: 64%; height: 100%; background: linear-gradient(90deg, #9b855c, #e5c687); }
+  .shrine-node {
+    position: absolute; z-index: 4; display: flex; align-items: center; gap: 10px;
+    cursor: pointer; transition: transform 0.18s;
+  }
+  .shrine-node:hover { transform: scale(1.06); }
+  .shrine-dot {
+    width: 34px; height: 34px; border-radius: 50%;
+    border: 1.5px solid var(--gold-matte); background: rgba(17,14,12,0.88);
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--font-kaiti); font-size: 14px; color: var(--gold-leaf);
+    box-shadow: 0 0 18px rgba(207,169,104,0.45);
+  }
+  .shrine-dot.locked { border-color: rgba(235,227,213,0.25); color: rgba(235,227,213,0.4); box-shadow: none; }
+  .shrine-tag {
+    background: rgba(17,14,12,0.86); border: 1px solid rgba(207,169,104,0.28);
+    padding: 4px 10px; font-size: 13px; font-family: var(--font-kaiti); letter-spacing: 0.08em;
+  }
+
+  /* SCENE 2: 影神图 */
+  #s2 { background: radial-gradient(circle at 60% 45%, #231b15 0%, #120e0b 65%, #0b0907 100%); }
+  .s2-watermark {
+    position: absolute; left: 26px; top: 54px; font-family: var(--font-kaiti); font-size: 210px; line-height: 0.95;
+    color: rgba(255,255,255,0.035); writing-mode: vertical-rl; pointer-events: none;
+  }
+  .s2-topbar {
+    position: absolute; top: 32px; left: 100px; right: 320px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .s2-tabs { display: flex; align-items: center; gap: 26px; font-family: var(--font-kaiti); font-size: 22px; }
+  .s2-tab { color: rgba(235,227,213,0.58); padding: 4px 18px; position: relative; cursor: pointer; }
+  .s2-tab:hover { color: var(--ink); }
+  .s2-tab.active { color: #1c1510; font-weight: 700; }
+  .s2-tab.active::after {
+    content: ""; position: absolute; left: 50%; bottom: -8px; transform: translateX(-50%);
+    width: 6px; height: 6px; border-radius: 50%; background: var(--vermilion);
+  }
+  .s2-sep { width: 1px; height: 18px; background: rgba(207,169,104,0.22); }
+  .s2-body {
+    position: absolute; top: 120px; left: 100px; right: 100px; bottom: 70px;
+    display: grid; grid-template-columns: 310px 1fr 640px; gap: 54px; align-items: start;
+  }
+  .s2-list { display: flex; flex-direction: column; gap: 10px; padding-top: 24px; }
+  .s2-list-head { font-family: var(--font-kaiti); font-size: 24px; color: var(--paper); margin-bottom: 12px; }
+  .s2-item {
+    padding: 10px 18px; font-size: 17px; color: rgba(235,227,213,0.72);
+    border-bottom: 1px solid rgba(207,169,104,0.08); display: flex; align-items: center; gap: 10px;
+    cursor: pointer; transition: color 0.15s;
+  }
+  .s2-item:hover { color: var(--ink); }
+  .s2-item.active { color: #1b140f; font-weight: 700; border-bottom: none; }
+  .s2-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--vermilion); }
+  .s2-center { padding-top: 20px; }
+  .s2-case-title { font-family: var(--font-kaiti); font-size: 34px; color: var(--gold-matte); letter-spacing: 0.08em; margin-bottom: 12px; }
+  .s2-poem { font-family: var(--font-kaiti); font-size: 20px; line-height: 1.8; color: #dfd5c4; margin: 18px 0 22px; }
+  .s2-chain { display: flex; flex-direction: column; gap: 14px; }
+  .s2-chain-row { padding: 12px 16px; background: rgba(25,20,17,0.72); border-left: 2px solid var(--gold-dim); }
+  .s2-chain-row h4 { color: var(--gold-leaf); font-size: 15px; letter-spacing: 0.1em; margin-bottom: 4px; }
+  .s2-chain-row p { color: #c7bcab; font-size: 14.5px; line-height: 1.65; }
+  .s2-scroll-wrap { position: relative; height: 830px; display: flex; align-items: center; justify-content: center; }
+  .s2-scroll-paper {
+    width: 560px; height: 780px;
+    background: linear-gradient(135deg, #eadbbd 0%, #decba5 55%, #ceb78b 100%);
+    color: #261d15; padding: 34px 36px; position: relative; transform: rotate(-1.5deg);
+    box-shadow: -18px 24px 55px rgba(0,0,0,0.75), inset 0 0 60px rgba(105,74,36,0.22);
+    border-left: 16px solid #513b27; border-right: 22px solid #6b4e34;
+  }
+  .s2-scroll-inner {
+    width: 100%; height: 100%; border: 1.5px solid rgba(56,39,23,0.45);
+    padding: 20px; position: relative; display: flex; flex-direction: column; justify-content: space-between;
+  }
+  .s2-scroll-poem {
+    position: absolute; right: 24px; top: 24px; writing-mode: vertical-rl;
+    font-family: var(--font-kaiti); font-size: 19px; line-height: 1.75; color: #2b2016;
+  }
+
+  /* SCENE 3 */
+  #s3-bg {
+    position: absolute; inset: 0;
+    background: url("07_meditation_spellbinder/meditation_snow_futujie.png") center/cover no-repeat;
+    filter: brightness(0.76) contrast(1.06);
+  }
+  .s3-vignette { position: absolute; inset: 0; background: radial-gradient(circle at 50% 45%, transparent 32%, rgba(10,10,12,0.86) 100%); }
+  .s3-top-seal {
+    position: absolute; top: 48px; left: 50%; transform: translateX(-50%); z-index: 5;
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+  }
+  .s3-jinzifa-badge {
+    padding: 8px 28px; background: rgba(17,14,12,0.82);
+    border: 1px solid rgba(207,169,104,0.38); display: flex; align-items: center; gap: 14px;
+  }
+  .s3-prompt-box {
+    position: absolute; bottom: 88px; left: 50%; transform: translateX(-50%); z-index: 5;
+    width: 960px; padding: 26px 40px;
+    background: linear-gradient(180deg, rgba(14,12,11,0.72), rgba(14,12,11,0.92));
+    border-top: 1px solid rgba(207,169,104,0.35); border-bottom: 1px solid rgba(207,169,104,0.22);
+    text-align: center;
+  }
+  .s3-ai-sealed { position: absolute; left: 64px; bottom: 88px; z-index: 5; display: flex; flex-direction: column; gap: 10px; }
+  .s3-tool-pill {
+    padding: 7px 14px; background: rgba(17,14,12,0.78);
+    border: 1px solid rgba(255,255,255,0.12); color: rgba(235,227,213,0.4);
+    font-size: 13px; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    text-decoration: line-through;
+  }
+</style>
+</head>
+<body>
+<div id="stage-wrap">
+  <div id="stage">
+    <!-- 顶部原型切换浮条 -->
+    <div class="proto-dock">
+      <button class="proto-btn on" data-go="s1" onclick="go('s1')">一 · 取经地图</button>
+      <button class="proto-btn" data-go="s2" onclick="go('s2')">二 · 影神图工作台</button>
+      <button class="proto-btn" data-go="s3" onclick="go('s3')">三 · 打坐禁字诀</button>
+    </div>
+
+    <!-- SCENE 1 -->
+    <section class="scene active" id="s1">
+      <div id="s1-bg"></div>
+      <div class="s1-vignette"></div>
+      <nav class="s1-nav">
+        <div class="s1-nav-item active torn-paper" onclick="go('s1')">取经地图</div>
+        <div class="s1-nav-item" onclick="go('s3')">打坐 · 禁字诀</div>
+        <div class="s1-nav-item" onclick="selectShrine(2)">法器 · 神通</div>
+        <div class="s1-nav-item" onclick="selectShrine(1)">装备 · 披挂</div>
+        <div class="s1-nav-item" onclick="selectShrine(0)">材料 · 行囊</div>
+        <div class="s1-nav-item" onclick="go('s2')">影神图</div>
+      </nav>
+
+      <div class="s1-top-center">
+        <div class="chapters-strip">
+          <div class="ch-glyph done" onclick="selectShrine(0)" title="卷一·五洲观澜">眼</div>
+          <div class="ch-glyph done" onclick="selectShrine(1)" title="卷二·守望归途">耳</div>
+          <div class="ch-glyph current" onclick="selectShrine(2)" title="卷三·智行合一">鼻</div>
+          <div class="ch-glyph" onclick="selectShrine(3)" title="卷四·把脉通衢">舌</div>
+          <div class="ch-glyph" onclick="selectShrine(4)" title="卷五·鉴往知来">身</div>
+          <div class="ch-glyph" onclick="selectShrine(5)" title="卷六·审患护安">意</div>
+        </div>
+        <div class="roots-label">六根归位 · 2 / 6 已点亮 · 职级：猴子猴孙（审计师）</div>
+      </div>
+
+      <svg style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3;">
+        <path d="M 380 710 Q 520 560 660 600 T 940 430 T 1220 350" fill="none" stroke="rgba(229,195,132,0.55)" stroke-width="2.5" stroke-dasharray="7 6"/>
+      </svg>
+      <div class="shrine-node" style="left:350px;top:690px;" onclick="selectShrine(0)">
+        <div class="shrine-dot">一</div><div class="shrine-tag">五洲观澜 · 梅开</div>
+      </div>
+      <div class="shrine-node" style="left:640px;top:580px;" onclick="selectShrine(1)">
+        <div class="shrine-dot">二</div><div class="shrine-tag">守望归途 · 梅开</div>
+      </div>
+      <div class="shrine-node" style="left:920px;top:410px;" onclick="selectShrine(2)">
+        <div class="shrine-dot">三</div><div class="shrine-tag" style="border-color:#ebe3d5;color:#f5efe4;">智行合一 · 正在修行</div>
+      </div>
+      <div class="shrine-node" style="left:1180px;top:330px;" onclick="selectShrine(3)">
+        <div class="shrine-dot locked">四</div><div class="shrine-tag" style="opacity:.6;">把脉通衢 · 未启</div>
+      </div>
+
+      <div class="s1-hero-right">
+        <div class="s1-title-row">
+          <div>
+            <div class="s1-big-title">道安天命人</div>
+            <div class="s1-sub-en">ROAD SAFETY AUDITOR JOURNEY</div>
+          </div>
+          <div class="seal-v">天命审计</div>
+        </div>
+        <div class="s1-slogan">直面隐患 · 零亡愿景</div>
+        <div class="s1-cta torn-gold" onclick="go('s2')">启程巡检</div>
+        <div class="s1-rank-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <span id="shrine-card-title" style="color:var(--gold-leaf);font-family:var(--font-kaiti);font-size:16px;">当前卷目 · 卷三 智行合一</span>
+            <span style="font-size:12px;color:var(--muted);">灵光点 6</span>
+          </div>
+          <div class="hairline" style="margin-bottom:8px;"></div>
+          <div id="shrine-card-desc" style="font-size:13px;color:#cfc4b2;line-height:1.6;">
+            根器「鼻嗅爱」试炼：开启照妖镜，甄别智能驾驶宣传话术与国标安全边界。
+          </div>
+        </div>
+      </div>
+
+      <div class="s1-hud-bl">
+        <div class="gourd-badge">道</div>
+        <div class="bars-col">
+          <div class="bar-row"><span class="bar-lbl">研学</span><div class="bar-track"><div class="bar-fill-hp"></div></div></div>
+          <div class="bar-row"><span class="bar-lbl">思辨</span><div class="bar-track"><div class="bar-fill-mp"></div></div></div>
+          <div class="bar-row"><span class="bar-lbl">心力</span><div class="bar-track"><div class="bar-fill-st"></div></div></div>
+        </div>
+      </div>
+      <div class="s1-hud-bc">
+        <div class="s1-hud-bc-top">
+          <span>安全贡献值 · 无限接近 100% 永不封顶</span>
+          <span style="color:var(--gold-leaf);">96.42%</span>
+        </div>
+        <div class="s1-boss-track"><div class="s1-boss-fill"></div></div>
+      </div>
+    </section>
+
+    <!-- SCENE 2 -->
+    <section class="scene" id="s2">
+      <div class="s2-watermark">遊記</div>
+      <header class="s2-topbar">
+        <div class="s2-tabs">
+          <div class="s2-tab" onclick="go('s1')">取经地图</div><div class="s2-sep"></div>
+          <div class="s2-tab" onclick="go('s3')">禁字诀</div><div class="s2-sep"></div>
+          <div class="s2-tab active torn-paper" onclick="go('s2')">影神图</div>
+        </div>
+        <div style="font-size:14px;color:var(--gold-matte);letter-spacing:0.12em;">点击左侧案例切换卷轴内容</div>
+      </header>
+
+      <div class="s2-body">
+        <aside class="s2-list">
+          <div class="s2-list-head">隐患录 · 超级工程</div>
+          <div class="s2-item" data-case="dalian" onclick="loadCase('dalian')"><span class="s2-dot"></span> 大连湾海底隧道</div>
+          <div class="s2-item active torn-paper" data-case="huacun" onclick="loadCase('huacun')">华村立交审计</div>
+          <div class="s2-item" data-case="yaxi" onclick="loadCase('yaxi')"><span class="s2-dot"></span> 雅西高速干海子特大桥</div>
+          <div class="s2-item" data-case="aeb" onclick="loadCase('aeb')"><span class="s2-dot"></span> 智驾AEB雨雾盲区案</div>
+          <div class="s2-item" style="opacity:0.45;cursor:default;">？？？ · 通关卷四解锁</div>
+        </aside>
+
+        <main class="s2-center">
+          <div class="s2-case-title" id="c-title">华村立交 · 匝道交织段审计</div>
+          <div class="hairline"></div>
+          <div class="s2-poem" id="c-poem">飞桥百尺入云端，错道交织车马喧。<br/>莫道线形微末事，毫厘视距系平安。</div>
+          <div class="s2-chain" id="c-chain"></div>
+        </main>
+
+        <div class="s2-scroll-wrap">
+          <div class="s2-scroll-paper">
+            <div class="s2-scroll-inner">
+              <div class="s2-scroll-poem" id="c-scroll-poem">交织险处<br/>视距为先<br/>护栏虽固<br/>亦须明辨</div>
+              <svg viewBox="0 0 440 520" style="width:86%;margin:auto 0;stroke:#2c2016;fill:none;stroke-linecap:round;">
+                <path d="M 30 430 Q 150 370 410 380" stroke-width="2.2"/>
+                <path d="M 30 455 Q 150 395 410 405" stroke-width="1.6"/>
+                <path d="M 40 260 C 140 260, 180 140, 390 150" stroke-width="2.6"/>
+                <path d="M 40 282 C 145 282, 190 165, 390 175" stroke-width="1.6"/>
+                <path d="M 110 420 C 160 320, 240 260, 360 170" stroke-width="2" stroke-dasharray="6 4"/>
+                <circle cx="205" cy="285" r="26" stroke="#a83226" stroke-width="1.8" stroke-dasharray="4 3"/>
+                <text id="c-diagram-tag" x="172" y="330" fill="#a83226" stroke="none" font-size="14" font-family="STKaiti,serif">视距盲区</text>
+              </svg>
+              <div style="display:flex;justify-content:space-between;align-items:flex-end;">
+                <div id="c-scroll-id" style="font-family:var(--font-kaiti);font-size:14px;color:#5a4632;">道安影神图 · 第玖拾肆号卷</div>
+                <div class="seal-round">零亡<br/>印信</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCENE 3 -->
+    <section class="scene" id="s3">
+      <div id="s3-bg"></div>
+      <div class="s3-vignette"></div>
+      <div class="s3-top-seal">
+        <div class="s3-jinzifa-badge">
+          <span class="seal-v" style="padding:3px 4px;font-size:13px;">禁字诀</span>
+          <span style="font-family:var(--font-kaiti);font-size:22px;color:var(--gold-leaf);letter-spacing:0.2em;">无 AI 静思空间 · 凭真本事</span>
+        </div>
+        <div style="font-size:12px;letter-spacing:0.22em;color:rgba(235,227,213,0.68);">老猴子退隐 · 仅留天地与己心</div>
+      </div>
+
+      <div class="s3-ai-sealed">
+        <div style="font-size:12px;color:var(--gold-matte);letter-spacing:0.15em;margin-bottom:4px;">已封禁法器</div>
+        <div class="s3-tool-pill"><span>DeepSeek 推演</span><span>封</span></div>
+        <div class="s3-tool-pill"><span>Python 脚本</span><span>封</span></div>
+        <div class="s3-tool-pill"><span>国标检索助手</span><span>封</span></div>
+      </div>
+
+      <div class="s3-prompt-box">
+        <div style="font-size:12px;letter-spacing:0.26em;color:var(--gold-matte);margin-bottom:10px;">时间留白 · 打坐点 · 三花聚顶 +1 灵光点</div>
+        <div style="font-family:var(--font-kaiti);font-size:30px;color:#f5efe4;letter-spacing:0.12em;">
+          「先想清楚：此处交织段视距不足之症结，究竟在几何线形，抑或标志诱导？」
+        </div>
+        <div class="hairline-c" style="margin:18px auto 14px;width:72%;"></div>
+        <div style="display:flex;justify-content:center;align-items:center;gap:28px;">
+          <span id="timer-txt" style="font-variant-numeric:tabular-nums;font-size:28px;color:var(--gold-leaf);letter-spacing:0.16em;">02 : 59</span>
+          <span style="font-size:14px;color:var(--muted);">独立静思倒计时 · 不可跳过 · 产出归己</span>
+          <button onclick="go('s1')" style="background:var(--paper);color:#1a140f;border:none;padding:6px 16px;font-family:var(--font-kaiti);font-weight:700;cursor:pointer;">返回取经地图</button>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script>
+  function fitStage() {
+    const s = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+    document.getElementById('stage').style.transform = `scale(${s})`;
+  }
+  window.addEventListener('resize', fitStage);
+  fitStage();
+
+  function go(id) {
+    location.hash = id;
+    document.querySelectorAll('.scene').forEach(el => el.classList.toggle('active', el.id === id));
+    document.querySelectorAll('.proto-btn').forEach(b => b.classList.toggle('on', b.dataset.go === id));
+  }
+  if (location.hash) go(location.hash.replace('#', ''));
+
+  const SHRINES = [
+    ['卷一 · 五洲观澜（眼看喜）', '世界地图「散云」图鉴收集：洞察全球道路交通安全蓝图与零死亡愿景。'],
+    ['卷二 · 守望归途（耳听怒）', '多方陈述「兼听」拼图：倾听驾驶人、行人、交警与设计院四方证词。'],
+    ['卷三 · 智行合一（鼻嗅爱）', '根器「鼻嗅爱」试炼：开启照妖镜，甄别智能驾驶宣传话术与国标安全边界。'],
+    ['卷四 · 把脉通衢（舌尝思）', '路网线形「织网」优化：以 SUMO 诊断信号交叉口与互通立交几何隐患。'],
+    ['卷五 · 鉴往知来（身本忧）', '影神图式数据侦探：Python 深度剖析道路交通事故时空分布。'],
+    ['卷六 · 审患护安（意念欲）', '终局听证会对决：华村立交完整交通安全审计报告答辩与肃穆静思。'],
+  ];
+  function selectShrine(idx) {
+    const [t, d] = SHRINES[idx];
+    document.getElementById('shrine-card-title').textContent = '当前卷目 · ' + t;
+    document.getElementById('shrine-card-desc').textContent = d;
+  }
+
+  const CASES = {
+    huacun: {
+      title: '华村立交 · 匝道交织段审计',
+      poem: '飞桥百尺入云端，错道交织车马喧。<br/>莫道线形微末事，毫厘视距系平安。',
+      scrollPoem: '交织险处<br/>视距为先<br/>护栏虽固<br/>亦须明辨',
+      tag: '视距盲区',
+      id: '道安影神图 · 第玖拾肆号卷',
+      chain: [
+        ['一 · 现象层（现场表征）', '主线与下匝道合流区交织长度不足，高峰期连续变道冲突频发，擦挂事故集中于分流鼻端前 80 米。'],
+        ['二 · 本质层（致因机理）', '识别视距受护栏与竖曲线双重遮挡，驾驶人决策反应时间低于《公路项目安全性评价规范》最小阈值。'],
+        ['三 · 方法层（审计取证）', '以 SUMO 还原高峰车流轨迹，结合 JTG B05-2015 规范逐桩号核算运行速度协调性与停车视距。'],
+        ['四 · 价值层（职业伦理）', '以「零死亡」为底线，宁可调整标志标线与限速方案，绝不迁就经验惯例。']
+      ]
+    },
+    dalian: {
+      title: '大连湾海底隧道 · 入口明暗过渡审计',
+      poem: '长龙卧海通南北，洞口光影一瞬殊。<br/>莫轻黑洞三秒暗，须护行车万里途。',
+      scrollPoem: '入海长隧<br/>明暗交替<br/>诱导得宜<br/>方保无虞',
+      tag: '明暗适应区',
+      id: '道安影神图 · 第零柒号卷',
+      chain: [
+        ['一 · 现象层（现场表征）', '正午强光入洞瞬间，驾驶人出现短暂“黑洞效应”，洞口前 50 米急刹追尾风险升高。'],
+        ['二 · 本质层（致因机理）', '洞外减光棚长度与洞内加强段照度梯度衔接偏陡，人眼暗适应耗时超出设计车速下的安全距离。'],
+        ['三 · 方法层（审计取证）', '依据《公路隧道照明设计细则》核查入口段亮度折减系数，并用实测照度曲线校核。'],
+        ['四 · 价值层（职业伦理）', '超级工程既看宏伟结构，更须体察普通驾驶人眼睛的一瞬适应极限。']
+      ]
+    },
+    yaxi: {
+      title: '雅西高速 · 干海子长下坡避险审计',
+      poem: '云端天路绕群峰，长坡百里试锋芒。<br/>若无避险安澜处，重车何以保平安？',
+      scrollPoem: '长坡云路<br/>热衰可畏<br/>避险一隅<br/>护佑千钧',
+      tag: '失控避险道',
+      id: '道安影神图 · 第拾捌号卷',
+      chain: [
+        ['一 · 现象层（现场表征）', '连续 51 公里长下坡路段，重型货车制动鼓温升迅速，部分弯道存在侧滑冲出风险。'],
+        ['二 · 本质层（致因机理）', '重力势能持续转化为制动热能，叠加高海拔低温湿滑路面，摩擦系数骤降。'],
+        ['三 · 方法层（审计取证）', '核查避险车道设置间距、引道坡度与集料松散度，结合货车制动温升模型仿真。'],
+        ['四 · 价值层（职业伦理）', '宽容路侧设计不是纵容违章，而是为不可避免的机械失效保留最后生机。']
+      ]
+    },
+    aeb: {
+      title: '智能驾驶 AEB · 雨雾盲区宣传辨伪',
+      poem: '莫信神通万事灵，浓雾雨夜眼亦昏。<br/>人机共驾须守界，莫把广告作真经。',
+      scrollPoem: '算法虽巧<br/>雨雾迷蒙<br/>照妖一镜<br/>辨清虚实',
+      tag: 'ODD 边界',
+      id: '道安影神图 · 第叁拾贰号卷',
+      chain: [
+        ['一 · 现象层（现场表征）', '某车型宣传“全场景全天候自动刹停”，实际暴雨夜高速遇静止锥桶未触发有效制动。'],
+        ['二 · 本质层（致因机理）', '视觉与毫米波融合感知在强雨衰减及静止小目标条件下置信度下降，超出设计运行域（ODD）。'],
+        ['三 · 方法层（审计取证）', '对照国标 AEB 测试工况与免责条款，拆解宣传话术中偷换“L2辅助”与“自动驾驶”的边界。'],
+        ['四 · 价值层（职业伦理）', '审计师的职责之一，就是用客观标准戳破浮夸宣传，守护人命关天的认知底线。']
+      ]
+    }
+  };
+  function loadCase(key) {
+    const c = CASES[key];
+    if (!c) return;
+    document.querySelectorAll('.s2-item[data-case]').forEach(el => {
+      const on = el.dataset.case === key;
+      el.classList.toggle('active', on);
+      el.classList.toggle('torn-paper', on);
+    });
+    document.getElementById('c-title').textContent = c.title;
+    document.getElementById('c-poem').innerHTML = c.poem;
+    document.getElementById('c-scroll-poem').innerHTML = c.scrollPoem;
+    document.getElementById('c-diagram-tag').textContent = c.tag;
+    document.getElementById('c-scroll-id').textContent = c.id;
+    document.getElementById('c-chain').innerHTML = c.chain.map(([h, p]) =>
+      `<div class="s2-chain-row"><h4>${h}</h4><p>${p}</p></div>`
+    ).join('');
+  }
+  loadCase('huacun');
+
+  let sec = 179;
+  setInterval(() => {
+    if (!document.getElementById('s3').classList.contains('active')) return;
+    sec = sec > 0 ? sec - 1 : 179;
+    const m = String(Math.floor(sec / 60)).padStart(2, '0');
+    const s = String(sec % 60).padStart(2, '0');
+    document.getElementById('timer-txt').textContent = `${m} : ${s}`;
+  }, 1000);
+</script>
+</body>
+</html>

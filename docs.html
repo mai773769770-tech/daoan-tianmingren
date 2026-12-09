@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>道安天命人 · 文档下载中心</title>
+  <style>
+    body {
+      background: #120f0d; color: #ece4d6;
+      font-family: "PingFang SC", sans-serif;
+      display: flex; align-items: center; justify-content: center;
+      min-height: 100vh; margin: 0;
+    }
+    .card {
+      background: #1a1512; border: 1px solid rgba(207,169,104,0.35);
+      padding: 28px 34px; border-radius: 3px; width: 520px; max-width: 92vw;
+    }
+    h1 { font-family: "STKaiti", serif; color: #e7c687; font-size: 24px; margin: 0 0 8px; }
+    p { color: #aa9e8d; font-size: 13px; margin: 0 0 20px; }
+    .item {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 12px 14px; border: 1px solid rgba(207,169,104,0.18);
+      margin-bottom: 12px; background: #221c18;
+    }
+    .btn {
+      background: #a83226; color: #f8efe0; text-decoration: none;
+      padding: 6px 14px; font-size: 12.5px; border-radius: 2px;
+      border: 1px solid rgba(255,226,210,0.28);
+    }
+    .btn:hover { filter: brightness(1.12); }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>道安天命人 · Markdown 文档下载</h1>
+    <p>点击下方按钮可直接将 .md 文档下载到浏览器默认下载目录：</p>
+    <div class="item">
+      <div>
+        <strong>需求边界梳理（问题与解决办法）</strong><br/>
+        <small style="color:#aa9e8d;">SPEC_REFACTOR_ISSUES.md</small>
+      </div>
+      <a class="btn" href="SPEC_REFACTOR_ISSUES.md" download="道安天命人_需求边界问题与解决办法.md">下载 MD</a>
+    </div>
+    <div class="item">
+      <div>
+        <strong>全栈技术选型与后端架构方案</strong><br/>
+        <small style="color:#aa9e8d;">TECH_ARCHITECTURE.md</small>
+      </div>
+      <a class="btn" href="TECH_ARCHITECTURE.md" download="道安天命人_技术选型与后端架构.md">下载 MD</a>
+    </div>
+  </div>
+</body>
+</html>

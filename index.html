@@ -1,0 +1,1267 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>道安天命人 · 交通安全审计师成长计划</title>
+  <style>
+    :root {
+      --bg-lacquer: #120f0d;
+      --bg-panel: #1a1512;
+      --bg-card: #221c18;
+      --bg-glass: rgba(20, 16, 13, 0.86);
+      --paper: #efe6d4;
+      --paper-dark: #e2d5bd;
+      --paper-ink: #241d17;
+      --paper-muted: #5d4f40;
+
+      --gold: #cfa968;
+      --gold-bright: #e5c384;
+      --gold-dim: #7f663e;
+      --vermilion: #a83226;
+      --vermilion-bright: #cf4436;
+      --jade: #5a8a73;
+      --ink-text: #ebe3d5;
+      --ink-secondary: #a89c8c;
+      --ink-muted: #6e6357;
+
+      --hairline: rgba(207, 169, 104, 0.16);
+      --hairline-strong: rgba(207, 169, 104, 0.34);
+
+      --font-display: "STKaiti", "Kaiti SC", "Songti SC", "STSong", "Noto Serif SC", Georgia, serif;
+      --font-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: ui-monospace, "SF Mono", Menlo, Monaco, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: var(--bg-lacquer);
+      color: var(--ink-text);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.6;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background-image:
+        radial-gradient(circle at 20% 20%, rgba(207, 169, 104, 0.04) 0%, transparent 45%),
+        radial-gradient(circle at 80% 80%, rgba(168, 50, 38, 0.04) 0%, transparent 45%);
+      z-index: 0;
+    }
+
+    .tabular { font-variant-numeric: tabular-nums; }
+    .display-font { font-family: var(--font-display); letter-spacing: 0.06em; }
+
+    .seal {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--vermilion);
+      color: #f7efe2;
+      font-family: var(--font-display);
+      font-weight: 700;
+      border: 1px solid rgba(255, 226, 210, 0.25);
+      box-shadow: inset 0 0 0 1px rgba(18, 15, 13, 0.35), 0 2px 8px rgba(168, 50, 38, 0.35);
+      border-radius: 2px;
+      user-select: none;
+    }
+    .seal-sm { font-size: 11px; padding: 1px 5px; line-height: 1.3; }
+    .seal-lg { width: 34px; height: 34px; font-size: 13px; line-height: 1.1; text-align: center; padding: 2px; }
+
+    #app {
+      position: relative;
+      z-index: 1;
+      display: grid;
+      grid-template-rows: 64px 1fr 56px;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    .hud-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 24px;
+      background: linear-gradient(180deg, rgba(18, 15, 13, 0.96) 0%, rgba(18, 15, 13, 0.78) 100%);
+      border-bottom: 1px solid var(--hairline);
+      backdrop-filter: blur(8px);
+      z-index: 20;
+      gap: 16px;
+    }
+
+    .hud-brand { display: flex; align-items: center; gap: 12px; min-width: 240px; }
+    .brand-title { font-family: var(--font-display); font-size: 20px; color: var(--gold); letter-spacing: 0.1em; font-weight: 600; }
+
+    .rank-pill {
+      display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px;
+      background: rgba(207, 169, 104, 0.08); border: 1px solid var(--hairline);
+      border-radius: 2px; color: var(--ink-text); font-size: 12px; cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .rank-pill:hover { border-color: var(--gold); background: rgba(207, 169, 104, 0.14); }
+    .rank-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 6px var(--gold); }
+
+    .roots-hud { display: flex; align-items: center; gap: 10px; }
+    .root-node { display: flex; flex-direction: column; align-items: center; gap: 2px; cursor: pointer; opacity: 0.45; transition: opacity 0.25s, transform 0.2s; }
+    .root-node.unlocked { opacity: 0.9; }
+    .root-node.cleared { opacity: 1; }
+    .root-node:hover { transform: translateY(-1px); }
+
+    .root-ring {
+      width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--gold-dim);
+      display: flex; align-items: center; justify-content: center;
+      font-family: var(--font-display); font-size: 13px; color: var(--ink-secondary);
+      background: rgba(26, 21, 18, 0.9); position: relative;
+    }
+    .root-node.cleared .root-ring {
+      border-color: var(--gold); color: var(--gold-bright);
+      box-shadow: 0 0 10px rgba(207, 169, 104, 0.28), inset 0 0 8px rgba(207, 169, 104, 0.12);
+    }
+    .root-node.active .root-ring::after {
+      content: ""; position: absolute; inset: -3px; border-radius: 50%;
+      border: 1px dashed var(--vermilion-bright); animation: slowSpin 14s linear infinite;
+    }
+    @keyframes slowSpin { to { transform: rotate(360deg); } }
+
+    .hud-stats { display: flex; align-items: center; gap: 18px; }
+    .stat-bar-item { display: flex; flex-direction: column; gap: 3px; width: 84px; }
+    .stat-label-row { display: flex; justify-content: space-between; font-size: 11px; color: var(--ink-secondary); }
+    .stat-track { height: 4px; background: rgba(255, 255, 255, 0.08); border-radius: 1px; overflow: hidden; }
+    .stat-fill { height: 100%; border-radius: 1px; transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
+    .fill-study { background: linear-gradient(90deg, #8c7040, #d8b574); }
+    .fill-think { background: linear-gradient(90deg, #4b7360, #76b095); }
+    .fill-heart { background: linear-gradient(90deg, #85261d, #cf4c3e); }
+
+    .vision-zero { display: flex; flex-direction: column; gap: 2px; min-width: 142px; padding-left: 14px; border-left: 1px solid var(--hairline); }
+    .vz-top { display: flex; justify-content: space-between; align-items: baseline; font-size: 11px; color: var(--ink-secondary); }
+    .vz-val { color: var(--gold-bright); font-family: var(--font-mono); font-size: 12px; }
+    .vz-track { height: 3px; background: rgba(255, 255, 255, 0.07); position: relative; overflow: hidden; }
+    .vz-fill { height: 100%; background: linear-gradient(90deg, var(--gold-dim), var(--gold-bright)); box-shadow: 0 0 8px rgba(229, 195, 132, 0.5); transition: width 0.5s ease; }
+
+    .hud-actions { display: flex; align-items: center; gap: 8px; }
+
+    .btn-ink {
+      appearance: none; background: rgba(34, 28, 24, 0.85); border: 1px solid var(--hairline);
+      color: var(--ink-text); padding: 6px 12px; font-size: 12px; font-family: var(--font-sans);
+      cursor: pointer; border-radius: 2px; display: inline-flex; align-items: center; gap: 6px;
+      transition: all 0.2s ease; white-space: nowrap;
+    }
+    .btn-ink:hover { border-color: var(--gold); color: var(--gold-bright); background: rgba(207, 169, 104, 0.1); }
+    .btn-ink.primary { background: linear-gradient(135deg, rgba(168, 50, 38, 0.88), rgba(120, 32, 24, 0.92)); border-color: rgba(235, 150, 130, 0.35); color: #fdf6ec; }
+    .btn-ink.primary:hover { background: linear-gradient(135deg, rgba(190, 58, 44, 0.96), rgba(140, 38, 28, 0.98)); border-color: rgba(255, 196, 175, 0.55); }
+    .btn-ink.gold-cta { background: linear-gradient(135deg, rgba(176, 136, 70, 0.25), rgba(110, 82, 38, 0.35)); border-color: var(--gold); color: var(--gold-bright); }
+    .btn-ink.sealed { background: rgba(168, 50, 38, 0.22); border-color: var(--vermilion-bright); color: #ffbeb5; }
+
+    .stage { position: relative; overflow: hidden; height: 100%; }
+    .view-pane { position: absolute; inset: 0; overflow-y: auto; opacity: 0; pointer-events: none; transform: translateY(6px); transition: opacity 0.28s ease, transform 0.28s ease; }
+    .view-pane.active { opacity: 1; pointer-events: auto; transform: translateY(0); }
+
+    .map-stage {
+      position: relative; width: 100%; height: 100%; overflow: hidden;
+      background: radial-gradient(ellipse at 50% 45%, rgba(44, 34, 24, 0.35) 0%, rgba(14, 11, 9, 0.92) 85%), #120f0d;
+    }
+    .map-bg-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.52; filter: contrast(1.06) brightness(0.84); pointer-events: none; }
+    .map-vignette {
+      position: absolute; inset: 0; pointer-events: none;
+      background: linear-gradient(90deg, rgba(18, 15, 13, 0.85) 0%, transparent 22%, transparent 78%, rgba(18, 15, 13, 0.85) 100%),
+                  linear-gradient(180deg, rgba(18, 15, 13, 0.65) 0%, transparent 25%, transparent 72%, rgba(18, 15, 13, 0.9) 100%);
+    }
+
+    .plum-branch-box { position: absolute; top: 16px; left: 24px; width: 320px; height: 160px; pointer-events: none; z-index: 5; }
+    .blossom { transform-box: fill-box; transform-origin: center; animation: bloomIn 0.6s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    @keyframes bloomIn { 0% { transform: scale(0); opacity: 0; } 70% { transform: scale(1.2); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+
+    .map-header-info { position: absolute; top: 108px; left: 32px; z-index: 6; max-width: 340px; pointer-events: none; }
+    .map-chapter-overline { font-size: 11px; color: var(--gold); letter-spacing: 0.2em; text-transform: uppercase; margin-bottom: 4px; }
+    .map-main-title { font-family: var(--font-display); font-size: 30px; color: #f3e8d2; line-height: 1.25; text-shadow: 0 2px 16px rgba(0, 0, 0, 0.8); }
+    .map-subtitle { font-size: 13px; color: var(--ink-secondary); margin-top: 6px; line-height: 1.6; }
+
+    .map-corner-tools { position: absolute; top: 22px; right: 24px; z-index: 8; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
+    .teacher-toggle {
+      display: flex; align-items: center; gap: 8px; background: rgba(20, 16, 13, 0.82);
+      border: 1px solid var(--hairline); padding: 6px 12px; border-radius: 2px;
+      font-size: 12px; color: var(--ink-secondary); cursor: pointer;
+    }
+    .teacher-toggle input { accent-color: var(--gold); }
+
+    .trail-canvas { position: relative; width: 100%; height: 100%; z-index: 4; }
+    .trail-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+    .shrine-node { position: absolute; transform: translate(-50%, -50%); z-index: 6; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 8px; transition: transform 0.25s ease; }
+    .shrine-node:hover { transform: translate(-50%, -54%); }
+
+    .shrine-marker {
+      width: 62px; height: 62px; border-radius: 50%;
+      background: radial-gradient(circle at 50% 45%, #2b231d 0%, #14100d 75%);
+      border: 1.5px solid rgba(207, 169, 104, 0.25);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      position: relative; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.7); transition: all 0.3s ease;
+    }
+    .shrine-node.locked .shrine-marker { opacity: 0.48; filter: grayscale(0.8); border-style: dashed; }
+    .shrine-node.unlocked .shrine-marker { border-color: var(--gold); box-shadow: 0 0 22px rgba(207, 169, 104, 0.28), 0 8px 24px rgba(0, 0, 0, 0.8); }
+    .shrine-node.cleared .shrine-marker { background: radial-gradient(circle at 50% 40%, #44331d 0%, #1a140f 80%); border-color: var(--gold-bright); box-shadow: 0 0 28px rgba(229, 195, 132, 0.45), inset 0 0 12px rgba(229, 195, 132, 0.25); }
+    .shrine-node.selected .shrine-marker::after { content: ""; position: absolute; inset: -7px; border-radius: 50%; border: 1px solid var(--vermilion-bright); box-shadow: 0 0 12px rgba(207, 68, 54, 0.45); }
+
+    .shrine-root-char { font-family: var(--font-display); font-size: 20px; color: var(--gold-bright); line-height: 1; }
+    .shrine-vol-tag { font-size: 10px; color: var(--ink-secondary); margin-top: 2px; }
+
+    .shrine-label-plate { padding: 6px 14px; background: linear-gradient(90deg, transparent 0%, rgba(18, 15, 13, 0.88) 18%, rgba(18, 15, 13, 0.92) 82%, transparent 100%); text-align: center; min-width: 148px; }
+    .shrine-node.selected .shrine-label-plate, .shrine-node:hover .shrine-label-plate {
+      background: linear-gradient(90deg, transparent 0%, rgba(168, 50, 38, 0.28) 16%, rgba(30, 22, 18, 0.95) 50%, rgba(168, 50, 38, 0.22) 84%, transparent 100%);
+    }
+    .shrine-title { font-family: var(--font-display); font-size: 16px; color: var(--ink-text); }
+    .shrine-node.cleared .shrine-title { color: var(--gold-bright); }
+    .shrine-sub { font-size: 11px; color: var(--ink-secondary); margin-top: 1px; }
+
+    .chapter-card-float {
+      position: absolute; bottom: 24px; right: 24px; width: 390px;
+      background: rgba(20, 16, 13, 0.92); border: 1px solid var(--hairline-strong);
+      backdrop-filter: blur(12px); padding: 20px 22px; z-index: 8; box-shadow: 0 20px 48px rgba(0, 0, 0, 0.75);
+    }
+    .chapter-card-float::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: linear-gradient(90deg, transparent, var(--gold), transparent); }
+    .cc-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 10px; }
+    .cc-title { font-family: var(--font-display); font-size: 22px; color: var(--gold-bright); line-height: 1.2; }
+    .cc-meta { font-size: 12px; color: var(--ink-secondary); margin-top: 4px; }
+    .cc-desc { font-size: 13px; color: var(--ink-text); line-height: 1.65; margin-bottom: 14px; }
+    .cc-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+    .cc-tag { font-size: 11px; padding: 2px 8px; background: rgba(207, 169, 104, 0.08); border: 1px solid var(--hairline); color: var(--ink-secondary); }
+    .cc-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+
+    .meditation-trigger {
+      position: absolute; bottom: 24px; left: 24px; z-index: 8; display: flex; align-items: center; gap: 12px;
+      background: rgba(20, 16, 13, 0.88); border: 1px solid var(--hairline); padding: 10px 16px; cursor: pointer; transition: all 0.25s ease;
+    }
+    .meditation-trigger:hover { border-color: var(--gold); background: rgba(34, 28, 22, 0.95); }
+    .incense-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 10px var(--gold); }
+
+    .inner-page { max-width: 1180px; margin: 0 auto; padding: 28px 32px 48px; }
+    .page-header { display: flex; justify-content: space-between; align-items: flex-end; padding-bottom: 16px; margin-bottom: 24px; border-bottom: 1px solid var(--hairline); }
+    .page-title { font-family: var(--font-display); font-size: 26px; color: var(--gold); display: flex; align-items: center; gap: 10px; }
+    .page-desc { font-size: 13px; color: var(--ink-secondary); margin-top: 4px; }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+    .lacquer-panel { background: var(--bg-panel); border: 1px solid var(--hairline); padding: 20px; border-radius: 2px; }
+    .paper-panel { background: linear-gradient(180deg, #f3ebda 0%, #e9dec8 100%); color: var(--paper-ink); border: 1px solid #cbb996; padding: 22px 24px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45); border-radius: 2px; }
+    .panel-heading { font-family: var(--font-display); font-size: 18px; color: var(--gold-bright); margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; }
+    .paper-panel .panel-heading { color: #3b2818; border-bottom: 1px solid rgba(59, 40, 24, 0.16); padding-bottom: 8px; }
+
+    .weapons-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 24px; }
+    .weapon-card { background: var(--bg-card); border: 1px solid var(--hairline); padding: 18px; position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: 12px; transition: border-color 0.2s, transform 0.2s; }
+    .weapon-card:hover { border-color: var(--gold-dim); transform: translateY(-2px); }
+    .weapon-card.locked-talisman { opacity: 0.42; filter: grayscale(0.8); pointer-events: none; }
+    .weapon-type { font-size: 11px; color: var(--gold); letter-spacing: 0.08em; }
+    .weapon-name { font-family: var(--font-display); font-size: 18px; color: var(--ink-text); margin-top: 2px; }
+    .weapon-desc { font-size: 12px; color: var(--ink-secondary); line-height: 1.55; }
+    .forbidden-banner { background: linear-gradient(90deg, rgba(168, 50, 38, 0.22), rgba(26, 21, 18, 0.95)); border: 1px solid var(--vermilion-bright); padding: 16px 20px; margin-bottom: 20px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+
+    .yingshen-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; }
+    .yingshen-card { background: var(--paper); color: var(--paper-ink); border: 1px solid #c5b18c; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 14px 32px rgba(0, 0, 0, 0.5); transition: transform 0.25s ease; }
+    .yingshen-card:hover { transform: translateY(-3px); }
+    .yingshen-card.unlit { background: #1d1815; color: var(--ink-secondary); border-color: var(--hairline); }
+    .yingshen-art { height: 220px; background: #e6dac2; position: relative; overflow: hidden; border-bottom: 1px solid rgba(59, 40, 24, 0.15); }
+    .yingshen-card.unlit .yingshen-art { background: #14100d; display: flex; align-items: center; justify-content: center; }
+    .yingshen-body { padding: 18px; display: flex; flex-direction: column; gap: 8px; }
+    .yingshen-poem { font-family: var(--font-display); font-size: 14px; color: #6f2b23; border-left: 2px solid var(--vermilion); padding-left: 10px; line-height: 1.5; }
+    .yingshen-card.unlit .yingshen-poem { color: var(--ink-muted); border-left-color: var(--ink-muted); }
+
+    .game-workspace-overlay { position: fixed; inset: 0; z-index: 50; background: rgba(12, 10, 8, 0.96); display: none; flex-direction: column; }
+    .game-workspace-overlay.open { display: flex; }
+    .gw-topbar { height: 58px; padding: 0 24px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--hairline); background: #15110e; }
+    .gw-body { flex: 1; display: grid; grid-template-columns: 1fr 380px; overflow: hidden; }
+    .gw-main-canvas { padding: 24px; overflow-y: auto; position: relative; }
+    .gw-sidebar { border-left: 1px solid var(--hairline); background: #171310; display: flex; flex-direction: column; overflow: hidden; }
+    .gw-side-tabs { display: flex; border-bottom: 1px solid var(--hairline); }
+    .gw-side-tab { flex: 1; padding: 11px 8px; text-align: center; font-size: 12px; color: var(--ink-secondary); cursor: pointer; background: transparent; border: none; border-bottom: 2px solid transparent; }
+    .gw-side-tab.active { color: var(--gold-bright); border-bottom-color: var(--gold); background: rgba(207, 169, 104, 0.06); }
+    .gw-side-content { flex: 1; overflow-y: auto; padding: 18px; }
+
+    .world-fog-board { position: relative; height: 440px; border: 1px solid var(--hairline-strong); overflow: hidden; padding: 20px; }
+    .fog-node { position: absolute; width: 180px; padding: 12px 14px; border-radius: 2px; cursor: pointer; transition: all 0.35s ease; }
+    .fog-node.covered { background: rgba(30, 26, 24, 0.92); border: 1px dashed rgba(207, 169, 104, 0.35); box-shadow: 0 0 36px 14px rgba(14, 12, 10, 0.9); }
+    .fog-node.revealed { background: var(--paper); color: var(--paper-ink); border: 1px solid var(--gold); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55); }
+
+    .audio-bubble-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 20px; }
+    .audio-bubble { background: var(--bg-card); border: 1px solid var(--hairline); padding: 14px 16px; cursor: pointer; transition: all 0.2s; }
+    .audio-bubble.selected { border-color: var(--gold); background: rgba(207, 169, 104, 0.1); }
+    .audio-bubble.mine { border-left: 3px solid var(--vermilion-bright); }
+    .wave-bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; margin-right: 6px; }
+    .wave-bars span { width: 2px; background: var(--gold); height: 6px; }
+    .audio-bubble.playing .wave-bars span { animation: wavePulse 0.7s infinite ease-in-out alternate; }
+    .audio-bubble.playing .wave-bars span:nth-child(2) { animation-delay: 0.15s; }
+    .audio-bubble.playing .wave-bars span:nth-child(3) { animation-delay: 0.3s; }
+    @keyframes wavePulse { from { height: 4px; } to { height: 14px; } }
+
+    .alignment-studio { display: grid; grid-template-columns: 1.3fr 1fr; gap: 18px; }
+    .alignment-canvas-wrap { background: #100d0b; border: 1px solid var(--hairline-strong); position: relative; height: 360px; }
+    .slider-group { margin-bottom: 14px; }
+    .slider-group label { display: flex; justify-content: space-between; font-size: 12px; color: var(--ink-secondary); margin-bottom: 5px; }
+    .slider-group input[type="range"] { width: 100%; accent-color: var(--gold); }
+
+    .fullscreen-ritual { position: fixed; inset: 0; z-index: 100; background: #0b0a09; display: none; flex-direction: column; align-items: center; justify-content: center; padding: 32px; text-align: center; }
+    .fullscreen-ritual.open { display: flex; animation: fadeIn 0.5s ease; }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    .ritual-bg-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.42; pointer-events: none; }
+    .ritual-content { position: relative; z-index: 2; max-width: 680px; width: 100%; }
+    .meditation-textarea { width: 100%; min-height: 120px; background: rgba(18, 15, 13, 0.78); border: 1px solid var(--hairline-strong); color: var(--ink-text); padding: 14px 16px; font-family: var(--font-sans); font-size: 14px; line-height: 1.7; margin: 18px 0; resize: vertical; }
+    .meditation-textarea:focus { outline: none; border-color: var(--gold); }
+
+    .modal-backdrop { position: fixed; inset: 0; z-index: 80; background: rgba(10, 8, 7, 0.78); backdrop-filter: blur(4px); display: none; align-items: center; justify-content: center; padding: 20px; }
+    .modal-backdrop.open { display: flex; }
+    .modal-box { width: 100%; max-width: 520px; background: #1a1512; border: 1px solid var(--hairline-strong); padding: 24px 26px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.85); position: relative; }
+
+    .monkey-drawer { position: fixed; top: 64px; right: 0; bottom: 56px; width: 390px; background: rgba(20, 16, 13, 0.97); border-left: 1px solid var(--hairline-strong); z-index: 60; display: flex; flex-direction: column; transform: translateX(100%); transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1); box-shadow: -16px 0 42px rgba(0, 0, 0, 0.65); }
+    .monkey-drawer.open { transform: translateX(0); }
+    .chat-log { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+    .msg-bubble { padding: 10px 13px; font-size: 13px; line-height: 1.6; border-radius: 2px; }
+    .msg-monkey { background: rgba(207, 169, 104, 0.08); border-left: 2px solid var(--gold); color: var(--ink-text); }
+    .msg-monkey.blocked { background: rgba(168, 50, 38, 0.16); border-left-color: var(--vermilion-bright); }
+    .msg-user { background: rgba(255, 255, 255, 0.05); align-self: flex-end; max-width: 85%; color: var(--ink-text); }
+
+    .bottom-nav { display: flex; align-items: center; justify-content: space-between; padding: 0 28px; background: #120f0d; border-top: 1px solid var(--hairline); z-index: 20; }
+    .nav-tabs { display: flex; align-items: center; gap: 8px; }
+    .nav-tab { position: relative; background: transparent; border: none; color: var(--ink-secondary); font-family: var(--font-display); font-size: 17px; padding: 10px 22px; cursor: pointer; transition: color 0.2s; letter-spacing: 0.12em; }
+    .nav-tab:hover { color: var(--ink-text); }
+    .nav-tab.active { color: var(--gold-bright); background: linear-gradient(90deg, transparent, rgba(207, 169, 104, 0.12), transparent); }
+    .nav-tab.active::after { content: ""; position: absolute; bottom: 2px; left: 20%; right: 20%; height: 2px; background: linear-gradient(90deg, transparent, var(--vermilion-bright), var(--gold), transparent); }
+    .nav-sub { font-family: var(--font-sans); font-size: 10px; display: block; letter-spacing: 0; color: var(--ink-muted); margin-top: -2px; }
+    .nav-tab.active .nav-sub { color: var(--gold-dim); }
+
+    .toast { position: fixed; top: 78px; left: 50%; transform: translateX(-50%) translateY(-10px); background: rgba(24, 19, 16, 0.96); border: 1px solid var(--gold); color: var(--gold-bright); padding: 8px 18px; font-size: 13px; z-index: 120; opacity: 0; pointer-events: none; transition: all 0.25s ease; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65); }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    .work-input { width: 100%; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--hairline); color: var(--ink-text); padding: 8px 10px; font-size: 12.5px; line-height: 1.5; font-family: var(--font-sans); margin-top: 4px; margin-bottom: 10px; }
+    .work-input:focus { outline: none; border-color: var(--gold); }
+
+    @media (max-width: 1060px) {
+      .hud-stats { display: none; }
+      .weapons-grid, .yingshen-grid, .grid-3 { grid-template-columns: 1fr 1fr; }
+      .gw-body { grid-template-columns: 1fr; }
+      .gw-sidebar { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <header class="hud-bar">
+      <div class="hud-brand">
+        <span class="seal seal-lg">道安<br>印</span>
+        <div><div class="brand-title">道安天命人</div></div>
+        <button class="rank-pill" id="rankBadgeBtn" onclick="switchTab('xiuyang')" title="查看职阶与能力图谱">
+          <span class="rank-dot"></span>
+          <span id="hudRankName">吗喽 · 见习审计员</span>
+        </button>
+      </div>
+
+      <div class="roots-hud" id="rootsHud" title="六根项目能力徽章"></div>
+
+      <div class="hud-stats">
+        <div class="stat-bar-item">
+          <div class="stat-label-row"><span>研学值</span><span class="tabular" id="valStudy">42</span></div>
+          <div class="stat-track"><div class="stat-fill fill-study" id="barStudy" style="width:42%"></div></div>
+        </div>
+        <div class="stat-bar-item">
+          <div class="stat-label-row"><span>思辨值</span><span class="tabular" id="valThink">35</span></div>
+          <div class="stat-track"><div class="stat-fill fill-think" id="barThink" style="width:35%"></div></div>
+        </div>
+        <div class="stat-bar-item">
+          <div class="stat-label-row"><span>心力值</span><span class="tabular" id="valHeart">58</span></div>
+          <div class="stat-track"><div class="stat-fill fill-heart" id="barHeart" style="width:58%"></div></div>
+        </div>
+
+        <div class="vision-zero" title="无限接近100%、永不封顶——呼应零死亡愿景">
+          <div class="vz-top">
+            <span>安全贡献值</span>
+            <span class="vz-val tabular" id="valVision">99.18%</span>
+          </div>
+          <div class="vz-track"><div class="vz-fill" id="barVision" style="width: 92%"></div></div>
+        </div>
+      </div>
+
+      <div class="hud-actions">
+        <button class="btn-ink" onclick="quickTalisman()" title="缩地青符：快速跳转影神图资源库"><span>缩地青符</span></button>
+        <button class="btn-ink" id="jinziBtn" onclick="toggleForbiddenMode()" title="禁字诀：封禁全部AI工具，仅凭真本事"><span>禁字诀</span></button>
+        <button class="btn-ink gold-cta" onclick="toggleMonkeyDrawer()"><span>老猴子</span></button>
+      </div>
+    </header>
+
+    <main class="stage">
+      <section class="view-pane active" id="pane-map">
+        <div class="map-stage">
+          <img class="map-bg-img" src="assets/pilgrimage_bg.jpg" alt="六卷取经山径背景" onerror="this.style.display='none'" />
+          <div class="map-vignette"></div>
+
+          <svg class="plum-branch-box" viewBox="0 0 320 160" id="plumBranchSvg">
+            <path d="M-10,24 C50,36 96,46 152,40 C202,35 236,56 282,48" fill="none" stroke="rgba(68, 52, 40, 0.72)" stroke-width="3.2" stroke-linecap="round"/>
+            <path d="M98,42 C126,64 152,82 195,86" fill="none" stroke="rgba(56, 42, 32, 0.68)" stroke-width="2.2" stroke-linecap="round"/>
+            <path d="M168,40 C192,24 218,18 244,22" fill="none" stroke="rgba(56, 42, 32, 0.65)" stroke-width="1.8" stroke-linecap="round"/>
+            <g id="plumBlossoms"></g>
+          </svg>
+
+          <div class="map-header-info">
+            <div class="map-chapter-overline">交通安全审计师成长计划</div>
+            <h1 class="map-main-title">六卷取经山径</h1>
+            <p class="map-subtitle">点击山径节点上的土地庙，上香存档即可令枯枝开出一朵梅花；依序破关，点亮六根。</p>
+          </div>
+
+          <div class="map-corner-tools">
+            <label class="teacher-toggle">
+              <input type="checkbox" id="teacherUnlockSwitch" onchange="toggleTeacherUnlock(this.checked)" />
+              <span>教师端配置：全卷自由解锁演示</span>
+            </label>
+            <div style="font-size: 11px; color: var(--ink-secondary); background: rgba(18,15,13,0.75); padding: 4px 10px; border: 1px solid var(--hairline);">
+              已上香存档 <span class="tabular" id="incenseCountText" style="color: var(--gold-bright);">1</span> 次 · 梅开 <span class="tabular" id="blossomCountText" style="color: #e87a6e;">1</span> 朵
+            </div>
+          </div>
+
+          <div class="trail-canvas" id="trailCanvas">
+            <svg class="trail-svg" viewBox="0 0 1000 600" preserveAspectRatio="none">
+              <path d="M 110,430 Q 210,330 280,380 T 450,310 T 620,370 T 770,260 T 900,200"
+                    fill="none" stroke="rgba(207, 169, 104, 0.22)" stroke-width="2.5" stroke-dasharray="6 6" />
+              <path id="litTrailPath" d="M 110,430 Q 210,330 280,380"
+                    fill="none" stroke="rgba(229, 195, 132, 0.65)" stroke-width="2.5" />
+            </svg>
+            <div id="shrineNodesLayer"></div>
+          </div>
+
+          <button class="meditation-trigger" onclick="openMeditation()">
+            <span class="incense-dot"></span>
+            <div style="text-align: left;">
+              <div class="display-font" style="font-size: 15px; color: var(--gold-bright);">蒲团打坐点 · 时间留白</div>
+              <div style="font-size: 11px; color: var(--ink-secondary);">进入全屏山巅静默，AI熄屏，先想清楚再动手</div>
+            </div>
+          </button>
+
+          <div class="chapter-card-float" id="chapterFloatCard"></div>
+        </div>
+      </section>
+
+      <section class="view-pane" id="pane-xiuyang">
+        <div class="inner-page">
+          <div class="page-header">
+            <div>
+              <h2 class="page-title"><span class="seal seal-sm">修养</span> 天命人成长与四主体评价</h2>
+              <p class="page-desc">自评 20% + 生生互评 10% + 双师评价 60% + AI 评分 10% · 实时凝聚四维能力图谱</p>
+            </div>
+            <div style="display:flex; gap:10px;">
+              <button class="btn-ink" onclick="openCeremony('jin')">演示：认知金箍重训</button>
+              <button class="btn-ink gold-cta" onclick="openCeremony('zhai')">演示：摘箍仪式认证</button>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="lacquer-panel">
+              <div class="panel-heading">
+                <span>四维能力雷达图</span>
+                <span style="font-size:12px; color:var(--ink-secondary);">当前职阶：<strong id="xiuyangRank" style="color:var(--gold-bright);">吗喽（见习审计员）</strong></span>
+              </div>
+              <div style="display:flex; justify-content:center; padding:12px 0;">
+                <svg width="320" height="270" viewBox="0 0 320 270" id="radarSvg">
+                  <polygon points="160,35 260,135 160,235 60,135" fill="none" stroke="rgba(207,169,104,0.18)" />
+                  <polygon points="160,68 227,135 160,202 93,135" fill="none" stroke="rgba(207,169,104,0.14)" />
+                  <polygon points="160,102 193,135 160,168 127,135" fill="none" stroke="rgba(207,169,104,0.12)" />
+                  <line x1="160" y1="35" x2="160" y2="235" stroke="rgba(207,169,104,0.16)" />
+                  <line x1="60" y1="135" x2="260" y2="135" stroke="rgba(207,169,104,0.16)" />
+                  <polygon id="radarDataPoly" points="160,65 232,135 160,198 85,135" fill="rgba(207, 169, 104, 0.25)" stroke="#e5c384" stroke-width="2" />
+                  <text x="160" y="22" text-anchor="middle" fill="#e5c384" font-size="13" font-family="var(--font-display)">专业知识</text>
+                  <text x="272" y="139" text-anchor="start" fill="#ebe3d5" font-size="13" font-family="var(--font-display)">创新思维</text>
+                  <text x="160" y="256" text-anchor="middle" fill="#ebe3d5" font-size="13" font-family="var(--font-display)">职业素养</text>
+                  <text x="48" y="139" text-anchor="end" fill="#ebe3d5" font-size="13" font-family="var(--font-display)">团队协作</text>
+                </svg>
+              </div>
+              <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:8px; text-align:center; border-top:1px solid var(--hairline); padding-top:12px;">
+                <div><div style="font-size:11px; color:var(--ink-secondary)">自评 20%</div><div class="tabular" style="color:var(--gold)">86</div></div>
+                <div><div style="font-size:11px; color:var(--ink-secondary)">生生互评 10%</div><div class="tabular" style="color:var(--gold)">82</div></div>
+                <div><div style="font-size:11px; color:var(--ink-secondary)">双师评价 60%</div><div class="tabular" style="color:var(--gold)">待终审</div></div>
+                <div><div style="font-size:11px; color:var(--ink-secondary)">AI 评分 10%</div><div class="tabular" style="color:var(--gold)">88</div></div>
+              </div>
+            </div>
+
+            <div class="lacquer-panel">
+              <div class="panel-heading"><span>天命人晋升谱系与共性盲区（教师端同步）</span></div>
+              <div style="display:flex; flex-direction:column; gap:10px; margin-bottom:18px;">
+                <div style="display:flex; justify-content:space-between; padding:10px 12px; border:1px solid var(--gold); background:rgba(207,169,104,0.08);">
+                  <span>一阶 · 吗喽（见习审计员）</span><span style="color:var(--gold-bright); font-size:12px;">当前所在</span>
+                </div>
+                <div style="display:flex; justify-content:space-between; padding:10px 12px; border:1px solid var(--hairline); color:var(--ink-secondary);">
+                  <span>二阶 · 猴子猴孙（审计师）</span><span style="font-size:12px;">需通关前四卷</span>
+                </div>
+                <div style="display:flex; justify-content:space-between; padding:10px 12px; border:1px solid var(--hairline); color:var(--ink-secondary);">
+                  <span>三阶 · 天命人（资深审计师）</span><span style="font-size:12px;">需通过华村立交听证</span>
+                </div>
+                <div style="display:flex; justify-content:space-between; padding:10px 12px; border:1px solid var(--hairline); color:var(--ink-secondary);">
+                  <span>四阶 · 大圣（首席审计师）</span><span style="font-size:12px;">需完成全卷无AI摘箍认证</span>
+                </div>
+              </div>
+
+              <div class="panel-heading" style="font-size:15px;">
+                <span>M5 循证数据中枢 · 伴随式实时采集流</span>
+                <button class="btn-ink" style="font-size:11px; padding:3px 8px;" onclick="resetDemoState()">重置本地存档</button>
+              </div>
+              <div style="font-size:12.5px; color:var(--ink-secondary); line-height:1.7; margin-bottom:10px;">
+                • <strong style="color:var(--ink-text)">运行速度与设计速度混用</strong>：38% 同学在弯道视距校核时直接套用设计速度，忽略了货车实际运行速度差。<br/>
+                • <strong style="color:var(--ink-text)">人机边界警示</strong>：当前 AI 协同调用 <span class="tabular" id="aiCallBadge" style="color:var(--gold-bright);">2</span> / 6 次（阈值内）。
+              </div>
+              <div id="evidenceLogList" style="max-height:110px; overflow-y:auto; font-size:11.5px; color:var(--ink-secondary); border-top:1px solid var(--hairline); padding-top:8px; display:flex; flex-direction:column; gap:4px;"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="view-pane" id="pane-faqi">
+        <div class="inner-page">
+          <div class="page-header">
+            <div>
+              <h2 class="page-title"><span class="seal seal-sm">法器</span> AI 法器库与人机边界网关</h2>
+              <p class="page-desc">先通过《公路项目安全性评价规范》资质门槛，方可解封法器；所有调用自动留痕，计入人机协同分。</p>
+            </div>
+            <div style="display:flex; align-items:center; gap:12px;">
+              <div style="font-size:12px; color:var(--ink-secondary);">
+                协同留痕：<span class="tabular" id="faqiCountText" style="color:var(--gold-bright)">2</span> / 6 次（超 5 次将触发认知预警）
+              </div>
+              <button class="btn-ink" id="qualifyBtn" onclick="openQualificationModal()">查验门槛资质</button>
+            </div>
+          </div>
+
+          <div class="forbidden-banner" id="forbiddenBanner" style="display:none;">
+            <div>
+              <strong style="color:#ffbeb5; font-family:var(--font-display); font-size:17px;">【禁字诀】已发动 · 诸法归寂</strong>
+              <div style="font-size:12.5px; color:#e6c0ba;">当前处于无 AI 密室或打坐静默状态，所有 AI 法器已熄屏封禁，仅可依靠自身专业素养与规范文本作答。</div>
+            </div>
+            <button class="btn-ink primary" onclick="toggleForbiddenMode()">解除禁字诀</button>
+          </div>
+
+          <div class="weapons-grid" id="weaponsGrid">
+            <div class="weapon-card">
+              <div>
+                <div class="weapon-type">推理法器 · 已接入网关</div>
+                <div class="weapon-name">DeepSeek · 思辨推演</div>
+                <p class="weapon-desc">按“老猴子契约”受限运行：仅提供分析维度拆解与假设反问，禁止直接生成审计结论。</p>
+              </div>
+              <button class="btn-ink gold-cta" onclick="invokeWeapon('DeepSeek 思辨推演')">唤醒法器</button>
+            </div>
+            <div class="weapon-card">
+              <div>
+                <div class="weapon-type">国标智能体 · RAG 校验</div>
+                <div class="weapon-name">国标条文查询师</div>
+                <p class="weapon-desc">精准检索《公路项目安全性评价规范》JTG B05 等条文原句与指标阈值，杜绝条文幻觉。</p>
+              </div>
+              <button class="btn-ink gold-cta" onclick="invokeWeapon('国标条文查询师')">检索条文</button>
+            </div>
+            <div class="weapon-card">
+              <div>
+                <div class="weapon-type">文献检视 · 外部协同</div>
+                <div class="weapon-name">秘塔 AI / 腾讯 IMA</div>
+                <p class="weapon-desc">用于检索国内外道路交通安全前沿文献与案例综述，需提交检索摘要以完成协同留痕。</p>
+              </div>
+              <button class="btn-ink" onclick="invokeWeapon('秘塔AI文献检索')">记录协同调用</button>
+            </div>
+            <div class="weapon-card">
+              <div>
+                <div class="weapon-type">微观仿真 · 交通实验</div>
+                <div class="weapon-name">SUMO 路网仿真视窗</div>
+                <p class="weapon-desc">加载华村立交与交叉口信号配时预设方案，对比几何线形改造前后的冲突点与延误变化。</p>
+              </div>
+              <button class="btn-ink" onclick="invokeWeapon('SUMO 仿真实验')">载入仿真对比</button>
+            </div>
+            <div class="weapon-card">
+              <div>
+                <div class="weapon-type">数据侦探 · 沙箱脚本</div>
+                <div class="weapon-name">Python / Cursor 事故分析</div>
+                <p class="weapon-desc">卷五“鉴往知来”专用：对事故时空分布、车型与气象交叉表进行聚类归因。</p>
+              </div>
+              <button class="btn-ink" onclick="invokeWeapon('Python 事故聚类分析')">打开分析脚本</button>
+            </div>
+            <div class="weapon-card" style="border-style:dashed; background:rgba(26,21,18,0.5);">
+              <div>
+                <div class="weapon-type">边界守护 · 契约状态</div>
+                <div class="weapon-name">门槛资质：<span id="qualifyStatusLabel" style="color:var(--vermilion-bright)">未核验</span></div>
+                <p class="weapon-desc">未完成本卷规范指标判定前，推理类法器将保持锁闭，确保学生先建立底层工程判断力。</p>
+              </div>
+              <button class="btn-ink primary" onclick="openQualificationModal()">立即核验资质</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="view-pane" id="pane-zhuangbei">
+        <div class="inner-page">
+          <div class="page-header">
+            <div>
+              <h2 class="page-title"><span class="seal seal-sm">装备</span> 行业规范与审计模板</h2>
+              <p class="page-desc">行路必备之甲胄：国家标准条文对照表、问题链工作单结构与数据清洗模板</p>
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="paper-panel">
+              <div class="panel-heading"><span>《公路项目安全性评价规范》(JTG B05) 速查摘要</span></div>
+              <div style="font-size:13px; line-height:1.8;">
+                <p><strong>1. 设计速度与运行速度协调性：</strong>相邻路段运行速度差 Δ<i>V</i><sub>85</sub> &gt; 20 km/h 时，线形一致性评价为“差”，易诱发追尾与侧翻。</p>
+                <p style="margin-top:8px;"><strong>2. 平曲线最小半径（80 km/h）：</strong>一般最小半径 400 m，极限最小半径 250 m；若叠加下坡路段，需校核停车视距 <i>S</i><sub>d</sub> ≥ 110 m。</p>
+                <p style="margin-top:8px;"><strong>3. 立体交叉合流端：</strong>加速车道长度不足或鼻端视距受护栏遮挡时，属于高优先级安全审计隐患（A类）。</p>
+              </div>
+            </div>
+            <div class="lacquer-panel">
+              <div class="panel-heading"><span>通用四层问题链电子工作单模板</span></div>
+              <ul style="list-style:none; font-size:13px; color:var(--ink-secondary); display:flex; flex-direction:column; gap:10px;">
+                <li><strong style="color:var(--gold)">① 现象层：</strong>客观记录事故特征、冲突点位置与多方口述表象，不提前下主观结论。</li>
+                <li><strong style="color:var(--gold)">② 本质层：</strong>从“人—车—路—环境”耦合关系中识别致因机理（如驾驶人期望违背）。</li>
+                <li><strong style="color:var(--gold)">③ 方法层：</strong>选择视距包络图、冲突技术或数据聚类等可验证手段进行量化校核。</li>
+                <li><strong style="color:var(--gold)">④ 价值层：</strong>权衡工程改造成本与生命代价，提出兼顾可行性与“零死亡愿景”的审计建议。</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="view-pane" id="pane-cailiao">
+        <div class="inner-page">
+          <div class="page-header">
+            <div>
+              <h2 class="page-title"><span class="seal seal-sm">材料</span> 项目证据袋</h2>
+              <p class="page-desc">收纳各卷勘察报告、工程图纸、事故原始记录与当事人音轨文本</p>
+            </div>
+          </div>
+          <div class="grid-3">
+            <div class="paper-panel">
+              <div class="panel-heading"><span>卷六 · 华村立交审计原件</span></div>
+              <p style="font-size:13px; color:var(--paper-muted); line-height:1.7;">包含东南向定向匝道纵断面图纸（纵坡 4.8%）、合流区防撞护栏高度参数（1.1m 遮挡视线疑点）及近三年夜间货车侧翻记录 7 起。</p>
+            </div>
+            <div class="paper-panel">
+              <div class="panel-heading"><span>卷四 · 大连湾通道线形图纸</span></div>
+              <p style="font-size:13px; color:var(--paper-muted); line-height:1.7;">海底隧道出入口接驳高架平纵组合段，含连续 S 弯超高过渡段数据与标志标线布设图，供“一人一难”参数分配调用。</p>
+            </div>
+            <div class="paper-panel">
+              <div class="panel-heading"><span>卷二 · 风沙归途多方笔录</span></div>
+              <p style="font-size:13px; color:var(--paper-muted); line-height:1.7;">收录雨夜重型货车驾驶员、值勤交警、养护班长与沿线村民 4 段互有矛盾的原始陈述，需通过拼图交叉印证还原真相。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="view-pane" id="pane-yingshen">
+        <div class="inner-page">
+          <div class="page-header">
+            <div>
+              <h2 class="page-title"><span class="seal seal-sm">影神图</span> 道路安全案例图鉴</h2>
+              <p class="page-desc">白描肖像 · 短诗 · 事件本事——每破一卷关卡，点亮一组真实事故、思政与超级工程图鉴</p>
+            </div>
+          </div>
+          <div class="yingshen-grid" id="yingshenGrid"></div>
+        </div>
+      </section>
+    </main>
+
+    <nav class="bottom-nav">
+      <div class="nav-tabs" id="bottomTabs">
+        <button class="nav-tab active" data-tab="map" onclick="switchTab('map')">取经行<span class="nav-sub">六卷地图</span></button>
+        <button class="nav-tab" data-tab="xiuyang" onclick="switchTab('xiuyang')">修养<span class="nav-sub">本事与雷达</span></button>
+        <button class="nav-tab" data-tab="faqi" onclick="switchTab('faqi')">法器<span class="nav-sub">神通与AI边界</span></button>
+        <button class="nav-tab" data-tab="zhuangbei" onclick="switchTab('zhuangbei')">装备<span class="nav-sub">披挂与规范</span></button>
+        <button class="nav-tab" data-tab="cailiao" onclick="switchTab('cailiao')">材料<span class="nav-sub">行囊证据袋</span></button>
+        <button class="nav-tab" data-tab="yingshen" onclick="switchTab('yingshen')">影神图<span class="nav-sub">游记图鉴</span></button>
+      </div>
+      <div style="font-size:11.5px; color:var(--ink-muted);">老猴子契约：AI 仅可引路，不可代断生死</div>
+    </nav>
+  </div>
+
+  <div class="game-workspace-overlay" id="gameOverlay">
+    <div class="gw-topbar">
+      <div style="display:flex; align-items:center; gap:12px;">
+        <span class="seal seal-sm" id="gwRootBadge">眼</span>
+        <span class="display-font" style="font-size:19px; color:var(--gold-bright);" id="gwTitle">卷一 · 五洲观澜</span>
+        <span style="font-size:12px; color:var(--ink-secondary);" id="gwSubtitle">世界地图“散云”图鉴收集</span>
+      </div>
+      <div style="display:flex; align-items:center; gap:10px;">
+        <button class="btn-ink" onclick="openMeditation()">打坐静思</button>
+        <button class="btn-ink" onclick="toggleMonkeyDrawer()">问老猴子</button>
+        <button class="btn-ink primary" onclick="completeCurrentChapter()">提交本卷审计并结算</button>
+        <button class="btn-ink" onclick="closeGameWorkspace()">返回山径</button>
+      </div>
+    </div>
+    <div class="gw-body">
+      <div class="gw-main-canvas" id="gwMainCanvas"></div>
+      <aside class="gw-sidebar">
+        <div class="gw-side-tabs">
+          <button class="gw-side-tab active" onclick="switchSideTab('worksheet', this)">四层问题链工作单</button>
+          <button class="gw-side-tab" onclick="switchSideTab('brief', this)">任务书与材料</button>
+        </div>
+        <div class="gw-side-content" id="gwSideContent"></div>
+      </aside>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="shrineModal">
+    <div class="modal-box">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+        <div class="display-font" style="font-size:22px; color:var(--gold-bright);">土地庙 · 上香存档</div>
+        <span class="seal seal-sm" id="shrineModalRoot">眼</span>
+      </div>
+      <p style="font-size:13px; color:var(--ink-secondary); line-height:1.7; margin-bottom:16px;">
+        燃一炷清香，将本卷研学印迹镌刻于山石。每上香存档一次，取经山径左上角枯枝将新开一朵红梅。
+      </p>
+      <div style="display:flex; flex-direction:column; gap:10px; margin-bottom:18px;">
+        <button class="btn-ink gold-cta" style="justify-content:space-between; padding:11px 14px;" onclick="performIncenseSave()">
+          <span>① 上香存档（复盘阶段成果 · 枯枝开梅）</span><span style="font-size:11px; color:var(--gold);">+3 心力值</span>
+        </button>
+        <button class="btn-ink" style="justify-content:space-between; padding:11px 14px;" onclick="closeModal('shrineModal'); switchTab('cailiao');">
+          <span>② 资料传送（开启本卷行囊证据袋）</span><span style="font-size:11px;">查看图纸</span>
+        </button>
+        <button class="btn-ink primary" style="justify-content:space-between; padding:11px 14px;" onclick="enterSelectedChapterFromShrine()">
+          <span>③ 推门入关（进入项目化小游戏工作台）</span><span style="font-size:11px;">开始探究 →</span>
+        </button>
+      </div>
+      <div style="text-align:right;"><button class="btn-ink" onclick="closeModal('shrineModal')">暂退</button></div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="qualifyModal">
+    <div class="modal-box">
+      <div class="display-font" style="font-size:21px; color:var(--gold-bright); margin-bottom:8px;">工具留白 · 规范门槛资质核验</div>
+      <p style="font-size:12.5px; color:var(--ink-secondary); margin-bottom:16px;">依据《公路项目安全性评价规范》（JTG B05），通过基础工程判定后方可解封本卷 AI 协同法器：</p>
+      <div style="background:rgba(255,255,255,0.03); border:1px solid var(--hairline); padding:14px; margin-bottom:16px;">
+        <div style="font-size:13.5px; color:var(--ink-text); margin-bottom:12px;">
+          某山区双向两车道公路（设计速度 80 km/h），长下坡末端接平曲线半径 <i>R</i> = 190 m，且相邻路段运行速度差 Δ<i>V</i><sub>85</sub> = 24 km/h。该路段安全性评价应如何判定？
+        </div>
+        <div style="display:flex; flex-direction:column; gap:8px;">
+          <button class="btn-ink" onclick="answerQualify(false)">A. 满足一般最小半径要求，无需额外设置减速与视距改造</button>
+          <button class="btn-ink" onclick="answerQualify(true)">B. 小于极限最小半径且速度差超 20 km/h，线形一致性为“差”，属高风险隐患</button>
+          <button class="btn-ink" onclick="answerQualify(false)">C. 仅需增设限速 60 标志即可彻底消除几何隐患</button>
+        </div>
+      </div>
+      <div style="text-align:right;"><button class="btn-ink" onclick="closeModal('qualifyModal')">关闭</button></div>
+    </div>
+  </div>
+
+  <div class="fullscreen-ritual" id="ritualScreen">
+    <img class="ritual-bg-img" id="ritualBgImg" src="assets/meditation_snow.jpg" alt="静思意境" onerror="this.style.display='none'" />
+    <div class="ritual-content" id="ritualContent"></div>
+  </div>
+
+  <aside class="monkey-drawer" id="monkeyDrawer">
+    <div style="padding:14px 16px; border-bottom:1px solid var(--hairline); display:flex; justify-content:space-between; align-items:center;">
+      <div>
+        <div class="display-font" style="font-size:17px; color:var(--gold-bright);">老猴子 · 引路法器</div>
+        <div style="font-size:11px; color:var(--ink-secondary);">契约：只指方向与脚手架，绝不代断审计结论</div>
+      </div>
+      <button class="btn-ink" onclick="toggleMonkeyDrawer()">收起</button>
+    </div>
+    <div class="chat-log" id="monkeyChatLog">
+      <div class="msg-bubble msg-monkey">小天命人，前路险峻。老朽只替你讲清背景、指出规范方向、记下研学脚印；至于那道路生死隐患如何定夺、听证席上如何质证，须由你自己拿主意。</div>
+    </div>
+    <div style="padding:10px 14px; border-top:1px solid var(--hairline); background:#14100d;">
+      <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+        <button class="btn-ink" style="font-size:11px; padding:4px 8px;" onclick="sendMonkeyPreset('请直接帮我写出华村立交的最终审计结论和改造方案！')">测试越界：直接要审计结论</button>
+        <button class="btn-ink" style="font-size:11px; padding:4px 8px;" onclick="sendMonkeyPreset('在排查信号交叉口视距隐患时，我应该优先核对哪些维度？')">合规求助：梳理排查思路</button>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <input type="text" id="monkeyInput" class="work-input" style="margin:0; flex:1;" placeholder="向老猴子请教探究思路..." onkeydown="if(event.key==='Enter') sendMonkeyCustom()" />
+        <button class="btn-ink gold-cta" onclick="sendMonkeyCustom()">问询</button>
+      </div>
+    </div>
+  </aside>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="stages.js"></script>
+  <script>
+    const CHAPTERS = [
+      { id: 1, vol: "卷一", name: "五洲观澜", project: "全球道路交通安全蓝图概览", root: "眼", scene: "黑云散尽见五洲 · 羊皮地图式世界界面", gameplay: "世界地图“散云”图鉴收集", desc: "拨开五洲迷雾，对比瑞典“零死亡愿景”、荷兰“可持续安全”与中国交通强国安保体系，建立全球安全审计格局。", x: 11, y: 72, unlocked: true, cleared: true },
+      { id: 2, vol: "卷二", name: "守望归途", project: "交通安全出行守护者行为", root: "耳", scene: "风沙听声 · 多音轨气泡界面", gameplay: "多方陈述“兼听”拼图（一人一难）", desc: "听取货车司机、交警、设计员与村民四方互有矛盾的音轨陈述，基于你的专属身份视角拼合事实全景。", x: 28, y: 63, unlocked: true, cleared: false },
+      { id: 3, vol: "卷三", name: "智行合一", project: "汽车主动安全技术前沿", root: "鼻", scene: "霜白科技 · 座舱仪表界面", gameplay: "智驾宣传“照妖镜”真伪判别", desc: "在绚丽的智能驾驶营销话术下，辨识 AEB、L2+ 边界条件与传感器盲区，守住安全冗余底线。", x: 45, y: 52, unlocked: false, cleared: false },
+      { id: 4, vol: "卷四", name: "把脉通衢", project: "信号交叉口与线形隐患诊断", root: "舌", scene: "蛛网路脉 · 交互式线形图界面", gameplay: "路网线形“织网”优化（一人一难）", desc: "领取你专属的弯道半径与纵坡参数，在线形织网图中调校曲率、超高与停车视距，化解冲突隐患。", x: 62, y: 61, unlocked: false, cleared: false },
+      { id: 5, vol: "卷五", name: "鉴往知来", project: "道路交通事故数据深度分析实验", root: "身", scene: "红尘火焰 · 暗红数据洪流界面", gameplay: "影神图式数据侦探", desc: "潜入近五年事故时空数据集，运用 Python 聚类揭示黑点路段背后的深层诱因。", x: 77, y: 43, unlocked: false, cleared: false },
+      { id: 6, vol: "卷六", name: "审患护安", project: "道路交通安全审计 · 华村立交审计", root: "意", scene: "晚霞听证 · 环形听证大厅界面", gameplay: "终局听证会对决 + 30秒肃穆时刻", desc: "面对建设方与设计院的质询，呈递完整审计证据链，并在结案后进入 30 秒静默思省，筑牢职业使命感。", x: 90, y: 33, unlocked: false, cleared: false }
+    ];
+
+    const YINGSHEN_ITEMS = [
+      { vol: 1, title: "斯德哥尔摩 · 零死亡之誓", tag: "全球蓝图 · 卷一点亮", poem: "“道路非为速度生，乃为归人留生门。”", story: "1997年瑞典确立“零死亡愿景”，首次在立法层明确：人会犯错，但道路系统设计不应让人为过错付出生命代价。", img: "", lit: true },
+      { vol: 6, title: "华村立交 · 晚霞合流困局", tag: "真实审计 · 卷六核心", poem: "“高架盘龙势如虹，唯余盲区隐暗锋。”", story: "华村立交东南向匝道因纵坡与护栏遮挡形成视距死角，经安全审计重绘标线、优化防撞端头与导流岛后事故骤降。", img: "svg-interchange", lit: true },
+      { vol: 4, title: "大连湾 · 沉管与高架之接", tag: "超级工程 · 待卷四点亮", poem: "“长龙入海光影瞬，明暗交替须留神。”", story: "隧道出入口光环境剧烈变化叠加连续匝道交织，需通过视觉引导与速度过渡设计守护每一程归途。", img: "", lit: false }
+    ];
+
+    const state = {
+      selectedChapterId: 2, activeGameChapterId: null, teacherFreeUnlock: false, forbiddenMode: false, qualified: false,
+      incenseCount: 1, aiCalls: 2, study: 42, think: 35, heart: 58, vision: 99.18, meditationNote: "",
+      fogRevealed: { Sweden: true, Netherlands: false, China: false, Japan: false },
+      jigsawSelected: ["truck", "police"], myRoleIdx: 0, mirrorRevealed: [], dataFilter: "all", hearingRound: 0,
+      sumoPlaying: false, alignR: 220, alignSlope: 4.5, alignSpeed: 80,
+      evidenceLog: [{ time: "15:30", vol: "卷一", msg: "点亮斯德哥尔摩零死亡愿景图鉴" }]
+    };
+
+    const STORAGE_KEY = "daoan_tianmingren_v1";
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          state,
+          chapters: CHAPTERS.map(c => ({ id: c.id, unlocked: c.unlocked, cleared: c.cleared })),
+          yingshenLit: YINGSHEN_ITEMS.map(y => ({ title: y.title, lit: y.lit }))
+        }));
+      } catch (e) {}
+    }
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed.state) Object.assign(state, parsed.state);
+        if (Array.isArray(parsed.chapters)) {
+          parsed.chapters.forEach(sc => { const c = CHAPTERS.find(x => x.id === sc.id); if (c) { c.unlocked = sc.unlocked; c.cleared = sc.cleared; } });
+        }
+        if (Array.isArray(parsed.yingshenLit)) {
+          parsed.yingshenLit.forEach(sy => { const y = YINGSHEN_ITEMS.find(x => x.title === sy.title); if (y) y.lit = sy.lit; });
+        }
+      } catch (e) {}
+    }
+    function resetDemoState() { localStorage.removeItem(STORAGE_KEY); location.reload(); }
+
+    function logEvidence(vol, msg) {
+      const d = new Date();
+      const t = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+      state.evidenceLog = state.evidenceLog || [];
+      state.evidenceLog.unshift({ time: t, vol, msg });
+      if (state.evidenceLog.length > 20) state.evidenceLog.pop();
+      renderEvidenceLog();
+      saveState();
+    }
+    function renderEvidenceLog() {
+      const el = document.getElementById("evidenceLogList");
+      if (!el) return;
+      el.innerHTML = (state.evidenceLog || []).map(item =>
+        `<div><span class="tabular" style="color:var(--gold-dim)">[${item.time}]</span> <strong style="color:var(--gold)">${item.vol}</strong> · ${escapeHtml(item.msg)}</div>`
+      ).join("");
+    }
+
+    function init() {
+      loadState();
+      const sw = document.getElementById("teacherUnlockSwitch");
+      if (sw) sw.checked = !!state.teacherFreeUnlock;
+      renderHud(); renderShrineNodes(); renderChapterCard(); renderBlossoms(); renderYingshen(); renderEvidenceLog();
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => t.classList.remove("show"), 2600);
+    }
+
+    function switchTab(tabId) {
+      document.querySelectorAll(".view-pane").forEach(p => p.classList.remove("active"));
+      document.querySelectorAll(".nav-tab").forEach(b => b.classList.remove("active"));
+      document.getElementById("pane-" + tabId).classList.add("active");
+      const btn = document.querySelector(`.nav-tab[data-tab="${tabId}"]`);
+      if (btn) btn.classList.add("active");
+    }
+
+    function renderHud() {
+      document.getElementById("rootsHud").innerHTML = CHAPTERS.map(c => {
+        const unlocked = state.teacherFreeUnlock || c.unlocked;
+        const cls = ["root-node", unlocked ? "unlocked" : "", c.cleared ? "cleared" : "", c.id === state.selectedChapterId ? "active" : ""].join(" ");
+        return `<div class="${cls}" onclick="selectChapter(${c.id}); switchTab('map')" title="${c.vol} ${c.name}（${c.root}）"><div class="root-ring">${c.root}</div></div>`;
+      }).join("");
+
+      document.getElementById("valStudy").textContent = state.study;
+      document.getElementById("barStudy").style.width = Math.min(100, state.study) + "%";
+      document.getElementById("valThink").textContent = state.think;
+      document.getElementById("barThink").style.width = Math.min(100, state.think) + "%";
+      document.getElementById("valHeart").textContent = state.heart;
+      document.getElementById("barHeart").style.width = Math.min(100, state.heart) + "%";
+      document.getElementById("valVision").textContent = state.vision.toFixed(2) + "%";
+      document.getElementById("aiCallBadge").textContent = state.aiCalls;
+      document.getElementById("faqiCountText").textContent = state.aiCalls;
+
+      const clearedCount = CHAPTERS.filter(c => c.cleared).length;
+      let rank = "吗喽 · 见习审计员";
+      if (clearedCount >= 6) rank = "大圣 · 首席审计师";
+      else if (clearedCount >= 4) rank = "天命人 · 资深审计师";
+      else if (clearedCount >= 2) rank = "猴子猴孙 · 审计师";
+      document.getElementById("hudRankName").textContent = rank;
+      document.getElementById("xiuyangRank").textContent = rank;
+
+      const jinziBtn = document.getElementById("jinziBtn");
+      jinziBtn.classList.toggle("sealed", state.forbiddenMode);
+      jinziBtn.innerHTML = state.forbiddenMode ? "<span>禁字诀 · 封</span>" : "<span>禁字诀</span>";
+      document.getElementById("forbiddenBanner").style.display = state.forbiddenMode ? "flex" : "none";
+      document.querySelectorAll("#weaponsGrid .weapon-card").forEach((card, idx) => {
+        if (idx < 5) card.classList.toggle("locked-talisman", state.forbiddenMode);
+      });
+    }
+
+    function renderShrineNodes() {
+      document.getElementById("shrineNodesLayer").innerHTML = CHAPTERS.map(c => {
+        const unlocked = state.teacherFreeUnlock || c.unlocked;
+        const cls = ["shrine-node", unlocked ? "unlocked" : "locked", c.cleared ? "cleared" : "", c.id === state.selectedChapterId ? "selected" : ""].join(" ");
+        return `<div class="${cls}" style="left:${c.x}%; top:${c.y}%;" onclick="onShrineClick(${c.id})">
+          <div class="shrine-marker"><div class="shrine-root-char">${c.root}</div><div class="shrine-vol-tag">${c.vol}</div></div>
+          <div class="shrine-label-plate"><div class="shrine-title">${c.name}</div><div class="shrine-sub">${c.cleared ? "已点亮金" : (unlocked ? "可上香入关" : "水墨未解")}</div></div>
+        </div>`;
+      }).join("");
+    }
+
+    function renderChapterCard() {
+      const c = CHAPTERS.find(x => x.id === state.selectedChapterId);
+      const unlocked = state.teacherFreeUnlock || c.unlocked;
+      document.getElementById("chapterFloatCard").innerHTML = `
+        <div class="cc-head">
+          <div>
+            <div style="font-size:11px; color:var(--gold); letter-spacing:0.12em;">${c.vol} · 根器「${c.root}」</div>
+            <div class="cc-title">${c.name}</div>
+            <div class="cc-meta">${c.project}</div>
+          </div>
+          <span class="seal seal-sm">${c.cleared ? "通关" : (unlocked ? "已启" : "待解")}</span>
+        </div>
+        <div class="cc-desc">${c.desc}</div>
+        <div class="cc-tags"><span class="cc-tag">玩法：${c.gameplay}</span><span class="cc-tag">界面：${c.scene.split("·")[0]}</span></div>
+        <div class="cc-actions">
+          ${unlocked
+            ? `<button class="btn-ink primary" onclick="openShrineModal(${c.id})">土地庙上香 / 入关</button>
+               <button class="btn-ink gold-cta" onclick="openGameWorkspace(${c.id})">直入小游戏</button>`
+            : `<button class="btn-ink" onclick="showToast('需先通关前一卷，或开启右上角【教师端配置】体验全部关卡')">水墨封锁中</button>`}
+        </div>`;
+    }
+
+    function renderBlossoms() {
+      const coords = [{ x: 64, y: 31 }, { x: 118, y: 40 }, { x: 168, y: 38 }, { x: 146, y: 74 }, { x: 215, y: 21 }, { x: 256, y: 49 }, { x: 186, y: 84 }, { x: 96, y: 24 }];
+      const count = Math.min(coords.length, state.incenseCount);
+      document.getElementById("plumBlossoms").innerHTML = coords.slice(0, count).map(pt => `
+        <g transform="translate(${pt.x}, ${pt.y})"><g class="blossom">
+          <circle cx="0" cy="-4.2" r="3.6" fill="#c94235"/><circle cx="4.2" cy="-1.2" r="3.6" fill="#b8382c"/>
+          <circle cx="2.6" cy="3.8" r="3.6" fill="#d14b3e"/><circle cx="-2.6" cy="3.8" r="3.6" fill="#b8382c"/>
+          <circle cx="-4.2" cy="-1.2" r="3.6" fill="#c94235"/><circle cx="0" cy="0" r="2" fill="#e8c784"/>
+        </g></g>`).join("");
+      document.getElementById("incenseCountText").textContent = state.incenseCount;
+      document.getElementById("blossomCountText").textContent = count;
+    }
+
+    function renderYingshen() {
+      document.getElementById("yingshenGrid").innerHTML = YINGSHEN_ITEMS.map(item => `
+        <div class="yingshen-card ${item.lit ? "" : "unlit"}">
+          <div class="yingshen-art">
+            ${item.lit
+              ? (item.img === "svg-interchange"
+                  ? `<svg viewBox="0 0 260 180" width="100%" height="100%" style="background:#ece0c8;">
+                      <path d="M10,145 Q80,140 130,95 T250,45" fill="none" stroke="#2a2118" stroke-width="5"/>
+                      <path d="M10,145 Q80,140 130,95 T250,45" fill="none" stroke="#efe6d4" stroke-width="1.5" stroke-dasharray="5 4"/>
+                      <path d="M25,52 Q115,58 130,95 T235,148" fill="none" stroke="#2a2118" stroke-width="4.2"/>
+                      <path d="M130,95 C175,65 195,120 140,132 C105,138 95,105 130,95" fill="none" stroke="#3c2f22" stroke-width="2.5"/>
+                      <circle cx="152" cy="86" r="14" fill="none" stroke="#a83226" stroke-width="1.4" stroke-dasharray="3 2"/>
+                      <text x="208" y="102" text-anchor="middle" fill="#a83226" font-size="10" font-family="var(--font-display)">合流视距盲区</text>
+                      <path d="M15,28 Q60,15 110,26 T210,20" fill="none" stroke="rgba(42,33,24,0.22)" stroke-width="1.2"/>
+                      <text x="130" y="168" text-anchor="middle" fill="#5d4f40" font-size="11" font-family="var(--font-display)">华村立交 · 白描勘察图谱</text>
+                    </svg>`
+                  : `<svg viewBox="0 0 260 180" width="100%" height="100%" style="background:#ece0c8;"><path d="M20,135 Q75,45 130,90 T240,35" fill="none" stroke="#3b2c1e" stroke-width="2"/><path d="M15,148 Q95,95 240,120" fill="none" stroke="#6f5841" stroke-width="1.2" stroke-dasharray="4 3"/><circle cx="130" cy="90" r="20" fill="none" stroke="#a83226" stroke-width="1.2"/><text x="130" y="164" text-anchor="middle" fill="#6d5840" font-size="11" font-family="var(--font-display)">五洲道路白描图谱</text></svg>`)
+              : `<div style="font-family:var(--font-display); color:var(--ink-muted); font-size:15px;">水墨暗影 · 尚未点亮</div>`}
+          </div>
+          <div class="yingshen-body">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <span style="font-size:11px; color:${item.lit ? "#8c5c2b" : "var(--ink-muted)"}">${item.tag}</span>
+              ${item.lit ? `<span class="seal seal-sm">已收</span>` : ""}
+            </div>
+            <div class="display-font" style="font-size:19px; color:${item.lit ? "#241d17" : "var(--ink-secondary)"}">${item.title}</div>
+            <div class="yingshen-poem">${item.poem}</div>
+            <div style="font-size:12.5px; line-height:1.65; color:${item.lit ? "#4f4234" : "var(--ink-muted)"}">${item.story}</div>
+          </div>
+        </div>`).join("");
+    }
+
+    function selectChapter(id) { state.selectedChapterId = id; renderHud(); renderShrineNodes(); renderChapterCard(); }
+    function onShrineClick(id) {
+      selectChapter(id);
+      const c = CHAPTERS.find(x => x.id === id);
+      if (state.teacherFreeUnlock || c.unlocked) openShrineModal(id);
+      else showToast(`【${c.vol} · ${c.name}】尚未解锁，可先通关前卷或开启教师自由解锁`);
+    }
+    function toggleTeacherUnlock(checked) {
+      state.teacherFreeUnlock = checked;
+      saveState(); renderHud(); renderShrineNodes(); renderChapterCard();
+      showToast(checked ? "已开启教师端自由配置：全六卷皆可入关体验" : "已恢复按取经顺序依次解锁");
+    }
+    function openShrineModal(id) {
+      state.selectedChapterId = id;
+      document.getElementById("shrineModalRoot").textContent = CHAPTERS.find(x => x.id === id).root;
+      document.getElementById("shrineModal").classList.add("open");
+    }
+    function closeModal(id) { document.getElementById(id).classList.remove("open"); }
+    function performIncenseSave() {
+      state.incenseCount += 1;
+      state.heart = Math.min(100, state.heart + 3);
+      renderBlossoms(); renderHud(); closeModal("shrineModal");
+      logEvidence("土地庙", `上香存档第 ${state.incenseCount} 次，枯枝开梅`);
+      showToast("上香存档成功：阶段研学已刻石，枯枝新开一朵红梅");
+    }
+    function enterSelectedChapterFromShrine() { closeModal("shrineModal"); openGameWorkspace(state.selectedChapterId); }
+    function quickTalisman() { switchTab("yingshen"); showToast("缩地青符已催动：直抵【影神图】案例图鉴"); }
+    function toggleForbiddenMode() {
+      state.forbiddenMode = !state.forbiddenMode; renderHud(); saveState();
+      showToast(state.forbiddenMode ? "【禁字诀】已发动：全站 AI 法器已熄屏封禁！" : "已收起禁字诀，AI 法器恢复按契约调用");
+    }
+
+    function openGameWorkspace(id) {
+      const c = CHAPTERS.find(x => x.id === id);
+      state.activeGameChapterId = id;
+      document.getElementById("gwRootBadge").textContent = c.root;
+      document.getElementById("gwTitle").textContent = `${c.vol} · ${c.name}`;
+      document.getElementById("gwSubtitle").textContent = `${c.scene} · ${c.gameplay}`;
+      renderGameBody(c); renderGameSidebar("worksheet", c);
+      document.getElementById("gameOverlay").classList.add("open");
+    }
+    function closeGameWorkspace() { cancelAnimationFrame(_sumoRaf); document.getElementById("gameOverlay").classList.remove("open"); }
+
+    function renderGameBody(c) {
+      const box = document.getElementById("gwMainCanvas");
+      const plugin = window.STAGE_REGISTRY && window.STAGE_REGISTRY[c.id];
+      if (!plugin) return;
+      box.style.background = plugin.themeBg || "transparent";
+      box.innerHTML = plugin.render(state);
+      if (typeof plugin.afterRender === "function") setTimeout(() => plugin.afterRender(state), 20);
+    }
+
+    function stageAction(chapterId, type, payload) {
+      const plugin = window.STAGE_REGISTRY && window.STAGE_REGISTRY[chapterId];
+      if (!plugin || typeof plugin.action !== "function") return;
+      plugin.action(state, type, payload, { showToast, logEvidence });
+      renderHud(); saveState();
+      const c = CHAPTERS.find(x => x.id === chapterId);
+      if (c) renderGameBody(c);
+    }
+
+    function updateAlignment(field, val) {
+      if (field === "R") state.alignR = Number(val);
+      if (field === "slope") state.alignSlope = Number(val);
+      if (field === "speed") state.alignSpeed = Number(val);
+      document.getElementById("lblR").textContent = state.alignR + " m";
+      document.getElementById("lblSlope").textContent = state.alignSlope + " %";
+      document.getElementById("lblSpeed").textContent = state.alignSpeed + " km/h";
+      saveState(); drawAlignmentCanvas();
+    }
+
+    let _sumoRaf = null;
+    let _sumoPhase = 0;
+    function drawAlignmentCanvas() {
+      cancelAnimationFrame(_sumoRaf);
+      const canvas = document.getElementById("alignCanvas");
+      if (!canvas) return;
+      const ctx = canvas.getContext("2d");
+      const w = canvas.width, h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      ctx.strokeStyle = "rgba(207, 169, 104, 0.08)"; ctx.lineWidth = 1;
+      for (let x = 0; x < w; x += 32) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+      for (let y = 0; y < h; y += 32) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+
+      const minRequiredR = state.alignSpeed >= 90 ? 350 : (state.alignSpeed >= 80 ? 250 : 180);
+      const isDanger = state.alignR < minRequiredR || (state.alignSlope >= 5.5 && state.alignR < 340);
+      const roadColor = isDanger ? "#cf4436" : "#cfa968";
+      const bendHeight = Math.max(40, Math.min(220, 48000 / state.alignR));
+
+      ctx.strokeStyle = isDanger ? "rgba(207, 68, 54, 0.25)" : "rgba(207, 169, 104, 0.2)";
+      ctx.lineWidth = 34; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(40, h - 70); ctx.quadraticCurveTo(w * 0.5, h - 70 - bendHeight, w - 40, h - 90); ctx.stroke();
+
+      ctx.strokeStyle = roadColor; ctx.lineWidth = 2.5; ctx.setLineDash([8, 6]);
+      ctx.beginPath(); ctx.moveTo(40, h - 70); ctx.quadraticCurveTo(w * 0.5, h - 70 - bendHeight, w - 40, h - 90); ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = isDanger ? "rgba(207, 68, 54, 0.14)" : "rgba(90, 138, 115, 0.2)";
+      ctx.beginPath();
+      ctx.moveTo(115, h - 105 - bendHeight * 0.25);
+      ctx.lineTo(310, h - 150 - bendHeight * 0.55);
+      ctx.lineTo(340, h - 90 - bendHeight * 0.35);
+      ctx.closePath(); ctx.fill();
+
+      if (state.sumoPlaying) {
+        _sumoPhase = (_sumoPhase + (isDanger ? 0.008 : 0.011)) % 1;
+        [0, 0.33, 0.66].forEach(off => {
+          const t = (_sumoPhase + off) % 1;
+          const p0x = 40, p0y = h - 70, p1x = w * 0.5, p1y = h - 70 - bendHeight, p2x = w - 40, p2y = h - 90;
+          const bx = (1 - t) * (1 - t) * p0x + 2 * (1 - t) * t * p1x + t * t * p2x;
+          const by = (1 - t) * (1 - t) * p0y + 2 * (1 - t) * t * p1y + t * t * p2y;
+          const brakeFlash = isDanger && t > 0.38 && t < 0.64;
+          ctx.fillStyle = brakeFlash ? "#ff4e3b" : "#9ce0be";
+          ctx.beginPath(); ctx.arc(bx, by, brakeFlash ? 6 : 4.5, 0, Math.PI * 2); ctx.fill();
+          if (brakeFlash) {
+            ctx.strokeStyle = "rgba(255, 78, 59, 0.6)"; ctx.lineWidth = 1.5;
+            ctx.beginPath(); ctx.arc(bx, by, 12, 0, Math.PI * 2); ctx.stroke();
+          }
+        });
+        _sumoRaf = requestAnimationFrame(drawAlignmentCanvas);
+      }
+
+      const diag = document.getElementById("alignDiagnosisBox");
+      if (diag) {
+        diag.innerHTML = isDanger
+          ? `<strong style="color:#ff8f82;">⚠ 高风险隐患（未达 JTG B05 极限阈值）</strong><br/>当前半径 ${state.alignR}m 配合 ${state.alignSlope}% 下坡，车辆视距包络侵入内侧护栏遮挡区；SUMO 轨迹显示弯顶处存在急刹冲突（红圈警示），建议增大半径至 ≥ ${minRequiredR}m。`
+          : `<strong style="color:#8fd1b0;">✓ 线形协同稳妥</strong><br/>在 ${state.alignSpeed} km/h 运行速度下，平曲线半径与纵坡组合满足停车视距及离心力平衡要求，SUMO 车流轨迹平顺。`;
+      }
+    }
+
+    function renderGameSidebar(tab, c) {
+      const side = document.getElementById("gwSideContent");
+      if (tab === "worksheet") {
+        side.innerHTML = `
+          <div style="font-size:12px; color:var(--gold); margin-bottom:10px;">四层问题链电子工作单（${c.vol}）</div>
+          <label style="font-size:12px; color:var(--ink-secondary);">1. 现象层（客观观察到的冲突/表象）</label>
+          <textarea class="work-input" rows="2" placeholder="记录客观事实与数据特征..."></textarea>
+          <label style="font-size:12px; color:var(--ink-secondary);">2. 本质层（人-车-路-环境耦合致因）</label>
+          <textarea class="work-input" rows="2" placeholder="指出表面事故背后的深层机理..."></textarea>
+          <label style="font-size:12px; color:var(--ink-secondary);">3. 方法层（采用的规范校核或分析手段）</label>
+          <textarea class="work-input" rows="2" placeholder="如：运行速度差校核、视距包络检验..."></textarea>
+          <label style="font-size:12px; color:var(--ink-secondary);">4. 价值层（生命代价与工程经济权衡）</label>
+          <textarea class="work-input" rows="2" placeholder="阐明为什么宁可增加改造成本也要守住安全红线..."></textarea>
+          <button class="btn-ink gold-cta" style="width:100%; justify-content:center;" onclick="showToast('工作单草稿已伴随式采集至教师循证中枢')">暂存工作单</button>`;
+      } else {
+        side.innerHTML = `<div class="paper-panel" style="padding:16px;"><div class="panel-heading"><span>${c.project} · 任务书</span></div><p style="font-size:12.5px; line-height:1.7;">${c.desc}</p><hr style="border:none; border-top:1px solid rgba(59,40,24,0.16); margin:10px 0;"/><div style="font-size:12px; color:#5d4f40;">评价权重：自评20% + 生生10% + 双师60% + AI 10%</div></div>`;
+      }
+    }
+
+    function switchSideTab(tab, el) {
+      document.querySelectorAll(".gw-side-tab").forEach(b => b.classList.remove("active"));
+      el.classList.add("active");
+      renderGameSidebar(tab, CHAPTERS.find(x => x.id === state.activeGameChapterId));
+    }
+
+    function completeCurrentChapter() {
+      const id = state.activeGameChapterId;
+      const c = CHAPTERS.find(x => x.id === id);
+      c.cleared = true;
+      const next = CHAPTERS.find(x => x.id === id + 1);
+      if (next) next.unlocked = true;
+      state.study = Math.min(100, state.study + 10);
+      state.think = Math.min(100, state.think + 11);
+      state.heart = Math.min(100, state.heart + 8);
+      state.vision = state.vision + (100 - state.vision) * 0.25;
+      YINGSHEN_ITEMS.forEach(item => { if (item.vol === id) item.lit = true; });
+
+      closeGameWorkspace(); renderHud(); renderShrineNodes(); renderChapterCard(); renderYingshen();
+      logEvidence(c.vol, `通关点亮金，安全贡献值升至 ${state.vision.toFixed(2)}%`);
+      if (id === 6) openSolemnMoment();
+      else showToast(`【${c.vol} · ${c.name}】通关点亮金！安全贡献值趋近 ${state.vision.toFixed(2)}%`);
+    }
+
+    let _ritualTimer = null;
+    function openMeditation() {
+      clearInterval(_ritualTimer);
+      document.getElementById("ritualBgImg").src = "assets/meditation_snow.jpg";
+      let sec = 45;
+      document.getElementById("ritualContent").innerHTML = `
+        <div style="font-size:12px; color:var(--gold); letter-spacing:0.25em; margin-bottom:10px;">时间留白 · 蒲团打坐点</div>
+        <h2 class="display-font" style="font-size:30px; color:#f3ebda; margin-bottom:10px;">山巅静默，诸法皆息</h2>
+        <p style="font-size:14px; color:var(--ink-secondary); line-height:1.7;">此刻 AI 界面已熄屏。请独立思考 45 秒：<br/><strong style="color:var(--gold-bright);">“在华村立交与雨夜弯道隐患中，最容易被数据掩盖的驾驶人真实困境是什么？”</strong></p>
+        <div class="tabular display-font" id="meditationCountdown" style="font-size:44px; color:var(--gold); margin:14px 0;">00:45</div>
+        <textarea class="meditation-textarea" id="meditationInput" placeholder="在此写下属于你自己的独立思辨（产出仅归你所有，不交由 AI 润色）...">${state.meditationNote}</textarea>
+        <div style="display:flex; justify-content:center; gap:12px;"><button class="btn-ink gold-cta" onclick="finishMeditation()">收功起身（存入思辨笔记）</button></div>`;
+      document.getElementById("ritualScreen").classList.add("open");
+      _ritualTimer = setInterval(() => {
+        sec = Math.max(0, sec - 1);
+        const el = document.getElementById("meditationCountdown");
+        if (el) el.textContent = "00:" + String(sec).padStart(2, "0");
+        if (sec === 0) clearInterval(_ritualTimer);
+      }, 1000);
+    }
+    function finishMeditation() {
+      clearInterval(_ritualTimer);
+      const inp = document.getElementById("meditationInput");
+      if (inp) state.meditationNote = inp.value;
+      state.think = Math.min(100, state.think + 6);
+      renderHud(); saveState();
+      document.getElementById("ritualScreen").classList.remove("open");
+      showToast("打坐静思完成：获灵光点，思辨值 +6");
+    }
+
+    function openSolemnMoment() {
+      clearInterval(_ritualTimer);
+      document.getElementById("ritualBgImg").src = "assets/meditation_snow.jpg";
+      let sec = 30;
+      document.getElementById("ritualContent").innerHTML = `
+        <div style="font-size:12px; color:#d87e72; letter-spacing:0.28em; margin-bottom:12px;">章末过场 · 肃穆时刻（不可跳过）</div>
+        <h2 class="display-font" style="font-size:32px; color:#f3ebda; margin-bottom:14px;">每一组冰冷事故数据的背后，皆是一个归途未归的家庭</h2>
+        <p style="font-size:14px; color:var(--ink-secondary); line-height:1.8; margin-bottom:20px;">华村立交审计已结案。请静默三十息，铭记交通审计师手中的每一条标线与半径数值，皆关乎生死之托。</p>
+        <div class="tabular display-font" id="solemnTimer" style="font-size:52px; color:var(--gold-bright); margin-bottom:20px;">30</div>
+        <div id="solemnExitArea" style="min-height:40px;"><span style="font-size:12px; color:var(--ink-muted);">静默倒计时中，完成后方可开启结课仪式…</span></div>`;
+      document.getElementById("ritualScreen").classList.add("open");
+      _ritualTimer = setInterval(() => {
+        sec -= 1;
+        const el = document.getElementById("solemnTimer");
+        if (el) el.textContent = String(Math.max(0, sec));
+        if (sec <= 0) {
+          clearInterval(_ritualTimer);
+          const exitArea = document.getElementById("solemnExitArea");
+          if (exitArea) exitArea.innerHTML = `<button class="btn-ink gold-cta" onclick="closeSolemnAndCelebrate()">敬礼毕 · 进入摘箍认证</button>`;
+        }
+      }, 1000);
+    }
+    function closeSolemnAndCelebrate() { document.getElementById("ritualScreen").classList.remove("open"); openCeremony("zhai"); }
+
+    function openCeremony(type) {
+      clearInterval(_ritualTimer);
+      document.getElementById("ritualBgImg").src = "assets/pilgrimage_bg.jpg";
+      document.getElementById("ritualContent").innerHTML = type === "zhai"
+        ? `<div class="seal seal-lg" style="margin:0 auto 16px;">大圣<br>认证</div>
+           <h2 class="display-font" style="font-size:34px; color:var(--gold-bright); margin-bottom:12px;">摘箍仪式 · 斗战胜佛之托</h2>
+           <p style="font-size:14.5px; color:var(--ink-text); line-height:1.85; margin-bottom:22px;">你已通过全部“禁字诀”无 AI 密室挑战，用自身专业判断力证明了你配得上驾驭 AI 法器。<br/>今颁授【首席交通安全审计师】衔——工具归鞘，使命在心。</p>
+           <button class="btn-ink gold-cta" onclick="document.getElementById('ritualScreen').classList.remove('open')">拜受认证，重返人间通衢</button>`
+        : `<div class="seal seal-lg" style="margin:0 auto 16px;">紧箍<br>警示</div>
+           <h2 class="display-font" style="font-size:32px; color:#ff9b8e; margin-bottom:12px;">戴上认知金箍 · 进入重训流程</h2>
+           <p style="font-size:14.5px; color:var(--ink-text); line-height:1.85; margin-bottom:22px;">系统监测到本学期核心审计环节过度依赖 AI 代答，尚未独立完成“规范资质核验”与“禁字诀密室”。<br/>须先重修卷四、卷六独立质证，方能摘除此箍。</p>
+           <button class="btn-ink primary" onclick="document.getElementById('ritualScreen').classList.remove('open')">领命重修</button>`;
+      document.getElementById("ritualScreen").classList.add("open");
+    }
+
+    function openQualificationModal() { document.getElementById("qualifyModal").classList.add("open"); }
+    function answerQualify(correct) {
+      if (correct) {
+        state.qualified = true;
+        document.getElementById("qualifyStatusLabel").textContent = "已达标 · 解封";
+        document.getElementById("qualifyStatusLabel").style.color = "#8fd1b0";
+        closeModal("qualifyModal"); saveState();
+        showToast("规范资质核验通过！本卷 AI 协同法器权限已解锁");
+      } else { showToast("判定有误：请重读《装备》中 JTG B05 最小半径与速度差阈值"); }
+    }
+    function invokeWeapon(name) {
+      if (state.forbiddenMode) { showToast("当前处于【禁字诀】无AI模式，法器已封禁！"); return; }
+      if (!state.qualified && name.includes("DeepSeek")) { openQualificationModal(); showToast("请先通过规范门槛资质核验，再解封推理类法器"); return; }
+      state.aiCalls += 1; renderHud(); saveState();
+      showToast(state.aiCalls > 5 ? `⚠ 已记录【${name}】调用（${state.aiCalls}次）：已超课堂协同阈值，请谨慎独立思考！` : `已记录【${name}】人机协同留痕（${state.aiCalls}/6）`);
+      if (name.includes("DeepSeek") || name.includes("国标")) toggleMonkeyDrawer(true);
+    }
+
+    function toggleMonkeyDrawer(forceOpen) {
+      const d = document.getElementById("monkeyDrawer");
+      if (forceOpen === true) d.classList.add("open"); else d.classList.toggle("open");
+    }
+    function sendMonkeyPreset(text) { document.getElementById("monkeyInput").value = text; sendMonkeyCustom(); }
+    function sendMonkeyCustom() {
+      const inp = document.getElementById("monkeyInput");
+      const text = inp.value.trim();
+      if (!text) return;
+      inp.value = "";
+      const log = document.getElementById("monkeyChatLog");
+      log.innerHTML += `<div class="msg-bubble msg-user">${escapeHtml(text)}</div>`;
+      if (state.forbiddenMode) {
+        log.innerHTML += `<div class="msg-bubble msg-monkey blocked">【禁字诀封禁中】老朽已闭口。此刻唯凭你胸中规范与实证，不得借外力。</div>`;
+      } else if (["结论", "直接帮我写", "代答", "答案", "最终方案"].some(k => text.includes(k))) {
+        log.innerHTML += `<div class="msg-bubble msg-monkey blocked"><strong>【老猴子契约拦截】</strong><br/>小天命人，审计结论与听证质证乃你的立身之本，老朽绝不可越俎代庖。<br/>你可以先告诉我：<br/>1. 你在现场图纸中找到了哪两项冲突的几何参数？<br/>2. 它们分别对应《JTG B05》哪一条安全门槛？</div>`;
+      } else {
+        state.aiCalls += 1; renderHud(); saveState();
+        log.innerHTML += `<div class="msg-bubble msg-monkey">（已记入协同留痕 ${state.aiCalls}/6）<br/>排查交叉口与线形隐患，老朽建议你按三步搭起脚手架：<br/>① 先核 <strong>运行速度 <i>V</i><sub>85</sub> 差值</strong> 是否越过 20 km/h；<br/>② 再查 <strong>停车视距三角区</strong> 有无护栏/绿化遮挡；<br/>③ 最后比对近三年事故黑点时空分布，形成你自己的证据链。</div>`;
+      }
+      log.scrollTop = log.scrollHeight;
+    }
+
+    function escapeHtml(str) { return str.replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[m])); }
+
+    init();
+  </script>
+</body>
+</html>
