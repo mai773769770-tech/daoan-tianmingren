@@ -1,0 +1,1167 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>道安天命人 · 导航选中态四式国风对比实验台</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%23a83226'/%3E%3Ctext x='16' y='22' text-anchor='middle' fill='%23f8efe4' font-family='serif' font-size='18'%3E道%3C/text%3E%3C/svg%3E" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@600;700&display=swap" />
+<style>
+  /* ======== 与 student.html 100% 同源的暗漆金墨 Design Tokens ======== */
+  :root {
+    --lacquer: #0c0a08;
+    --lacquer-2: #14100d;
+    --paper: #ece2cf;
+    --paper-deep: #d6c3a0;
+    --paper-ink: #1a140e;
+    --gold: #c9a25e;
+    --gold-bright: #e6c684;
+    --gold-soft: rgba(214, 180, 118, 0.72);
+    --gold-dim: #7b633c;
+    --vermilion: #a83226;
+    --jade: #63967f;
+
+    /* 严格五级字色明度阶梯 */
+    --ink: #f4ece0;
+    --ink-2: rgba(224, 212, 193, 0.74);
+    --ink-3: rgba(192, 179, 159, 0.56);
+    --muted: rgba(162, 149, 130, 0.46);
+    --ink-faint: rgba(138, 126, 110, 0.34);
+
+    --display-zh: "Source Han Serif CN", "Noto Serif SC", "Songti SC", "STZhongsong", "STSong", serif;
+    --kaiti: "STKaiti", "Kaiti SC", "Songti SC", "STSong", "Noto Serif SC", serif;
+    --song: "Songti SC", "STSong", "Noto Serif SC", Georgia, serif;
+    --sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, sans-serif;
+
+    /* ========== 方案 A：焦墨枯笔飞白（纯炭墨/烟墨真实枯笔裂纹 + 笔锋拖尾） ========== */
+    --a-nav-stroke: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 44' preserveAspectRatio='none'%3E%3Cdefs%3E%3Cfilter id='aN' x='-8%25' y='-22%25' width='116%25' height='144%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.055 0.28' numOctaves='4' seed='3' result='n'/%3E%3CfeDisplacementMap in='SourceGraphic' in2='n' scale='5.4' xChannelSelector='R' yChannelSelector='G'/%3E%3C/filter%3E%3ClinearGradient id='aChar' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0%25' stop-color='%232e2822' stop-opacity='0'/%3E%3Cstop offset='14%25' stop-color='%232b2520' stop-opacity='0.82'/%3E%3Cstop offset='50%25' stop-color='%23342d26' stop-opacity='0.90'/%3E%3Cstop offset='84%25' stop-color='%2329231d' stop-opacity='0.72'/%3E%3Cstop offset='100%25' stop-color='%23201b16' stop-opacity='0'/%3E%3C/linearGradient%3E%3ClinearGradient id='aDry' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0%25' stop-color='%23e8dfd0' stop-opacity='0'/%3E%3Cstop offset='20%25' stop-color='%23e8dfd0' stop-opacity='0.14'/%3E%3Cstop offset='58%25' stop-color='%23dfd4c2' stop-opacity='0.10'/%3E%3Cstop offset='88%25' stop-color='%23d4c7b2' stop-opacity='0.04'/%3E%3Cstop offset='100%25' stop-color='%23d4c7b2' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg filter='url(%23aN)'%3E%3Cpath d='M12,15 C36,9 74,8 112,9 C142,10 162,12 174,17 C160,21 171,26 156,31 C166,34 148,37 116,37 C72,38 30,36 10,31 C18,26 7,21 12,15 Z' fill='url(%23aChar)'/%3E%3C/g%3E%3Cpath d='M8,16 C48,13 118,13 170,17' fill='none' stroke='url(%23aDry)' stroke-width='1.1' stroke-linecap='round'/%3E%3Cpath d='M16,23 C62,21 124,22 176,24' fill='none' stroke='%230c0a08' stroke-opacity='0.44' stroke-width='1.35' stroke-dasharray='18 5 9 4 24 6'/%3E%3Cpath d='M12,30 C54,32 116,31 164,29' fill='none' stroke='url(%23aDry)' stroke-width='0.9' stroke-linecap='round'/%3E%3C/svg%3E");
+    --a-side-stroke: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 286 64' preserveAspectRatio='none'%3E%3Cdefs%3E%3Cfilter id='aS' x='-4%25' y='-16%25' width='108%25' height='132%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.038 0.24' numOctaves='4' seed='9' result='n'/%3E%3CfeDisplacementMap in='SourceGraphic' in2='n' scale='6.2' xChannelSelector='R' yChannelSelector='G'/%3E%3C/filter%3E%3ClinearGradient id='aSoot' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0%25' stop-color='%232e2821' stop-opacity='0.22'/%3E%3Cstop offset='7%25' stop-color='%23332c24' stop-opacity='0.94'/%3E%3Cstop offset='42%25' stop-color='%232c261f' stop-opacity='0.82'/%3E%3Cstop offset='76%25' stop-color='%23221d18' stop-opacity='0.40'/%3E%3Cstop offset='94%25' stop-color='%23191511' stop-opacity='0.10'/%3E%3Cstop offset='100%25' stop-color='%23120f0c' stop-opacity='0'/%3E%3C/linearGradient%3E%3ClinearGradient id='aBristle' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0%25' stop-color='%23ebe2d2' stop-opacity='0.04'/%3E%3Cstop offset='12%25' stop-color='%23ebe2d2' stop-opacity='0.16'/%3E%3Cstop offset='56%25' stop-color='%23dcd0bc' stop-opacity='0.10'/%3E%3Cstop offset='100%25' stop-color='%23dcd0bc' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg filter='url(%23aS)'%3E%3Cpath d='M5,9 C28,5 124,6 208,10 C244,12 266,14 282,19 C252,23 274,28 242,33 C268,38 238,43 258,47 C222,52 178,56 112,57 C56,58 18,56 6,51 C2,40 2,21 5,9 Z' fill='url(%23aSoot)'/%3E%3C/g%3E%3Cpath d='M4,15 C76,12 172,14 274,18' fill='none' stroke='url(%23aBristle)' stroke-width='1.15' stroke-linecap='round'/%3E%3Cpath d='M12,24 C86,22 182,24 278,27' fill='none' stroke='%230c0a08' stroke-opacity='0.48' stroke-width='1.55' stroke-dasharray='26 7 11 5 32 8'/%3E%3Cpath d='M6,34 C94,32 190,34 268,36' fill='none' stroke='%230c0a08' stroke-opacity='0.42' stroke-width='1.2' stroke-dasharray='16 6 22 7 14 5'/%3E%3Cpath d='M8,44 C82,46 174,44 260,45' fill='none' stroke='url(%23aBristle)' stroke-width='0.95' stroke-linecap='round'/%3E%3Cpath d='M10,52 C68,53 142,52 224,51' fill='none' stroke='%230c0a08' stroke-opacity='0.36' stroke-width='1.0'/%3E%3C/svg%3E");
+
+    /* ========== 方案 B：烟熏残卷半透宣（18%–32% 半透明古宣肌理，左右自然化墨羽化） ========== */
+    --b-paper-nav: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 44' preserveAspectRatio='none'%3E%3Cdefs%3E%3Cfilter id='bN' x='-6%25' y='-16%25' width='112%25' height='132%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.06 0.22' numOctaves='4' seed='17' result='n'/%3E%3CfeDisplacementMap in='SourceGraphic' in2='n' scale='3.6' xChannelSelector='R' yChannelSelector='G'/%3E%3C/filter%3E%3ClinearGradient id='bXuan' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0%25' stop-color='%23cbb897' stop-opacity='0'/%3E%3Cstop offset='15%25' stop-color='%23d4c2a2' stop-opacity='0.24'/%3E%3Cstop offset='50%25' stop-color='%23dfd0b2' stop-opacity='0.30'/%3E%3Cstop offset='85%25' stop-color='%23c8b490' stop-opacity='0.20'/%3E%3Cstop offset='100%25' stop-color='%23b59e78' stop-opacity='0'/%3E%3C/linearGradient%3E%3ClinearGradient id='bEdge' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0%25' stop-color='%23efe0c2' stop-opacity='0'/%3E%3Cstop offset='22%25' stop-color='%23efe0c2' stop-opacity='0.22'/%3E%3Cstop offset='78%25' stop-color='%23d8be8e' stop-opacity='0.14'/%3E%3Cstop offset='100%25' stop-color='%23d8be8e' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg filter='url(%23bN)'%3E%3Cpath d='M8,8 C42,6 136,6 172,9 C168,17 173,28 170,36 C134,39 44,39 10,36 C12,26 7,16 8,8 Z' fill='url(%23bXuan)'/%3E%3C/g%3E%3Cpath d='M16,9 C58,8 124,8 164,9' fill='none' stroke='url(%23bEdge)' stroke-width='0.9'/%3E%3Cpath d='M18,35 C58,36 122,36 162,35' fill='none' stroke='url(%23bEdge)' stroke-width='0.8' opacity='0.72'/%3E%3C/svg%3E");
+    --b-paper-side: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 286 64' preserveAspectRatio='none'%3E%3Cdefs%3E%3Cfilter id='bS' x='-4%25' y='-12%25' width='108%25' height='124%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.045 0.19' numOctaves='4' seed='23' result='n'/%3E%3CfeDisplacementMap in='SourceGraphic' in2='n' scale='4.2' xChannelSelector='R' yChannelSelector='G'/%3E%3C/filter%3E%3ClinearGradient id='bPaper' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0%25' stop-color='%23d6c4a4' stop-opacity='0.06'/%3E%3Cstop offset='6%25' stop-color='%23ddd0b4' stop-opacity='0.28'/%3E%3Cstop offset='38%25' stop-color='%23d5c3a3' stop-opacity='0.24'/%3E%3Cstop offset='74%25' stop-color='%23bda886' stop-opacity='0.11'/%3E%3Cstop offset='94%25' stop-color='%239c8869' stop-opacity='0.02'/%3E%3Cstop offset='100%25' stop-color='%239c8869' stop-opacity='0'/%3E%3C/linearGradient%3E%3ClinearGradient id='bFiber' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0%25' stop-color='%23f5ead4' stop-opacity='0.05'/%3E%3Cstop offset='16%25' stop-color='%23f5ead4' stop-opacity='0.14'/%3E%3Cstop offset='70%25' stop-color='%23dcc69d' stop-opacity='0.05'/%3E%3Cstop offset='100%25' stop-color='%23dcc69d' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg filter='url(%23bS)'%3E%3Cpath d='M3,7 C44,5 162,6 254,10 C266,18 258,29 266,39 C252,48 238,54 180,57 C112,59 38,58 4,56 C2,42 2,21 3,7 Z' fill='url(%23bPaper)'/%3E%3C/g%3E%3Cpath d='M6,16 C82,15 168,16 244,19' fill='none' stroke='url(%23bFiber)' stroke-width='0.9'/%3E%3Cpath d='M8,33 C92,34 176,32 252,35' fill='none' stroke='url(%23bFiber)' stroke-width='1.1' opacity='0.75'/%3E%3Cpath d='M6,49 C74,50 156,49 224,48' fill='none' stroke='url(%23bFiber)' stroke-width='0.8' opacity='0.65'/%3E%3C/svg%3E");
+
+    /* ========== 方案 D：松烟浓墨藏朱锋（深墨晕染托底 + 极克制暗朱砂飞白微锋，绝非圆红点） ========== */
+    --d-ink-nav: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 44' preserveAspectRatio='none'%3E%3Cdefs%3E%3Cfilter id='dN' x='-8%25' y='-20%25' width='116%25' height='140%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.05 0.24' numOctaves='3' seed='31' result='n'/%3E%3CfeDisplacementMap in='SourceGraphic' in2='n' scale='4.5' xChannelSelector='R' yChannelSelector='G'/%3E%3C/filter%3E%3ClinearGradient id='dSoot' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0%25' stop-color='%231c1510' stop-opacity='0'/%3E%3Cstop offset='15%25' stop-color='%23231914' stop-opacity='0.88'/%3E%3Cstop offset='52%25' stop-color='%23271c16' stop-opacity='0.94'/%3E%3Cstop offset='86%25' stop-color='%231d1510' stop-opacity='0.72'/%3E%3Cstop offset='100%25' stop-color='%23140f0b' stop-opacity='0'/%3E%3C/linearGradient%3E%3ClinearGradient id='dCin' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0%25' stop-color='%239b2f24' stop-opacity='0'/%3E%3Cstop offset='14%25' stop-color='%23b63a2c' stop-opacity='0.92'/%3E%3Cstop offset='46%25' stop-color='%23992c21' stop-opacity='0.64'/%3E%3Cstop offset='82%25' stop-color='%23782018' stop-opacity='0.18'/%3E%3Cstop offset='100%25' stop-color='%23782018' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg filter='url(%23dN)'%3E%3Cpath d='M10,12 C42,8 134,8 170,13 C166,22 170,30 162,36 C126,39 46,39 14,35 C8,27 12,19 10,12 Z' fill='url(%23dSoot)'/%3E%3C/g%3E%3Cpath d='M14,38.2 C38,36.4 82,36.6 138,37.8 C152,38.1 160,38.6 168,39.2 C142,39.4 92,38.8 46,39.0 C28,39.1 19,39.2 14,38.2 Z' fill='url(%23dCin)'/%3E%3C/svg%3E");
+    --d-ink-side: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 286 64' preserveAspectRatio='none'%3E%3Cdefs%3E%3Cfilter id='dS' x='-4%25' y='-14%25' width='108%25' height='128%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.036 0.21' numOctaves='3' seed='41' result='n'/%3E%3CfeDisplacementMap in='SourceGraphic' in2='n' scale='5.0' xChannelSelector='R' yChannelSelector='G'/%3E%3C/filter%3E%3ClinearGradient id='dBody' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0%25' stop-color='%23291d17' stop-opacity='0.92'/%3E%3Cstop offset='14%25' stop-color='%23231914' stop-opacity='0.92'/%3E%3Cstop offset='54%25' stop-color='%231c1510' stop-opacity='0.68'/%3E%3Cstop offset='84%25' stop-color='%2316100c' stop-opacity='0.22'/%3E%3Cstop offset='100%25' stop-color='%23120d0a' stop-opacity='0'/%3E%3C/linearGradient%3E%3ClinearGradient id='dGlow' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0%25' stop-color='%23a83226' stop-opacity='0.24'/%3E%3Cstop offset='18%25' stop-color='%238c281e' stop-opacity='0.08'/%3E%3Cstop offset='50%25' stop-color='%238c281e' stop-opacity='0'/%3E%3C/linearGradient%3E%3ClinearGradient id='dBlade' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23a83226' stop-opacity='0'/%3E%3Cstop offset='16%25' stop-color='%23bc3e30' stop-opacity='0.94'/%3E%3Cstop offset='55%25' stop-color='%23a83226' stop-opacity='0.88'/%3E%3Cstop offset='86%25' stop-color='%237d2219' stop-opacity='0.44'/%3E%3Cstop offset='100%25' stop-color='%237d2219' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg filter='url(%23dS)'%3E%3Cpath d='M3,7 C32,5 128,6 218,11 C250,13 268,16 278,22 C254,28 268,36 244,44 C214,52 152,57 74,58 C32,58 10,56 3,52 Z' fill='url(%23dBody)'/%3E%3Cpath d='M3,8 C36,7 92,9 124,14 C112,28 118,44 102,55 C56,57 18,56 3,52 Z' fill='url(%23dGlow)'/%3E%3C/g%3E%3Cpath d='M2.2,9 C4.4,13 4.8,29 4.2,43 C3.8,50 3.0,54 1.6,57 C1.0,45 1.1,21 2.2,9 Z' fill='url(%23dBlade)'/%3E%3Cpath d='M6,19 C64,17 132,18 198,20' fill='none' stroke='%23d8b678' stroke-opacity='0.09' stroke-width='0.85'/%3E%3C/svg%3E");
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    min-height: 100%;
+    background: var(--lacquer);
+    color: var(--ink);
+    font-family: var(--song);
+    font-size: 14px;
+    line-height: 1.6;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* 极淡远山墨雾底幕（还原 student.html 内页质感） */
+  .lab-bg {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background:
+      radial-gradient(ellipse 68% 58% at 52% 40%, rgba(28, 21, 15, 0.36) 0%, rgba(12, 10, 8, 0.96) 72%, #090706 100%),
+      url("../wukong-ui-refs/06_six_chapters_scrolls/scroll_ch1_火照黑云.jpg") center / cover no-repeat;
+    opacity: 0.22;
+    filter: saturate(0.38) contrast(1.1) sepia(0.24);
+  }
+  .lab-vignette {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background: radial-gradient(ellipse at 50% 45%, rgba(12, 10, 8, 0.45) 0%, rgba(10, 8, 6, 0.94) 76%, #080605 100%);
+  }
+
+  /* ======== 顶部实验台控制条 ======== */
+  .lab-header {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    height: 54px;
+    padding: 0 24px;
+    background: linear-gradient(180deg, rgba(10, 8, 6, 0.96) 0%, rgba(10, 8, 6, 0.88) 76%, rgba(10, 8, 6, 0.68) 100%);
+    border-bottom: 1px solid rgba(207, 169, 104, 0.16);
+    backdrop-filter: blur(8px);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .lab-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .seal-v {
+    writing-mode: vertical-rl;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--vermilion);
+    color: #f8efe4;
+    font-family: var(--kaiti);
+    font-size: 11px;
+    letter-spacing: 2px;
+    padding: 4px 3px;
+    border-radius: 2px;
+    border: 1px solid rgba(255, 224, 205, 0.25);
+    user-select: none;
+    flex-shrink: 0;
+  }
+  .lab-title-group {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    white-space: nowrap;
+  }
+  .lab-title {
+    font-family: var(--display-zh);
+    font-size: 18px;
+    font-weight: 700;
+    font-synthesis: none;
+    letter-spacing: 0.08em;
+    color: var(--gold-bright);
+  }
+  .lab-subtitle {
+    font-family: var(--sans);
+    font-size: 11.5px;
+    color: var(--muted);
+    letter-spacing: 0.04em;
+  }
+
+  .mode-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .mode-btn {
+    background: rgba(20, 16, 12, 0.72);
+    border: 1px solid rgba(207, 169, 104, 0.20);
+    color: var(--ink-3);
+    font-family: var(--kaiti);
+    font-size: 14px;
+    letter-spacing: 0.08em;
+    padding: 4px 13px;
+    border-radius: 2px;
+    cursor: pointer;
+    transition: color 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+    white-space: nowrap;
+  }
+  .mode-btn:hover {
+    color: var(--ink);
+    border-color: rgba(207, 169, 104, 0.44);
+  }
+  .mode-btn.active {
+    color: var(--gold-bright);
+    border-color: rgba(230, 198, 132, 0.68);
+    background: rgba(201, 162, 94, 0.14);
+    box-shadow: 0 0 12px rgba(201, 162, 94, 0.14);
+  }
+
+  .lab-tools {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
+  }
+  .tool-chip {
+    background: none;
+    border: 1px solid rgba(207, 169, 104, 0.22);
+    color: var(--ink-2);
+    font-family: var(--sans);
+    font-size: 11.5px;
+    letter-spacing: 0.04em;
+    padding: 4px 11px;
+    border-radius: 2px;
+    cursor: pointer;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: border-color 0.16s, color 0.16s, background 0.16s;
+    white-space: nowrap;
+  }
+  .tool-chip:hover {
+    color: var(--gold-bright);
+    border-color: rgba(230, 198, 132, 0.56);
+    background: rgba(201, 162, 94, 0.08);
+  }
+  .tool-chip.is-muted {
+    color: var(--muted);
+    border-color: rgba(162, 149, 130, 0.20);
+  }
+
+  /* ======== 主体：四方案 2x2 总览 / 单方案全屏沉浸 ======== */
+  .lab-main {
+    position: relative;
+    z-index: 2;
+    max-width: 1500px;
+    margin: 0 auto;
+    padding: 12px 22px 16px;
+  }
+  .lab-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .lab-main.is-solo .lab-grid {
+    grid-template-columns: 1fr;
+    max-width: 1320px;
+    margin: 6px auto 0;
+  }
+  .lab-main.is-solo .scheme-card:not(.is-solo-target) {
+    display: none;
+  }
+
+  /* 单方案展示容器（严格暗漆底，克制极细金线边界，零 SaaS 卡片感） */
+  .scheme-card {
+    position: relative;
+    background: linear-gradient(180deg, rgba(14, 11, 9, 0.94) 0%, rgba(11, 9, 7, 0.96) 100%);
+    border: 1px solid rgba(207, 169, 104, 0.16);
+    border-top: 1px solid rgba(207, 169, 104, 0.28);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .lab-main.is-solo .scheme-card {
+    min-height: calc(100vh - 96px);
+  }
+
+  .scheme-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 9px 16px;
+    background: linear-gradient(90deg, rgba(20, 16, 12, 0.95) 0%, rgba(14, 11, 9, 0.72) 100%);
+    border-bottom: 1px solid rgba(207, 169, 104, 0.12);
+  }
+  .scheme-head-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .scheme-code {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--kaiti);
+    font-size: 13px;
+    letter-spacing: 0.1em;
+    color: var(--gold-bright);
+    border: 1px solid rgba(230, 198, 132, 0.44);
+    background: rgba(201, 162, 94, 0.10);
+    padding: 1px 8px;
+    border-radius: 2px;
+    flex-shrink: 0;
+  }
+  .scheme-name {
+    font-family: var(--display-zh);
+    font-size: 15.5px;
+    font-weight: 700;
+    font-synthesis: none;
+    letter-spacing: 0.06em;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  .scheme-tagline {
+    font-family: var(--sans);
+    font-size: 11.5px;
+    color: var(--ink-3);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .scheme-solo-btn {
+    background: none;
+    border: 1px solid rgba(207, 169, 104, 0.22);
+    color: var(--gold-soft);
+    font-family: var(--sans);
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    padding: 2px 9px;
+    border-radius: 2px;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: color 0.16s, border-color 0.16s, background 0.16s;
+  }
+  .scheme-solo-btn:hover {
+    color: var(--gold-bright);
+    border-color: rgba(230, 198, 132, 0.56);
+    background: rgba(201, 162, 94, 0.10);
+  }
+
+  /* 模拟顶栏六大模块（真实复刻 student.html） */
+  .demo-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 7px 16px;
+    background: linear-gradient(180deg, rgba(8, 6, 5, 0.92) 0%, rgba(12, 10, 8, 0.55) 100%);
+    border-bottom: 1px solid rgba(207, 169, 104, 0.10);
+  }
+  .lab-main.is-solo .demo-topbar {
+    padding: 15px 32px;
+  }
+  .demo-bar-tag {
+    font-family: var(--sans);
+    font-size: 10.5px;
+    letter-spacing: 0.08em;
+    color: var(--ink-faint);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .nav-six {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    flex: 1;
+  }
+  .lab-main.is-solo .nav-six {
+    gap: 8px;
+  }
+  .nav-sep {
+    width: 1px;
+    height: 12px;
+    background: rgba(207, 169, 104, 0.22);
+    flex-shrink: 0;
+  }
+  .nav-tab {
+    position: relative;
+    background: none;
+    border: none;
+    color: rgba(224, 212, 193, 0.60);
+    font-family: var(--kaiti);
+    font-size: 16.5px;
+    letter-spacing: 0.12em;
+    padding: 5px 14px;
+    cursor: pointer;
+    transition: color 0.22s ease, text-shadow 0.22s ease;
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
+    z-index: 1;
+    white-space: nowrap;
+  }
+  .lab-main.is-solo .nav-tab {
+    font-size: 19px;
+    padding: 6px 22px;
+    letter-spacing: 0.14em;
+  }
+
+  /* 下半区：真实 265px 左侧目录栏 + 右侧子页签与语境预览 */
+  .demo-body {
+    display: grid;
+    grid-template-columns: 265px minmax(0, 1fr);
+    gap: 22px;
+    padding: 14px 18px 14px 16px;
+    align-items: start;
+    flex: 1;
+  }
+  .lab-main.is-solo .demo-body {
+    gap: 44px;
+    padding: 32px 36px 36px;
+  }
+
+  /* 通用左侧 265px 目录栏骨架（与 student.html 完全同构） */
+  .ink-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .lab-main.is-solo .ink-list {
+    gap: 6px;
+  }
+  .ink-list-btn {
+    position: relative;
+    width: 100%;
+    text-align: left;
+    background: none;
+    border: none;
+    padding: 8px 14px 8px 16px;
+    color: rgba(212, 200, 180, 0.70);
+    font-family: var(--kaiti);
+    font-size: 16px;
+    line-height: 1.32;
+    cursor: pointer;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    border-bottom: 1px solid rgba(207, 169, 104, 0.08);
+    transition: color 0.22s ease, border-color 0.22s ease;
+    z-index: 1;
+  }
+  .lab-main.is-solo .ink-list-btn {
+    padding: 11px 16px 11px 18px;
+  }
+  .ink-list-btn:last-child,
+  .ink-list-btn:has(+ .ink-list-btn.active),
+  .ink-list-btn.active {
+    border-bottom-color: transparent;
+  }
+  .ink-list-text {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+  }
+  .ink-list-main {
+    display: block;
+    font-family: var(--kaiti);
+    font-size: 16px;
+    line-height: 1.26;
+    letter-spacing: 0.06em;
+    transition: color 0.22s ease, text-shadow 0.22s ease;
+  }
+  .lab-main.is-solo .ink-list-main {
+    font-size: 16.5px;
+  }
+  .ink-list-sub {
+    display: block;
+    font-family: var(--song);
+    font-size: 12px;
+    line-height: 1.32;
+    letter-spacing: 0.04em;
+    color: var(--ink-3);
+    transition: color 0.22s ease;
+  }
+  .ink-list-meta {
+    white-space: nowrap;
+    flex-shrink: 0;
+    font-family: var(--sans);
+    font-size: 10.5px;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    transition: color 0.22s ease;
+  }
+
+  /* 右侧：内容区子页签 + 极简无框暗漆语境舞台 */
+  .demo-stage {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+  }
+  .lab-main.is-solo .demo-stage {
+    gap: 20px;
+  }
+  .sub-nav-label {
+    font-family: var(--sans);
+    font-size: 10.5px;
+    letter-spacing: 0.08em;
+    color: var(--ink-faint);
+    margin-bottom: -6px;
+  }
+  .sub-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .sub-btn {
+    position: relative;
+    background: none;
+    border: none;
+    border-bottom: 1px solid rgba(207, 169, 104, 0.14);
+    color: var(--ink-3);
+    padding: 6px 15px;
+    font-family: var(--kaiti);
+    font-size: 15.5px;
+    line-height: 1.32;
+    letter-spacing: 0.1em;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: color 0.22s ease, text-shadow 0.22s ease, border-color 0.22s ease;
+    z-index: 1;
+  }
+  .lab-main.is-solo .sub-btn {
+    font-size: 16.5px;
+    padding: 7px 18px;
+  }
+
+  .stage-context {
+    padding-top: 8px;
+    border-top: 1px solid rgba(207, 169, 104, 0.12);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .stage-kicker {
+    font-family: var(--sans);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    color: var(--gold-soft);
+  }
+  .stage-h2 {
+    font-family: var(--display-zh);
+    font-size: 20px;
+    font-weight: 700;
+    font-synthesis: none;
+    letter-spacing: 0.06em;
+    color: var(--gold-bright);
+    line-height: 1.28;
+  }
+  .lab-main.is-solo .stage-h2 {
+    font-size: 32px;
+  }
+  .stage-desc {
+    font-family: var(--song);
+    font-size: 12.5px;
+    color: var(--ink-2);
+    line-height: 1.65;
+  }
+  .lab-main.is-solo .stage-desc {
+    font-size: 15px;
+    max-width: 680px;
+  }
+  .stage-divider img {
+    display: block;
+    width: 100%;
+    max-width: 340px;
+    height: auto;
+    opacity: 0.68;
+    filter: sepia(0.45) saturate(1.2) brightness(0.95);
+    -webkit-mask-image: linear-gradient(90deg, rgba(0,0,0,0.6) 0%, #000 12%, #000 72%, transparent 100%);
+    mask-image: linear-gradient(90deg, rgba(0,0,0,0.6) 0%, #000 12%, #000 72%, transparent 100%);
+  }
+  .lab-main.is-solo .stage-divider img {
+    max-width: 520px;
+  }
+  .solo-notes {
+    display: none;
+    margin-top: 10px;
+    padding: 16px 20px;
+    background: linear-gradient(180deg, rgba(18, 14, 11, 0.72), rgba(14, 11, 9, 0.36));
+    border-top: 1px solid rgba(207, 169, 104, 0.22);
+    font-family: var(--sans);
+    font-size: 13px;
+    color: var(--ink-2);
+    line-height: 1.75;
+  }
+  .lab-main.is-solo .solo-notes {
+    display: block;
+  }
+  .solo-notes strong {
+    color: var(--gold-bright);
+    font-weight: 500;
+  }
+
+  /* ==========================================================================
+     方案 A · 焦墨枯笔飞白（原版黑神话极简墨痕）
+     炭墨/烟墨枯笔裂纹托底，无色块感，温润象牙白 #f6efe2 字体 + 极细暗金刻痕下划线
+     ========================================================================== */
+  .scheme-a .nav-tab::before,
+  .scheme-a .sub-btn::before {
+    content: "";
+    position: absolute;
+    inset: -3px -6px;
+    z-index: -1;
+    pointer-events: none;
+    background: var(--a-nav-stroke) center / 100% 100% no-repeat;
+    opacity: 0;
+    transition: opacity 0.24s ease;
+  }
+  .scheme-a .nav-tab:hover:not(.active),
+  .scheme-a .sub-btn:hover:not(.active) {
+    color: rgba(246, 239, 226, 0.88);
+  }
+  .scheme-a .nav-tab:hover:not(.active)::before,
+  .scheme-a .sub-btn:hover:not(.active)::before {
+    opacity: 0.45;
+  }
+  .scheme-a .nav-tab.active,
+  .scheme-a .sub-btn.active {
+    color: #f6efe2;
+    font-weight: 600;
+    border-bottom-color: transparent;
+    text-shadow: 0 1px 10px rgba(0, 0, 0, 0.96), 0 0 12px rgba(246, 239, 226, 0.18);
+  }
+  .scheme-a .nav-tab.active::before,
+  .scheme-a .sub-btn.active::before {
+    opacity: 1;
+  }
+  .scheme-a .nav-tab.active::after,
+  .scheme-a .sub-btn.active::after {
+    content: "";
+    position: absolute;
+    left: 14%;
+    right: 14%;
+    bottom: -1px;
+    height: 1px;
+    pointer-events: none;
+    background: linear-gradient(90deg, transparent 0%, rgba(196, 158, 94, 0.72) 28%, rgba(226, 194, 134, 0.84) 50%, rgba(196, 158, 94, 0.62) 74%, transparent 100%);
+  }
+
+  .scheme-a .ink-list-btn::before {
+    content: "";
+    position: absolute;
+    inset: -2px -12px -2px -4px;
+    z-index: -1;
+    pointer-events: none;
+    background: var(--a-side-stroke) left center / 100% 100% no-repeat;
+    opacity: 0;
+    transition: opacity 0.24s ease;
+  }
+  .scheme-a .ink-list-btn:hover:not(.active) {
+    color: #efe6d8;
+  }
+  .scheme-a .ink-list-btn:hover:not(.active)::before {
+    opacity: 0.36;
+  }
+  .scheme-a .ink-list-btn.active::before {
+    opacity: 1;
+  }
+  .scheme-a .ink-list-btn.active::after {
+    content: "";
+    position: absolute;
+    left: 14px;
+    right: 34%;
+    bottom: 2px;
+    height: 1px;
+    pointer-events: none;
+    background: linear-gradient(90deg, rgba(196, 158, 94, 0.72) 0%, rgba(196, 158, 94, 0.26) 62%, transparent 100%);
+  }
+  .scheme-a .ink-list-btn.active .ink-list-main {
+    color: #f6efe2;
+    font-weight: 600;
+    text-shadow: 0 1px 10px rgba(0, 0, 0, 0.96), 0 0 10px rgba(246, 239, 226, 0.16);
+  }
+  .scheme-a .ink-list-btn.active .ink-list-sub {
+    color: rgba(232, 222, 206, 0.78);
+  }
+  .scheme-a .ink-list-btn.active .ink-list-meta {
+    color: rgba(214, 180, 118, 0.84);
+  }
+
+  /* ==========================================================================
+     方案 B · 烟熏残卷半透宣（18%–32% 半透明古宣折影 + 左右化墨羽化 + 2px 渐隐鎏金竖锋）
+     ========================================================================== */
+  .scheme-b .nav-tab::before,
+  .scheme-b .sub-btn::before {
+    content: "";
+    position: absolute;
+    inset: -2px -5px;
+    z-index: -1;
+    pointer-events: none;
+    background: var(--b-paper-nav) center / 100% 100% no-repeat;
+    opacity: 0;
+    transition: opacity 0.24s ease;
+  }
+  .scheme-b .nav-tab:hover:not(.active),
+  .scheme-b .sub-btn:hover:not(.active) {
+    color: #f2e4c8;
+  }
+  .scheme-b .nav-tab:hover:not(.active)::before,
+  .scheme-b .sub-btn:hover:not(.active)::before {
+    opacity: 0.42;
+  }
+  .scheme-b .nav-tab.active,
+  .scheme-b .sub-btn.active {
+    color: #f0d7a3;
+    font-weight: 600;
+    border-bottom-color: transparent;
+    text-shadow: 0 1px 8px rgba(10, 7, 5, 0.96), 0 0 12px rgba(240, 215, 163, 0.24);
+  }
+  .scheme-b .nav-tab.active::before,
+  .scheme-b .sub-btn.active::before {
+    opacity: 1;
+  }
+  .scheme-b .nav-tab.active::after,
+  .scheme-b .sub-btn.active::after {
+    content: "";
+    position: absolute;
+    left: 4px;
+    top: 20%;
+    bottom: 20%;
+    width: 2px;
+    pointer-events: none;
+    background: linear-gradient(180deg, transparent 0%, #e7c580 30%, #f7e4b6 54%, #ba914a 82%, transparent 100%);
+    box-shadow: 0 0 8px rgba(240, 215, 163, 0.36);
+  }
+
+  .scheme-b .ink-list-btn::before {
+    content: "";
+    position: absolute;
+    inset: 0 -10px 0 0;
+    z-index: -1;
+    pointer-events: none;
+    background: var(--b-paper-side) left center / 100% 100% no-repeat;
+    opacity: 0;
+    transition: opacity 0.24s ease;
+  }
+  .scheme-b .ink-list-btn:hover:not(.active) {
+    color: #f0e3cb;
+  }
+  .scheme-b .ink-list-btn:hover:not(.active)::before {
+    opacity: 0.38;
+  }
+  .scheme-b .ink-list-btn.active::before {
+    opacity: 1;
+  }
+  .scheme-b .ink-list-btn.active::after {
+    content: "";
+    position: absolute;
+    left: 2px;
+    top: 14%;
+    bottom: 14%;
+    width: 2px;
+    pointer-events: none;
+    background: linear-gradient(180deg, transparent 0%, #e4c17a 26%, #f8e7be 52%, #b58c44 82%, transparent 100%);
+    box-shadow: 0 0 10px rgba(240, 215, 163, 0.42);
+  }
+  .scheme-b .ink-list-btn.active .ink-list-main {
+    color: #f0d7a3;
+    font-weight: 600;
+    text-shadow: 0 1px 8px rgba(10, 7, 5, 0.96);
+  }
+  .scheme-b .ink-list-btn.active .ink-list-sub {
+    color: rgba(240, 228, 204, 0.84);
+  }
+  .scheme-b .ink-list-btn.active .ink-list-meta {
+    color: #e6c684;
+  }
+
+  /* ==========================================================================
+     方案 C · 暗漆金石刻纹（去色块化：上下极细渐隐鎏金刻线 + 极微弱琥珀光晕 + 微型金石菱印 ◆）
+     ========================================================================== */
+  .scheme-c .nav-tab::before,
+  .scheme-c .sub-btn::before {
+    content: "";
+    position: absolute;
+    inset: 0 -2px;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      linear-gradient(90deg, transparent 0%, rgba(230, 198, 132, 0.52) 22%, rgba(246, 224, 174, 0.82) 50%, rgba(230, 198, 132, 0.52) 78%, transparent 100%) top / 100% 1px no-repeat,
+      linear-gradient(90deg, transparent 0%, rgba(230, 198, 132, 0.48) 22%, rgba(246, 224, 174, 0.78) 50%, rgba(230, 198, 132, 0.48) 78%, transparent 100%) bottom / 100% 1px no-repeat,
+      radial-gradient(ellipse 68% 66% at 50% 50%, rgba(214, 172, 96, 0.13) 0%, rgba(214, 172, 96, 0.04) 55%, transparent 78%);
+    opacity: 0;
+    transition: opacity 0.24s ease;
+  }
+  .scheme-c .nav-tab:hover:not(.active),
+  .scheme-c .sub-btn:hover:not(.active) {
+    color: #f3e4c6;
+  }
+  .scheme-c .nav-tab:hover:not(.active)::before,
+  .scheme-c .sub-btn:hover:not(.active)::before {
+    opacity: 0.36;
+  }
+  .scheme-c .nav-tab.active,
+  .scheme-c .sub-btn.active {
+    color: #f3dfb3;
+    font-weight: 600;
+    border-bottom-color: transparent;
+    text-shadow: 0 0 14px rgba(230, 198, 132, 0.34), 0 1px 8px rgba(0, 0, 0, 0.92);
+  }
+  .scheme-c .nav-tab.active::before,
+  .scheme-c .sub-btn.active::before {
+    opacity: 1;
+  }
+  .scheme-c .nav-tab.active::after,
+  .scheme-c .sub-btn.active::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    bottom: -3px;
+    width: 5px;
+    height: 5px;
+    transform: translateX(-50%) rotate(45deg);
+    background: #f5e2b6;
+    box-shadow: 0 0 8px rgba(230, 198, 132, 0.72), 0 0 0 2px var(--lacquer);
+    pointer-events: none;
+  }
+
+  .scheme-c .ink-list-btn {
+    padding-left: 22px;
+  }
+  .scheme-c .ink-list-btn::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 0 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      linear-gradient(90deg, rgba(230, 198, 132, 0.56) 0%, rgba(230, 198, 132, 0.28) 54%, transparent 96%) top / 100% 1px no-repeat,
+      linear-gradient(90deg, rgba(230, 198, 132, 0.44) 0%, rgba(230, 198, 132, 0.20) 54%, transparent 96%) bottom / 100% 1px no-repeat,
+      radial-gradient(ellipse 62% 76% at 38% 50%, rgba(214, 174, 100, 0.11) 0%, rgba(214, 174, 100, 0.03) 56%, transparent 82%);
+    opacity: 0;
+    transition: opacity 0.24s ease;
+  }
+  .scheme-c .ink-list-btn::after {
+    content: "";
+    position: absolute;
+    left: 7px;
+    top: 50%;
+    width: 5px;
+    height: 5px;
+    transform: translateY(-50%) rotate(45deg) scale(0.55);
+    border: 1px solid rgba(207, 169, 104, 0.42);
+    background: transparent;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.22s ease, transform 0.22s ease, background 0.22s ease, box-shadow 0.22s ease;
+  }
+  .scheme-c .ink-list-btn:hover:not(.active) {
+    color: #f2e5ce;
+  }
+  .scheme-c .ink-list-btn:hover:not(.active)::before {
+    opacity: 0.34;
+  }
+  .scheme-c .ink-list-btn:hover:not(.active)::after {
+    opacity: 0.65;
+    transform: translateY(-50%) rotate(45deg) scale(0.85);
+  }
+  .scheme-c .ink-list-btn.active::before {
+    opacity: 1;
+  }
+  .scheme-c .ink-list-btn.active::after {
+    opacity: 1;
+    transform: translateY(-50%) rotate(45deg) scale(1);
+    border-color: #f8e9c6;
+    background: linear-gradient(135deg, #fff2cf 0%, #c9a25e 100%);
+    box-shadow: 0 0 10px rgba(230, 198, 132, 0.68);
+  }
+  .scheme-c .ink-list-btn.active .ink-list-main {
+    color: #f4dfb4;
+    font-weight: 600;
+    text-shadow: 0 0 14px rgba(230, 198, 132, 0.28);
+  }
+  .scheme-c .ink-list-btn.active .ink-list-sub {
+    color: rgba(232, 220, 198, 0.78);
+  }
+  .scheme-c .ink-list-btn.active .ink-list-meta {
+    color: var(--gold-bright);
+  }
+
+  /* ==========================================================================
+     方案 D · 松烟浓墨藏朱锋（深墨晕染托底 + 暗朱砂飞白微锋/细竖印线，零圆红点）
+     ========================================================================== */
+  .scheme-d .nav-tab::before,
+  .scheme-d .sub-btn::before {
+    content: "";
+    position: absolute;
+    inset: -3px -5px;
+    z-index: -1;
+    pointer-events: none;
+    background: var(--d-ink-nav) center / 100% 100% no-repeat;
+    opacity: 0;
+    transition: opacity 0.24s ease;
+  }
+  .scheme-d .nav-tab:hover:not(.active),
+  .scheme-d .sub-btn:hover:not(.active) {
+    color: #f4e7cf;
+  }
+  .scheme-d .nav-tab:hover:not(.active)::before,
+  .scheme-d .sub-btn:hover:not(.active)::before {
+    opacity: 0.44;
+  }
+  .scheme-d .nav-tab.active,
+  .scheme-d .sub-btn.active {
+    color: #f2daa6;
+    font-weight: 600;
+    border-bottom-color: transparent;
+    text-shadow: 0 1px 10px rgba(0, 0, 0, 0.96), 0 0 14px rgba(230, 198, 132, 0.28);
+  }
+  .scheme-d .nav-tab.active::before,
+  .scheme-d .sub-btn.active::before {
+    opacity: 1;
+  }
+
+  .scheme-d .ink-list-btn::before {
+    content: "";
+    position: absolute;
+    inset: -1px -10px -1px 0;
+    z-index: -1;
+    pointer-events: none;
+    background: var(--d-ink-side) left center / 100% 100% no-repeat;
+    opacity: 0;
+    transition: opacity 0.24s ease;
+  }
+  .scheme-d .ink-list-btn:hover:not(.active) {
+    color: #f3e6cf;
+  }
+  .scheme-d .ink-list-btn:hover:not(.active)::before {
+    opacity: 0.40;
+  }
+  .scheme-d .ink-list-btn.active::before {
+    opacity: 1;
+  }
+  .scheme-d .ink-list-btn.active .ink-list-main {
+    color: #f2daa6;
+    font-weight: 600;
+    text-shadow: 0 1px 8px rgba(0, 0, 0, 0.96), 0 0 12px rgba(230, 198, 132, 0.24);
+  }
+  .scheme-d .ink-list-btn.active .ink-list-sub {
+    color: rgba(236, 224, 204, 0.80);
+  }
+  .scheme-d .ink-list-btn.active .ink-list-meta {
+    color: rgba(232, 196, 132, 0.90);
+  }
+
+  @media (max-width: 1180px) {
+    .lab-grid { grid-template-columns: 1fr; }
+    .lab-subtitle { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="lab-bg"></div>
+<div class="lab-vignette"></div>
+
+<header class="lab-header">
+  <div class="lab-brand">
+    <span class="seal-v">道安</span>
+    <div class="lab-title-group">
+      <h1 class="lab-title">导航选中态 · 四式国风对比实验台</h1>
+      <span class="lab-subtitle">暗漆金墨 · 零圆红点 · 点击任意顶栏 / 侧栏 / 子页签实时试玩对比</span>
+    </div>
+  </div>
+
+  <div class="mode-bar" role="tablist" aria-label="视图模式切换">
+    <button class="mode-btn active" data-mode="grid" onclick="setLabMode('grid')">四方案同屏总览</button>
+    <button class="mode-btn" data-mode="a" onclick="setLabMode('a')">单看 A</button>
+    <button class="mode-btn" data-mode="b" onclick="setLabMode('b')">单看 B</button>
+    <button class="mode-btn" data-mode="c" onclick="setLabMode('c')">单看 C</button>
+    <button class="mode-btn" data-mode="d" onclick="setLabMode('d')">单看 D</button>
+  </div>
+
+  <div class="lab-tools">
+    <button id="labSfxBtn" class="tool-chip" onclick="toggleLabSfx()">古琴音效：开启</button>
+    <a class="tool-chip" href="student.html">← 返回学生端</a>
+  </div>
+</header>
+
+<main id="labMain" class="lab-main">
+  <div id="labGrid" class="lab-grid"></div>
+</main>
+
+<script src="sfx.js?v=2"></script>
+<script>
+const TOP_TABS = ['修养', '法器', '装备', '材料', '影神图', '设置'];
+
+const SIDE_ITEMS = [
+  { id: 'roots',  main: '六根进度环',     sub: '六境根器曼陀罗',   meta: '2 / 6' },
+  { id: 'growth', main: '天命人成长引擎', sub: '职级与三项修为',   meta: '猴子猴孙' },
+  { id: 'graph',  main: '知识与能力图谱', sub: '六卷能力节点',     meta: '10 节点' },
+  { id: 'eval',   main: '多主体评价结算', sub: '四主体加权与雷达', meta: '四维图' }
+];
+
+const SUB_TABS = [
+  { id: 'v1', label: '卷一', title: '五洲观澜 · 道路安全全球对标', desc: '通过 Vision Zero 零死亡愿景框架，识别宏观致因与系统薄弱环节。' },
+  { id: 'v2', label: '卷二', title: '守望归途 · 弱势群体暴露分析', desc: '交叉核验多方证词与客观痕迹，剖析慢行与夜间过街系统隐患。' },
+  { id: 'v3', label: '卷三', title: '智行合一 · 主动安全边界核查', desc: '对照 GB/T 39901 试验工况，核查雨雾与静止锥桶场景下的 ODD 边界。' },
+  { id: 'v4', label: '卷四', title: '把脉通衢 · 立交分流视距审计', desc: '依据 JTG B05 识别视距指标，完成互通立交鼻端安全权衡诊断。' }
+];
+
+const SCHEMES = [
+  {
+    id: 'a',
+    code: '方案 A',
+    name: '焦墨枯笔飞白',
+    tagline: '炭墨枯笔飞白 + 象牙白文字 + 暗金细刻线，最低噪最像原版实机',
+    notes: '<strong>设计亮点：</strong>近乎无「色块感」，依靠纯炭墨/松烟枯笔的真实飞白裂纹、笔锋拖尾与象牙白 <code>#f6efe2</code> 亮度层次脱颖而出；极细暗金刻痕收住重心，长期阅读最耐看、最还原《黑神话：悟空》主菜单实机墨痕。'
+  },
+  {
+    id: 'b',
+    code: '方案 B',
+    name: '烟熏残卷半透宣',
+    tagline: '半透明烟熏古宣羽化 + 2px 鎏金竖锋 + 亮金文字，告别刺眼白块',
+    notes: '<strong>设计亮点：</strong>保留黑神话设置/披挂页的古宣纸折影辨识度，但压低明度至 <code>18%–32%</code> 烟熏半透，两端自然化墨融入暗漆底色；左端暗藏 <code>2px</code> 渐隐鎏金竖锋，搭配亮金字色 <code>#f0d7a3</code>，温润雅致且毫无贴纸感。'
+  },
+  {
+    id: 'c',
+    code: '方案 C',
+    name: '暗漆金石刻纹',
+    tagline: '去色块化上下鎏金刻线 + 微弱琥珀光晕 + 金石菱印 ◆，极致通透',
+    notes: '<strong>设计亮点：</strong>彻底取消任何底块与笔刷填充，以装备/灵光系统同源的上下 <code>1px</code> 渐隐鎏金刻线 + 居中极柔琥珀金光晕构筑边界，并缀以微型金石菱形印记 <code>◆</code>，极致干净利落、通透克制。'
+  },
+  {
+    id: 'd',
+    code: '方案 D',
+    name: '松烟浓墨藏朱锋',
+    tagline: '松烟浓墨晕染托底 + 暗朱砂飞白微锋（无圆点）+ 亮金楷体，焦点最强',
+    notes: '<strong>设计亮点：</strong>以深邃松烟浓墨托住文字权重，仅在起势处暗藏一缕极克制的<strong>暗朱砂飞白微锋 / 细竖印线</strong>（严格规避刺眼圆红点），配亮金楷体主字，兼具东方金石印章气韵与最强的视线焦点引导。'
+  }
+];
+
+const labState = {
+  mode: 'grid', // 'grid' | 'a' | 'b' | 'c' | 'd'
+  selections: {
+    a: { top: '修养', side: 'growth', sub: 'v3' },
+    b: { top: '装备', side: 'roots',  sub: 'v2' },
+    c: { top: '修养', side: 'eval',   sub: 'v3' },
+    d: { top: '影神图', side: 'growth', sub: 'v1' }
+  }
+};
+
+function syncSfxBtn() {
+  const btn = document.getElementById('labSfxBtn');
+  if (!btn || !window.DaoanSFX) return;
+  const on = window.DaoanSFX.isEnabled();
+  btn.textContent = on ? '古琴音效：开启' : '古琴音效：静音';
+  btn.classList.toggle('is-muted', !on);
+}
+
+function toggleLabSfx() {
+  if (!window.DaoanSFX) return;
+  const next = !window.DaoanSFX.isEnabled();
+  window.DaoanSFX.setEnabled(next);
+  syncSfxBtn();
+}
+
+function setLabMode(mode) {
+  if (labState.mode === mode) return;
+  labState.mode = mode;
+  if (window.DaoanSFX) window.DaoanSFX.playNavClick();
+  const main = document.getElementById('labMain');
+  main.classList.toggle('is-solo', mode !== 'grid');
+  document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
+  document.querySelectorAll('.scheme-card').forEach(card => {
+    const isTarget = card.dataset.scheme === mode;
+    card.classList.toggle('is-solo-target', isTarget);
+    const soloBtn = card.querySelector('.scheme-solo-btn');
+    if (soloBtn) {
+      soloBtn.textContent = mode === 'grid' ? '全屏单看 ↗' : '← 返回四方案总览';
+    }
+  });
+}
+
+function selectComponent(schemeId, kind, value) {
+  const sel = labState.selections[schemeId];
+  if (!sel || sel[kind] === value) return;
+  sel[kind] = value;
+
+  if (window.DaoanSFX) {
+    if (kind === 'sub') window.DaoanSFX.playScrollTurn();
+    else window.DaoanSFX.playNavClick();
+  }
+
+  const card = document.querySelector(`.scheme-card[data-scheme="${schemeId}"]`);
+  if (!card) return;
+
+  if (kind === 'top') {
+    card.querySelectorAll('.nav-tab').forEach(b => b.classList.toggle('active', b.dataset.val === value));
+  } else if (kind === 'side') {
+    card.querySelectorAll('.ink-list-btn').forEach(b => b.classList.toggle('active', b.dataset.val === value));
+  } else if (kind === 'sub') {
+    card.querySelectorAll('.sub-btn').forEach(b => b.classList.toggle('active', b.dataset.val === value));
+  }
+
+  updateCardContext(card, schemeId);
+}
+
+function updateCardContext(card, schemeId) {
+  const sel = labState.selections[schemeId];
+  const sideObj = SIDE_ITEMS.find(x => x.id === sel.side) || SIDE_ITEMS[0];
+  const subObj = SUB_TABS.find(x => x.id === sel.sub) || SUB_TABS[0];
+  const kicker = card.querySelector('.stage-kicker');
+  const h2 = card.querySelector('.stage-h2');
+  const desc = card.querySelector('.stage-desc');
+  if (kicker) kicker.textContent = `${sel.top} · ${sideObj.main} · ${subObj.label}`;
+  if (h2) h2.textContent = subObj.title;
+  if (desc) desc.textContent = subObj.desc;
+}
+
+function renderLab() {
+  const grid = document.getElementById('labGrid');
+  grid.innerHTML = SCHEMES.map(sc => {
+    const sel = labState.selections[sc.id];
+    const sideObj = SIDE_ITEMS.find(x => x.id === sel.side) || SIDE_ITEMS[0];
+    const subObj = SUB_TABS.find(x => x.id === sel.sub) || SUB_TABS[0];
+
+    return `
+      <section class="scheme-card scheme-${sc.id}" data-scheme="${sc.id}" aria-label="${sc.code} ${sc.name}">
+        <div class="scheme-head">
+          <div class="scheme-head-left">
+            <span class="scheme-code">${sc.code}</span>
+            <h2 class="scheme-name">${sc.name}</h2>
+            <span class="scheme-tagline" title="${sc.tagline}">${sc.tagline}</span>
+          </div>
+          <button class="scheme-solo-btn" onclick="setLabMode(labState.mode==='${sc.id}'?'grid':'${sc.id}')">全屏单看 ↗</button>
+        </div>
+
+        <div class="demo-topbar">
+          <span class="demo-bar-tag">顶栏六模块</span>
+          <nav class="nav-six" aria-label="${sc.code} 顶栏六大模块">
+            ${TOP_TABS.map((tab, idx) => `
+              ${idx > 0 ? '<span class="nav-sep"></span>' : ''}
+              <button class="nav-tab ${sel.top === tab ? 'active' : ''}"
+                      data-val="${tab}"
+                      onclick="selectComponent('${sc.id}','top','${tab}')">${tab}</button>
+            `).join('')}
+          </nav>
+        </div>
+
+        <div class="demo-body">
+          <aside class="ink-list" aria-label="${sc.code} 左侧 265px 目录栏">
+            ${SIDE_ITEMS.map(item => `
+              <button class="ink-list-btn ${sel.side === item.id ? 'active' : ''}"
+                      data-val="${item.id}"
+                      onclick="selectComponent('${sc.id}','side','${item.id}')">
+                <span class="ink-list-text">
+                  <span class="ink-list-main">${item.main}</span>
+                  <span class="ink-list-sub">${item.sub}</span>
+                </span>
+                <span class="ink-list-meta">${item.meta}</span>
+              </button>
+            `).join('')}
+          </aside>
+
+          <div class="demo-stage">
+            <div class="sub-nav-label">内容区子页签（卷一 ~ 卷四）</div>
+            <nav class="sub-nav" aria-label="${sc.code} 内容区子页签">
+              ${SUB_TABS.map(st => `
+                <button class="sub-btn ${sel.sub === st.id ? 'active' : ''}"
+                        data-val="${st.id}"
+                        onclick="selectComponent('${sc.id}','sub','${st.id}')">${st.label}</button>
+              `).join('')}
+            </nav>
+
+            <div class="stage-context">
+              <div class="stage-kicker">${sel.top} · ${sideObj.main} · ${subObj.label}</div>
+              <div class="stage-h2">${subObj.title}</div>
+              <div class="stage-divider"><img src="../wukong-ui-refs/08_ui_ornaments_icons/ui_divider_circle.png" alt=""/></div>
+              <p class="stage-desc">${subObj.desc}</p>
+            </div>
+
+            <div class="solo-notes">
+              ${sc.notes}<br/>
+              <span style="color:var(--muted);">提示：可直接按键盘 1 / 2 / 3 / 4 快速单看方案 A–D，按 0 或 Esc 返回四方案同屏总览；试玩后直接回复「选 X」或「把 A 的顶栏与 C 的侧栏组合」即可全局落入学生端。</span>
+            </div>
+          </div>
+        </div>
+      </section>`;
+  }).join('');
+}
+
+// 轻量悬停竹简气声（内置节流且未解锁前静默）
+document.addEventListener('pointerover', (e) => {
+  if (!window.DaoanSFX) return;
+  const el = e.target.closest('.nav-tab, .ink-list-btn, .sub-btn, .mode-btn, .scheme-solo-btn');
+  if (!el || (e.relatedTarget && el.contains(e.relatedTarget))) return;
+  window.DaoanSFX.playHover();
+});
+
+// 快捷键：0/Esc 总览，1-4 分别全屏单看 A/B/C/D
+window.addEventListener('keydown', (e) => {
+  const keyMap = { '0': 'grid', 'Escape': 'grid', '1': 'a', '2': 'b', '3': 'c', '4': 'd' };
+  if (keyMap[e.key]) {
+    setLabMode(keyMap[e.key]);
+  }
+});
+
+renderLab();
+syncSfxBtn();
+</script>
+</body>
+</html>

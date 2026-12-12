@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>道安天命人 · 微响四式试听台</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%230c0a08' d='M0 0h32v32H0z'/%3E%3Cpath stroke='%23a83226' d='M6 5v22'/%3E%3Ctext x='19' y='23' text-anchor='middle' fill='%23e6c684' font-family='serif' font-size='21'%3E音%3C/text%3E%3C/svg%3E">
+<style>
+:root{--lacquer:#0c0a08;--gold:#c9a25e;--bright:#f2daa6;--ink:#f4ece0;--ink-2:rgba(224,212,193,.74);--ink-3:rgba(192,179,159,.56);--muted:rgba(162,149,130,.46);--line:rgba(201,162,94,.17);--jade:#7b9c88;--display-zh:"Source Han Serif CN","Noto Serif SC","Songti SC","STZhongsong","STSong",serif;--kaiti:"STKaiti","Kaiti SC","Songti SC","STSong","Noto Serif SC",serif;--sans:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",-apple-system,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:var(--lacquer);color:var(--ink-2);font:13px/1.6 var(--sans);-webkit-font-smoothing:antialiased}body::before{content:"";position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 80% 10%,#77603c0b,transparent 65%),repeating-linear-gradient(97deg,transparent 0 3px,#d0bc8d02 4px 5px);z-index:-1}button,a,input{-webkit-tap-highlight-color:transparent}button{font:inherit;color:inherit;cursor:pointer;background:none;border:0}button:focus-visible,a:focus-visible,input:focus-visible{outline:1px solid var(--gold);outline-offset:5px}a{color:var(--ink-3);text-decoration:none}a:hover{color:var(--bright)}
+header{height:65px;margin:0 44px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:24px}.brand{display:flex;gap:13px;align-items:center;font:16px var(--kaiti);letter-spacing:.17em}.seal{border:1px solid #8c3a2d;color:#bc7764;padding:3px 5px;font:12px var(--kaiti);writing-mode:vertical-rl}.header-links{display:flex;align-items:center;gap:28px;font-size:11px;letter-spacing:.06em}main{max-width:1588px;margin:auto;padding:28px 52px 20px}.intro{display:flex;justify-content:space-between;align-items:flex-end;gap:30px}.eyebrow{font-size:10px;letter-spacing:.23em;color:var(--gold)}h1{font:700 34px/1.3 var(--display-zh);font-synthesis:none;letter-spacing:.13em;color:#e6dac3;margin:10px 0 8px}.intro p{margin:0;color:var(--ink-3);font:14px var(--kaiti);letter-spacing:.06em}.motto{writing-mode:vertical-rl;font:14px var(--kaiti);letter-spacing:.22em;color:#8a795b;margin-right:9px}
+.console{display:flex;align-items:center;gap:24px;margin:23px 0 17px;padding:13px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}.range-label{font:15px var(--kaiti);letter-spacing:.08em;color:#bfae8f}.range-wrap{display:flex;align-items:center;gap:13px}.range-wrap small{color:var(--muted);font-size:10px}input[type=range]{appearance:none;width:220px;height:1px;background:#665437;cursor:pointer;accent-color:var(--gold);margin:10px 0}input[type=range]::-webkit-slider-thumb{appearance:none;width:9px;height:13px;background:#c3a16c;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}output{color:var(--bright);font-size:13px;font-variant-numeric:tabular-nums;min-width:38px}.console-note{font-size:10px;letter-spacing:.03em;color:var(--ink-3)}#audioStatus{margin-left:auto;color:var(--muted);font-size:11px}#mute{padding:3px 0 3px 17px;border-left:1px solid var(--line);font:13px var(--kaiti);min-width:76px}
+.grid{display:grid;grid-template-columns:1fr 1fr;column-gap:54px;row-gap:22px}.pack{min-width:0;position:relative;padding:13px 0 0;border-top:1px solid #a0804c55}.pack-head{display:flex;gap:16px;align-items:center}.letter{font:italic 32px Georgia,serif;color:#897553;line-height:1}.pack h2{margin:0;color:#d4c3a4;font:23px var(--kaiti);letter-spacing:.13em}.subtitle{margin:3px 0 0;color:var(--ink-3);font-size:10px;letter-spacing:.09em}.profile{margin-left:auto;text-align:right;font-size:10px;color:var(--muted);line-height:1.8}.hover-strip{position:relative;display:flex;align-items:center;justify-content:space-between;width:100%;margin:13px 0 8px;padding:10px 14px;background:linear-gradient(90deg,#79613e0c,transparent);border-block:1px solid #c9a25e17;color:#b3a183;font:14px var(--kaiti);letter-spacing:.1em;overflow:hidden}.hover-strip small{font:10px var(--sans);letter-spacing:.06em;color:var(--muted)}.hover-strip::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,transparent,#baa57412,transparent);transform:translateX(-100%)}.hover-strip.pulse::after{animation:touch .45s ease-out}.wave{width:90px;height:17px;color:#a38a6066;margin-left:auto;margin-right:25px}.nav{display:flex;align-items:center;gap:15px;padding:0 0 8px;border-bottom:1px solid #c9a25e12}.nav-label{color:var(--muted);font-size:10px;margin-right:11px}.nav button{position:relative;font:16px var(--kaiti);letter-spacing:.1em;padding:6px 19px;isolation:isolate}.selected{color:var(--bright)!important}.nav .selected::before{content:"";position:absolute;inset:-1px -6px;z-index:-1;background:radial-gradient(ellipse,#2b1d15e8,transparent 75%);clip-path:polygon(2% 17%,39% 4%,96% 18%,100% 79%,59% 96%,0 85%)}.nav .selected::after{content:"";position:absolute;bottom:1px;left:8%;width:83%;height:1px;background:linear-gradient(90deg,transparent,#8e3025aa,transparent)}.actions{display:grid;grid-template-columns:1fr 1.35fr 1fr 1fr;align-items:center;gap:10px;margin:9px 0 6px}.action{text-align:left;min-width:0;font:14px var(--kaiti);padding:5px 0}.action small{display:block;font:9px/1.8 var(--sans);color:var(--muted);margin-top:1px;letter-spacing:.02em}.action:hover{color:var(--bright)}.action:active{transform:translateY(1px)}.action[data-action=confirm]{color:#c4ad7c}.action[data-action=seal]{color:#ad8b7e}.feedback{height:20px;font-size:9px;color:#736956;display:flex;justify-content:space-between;letter-spacing:.05em}.feedback .event{color:#a89471}.page-foot{border-top:1px solid var(--line);margin-top:17px;padding-top:10px;display:flex;justify-content:space-between;font:10px var(--sans);letter-spacing:.07em;color:var(--muted)}@keyframes touch{to{transform:translateX(100%)}}@media(prefers-reduced-motion:reduce){*,*::after{animation:none!important;transition:none!important}}@media(max-width:1050px){header{margin:0 24px}main{padding-inline:28px}.grid{column-gap:28px}.console{flex-wrap:wrap;gap:15px}.console-note{display:none}.actions{grid-template-columns:1fr 1.4fr}.pack{padding-bottom:10px}.profile{display:none}}@media(max-width:700px){header{height:auto;min-height:65px}.header-links a:first-child{display:none}main{padding:24px}.grid{grid-template-columns:1fr}h1{font-size:28px}.motto{display:none}.console{gap:12px}.range-wrap input{width:150px}#audioStatus{margin-left:0}.page-foot{gap:20px}}
+.intro{align-items:center}.motto{height:90px;font-size:12px}
+</style>
+</head>
+<body>
+<header><div class="brand"><span class="seal">道安</span><span>天命人 · 交互研音</span></div><nav class="header-links"><a href="graph-lab.html">知识图谱 · 四式清谱 ↗</a><a href="student.html">← 返回学生端</a></nav></header>
+<main>
+<section class="intro"><div><div class="eyebrow">SOUND STUDIES / 低存在感音色实验</div><h1>微响入境，不扰心流</h1><p>四种材质，同一分寸。让每次触碰，只在指尖留下一点回音。</p></div><div class="motto">声止于触 · 意留于静</div></section>
+<section class="console" aria-label="全局音效控制"><label class="range-label" for="presence">存在感微调</label><div class="range-wrap"><small>30%</small><input id="presence" type="range" min="30" max="100" value="65" aria-label="全局存在感"><small>100%</small><output for="presence" id="presenceValue">65%</output></div><span class="console-note">默认 65% · 克制甜点 / 建议保持设备日常音量</span><span id="audioStatus" role="status">轻点任一控件，开启试听</span><button id="mute" aria-pressed="false">静音</button></section>
+<div class="grid" id="packs"></div>
+<footer class="page-foot"><span>试听顺序：轻触 → 导航 → 翻卷 → 切阶 → 上香 → 镇印</span><span>无混响 · 无长尾 · 四式均为轻触体量</span></footer>
+</main>
+<script>
+'use strict';
+const PACKS=[
+ {id:'a',name:'玄石微叩',sub:'冷峻极简石器 / 黑曜石的轻触',profile:'低中频 · 干爽\n25–80 ms',desc:'温润微叩，落下即止。'},
+ {id:'b',name:'宣纸枯墨',sub:'气声织物 / 宣纸与笔尖的摩挲',profile:'极轻气声 · 最低存在感\n35–100 ms',desc:'细纸拂过，思绪不散。'},
+ {id:'c',name:'暗铜轻锋',sub:'冷冽金属 / 刀鞘与古铜的微合',profile:'收敛泛音 · 冷而不锐\n28–90 ms',desc:'藏锋于鞘，只闻微合。'},
+ {id:'d',name:'远殿松风',sub:'轻气与远木 / 一丝低沉余韵',profile:'日常无韵 · 仪式微韵\n40–140 ms',desc:'风过古木，远殿无声。'}
+];
+const wave='<svg class="wave" viewBox="0 0 90 17" fill="none" aria-hidden="true"><path d="M0 9h14l3-2 3 4 3-8 3 12 3-10 3 6 3-3 3 1h52" stroke="currentColor" stroke-width=".8"/></svg>';
+document.querySelector('#packs').innerHTML=PACKS.map(p=>`<section class="pack" data-pack="${p.id}" aria-label="音色包 ${p.id.toUpperCase()} ${p.name}"><div class="pack-head"><span class="letter">${p.id.toUpperCase()}</span><div><h2>${p.name}</h2><p class="subtitle">${p.sub}</p></div><div class="profile">${p.profile.replace('\n','<br>')}</div></div><button class="hover-strip" data-action="hover" aria-label="${p.name} 悬停体验"><span>移指轻触</span>${wave}<small>悬停试听 / 亦可点击</small></button><nav class="nav" aria-label="${p.name} 导航试听"><span class="nav-label">顶栏试触</span>${['修养','法器','影神图'].map((x,i)=>`<button data-action="navClick" class="${i===0?'selected':''}" aria-pressed="${i===0}">${x}</button>`).join('')}</nav><div class="actions"><button class="action" data-action="scrollTurn">翻阅卷宗<small>枯页轻翻 · 短促收声</small></button><button class="action rank" data-action="rankShift">切阶 · 猴子猴孙 → 天命人<small>点击 / 在此滚轮切阶</small></button><button class="action" data-action="confirm">上香存档<small>轻确认 · 即刻落定</small></button><button class="action" data-action="seal" aria-pressed="false"><span>禁字诀 · 镇印</span><small>封存 / 启封试听</small></button></div><div class="feedback" aria-live="polite"><span>${p.desc}</span><span class="event">静候轻触</span></div></section>`).join('');
+
+// All voices are dry and bounded; no delay, convolution or external audio assets.
+let ctx=null,master=null,noise=null,unlocking=null,muted=false;
+let lastHover=0;const lastWheel=new Map(),voices=new Set();
+async function unlock(){
+ if(unlocking)return unlocking;
+ unlocking=(async()=>{
+  try{
+   if(!ctx){const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio){document.querySelector('#audioStatus').textContent='此浏览器暂不支持音频试听';return false;}ctx=new Audio();master=ctx.createGain();master.gain.value=.65;master.connect(ctx.destination);noise=ctx.createBuffer(1,Math.ceil(ctx.sampleRate*.16),ctx.sampleRate);const data=noise.getChannelData(0);let seed=104729;for(let i=0;i<data.length;i++){seed=(seed*16807)%2147483647;data[i]=(seed/2147483647)*2-1;}}
+   if(ctx.state==='suspended')await ctx.resume();
+   const ready=ctx.state==='running';document.querySelector('#audioStatus').textContent=ready?'试听已开启 · 声止于触':'轻点以继续试听';return ready;
+  }catch(error){document.querySelector('#audioStatus').textContent='音频暂未就绪，请再次轻点';return false;}
+ })();try{return await unlocking;}finally{unlocking=null;}
+}
+function voice(source,duration,gain,filterType,frequency,q=.7,delay=0){
+ if(voices.size>=12)return;
+ const t=ctx.currentTime+delay,env=ctx.createGain(),filter=ctx.createBiquadFilter();filter.type=filterType;filter.frequency.value=frequency;filter.Q.value=q;
+ env.gain.setValueAtTime(0,t);env.gain.linearRampToValueAtTime(gain,t+.003);env.gain.exponentialRampToValueAtTime(.00001,t+duration-.004);env.gain.linearRampToValueAtTime(0,t+duration);
+ source.connect(filter);filter.connect(env);env.connect(master);voices.add(source);source.onended=()=>{voices.delete(source);source.disconnect();filter.disconnect();env.disconnect();};source.start(t);source.stop(t+duration+.002);
+}
+function breath(dur,amp,freq,q=1.1){const s=ctx.createBufferSource();s.buffer=noise;voice(s,dur,amp,'bandpass',freq,q);}
+function tone(freq,dur,amp,fall=.92){const s=ctx.createOscillator();s.type='sine';s.frequency.setValueAtTime(freq,ctx.currentTime);s.frequency.exponentialRampToValueAtTime(freq*fall,ctx.currentTime+dur);voice(s,dur,amp,'lowpass',1700);}
+const strength={hover:.48,navClick:.72,scrollTurn:.58,rankShift:.8,confirm:.92,seal:.68};
+function play(pack,action){
+ if(!ctx||ctx.state!=='running'||muted)return false;
+ const v=strength[action],ceremony=['rankShift','confirm','seal'].includes(action);
+ if(pack==='a'){breath(action==='hover'?.025:.038,.014*v,760,.85);tone(action==='seal'?260:390,ceremony?.080:.045,.032*v,.76);}
+ if(pack==='b'){const f={hover:1550,navClick:1120,scrollTurn:1900,rankShift:880,confirm:760,seal:980}[action];breath(action==='scrollTurn'?.100:ceremony?.072:.035,.025*v,f,.65);if(action==='navClick'||action==='confirm')tone(540,.032,.006*v);}
+ if(pack==='c'){breath(.028,.009*v,1650,1.5);tone(530,ceremony?.090:.043,.024*v,.97);tone(897,ceremony?.065:.030,.007*v,.985);}
+ if(pack==='d'){breath(action==='hover'?.040:.062,.021*v,1050,.75);if(['rankShift','confirm'].includes(action)){tone(285,.140,.018*v,.94);tone(427,.090,.0035*v,.98);}}
+ return true;
+}
+function feedback(card,action,el){const names={hover:'轻触',navClick:'导航',scrollTurn:'翻卷',rankShift:'切阶',confirm:'已上香存档',seal:'禁字诀'};card.querySelector('.event').textContent=muted?'静音 · '+names[action]:!ctx||ctx.state!=='running'?'轻点以开启试听':names[action]+' · 微响已落';if(action==='hover'){el.classList.remove('pulse');void el.offsetWidth;el.classList.add('pulse');}}
+document.addEventListener('pointerdown',()=>{void unlock();},{capture:true});
+document.addEventListener('keydown',e=>{if(['Enter',' ','ArrowLeft','ArrowRight'].includes(e.key))void unlock();},{capture:true});
+document.querySelectorAll('.pack').forEach(card=>{
+ card.querySelectorAll('[data-action]').forEach(el=>{
+  el.addEventListener('pointerenter',()=>{if(el.dataset.action!=='hover'||performance.now()-lastHover<90)return;lastHover=performance.now();play(card.dataset.pack,'hover');feedback(card,'hover',el);});
+  el.addEventListener('click',async()=>{if(!await unlock())return;const action=el.dataset.action;play(card.dataset.pack,action);feedback(card,action,el);
+   if(action==='navClick')card.querySelectorAll('.nav button').forEach(b=>{b.classList.toggle('selected',b===el);b.setAttribute('aria-pressed',b===el);});
+   if(action==='rankShift'){const shifted=el.dataset.shifted!=='true';el.dataset.shifted=shifted;el.firstChild.textContent=shifted?'切阶 · 天命人 → 猴子猴孙':'切阶 · 猴子猴孙 → 天命人';}
+   if(action==='seal'){const sealed=el.getAttribute('aria-pressed')!=='true';el.setAttribute('aria-pressed',sealed);el.querySelector('span').textContent=sealed?'禁字诀 · 启封':'禁字诀 · 镇印';}
+  });
+ });
+ card.querySelector('.rank').addEventListener('wheel',e=>{e.preventDefault();const id=card.dataset.pack;if(Math.abs(e.deltaY)<3||performance.now()-(lastWheel.get(id)||0)<240)return;lastWheel.set(id,performance.now());card.querySelector('.rank').click();},{passive:false});
+});
+document.querySelector('#presence').addEventListener('input',e=>{document.querySelector('#presenceValue').textContent=e.target.value+'%';if(master)master.gain.setTargetAtTime(muted?0:Number(e.target.value)/100,ctx.currentTime,.015);});
+document.querySelector('#mute').addEventListener('click',()=>{muted=!muted;document.querySelector('#mute').textContent=muted?'恢复试听':'静音';document.querySelector('#mute').setAttribute('aria-pressed',muted);if(master)master.gain.setTargetAtTime(muted?0:Number(document.querySelector('#presence').value)/100,ctx.currentTime,.015);});
+// Make a pre-unlock slider adjustment apply to the first voice as well.
+document.addEventListener('click',()=>{if(master)master.gain.setTargetAtTime(muted?0:Number(document.querySelector('#presence').value)/100,ctx.currentTime,.015);},{capture:true});
+</script>
+</body>
+</html>

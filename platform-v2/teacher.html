@@ -4,261 +4,1543 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>道安书院 · 教师教学与平台治理工作台</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%274%27 fill=%27%232d5c4e%27/%3E%3Ctext x=%2732%27 y=%2745%27 text-anchor=%27middle%27 font-size=%2740%27 font-family=%27serif%27 fill=%27%23fbf8f1%27%3E安%3C/text%3E%3C/svg%3E" />
 <style>
-  :root {
-    --paper-bg: #f4efe3;
-    --paper-side: #ebe4d5;
-    --paper-card: #fbf8f1;
-    --paper-hover: #f2ebdc;
-    --ink: #1f1a16;
-    --ink-2: #554c42;
-    --muted: #867b6e;
-    --celadon: #2d5c4e;
-    --celadon-soft: rgba(45, 92, 78, 0.1);
-    --cinnabar: #a83226;
-    --cinnabar-soft: rgba(168, 50, 38, 0.09);
-    --bronze: #8e6c3a;
-    --bronze-soft: rgba(142, 108, 58, 0.11);
-    --line: rgba(31, 26, 22, 0.11);
-    --line-strong: rgba(31, 26, 22, 0.22);
-    --kaiti: "STKaiti", "Kaiti SC", "Songti SC", "STSong", serif;
-    --sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, sans-serif;
-  }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body {
-    height: 100%; background: var(--paper-bg); color: var(--ink);
-    font-family: var(--sans); font-size: 14px; line-height: 1.6;
-    -webkit-font-smoothing: antialiased;
-  }
-  .tabular { font-variant-numeric: tabular-nums; }
-  .kaiti { font-family: var(--kaiti); letter-spacing: 0.05em; }
+:root {
+  --paper-bg: #f4efe3;
+  --paper-side: #ebe4d5;
+  --paper-card: #fbf8f1;
+  --paper-hover: #f2ebdc;
+  --ink: #1f1a16;
+  --ink-2: #554c42;
+  --muted: #867b6e;
+  --celadon: #2d5c4e;
+  --celadon-soft: rgba(45, 92, 78, 0.1);
+  --cinnabar: #a83226;
+  --cinnabar-soft: rgba(168, 50, 38, 0.09);
+  --bronze: #8e6c3a;
+  --bronze-soft: rgba(142, 108, 58, 0.11);
+  --line: rgba(31, 26, 22, 0.11);
+  --line-strong: rgba(31, 26, 22, 0.22);
+  --kaiti: "STKaiti", "Kaiti SC", "Songti SC", "STSong", serif;
+  --sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, sans-serif;
+}
 
-  /* 整体书院布局 */
-  .layout { display: grid; grid-template-columns: 244px 1fr; min-height: 100vh; }
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
 
-  /* 左侧宣纸折页侧栏 */
+html,
+body {
+  height: 100%;
+  background: var(--paper-bg);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 14px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.kaiti {
+  font-family: var(--kaiti);
+  letter-spacing: 0.05em;
+}
+
+/* 整体书院布局 */
+.layout {
+  display: grid;
+  grid-template-columns: 244px 1fr;
+  min-height: 100vh;
+}
+
+/* 左侧宣纸折页侧栏 */
+.sidebar {
+  background: var(--paper-side);
+  border-right: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+}
+
+.side-brand {
+  padding: 20px 20px 16px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.academy-seal {
+  writing-mode: vertical-rl;
+  background: var(--cinnabar);
+  color: #fbf6ef;
+  font-family: var(--kaiti);
+  font-size: 12px;
+  letter-spacing: 2px;
+  padding: 5px 3px;
+  border-radius: 2px;
+}
+
+.side-brand h1 {
+  font-family: var(--kaiti);
+  font-size: 21px;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.side-brand p {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.side-nav {
+  padding: 14px 12px;
+  flex: 1;
+}
+
+.nav-group-title {
+  font-size: 11px;
+  color: var(--muted);
+  letter-spacing: 0.14em;
+  padding: 12px 10px 6px;
+  font-weight: 600;
+}
+
+.nav-btn {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: none;
+  padding: 9px 12px;
+  margin-bottom: 3px;
+  border-radius: 2px;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-left: 2.5px solid transparent;
+  transition: all 0.15s;
+}
+
+.nav-btn:hover {
+  background: rgba(31, 26, 22, 0.04);
+  color: var(--ink);
+}
+
+.nav-btn.active {
+  background: var(--paper-card);
+  color: var(--celadon);
+  font-weight: 600;
+  border-left-color: var(--celadon);
+  box-shadow: 0 2px 8px rgba(31, 26, 22, 0.05);
+}
+
+.nav-badge {
+  font-size: 11px;
+  padding: 0 6px;
+  border-radius: 2px;
+  background: var(--cinnabar-soft);
+  color: var(--cinnabar);
+  font-weight: 600;
+}
+
+.side-foot {
+  padding: 14px 16px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.side-foot a {
+  color: var(--celadon);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.side-foot a:hover {
+  text-decoration: underline;
+}
+
+/* 右侧工作区 */
+.workspace {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  position: relative;
+  background: url("assets/academy_paper_wash.png") right bottom / cover no-repeat fixed;
+}
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  height: 58px;
+  padding: 0 28px;
+  background: rgba(246, 242, 232, 0.86);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.ctx-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.class-select {
+  background: var(--paper-card);
+  border: 1px solid var(--line-strong);
+  color: var(--ink);
+  padding: 5px 10px;
+  font-size: 13px;
+  border-radius: 2px;
+}
+
+.ctx-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.role-pills {
+  display: flex;
+  background: var(--paper-side);
+  padding: 2px;
+  border: 1px solid var(--line);
+}
+
+.role-pill {
+  background: transparent;
+  border: none;
+  padding: 4px 10px;
+  font-size: 12px;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.role-pill.active {
+  background: var(--paper-card);
+  color: var(--celadon);
+  font-weight: 600;
+}
+
+.content-legacy-removed {
+  display: none;
+}
+
+.section {
+  display: none;
+}
+
+.section.active {
+  display: block;
+}
+
+/* 通用组件 */
+.sec-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+}
+
+.sec-head h2 {
+  font-family: var(--kaiti);
+  font-size: 26px;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.sec-sub {
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.kpi-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  background: rgba(251, 248, 241, 0.88);
+  backdrop-filter: blur(4px);
+  border-top: 1.5px solid var(--line-strong);
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 24px;
+}
+
+.kpi {
+  padding: 18px 22px;
+  position: relative;
+  border-right: 1px solid var(--line);
+}
+
+.kpi:last-child {
+  border-right: none;
+}
+
+.kpi-label {
+  font-size: 12px;
+  color: var(--muted);
+  letter-spacing: 0.06em;
+}
+
+.kpi-val {
+  font-size: 30px;
+  font-weight: 600;
+  color: var(--ink);
+  margin: 4px 0 2px;
+}
+
+.kpi-note {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.kpi.alert .kpi-val {
+  color: var(--cinnabar);
+}
+
+.kpi.jade .kpi-val {
+  color: var(--celadon);
+}
+
+.kpi.gold .kpi-val {
+  color: var(--bronze);
+}
+
+.academy-wash {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  width: 460px;
+  height: 320px;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.12;
+}
+
+.content {
+  position: relative;
+  z-index: 1;
+  padding: 26px 32px 60px;
+  max-width: 1320px;
+  width: 100%;
+}
+
+.card {
+  background: rgba(251, 248, 241, 0.88);
+  backdrop-filter: blur(4px);
+  border: 1px solid var(--line);
+  padding: 20px 22px;
+}
+
+.card-title {
+  font-family: var(--kaiti);
+  font-size: 18px;
+  color: var(--ink);
+  font-weight: 600;
+  margin-bottom: 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  margin-bottom: 18px;
+}
+
+.grid-12 {
+  display: grid;
+  grid-template-columns: 1.25fr 0.75fr;
+  gap: 18px;
+  margin-bottom: 18px;
+}
+
+.btn-primary {
+  background: var(--celadon);
+  color: #fbf8f1;
+  border: none;
+  padding: 8px 16px;
+  font-size: 13px;
+  cursor: pointer;
+  border-radius: 2px;
+  font-weight: 500;
+}
+
+.btn-primary:hover {
+  filter: brightness(1.08);
+}
+
+.btn-outline {
+  background: var(--paper-card);
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+  padding: 7px 14px;
+  font-size: 13px;
+  cursor: pointer;
+  border-radius: 2px;
+}
+
+.btn-outline:hover {
+  border-color: var(--celadon);
+  color: var(--celadon);
+}
+
+.btn-cinnabar {
+  background: var(--cinnabar-soft);
+  color: var(--cinnabar);
+  border: 1px solid rgba(168, 50, 38, 0.35);
+  padding: 7px 14px;
+  font-size: 13px;
+  cursor: pointer;
+  border-radius: 2px;
+  font-weight: 500;
+}
+
+.btn-cinnabar:hover {
+  background: var(--cinnabar);
+  color: #fbf8f1;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11.5px;
+  padding: 2px 8px;
+  border-radius: 2px;
+  font-weight: 500;
+}
+
+.pill.jade {
+  background: var(--celadon-soft);
+  color: var(--celadon);
+}
+
+.pill.gold {
+  background: var(--bronze-soft);
+  color: var(--bronze);
+}
+
+.pill.red {
+  background: var(--cinnabar-soft);
+  color: var(--cinnabar);
+}
+
+.pill.ink {
+  background: rgba(31, 26, 22, 0.06);
+  color: var(--ink-2);
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+th {
+  text-align: left;
+  font-weight: 600;
+  color: var(--muted);
+  font-size: 12px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line-strong);
+  background: rgba(31, 26, 22, 0.02);
+}
+
+td {
+  padding: 11px 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  vertical-align: middle;
+}
+
+tr:hover td {
+  background: rgba(45, 92, 78, 0.025);
+}
+
+.blind-item {
+  padding: 14px 16px;
+  background: var(--paper-bg);
+  border-left: 3px solid var(--cinnabar);
+  margin-bottom: 12px;
+}
+
+.blind-item:last-child {
+  margin-bottom: 0;
+}
+
+.input-box,
+.textarea-box {
+  width: 100%;
+  background: #fffdf8;
+  border: 1px solid var(--line-strong);
+  padding: 8px 10px;
+  font-size: 13.5px;
+  color: var(--ink);
+  font-family: var(--sans);
+}
+
+.textarea-box {
+  min-height: 76px;
+  resize: vertical;
+}
+
+.toast {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 80;
+  background: var(--ink);
+  color: #f6f0e4;
+  padding: 12px 18px;
+  border-left: 3px solid var(--celadon);
+  box-shadow: 0 10px 26px rgba(31, 26, 22, 0.22);
+  max-width: 400px;
+  display: none;
+  font-size: 13px;
+}
+
+.toast.show {
+  display: block;
+}
+
+@media (max-width: 1040px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+
   .sidebar {
-    background: var(--paper-side);
-    border-right: 1px solid var(--line);
-    display: flex; flex-direction: column; justify-content: space-between;
-    position: sticky; top: 0; height: 100vh; overflow-y: auto;
+    position: static;
+    height: auto;
   }
-  .side-brand {
-    padding: 20px 20px 16px;
-    border-bottom: 1px solid var(--line);
-    display: flex; align-items: center; gap: 11px;
-  }
-  .academy-seal {
-    writing-mode: vertical-rl; background: var(--cinnabar); color: #fbf6ef;
-    font-family: var(--kaiti); font-size: 12px; letter-spacing: 2px;
-    padding: 5px 3px; border-radius: 2px;
-  }
-  .side-brand h1 { font-family: var(--kaiti); font-size: 21px; color: var(--ink); font-weight: 600; }
-  .side-brand p { font-size: 11px; color: var(--muted); }
 
-  .side-nav { padding: 14px 12px; flex: 1; }
-  .nav-group-title {
-    font-size: 11px; color: var(--muted); letter-spacing: 0.14em;
-    padding: 12px 10px 6px; font-weight: 600;
+  .kpi-row,
+  .grid-2,
+  .grid-12 {
+    grid-template-columns: 1fr;
   }
-  .nav-btn {
-    width: 100%; text-align: left; background: transparent; border: none;
-    padding: 9px 12px; margin-bottom: 3px; border-radius: 2px;
-    color: var(--ink-2); font-size: 13.5px; cursor: pointer;
-    display: flex; align-items: center; justify-content: space-between;
-    border-left: 2.5px solid transparent; transition: all 0.15s;
-  }
-  .nav-btn:hover { background: rgba(31,26,22,0.04); color: var(--ink); }
-  .nav-btn.active {
-    background: var(--paper-card); color: var(--celadon); font-weight: 600;
-    border-left-color: var(--celadon);
-    box-shadow: 0 2px 8px rgba(31,26,22,0.05);
-  }
-  .nav-badge {
-    font-size: 11px; padding: 0 6px; border-radius: 2px;
-    background: var(--cinnabar-soft); color: var(--cinnabar); font-weight: 600;
-  }
-  .side-foot {
-    padding: 14px 16px; border-top: 1px solid var(--line);
-    font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 6px;
-  }
-  .side-foot a { color: var(--celadon); text-decoration: none; font-weight: 500; }
-  .side-foot a:hover { text-decoration: underline; }
+}
 
-  /* 右侧工作区 */
-  .workspace {
-    display: flex; flex-direction: column; min-width: 0; position: relative;
-    background: url("assets/academy_paper_wash.png") right bottom / cover no-repeat fixed;
-  }
+:root {
+  --display-zh: "Source Han Serif CN", "Noto Serif SC", "Songti SC", "STZhongsong", "STSong", serif;
+  --song: "Songti SC", "STSong", "Noto Serif SC", Georgia, serif;
+}
+
+body {
+  font-synthesis: none;
+}
+
+button,
+select,
+input,
+textarea {
+  font: inherit;
+}
+
+button {
+  transition: background .18s, color .18s, border-color .18s;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--celadon);
+  outline-offset: 3px;
+}
+
+.workspace {
+  background-image: linear-gradient(rgba(244, 239, 227, .82), rgba(244, 239, 227, .82)), url("assets/academy_paper_wash.png");
+}
+
+.sidebar {
+  background: linear-gradient(90deg, transparent 96%, rgba(31, 26, 22, .035)), var(--paper-side);
+}
+
+.side-brand {
+  padding: 27px 20px 24px;
+}
+
+.side-brand h1 {
+  font-family: var(--display-zh);
+  font-weight: 700;
+  font-size: 20px;
+  letter-spacing: .04em;
+}
+
+.side-brand p {
+  margin-top: 5px;
+  font-size: 12px;
+}
+
+.side-nav {
+  padding: 18px 12px;
+}
+
+.nav-group-title {
+  font-size: 12px;
+  letter-spacing: .18em;
+  padding: 12px 14px 12px;
+  font-weight: 500;
+}
+
+.nav-group-title:not(:first-child) {
+  margin-top: 22px;
+  border-top: 1px solid var(--line);
+  padding-top: 22px;
+}
+
+.nav-btn {
+  position: relative;
+  border: 0;
+  border-radius: 0;
+  min-height: 48px;
+  margin: 0 0 5px;
+  padding: 11px 12px 11px 16px;
+  font-size: 14px;
+  line-height: 1.65;
+  gap: 8px;
+}
+
+.nav-btn span:first-child {
+  flex: 1;
+}
+
+.nav-btn.active {
+  box-shadow: none;
+  background: linear-gradient(95deg, rgba(45, 92, 78, .14), rgba(45, 92, 78, .055) 70%, transparent);
+}
+
+.nav-btn.active::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 12px;
+  bottom: 12px;
+  width: 2px;
+  background: var(--celadon);
+  clip-path: polygon(20% 0, 100% 8%, 70% 94%, 0 100%);
+}
+
+.nav-badge {
+  flex: none;
+  border: 1px solid rgba(168, 50, 38, .2);
+  background: transparent;
+  font-size: 11px;
+  padding: 0 4px;
+}
+
+.side-foot {
+  padding: 18px 20px;
+  font-size: 12px;
+  gap: 9px;
+}
+
+.topbar {
+  height: auto;
+  min-height: 76px;
+  padding: 12px 30px;
+  gap: 16px;
+  background: rgba(244, 239, 227, .95);
+}
+
+.ctx-left {
+  min-width: 0;
+  flex: 1;
+}
+
+.class-select {
+  max-width: 100%;
+  width: 310px;
+  min-height: 38px;
+  font-size: 13px;
+  background: transparent;
+  border-color: var(--line);
+}
+
+.ctx-right {
+  flex-direction: column-reverse;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.role-pills {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  gap: 4px;
+}
+
+.role-pill,
+.sub-tab {
+  position: relative;
+  min-height: 37px;
+  padding: 7px 13px;
+  font-size: 14px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  color: var(--ink-2);
+}
+
+.role-pill.active,
+.sub-tab.active {
+  background: linear-gradient(100deg, rgba(45, 92, 78, .10), rgba(45, 92, 78, .025));
+  color: var(--celadon);
+  font-weight: 600;
+}
+
+.role-pill.active::after,
+.sub-tab.active::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  height: 1px;
+  left: 12px;
+  right: 12px;
+  background: linear-gradient(90deg, transparent, var(--celadon), transparent);
+}
+
+.content {
+  max-width: 1600px;
+  padding: 28px 30px 48px;
+}
+
+.sec-head {
+  margin-bottom: 24px;
+  gap: 12px;
+}
+
+.sec-head h2 {
+  font-family: var(--display-zh);
+  font-weight: 700;
+  font-synthesis: none;
+  font-size: 30px;
+  letter-spacing: .045em;
+  line-height: 1.4;
+}
+
+.eyebrow {
+  color: var(--bronze);
+  font-size: 11px;
+  letter-spacing: .2em;
+  margin-bottom: 7px;
+}
+
+.sec-sub {
+  font-size: 13px;
+  color: var(--ink-2);
+  margin-top: 8px;
+  max-width: 850px;
+}
+
+.card {
+  padding: 22px;
+  background: rgba(251, 248, 241, .83);
+  backdrop-filter: none;
+  border: 0;
+  border-top: 1px solid var(--line-strong);
+  min-width: 0;
+}
+
+.card-title {
+  font-family: var(--display-zh);
+  font-weight: 700;
+  font-size: 19px;
+  line-height: 1.6;
+  gap: 10px;
+  margin-bottom: 17px;
+  flex-wrap: wrap;
+}
+
+.card-title .pill {
+  font-family: var(--sans);
+  font-weight: 400;
+}
+
+.grid-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.grid-12 {
+  grid-template-columns: minmax(0, 1.6fr) minmax(270px, 1fr);
+  gap: 20px;
+}
+
+.kpi-row {
+  background: rgba(251, 248, 241, .66);
+  backdrop-filter: none;
+  margin-bottom: 22px;
+}
+
+.kpi {
+  padding: 17px 20px;
+  min-width: 0;
+}
+
+.kpi-val {
+  font-family: Georgia, var(--sans);
+  font-weight: 400;
+  font-size: 34px;
+}
+
+.kpi-label,
+.kpi-note {
+  font-size: 12px;
+}
+
+.btn-primary,
+.btn-outline,
+.btn-cinnabar {
+  padding: 8px 14px;
+  min-height: 38px;
+  font-size: 14px;
+  border-radius: 0;
+  line-height: 1.45;
+}
+
+.btn-primary {
+  border: 1px solid var(--celadon);
+}
+
+.btn-outline {
+  background: transparent;
+}
+
+.btn-cinnabar {
+  color: var(--bronze);
+  border-color: rgba(142, 108, 58, .4);
+  background: var(--bronze-soft);
+}
+
+.btn-cinnabar:hover {
+  background: var(--bronze);
+}
+
+button:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+.actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.pill {
+  border-radius: 0;
+  font-size: 12px;
+  padding: 2px 7px;
+}
+
+.pill.red {
+  background: var(--cinnabar-soft);
+}
+
+.muted {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.note {
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.9;
+}
+
+.narrative {
+  font-family: var(--song);
+  font-size: 15px;
+  color: var(--ink-2);
+  line-height: 1.95;
+}
+
+.tabular,
+table {
+  font-variant-numeric: tabular-nums;
+}
+
+table {
+  font-size: 13px;
+  table-layout: fixed;
+}
+
+th {
+  color: var(--ink-2);
+  font-size: 12px;
+  padding: 12px 10px;
+  font-weight: 500;
+}
+
+td {
+  padding: 15px 10px;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+
+table .btn-outline,
+table .btn-primary {
+  font-size: 13px;
+  min-height: 34px;
+  padding: 6px 10px;
+}
+
+.table-note {
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 12px;
+}
+
+.chapter-row {
+  display: grid;
+  grid-template-columns: 145px 1fr 84px;
+  align-items: center;
+  gap: 14px;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.track {
+  position: relative;
+  height: 7px;
+  background: rgba(31, 26, 22, .07);
+}
+
+.track i {
+  display: block;
+  height: 100%;
+  background: var(--celadon);
+}
+
+.chapter-index {
+  font-family: var(--kaiti);
+  font-size: 16px;
+}
+
+.section-foot {
+  margin-top: 22px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.analysis-grid {
+  display: grid;
+  grid-template-columns: minmax(370px, .95fr) minmax(0, 1.05fr);
+  gap: 20px;
+}
+
+.radar {
+  display: block;
+  width: 100%;
+  max-width: 470px;
+  margin: 0 auto;
+}
+
+.radar text {
+  font-family: var(--sans);
+}
+
+.radar .dimension {
+  font-family: var(--display-zh);
+  font-weight: 700;
+  font-size: 17px;
+  fill: var(--ink);
+}
+
+.radar .score {
+  font-family: Georgia, serif;
+  font-size: 21px;
+  fill: var(--celadon);
+  font-variant-numeric: tabular-nums;
+}
+
+.radar .score.pending {
+  font-family: var(--sans);
+  font-size: 13px;
+  font-weight: 500;
+  fill: var(--bronze);
+}
+
+.radar-caption {
+  display: flex;
+  justify-content: center;
+  gap: 24px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.radar-caption i {
+  display: inline-block;
+  width: 16px;
+  border-top: 2px solid var(--celadon);
+  margin-right: 6px;
+  vertical-align: middle;
+}
+
+.radar-caption .reference {
+  border-color: var(--bronze);
+  border-top-style: dashed;
+}
+
+.blind-item {
+  border-left: 1px solid rgba(142, 108, 58, .5);
+  padding: 13px 16px;
+  background: transparent;
+  margin-bottom: 5px;
+}
+
+.blind-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 5px;
+  font-size: 14px;
+}
+
+.blind-top strong {
+  font-weight: 500;
+}
+
+.blind-item .note {
+  font-size: 12px;
+}
+
+.advice {
+  color: var(--celadon);
+  margin-top: 5px;
+  font-size: 12px;
+  line-height: 1.9;
+}
+
+.eval-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 285px;
+  gap: 20px;
+  align-items: start;
+}
+
+.queue-btn {
+  display: block;
+  text-align: left;
+  width: 100%;
+  padding: 16px 13px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  cursor: pointer;
+  color: var(--ink);
+}
+
+.queue-btn.active {
+  background: linear-gradient(90deg, rgba(45, 92, 78, .1), transparent);
+  box-shadow: inset 2px 0 var(--celadon);
+}
+
+.queue-btn strong {
+  font-family: var(--display-zh);
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.queue-btn p {
+  font-size: 12px;
+  color: var(--ink-2);
+  margin-top: 7px;
+}
+
+.queue-btn small {
+  display: block;
+  color: var(--muted);
+  margin-top: 8px;
+  font-size: 11px;
+}
+
+.weight-bar {
+  display: flex;
+  height: 36px;
+  gap: 4px;
+  margin: 12px 0 8px;
+}
+
+.weight-seg {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--celadon);
+  font-size: 12px;
+  background: rgba(45, 92, 78, .15);
+  min-width: 0;
+}
+
+.weight-seg.bronze {
+  background: rgba(142, 108, 58, .17);
+  color: var(--bronze);
+}
+
+.weight-seg.pine {
+  background: rgba(45, 92, 78, .28);
+}
+
+.weight-seg.pending,
+.score-track.pending {
+  border: 1px dashed rgba(142, 108, 58, .5);
+  background: repeating-linear-gradient(135deg, transparent, transparent 5px, rgba(142, 108, 58, .08) 5px, rgba(142, 108, 58, .08) 7px);
+}
+
+.weight-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  font-size: 11px;
+  color: var(--ink-2);
+  margin-bottom: 20px;
+}
+
+.score-row {
+  display: grid;
+  grid-template-columns: 105px minmax(80px, 1fr) 96px;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+
+.score-name {
+  font-size: 13px;
+}
+
+.score-name small {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.score-track {
+  height: 9px;
+  position: relative;
+  background: rgba(31, 26, 22, .06);
+}
+
+.score-track::before,
+.score-track::after {
+  content: "";
+  position: absolute;
+  width: 1px;
+  height: 15px;
+  top: -3px;
+  background: rgba(31, 26, 22, .22);
+}
+
+.score-track::before {
+  left: 60%;
+}
+
+.score-track::after {
+  left: 80%;
+}
+
+.score-track i {
+  display: block;
+  height: 100%;
+  background: var(--celadon);
+}
+
+.score-number {
+  text-align: right;
+  color: var(--celadon);
+  font-size: 17px;
+}
+
+.score-number.pending {
+  color: var(--bronze);
+  font-size: 12px;
+}
+
+.score-detail {
+  grid-column: 2 / 4;
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: -9px;
+}
+
+.review-form {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr);
+  gap: 12px;
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line-strong);
+}
+
+.review-form label {
+  font-size: 12px;
+  color: var(--ink-2);
+  display: block;
+  margin-bottom: 6px;
+}
+
+.textarea-box {
+  min-height: 80px;
+  font-size: 13px;
+}
+
+.summary {
+  flex-wrap: wrap;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 15px;
+  gap: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+
+.summary strong {
+  font-size: 25px;
+  font-family: Georgia, var(--display-zh);
+  color: var(--celadon);
+  font-weight: 400;
+}
+
+.summary .pending {
+  font-family: var(--display-zh);
+  font-size: 20px;
+  color: var(--bronze);
+}
+
+.tabs {
+  display: flex;
+  gap: 8px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+}
+
+.policy-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  margin-bottom: 22px;
+}
+
+.policy-grid>div {
+  padding: 17px 20px;
+  background: var(--paper-card);
+}
+
+.policy-grid strong {
+  font-family: var(--display-zh);
+  font-size: 17px;
+}
+
+.quota {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.quota .track {
+  flex: 1;
+  height: 4px;
+}
+
+.case-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.case-item {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 15px;
+  background: var(--paper-bg);
+}
+
+.case-item img {
+  width: 65px;
+  height: 82px;
+  object-fit: cover;
+  filter: sepia(.15);
+}
+
+.case-item strong {
+  font-family: var(--display-zh);
+  font-weight: 700;
+  font-size: 16px;
+}
+
+.log {
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+
+@media(max-width:1360px) {
   .topbar {
-    position: sticky; top: 0; z-index: 30;
-    height: 58px; padding: 0 28px;
-    background: rgba(246, 242, 232, 0.86); backdrop-filter: blur(8px);
-    border-bottom: 1px solid var(--line);
-    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    padding: 12px 24px;
   }
-  .ctx-left { display: flex; align-items: center; gap: 12px; }
-  .class-select {
-    background: var(--paper-card); border: 1px solid var(--line-strong);
-    color: var(--ink); padding: 5px 10px; font-size: 13px; border-radius: 2px;
-  }
-  .ctx-right { display: flex; align-items: center; gap: 10px; }
-  .role-pills {
-    display: flex; background: var(--paper-side); padding: 2px; border: 1px solid var(--line);
-  }
-  .role-pill {
-    background: transparent; border: none; padding: 4px 10px; font-size: 12px;
-    color: var(--ink-2); cursor: pointer;
-  }
-  .role-pill.active { background: var(--paper-card); color: var(--celadon); font-weight: 600; }
 
-  .content-legacy-removed { display: none; }
-  .section { display: none; }
-  .section.active { display: block; }
-
-  /* 通用组件 */
-  .sec-head {
-    display: flex; justify-content: space-between; align-items: flex-end; gap: 16px;
-    margin-bottom: 20px; flex-wrap: wrap;
+  .content {
+    padding: 25px 24px 40px;
   }
-  .sec-head h2 { font-family: var(--kaiti); font-size: 26px; color: var(--ink); font-weight: 600; }
-  .sec-sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
-
-  .kpi-row {
-    display: grid; grid-template-columns: repeat(4, 1fr);
-    background: rgba(251, 248, 241, 0.88); backdrop-filter: blur(4px);
-    border-top: 1.5px solid var(--line-strong);
-    border-bottom: 1px solid var(--line); margin-bottom: 24px;
-  }
-  .kpi {
-    padding: 18px 22px; position: relative;
-    border-right: 1px solid var(--line);
-  }
-  .kpi:last-child { border-right: none; }
-  .kpi-label { font-size: 12px; color: var(--muted); letter-spacing: 0.06em; }
-  .kpi-val { font-size: 30px; font-weight: 600; color: var(--ink); margin: 4px 0 2px; }
-  .kpi-note { font-size: 12px; color: var(--ink-2); }
-  .kpi.alert .kpi-val { color: var(--cinnabar); }
-  .kpi.jade .kpi-val { color: var(--celadon); }
-  .kpi.gold .kpi-val { color: var(--bronze); }
-  .academy-wash {
-    position: fixed; right: 0; bottom: 0; width: 460px; height: 320px;
-    pointer-events: none; z-index: 0; opacity: 0.12;
-  }
-  .content { position: relative; z-index: 1; padding: 26px 32px 60px; max-width: 1320px; width: 100%; }
 
   .card {
-    background: rgba(251, 248, 241, 0.88); backdrop-filter: blur(4px);
-    border: 1px solid var(--line); padding: 20px 22px;
+    padding: 19px;
   }
-  .card-title {
-    font-family: var(--kaiti); font-size: 18px; color: var(--ink); font-weight: 600;
-    margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center;
-  }
-  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-bottom: 18px; }
-  .grid-12 { display: grid; grid-template-columns: 1.25fr 0.75fr; gap: 18px; margin-bottom: 18px; }
 
-  .btn-primary {
-    background: var(--celadon); color: #fbf8f1; border: none;
-    padding: 8px 16px; font-size: 13px; cursor: pointer; border-radius: 2px; font-weight: 500;
+  .eval-layout {
+    grid-template-columns: minmax(0, 1fr) 256px;
+    gap: 16px;
   }
-  .btn-primary:hover { filter: brightness(1.08); }
-  .btn-outline {
-    background: var(--paper-card); color: var(--ink); border: 1px solid var(--line-strong);
-    padding: 7px 14px; font-size: 13px; cursor: pointer; border-radius: 2px;
-  }
-  .btn-outline:hover { border-color: var(--celadon); color: var(--celadon); }
-  .btn-cinnabar {
-    background: var(--cinnabar-soft); color: var(--cinnabar); border: 1px solid rgba(168,50,38,0.35);
-    padding: 7px 14px; font-size: 13px; cursor: pointer; border-radius: 2px; font-weight: 500;
-  }
-  .btn-cinnabar:hover { background: var(--cinnabar); color: #fbf8f1; }
 
-  .pill {
-    display: inline-flex; align-items: center; font-size: 11.5px;
-    padding: 2px 8px; border-radius: 2px; font-weight: 500;
+  .sec-head h2 {
+    font-size: 28px;
   }
-  .pill.jade { background: var(--celadon-soft); color: var(--celadon); }
-  .pill.gold { background: var(--bronze-soft); color: var(--bronze); }
-  .pill.red { background: var(--cinnabar-soft); color: var(--cinnabar); }
-  .pill.ink { background: rgba(31,26,22,0.06); color: var(--ink-2); }
 
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th {
-    text-align: left; font-weight: 600; color: var(--muted); font-size: 12px;
-    padding: 10px 12px; border-bottom: 1px solid var(--line-strong);
-    background: rgba(31,26,22,0.02);
+  .class-select {
+    width: 280px;
   }
-  td { padding: 11px 12px; border-bottom: 1px solid var(--line); color: var(--ink); vertical-align: middle; }
-  tr:hover td { background: rgba(45,92,78,0.025); }
 
-  .blind-item {
-    padding: 14px 16px; background: var(--paper-bg);
-    border-left: 3px solid var(--cinnabar); margin-bottom: 12px;
+  .kpi {
+    padding: 15px 16px;
   }
-  .blind-item:last-child { margin-bottom: 0; }
-  .input-box, .textarea-box {
-    width: 100%; background: #fffdf8; border: 1px solid var(--line-strong);
-    padding: 8px 10px; font-size: 13.5px; color: var(--ink); font-family: var(--sans);
-  }
-  .textarea-box { min-height: 76px; resize: vertical; }
+}
 
-  .toast {
-    position: fixed; right: 24px; bottom: 24px; z-index: 80;
-    background: var(--ink); color: #f6f0e4; padding: 12px 18px;
-    border-left: 3px solid var(--celadon); box-shadow: 0 10px 26px rgba(31,26,22,0.22);
-    max-width: 400px; display: none; font-size: 13px;
+@media(max-width:1100px) {
+  .topbar {
+    flex-wrap: wrap;
   }
-  .toast.show { display: block; }
 
-  @media (max-width: 1040px) {
-    .layout { grid-template-columns: 1fr; }
-    .sidebar { position: static; height: auto; }
-    .kpi-row, .grid-2, .grid-12 { grid-template-columns: 1fr; }
+  .analysis-grid,
+  .eval-layout {
+    grid-template-columns: 1fr;
   }
+
+  .ctx-right {
+    align-items: flex-start;
+  }
+
+  .eval-layout>.card:last-child {
+    grid-row: 1;
+  }
+}
+
+@media(max-width:1040px) {
+
+  .grid-2,
+  .grid-12 {
+    grid-template-columns: 1fr;
+  }
+
+  .sidebar {
+    height: auto;
+  }
+
+  .side-nav {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .nav-btn {
+    width: auto;
+  }
+
+  .nav-group-title {
+    width: 100%;
+  }
+
+  .kpi-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media(prefers-reduced-motion:reduce) {
+  * {
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+#sec-eval .card-title {
+  margin-bottom: 8px;
+}
+
+#sec-eval .narrative {
+  font-size: 14px;
+  line-height: 1.75;
+  margin: 8px 0 !important;
+}
+
+#sec-eval .weight-legend {
+  margin-bottom: 10px;
+}
+
+#sec-eval .score-row {
+  padding: 6px 0;
+}
+
+#sec-eval .review-form {
+  margin-top: 12px;
+  padding-top: 10px;
+}
+
+#sec-eval .textarea-box {
+  min-height: 58px;
+}
+
+#sec-eval .summary {
+  margin-top: 8px;
+  padding-top: 8px;
+}
+
+.section > .card + .card, .analysis-grid + div { margin-top:20px; }
+.card .actions { margin:14px 0; }
+.card-title .btn-outline, .card-title .btn-primary { font-family:var(--sans); }
+.filter-select { width:205px; }
+.card summary { cursor:pointer; color:var(--celadon); }
+.card code { font:13px var(--sans); }
+.card td, .log, .archive p { overflow-wrap:anywhere; }
+.archive td { padding:18px 24px; background:var(--celadon-soft); }
+.archive button, .legend, .chapter-row:last-of-type + button { margin-top:16px; }
+.review-form { grid-template-columns:120px 150px minmax(0,1fr); }
+.review-form .input-box, .review-form textarea { display:block; margin-top:5px; }
+.summary .actions { margin:0; }
+.score-track::before,.score-track::after { content:none; }
+.score-number small { font-size:11px; color:var(--muted); }
+.weight-bar { display:grid; grid-template-columns:1fr 3fr 1fr; }
+.weight-seg { font-variant-numeric:tabular-nums; }
+#courseDates th:nth-child(4) { width:108px; }
+#courseDates th:nth-child(6) { width:152px; }
+#courseDates input { padding:6px; font-size:13px; }
+#courseDates .med-input { width:72px; text-align:center; }
+#quotaForm .quota-input { width:90px; margin-inline:8px; }
+.volumes { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:14px; margin:18px 0; }
+.volumes label { font-size:13px; }
+#quotaForm .volumes input { display:block; width:100%; margin:7px 0 0; }
+.experiments { display:grid; grid-template-columns:1fr 1fr; gap:24px; color:var(--ink-2); line-height:1.9; }
+.experiments strong { color:var(--celadon); }
+.rule-banner {
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  background: var(--bronze-soft);
+  border-left: 2.5px solid var(--bronze);
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.75;
+}
+.rule-banner.celadon {
+  background: var(--celadon-soft);
+  border-left-color: var(--celadon);
+}
+.rule-banner strong { color: var(--ink); font-weight: 600; }
+.dim-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.dim-item {
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--ink-2);
+}
+.dim-item strong {
+  color: var(--ink);
+  font-weight: 600;
+  margin-right: 6px;
+}
+.reflection-box {
+  padding: 11px 14px;
+  margin: 10px 0 12px;
+  background: var(--paper-bg);
+  border-left: 2px solid var(--celadon);
+  font-family: var(--song);
+  font-size: 13.5px;
+  color: var(--ink-2);
+  line-height: 1.8;
+}
+.med-config-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  background: var(--paper-bg);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+@media(max-width:1050px){.volumes {grid-template-columns:repeat(3,1fr)}.dim-grid{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
 <div class="layout">
-  <!-- 左侧宣纸书院导航 -->
+
   <aside class="sidebar">
     <div>
       <div class="side-brand">
         <span class="academy-seal">书院</span>
         <div>
           <h1>道安书院工作台</h1>
-          <p>浅色新中式 · 教研与治理后台</p>
+          <p>教研有据 · 治学有方</p>
         </div>
       </div>
 
-      <nav class="side-nav">
-        <div class="nav-group-title">教学与双师</div>
-        <button class="nav-btn active" data-sec="analytics" onclick="openSec('analytics')">
-          <span>循证数据中枢</span><span class="nav-badge">3 盲区</span>
-        </button>
-        <button class="nav-btn" data-sec="eval" onclick="openSec('eval')">
-          <span>双师评价工作台</span><span class="nav-badge">3 待评</span>
-        </button>
-        <button class="nav-btn" data-sec="curriculum" onclick="openSec('curriculum')">
-          <span>六卷编排与发布</span>
-        </button>
-        <button class="nav-btn" data-sec="rules" onclick="openSec('rules')">
-          <span>三重留白规则</span>
-        </button>
-        <button class="nav-btn" data-sec="classes" onclick="openSec('classes')">
-          <span>班级与分组</span>
-        </button>
-        <button class="nav-btn" data-sec="cert" onclick="openSec('cert')">
-          <span>补训与摘箍认证</span><span class="nav-badge">2</span>
-        </button>
-
-        <div class="nav-group-title">平台治理</div>
-        <button class="nav-btn" data-sec="admin-tools" onclick="openSec('admin-tools')">
-          <span>内容与工具接入</span>
-        </button>
-        <button class="nav-btn" data-sec="admin-ops" onclick="openSec('admin-ops')">
-          <span>系统任务与留痕</span><span class="nav-badge">1 失败</span>
-        </button>
+      <nav class="side-nav" aria-label="书院工作台模块">
+        <div class="nav-group-title">教学管理 / 六项</div>
+        <button class="nav-btn" data-sec="classes" onclick="openSec('classes')"><span>课程与班级总览</span></button>
+        <button class="nav-btn" data-sec="curriculum" onclick="openSec('curriculum')"><span>六章配置与解锁控制</span></button>
+        <button class="nav-btn" data-sec="rules" onclick="openSec('rules')"><span>个人任务与教学包检查</span></button>
+        <button class="nav-btn" data-sec="eval" onclick="openSec('eval')"><span>三主体评阅工作台</span><span class="nav-badge tabular">2 待评</span></button>
+        <button class="nav-btn" data-sec="analytics" onclick="openSec('analytics')"><span>学情分析与薄弱点诊断</span></button>
+        <button class="nav-btn" data-sec="cert" onclick="openSec('cert')"><span>成果归档与摘箍自动认证</span></button>
+        <div class="nav-group-title">平台治理 / 二项</div>
+        <button class="nav-btn" data-sec="admin-tools" onclick="openSec('admin-tools')"><span>DeepSeek 网关与配额策略</span></button>
+        <button class="nav-btn" data-sec="admin-ops" onclick="openSec('admin-ops')"><span>国标典籍与影神图资源治理</span></button>
       </nav>
     </div>
 
@@ -269,577 +1551,1011 @@
     </div>
   </aside>
 
-  <!-- 右侧工作区 -->
+
   <div class="workspace">
     <header class="topbar">
       <div class="ctx-left">
-        <select class="class-select" aria-label="选择班级">
-          <option>2026秋 · 交通工程 2023 级 01 班（42 人 / 7 组）</option>
-          <option>2026秋 · 交通安全审计实务试点班（28 人 / 5 组）</option>
+        <select id="classSelect" class="class-select" aria-label="选择班级" onchange="setClass(this.value)">
+          <option value="c1">2026 秋 · 交通工程 01 班 · 42 人</option>
+          <option value="trial">2026 秋 · 试跑班（未配正式量表）· 18 人</option>
         </select>
-        <span class="pill jade">教学版 v1.2</span>
       </div>
       <div class="ctx-right">
-        <span id="roleScopeTag" style="font-size:12px;color:var(--muted);">陈明远 · 仅访问所授班级</span>
+        <span id="roleScopeTag" style="font-size:12px;color:var(--muted);">陈明远 · 所授班级</span>
         <div class="role-pills">
           <button class="role-pill active" data-role="teacher" onclick="setRole('teacher')">任课教师</button>
-          <button class="role-pill" data-role="dual" onclick="setRole('dual')">双师专家</button>
+          <button class="role-pill" data-role="dual" onclick="setRole('dual')">校外双师</button>
           <button class="role-pill" data-role="admin" onclick="setRole('admin')">平台管理员</button>
         </div>
       </div>
     </header>
 
     <main class="content">
-      <!-- 1. 循证数据中枢 JS-05 -->
-      <section id="sec-analytics" class="section active"></section>
 
-      <!-- 2. 双师评价工作台 JS-04 -->
+      <section id="sec-analytics" class="section"></section>
+
+
       <section id="sec-eval" class="section"></section>
 
-      <!-- 3. 六卷编排与发布 JS-02 -->
+
       <section id="sec-curriculum" class="section"></section>
 
-      <!-- 4. 三重留白与任务配置 JS-03 -->
+
       <section id="sec-rules" class="section"></section>
 
-      <!-- 5. 班级、分组与双师 JS-01 -->
-      <section id="sec-classes" class="section"></section>
 
-      <!-- 6. 补训与摘箍认证 JS-06 -->
+      <section id="sec-classes" class="section active"></section>
+
+
       <section id="sec-cert" class="section"></section>
 
-      <!-- 7. 内容与工具接入 GL-01 -->
+
       <section id="sec-admin-tools" class="section"></section>
 
-      <!-- 8. 系统任务与操作留痕 GL-02 -->
+
       <section id="sec-admin-ops" class="section"></section>
     </main>
   </div>
 </div>
 
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="data.js"></script>
 <script>
-const D = window.DAOAN_DATA;
-const T = D.teacher;
+const D = window.DAOAN_DATA,
+  T = D.teacher;
 
-const tState = {
-  sec: 'analytics',
-  role: 'teacher',
-  selectedEvalId: 'EV-301',
-  bindPendingGameAsRequired: false,
-  publishVersion: 1.2,
-  dualComment: '工作单证据链清晰，准确引用了 GB/T 39901 第 4.2 条；建议在价值层补充面向公众的智驾安全科普对策。',
-  dualScoreInput: 87
+const classProfiles = {
+  c1: {
+    id: 'c1',
+    name: D.course.className,
+    shortName: '交通工程 01 班',
+    term: D.course.term,
+    rubricConfigured: true,
+    rubricNote: '演示量表预览 · 正式分档与权重待客户量表接入',
+    radar: [84.2, 79.5, 89.1, null]
+  },
+  trial: {
+    id: 'trial',
+    name: '交通工程 2026 试跑班',
+    shortName: '2026 试跑班',
+    term: D.course.term,
+    rubricConfigured: false,
+    rubricNote: '未配置正式评分量表 · 保持待配置，不补算正式总分',
+    radar: [null, null, null, null]
+  }
 };
 
-function notify(msg) {
+const radarDims = [
+  { name: '专业知识', x: 220, y: 32, sy: 58, focus: '准确理解并运用交通安全概念、指标与现行规范条文' },
+  { name: '创新思维', x: 390, y: 209, sy: 237, focus: '独立辨析风险边界、多角度推演并提出改进方案' },
+  { name: '职业素养', x: 220, y: 394, sy: 420, focus: '坚守零死亡安全伦理、如实披露局限与规范使用 AI' },
+  { name: '工程决策', x: 50, y: 209, sy: 237, focus: '将分析转化为可行方案，用证据支撑取舍与审计裁决理由' }
+];
+
+function radarSVG(values) {
+  const cx = 220, cy = 220, r = 128;
+  const diamond = ratio => `${cx},${cy - r * ratio} ${cx + r * ratio},${cy} ${cx},${cy + r * ratio} ${cx - r * ratio},${cy}`;
+  const dirs = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+  const coords = values.map((v, i) => v == null ? null : [cx + dirs[i][0] * r * (v / 100), cy + dirs[i][1] * r * (v / 100)]);
+  const scoredCoords = coords.filter(Boolean);
+
+  let shapeSvg = '';
+  if (scoredCoords.length === 4) {
+    const pts = coords.map(([x, y]) => `${x},${y}`).join(' ');
+    shapeSvg = `<polygon points="${pts}" fill="url(#radar-fill)" stroke="#2d5c4e" stroke-width="2" stroke-linejoin="round"/>`;
+  } else if (scoredCoords.length >= 2) {
+    const polyPts = [...scoredCoords, [cx, cy]].map(([x, y]) => `${x},${y}`).join(' ');
+    const linePts = scoredCoords.map(([x, y]) => `${x},${y}`).join(' ');
+    const pendingX = cx - r * 0.52, pendingY = cy;
+    shapeSvg = `<polygon points="${polyPts}" fill="url(#radar-fill)" stroke="none"/>
+      <polyline points="${linePts}" fill="none" stroke="#2d5c4e" stroke-width="2" stroke-linejoin="round"/>
+      <line x1="${coords[0][0]}" y1="${coords[0][1]}" x2="${pendingX}" y2="${pendingY}" stroke="#8e6c3a" stroke-dasharray="4 4" stroke-opacity=".55"/>
+      <line x1="${coords[2][0]}" y1="${coords[2][1]}" x2="${pendingX}" y2="${pendingY}" stroke="#8e6c3a" stroke-dasharray="4 4" stroke-opacity=".55"/>
+      <circle cx="${pendingX}" cy="${pendingY}" r="5" fill="#fbf8f1" stroke="#8e6c3a" stroke-width="1.5" stroke-dasharray="2 2"/>`;
+  } else {
+    shapeSvg = `<rect x="128" y="198" width="184" height="44" fill="#fbf8f1" fill-opacity=".92" stroke="#8e6c3a" stroke-dasharray="3 3" stroke-opacity=".6"/>
+      <text x="220" y="218" text-anchor="middle" font-size="13" fill="#8e6c3a" font-weight="600">试跑班量表待配置</text>
+      <text x="220" y="234" text-anchor="middle" font-size="11" fill="#867b6e">四维能力映射核定前不补算分值</text>`;
+  }
+
+  const markers = coords.map((pt, i) => {
+    if (!pt) return '';
+    const [x, y] = pt;
+    return `<path d="M${x} ${y - 4}l4 4-4 4-4-4Z" fill="${i === 1 ? '#a83226' : '#8e6c3a'}" stroke="#fbf8f1"/>`;
+  }).join('');
+
+  const descText = radarDims.map((d, i) => `${d.name}${values[i] == null ? '待配置' : values[i]}`).join('，');
+  const labels = radarDims.map((d, i) => {
+    const v = values[i];
+    return `<text x="${d.x}" y="${d.y}" text-anchor="middle" class="dimension">${d.name}</text>
+      <text x="${d.x}" y="${d.sy}" text-anchor="middle" class="score ${v == null ? 'pending' : ''}">${v == null ? '待配置' : v.toFixed(1)}</text>`;
+  }).join('');
+
+  return `<svg class="radar" viewBox="0 0 440 440" role="img" aria-labelledby="radar-title radar-desc">
+    <title id="radar-title">班级四维能力星盘</title>
+    <desc id="radar-desc">${descText}；古铜虚线为 80 分刻度。</desc>
+    <defs>
+      <radialGradient id="wash"><stop stop-color="#2d5c4e" stop-opacity=".13"/><stop offset="1" stop-color="#2d5c4e" stop-opacity="0"/></radialGradient>
+      <linearGradient id="radar-fill" x2="1" y2="1"><stop stop-color="#2d5c4e" stop-opacity=".12"/><stop offset="1" stop-color="#2d5c4e" stop-opacity=".32"/></linearGradient>
+    </defs>
+    <circle cx="220" cy="220" r="159" fill="url(#wash)"/>
+    <circle cx="220" cy="220" r="148" stroke="#8e6c3a" stroke-opacity=".32" fill="none"/>
+    <circle cx="220" cy="220" r="141" stroke="#8e6c3a" stroke-opacity=".18" fill="none"/>
+    ${Array.from({ length: 48 }, (_, i) => {
+      const a = i * Math.PI / 24;
+      return `<line x1="${220 + Math.sin(a) * 143}" y1="${220 - Math.cos(a) * 143}" x2="${220 + Math.sin(a) * (i % 4 === 0 ? 151 : 147)}" y2="${220 - Math.cos(a) * (i % 4 === 0 ? 151 : 147)}" stroke="#8e6c3a" stroke-opacity=".4"/>`;
+    }).join('')}
+    ${[.25, .5, .75, 1].map(v => `<polygon points="${diamond(v)}" fill="none" stroke="#1f1a16" stroke-opacity=".14"/>`).join('')}
+    <path d="M220 92V348 M92 220H348 M129 129L311 311 M129 311L311 129" fill="none" stroke="#1f1a16" stroke-opacity=".1"/>
+    <polygon points="${diamond(.8)}" fill="none" stroke="#8e6c3a" stroke-dasharray="4 5" stroke-opacity=".65"/>
+    ${shapeSvg}
+    ${markers}
+    <circle cx="220" cy="220" r="3" fill="#8e6c3a"/>
+    ${labels}
+    <text x="227" y="190" font-size="10" fill="#867b6e">25</text>
+    <text x="227" y="157" font-size="10" fill="#867b6e">50</text>
+    <text x="227" y="125" font-size="10" fill="#867b6e">75</text>
+  </svg>`;
+}
+
+// 仅提取本页需要的安全共享字段。教学演示状态保存在本地会话，不写回共享数据。
+const roles = { teacher: '陈明远 · 任课教师', dual: '林致远 · 校外双师', admin: '平台管理员' };
+const state = {
+  sec: 'classes',
+  role: 'teacher',
+  classId: 'c1',
+  classView: 'overview',
+  accountFilter: 'all',
+  taskChapter: 0,
+  certFilter: 'all',
+  selected: 0,
+  filter: 'all',
+  resources: 'standards',
+  archive: null,
+  version: 2,
+  drafts: {},
+  notes: [],
+  logs: [],
+  globalQuota: 72,
+  chapterQuotas: D.chapters.map(() => 12)
+};
+
+const chapters = [
+  {
+    record: '个人领取一国，译云检索、归一口径、对照教学包独立完成散云拼图并补中国数据',
+    node: '打坐（禁字诀）无 AI 环节 · 300 秒独立回答趋势、成因与预判',
+    requiredMeditations: 1,
+    file: '全球道路安全分析报告',
+    quiz: '',
+    pkgVersion: 'pkg-ch1-v2.1-demo',
+    pkgMaterials: '个人国家池（6 国可重复抽取）+ 多国对照散云教学包',
+    pkgStatus: 'demo',
+    pkgGap: '已载入演示包 · 待客户补齐真实多国官方统计与人口分母包'
+  },
+  {
+    record: '个人查阅四类线索卡，完成五方视角兼听拼图、独立判断与分析矩阵',
+    node: '独立判断无 AI 环节（默认 0 个必做打坐点，可按班调整）',
+    requiredMeditations: 0,
+    file: '对策演示文稿与讲解',
+    quiz: '',
+    pkgVersion: 'pkg-ch2-v2.1',
+    pkgMaterials: '四类多方陈述线索卡与个人独立证据标注模板',
+    pkgStatus: 'gap',
+    pkgGap: '待客户补齐完整四类线索卡文本与音轨素材'
+  },
+  {
+    record: '个人核验车企宣传样本与实测材料，追问依据、边界与来源',
+    node: '宣传辨析打坐（禁字诀）无 AI 环节（切页进法器同样封禁）',
+    requiredMeditations: 1,
+    file: '技术边界思维导图',
+    quiz: 'ADAS 前置小测',
+    pkgVersion: 'pkg-ch3-v2.1-demo',
+    pkgMaterials: '个人车企宣传样本包 + ODD 实测对照与 ADAS 前测题库',
+    pkgStatus: 'demo',
+    pkgGap: '已载入演示样题 · 正式车企样本包与 ODD 实测数据待客户补齐'
+  },
+  {
+    record: '个人领取交叉口图纸，独立完成四诊并关联隐患、知识点与条款',
+    node: '交叉口诊断打坐（禁字诀）无 AI 环节',
+    requiredMeditations: 1,
+    file: '整改建议方案报告',
+    quiz: '规范前测',
+    pkgVersion: 'pkg-ch4-v2.1',
+    pkgMaterials: '交叉口 CAD 图纸池（允许同班多人领同图）+ 规范前测题库',
+    pkgStatus: 'gap',
+    pkgGap: '待客户补齐正式交叉口图纸包与完整规范前测题库'
+  },
+  {
+    record: '独立预判、个人核验 21 张原表口径、制图与跨表同比分析',
+    node: '独立预判无 AI 环节（默认 0 个必做打坐点，可按班增设）',
+    requiredMeditations: 0,
+    file: '统计图表与跨表分析报告',
+    quiz: '',
+    pkgVersion: 'pkg-ch5-v2.1',
+    pkgMaterials: '21 张交通事故统计原表教学包与口径说明',
+    pkgStatus: 'gap',
+    pkgGap: '待客户补齐 21 张真实交通事故统计原表数据集'
+  },
+  {
+    record: '独立审计令、首判、个人依次查验四色材料、查条款、听证与四档裁决',
+    node: '审计令与独立结语打坐（禁字诀）无 AI 环节；另含 30 秒肃穆时刻（不计入打坐点数）',
+    requiredMeditations: 1,
+    file: '华村立交终局审计报告',
+    quiz: '',
+    pkgVersion: 'pkg-ch6-v2.1',
+    pkgMaterials: '华村立交四色个人取证材料包、平面图纸与现行条款库',
+    pkgStatus: 'gap',
+    pkgGap: '待客户补齐华村立交完整四色取证包与听证素材'
+  }
+].map((item, i) => {
+  const { vol, title, deadline } = D.chapters[i];
+  return { ...item, id: i + 1, vol, title, deadline, checkedAt: null };
+});
+
+const ch1Countries = ['瑞典 · Vision Zero', '日本 · 零亡社区', '德国 · 宽容路侧', '英国 · 城乡分层', '美国 · 州际高速', '澳大利亚 · 安全系统'];
+const ch3Samples = ['样本 #C07 · 暴雨夜锥桶', '样本 #C04 · 隧道口明暗', '样本 #C09 · 弯道静止车', '样本 #C12 · 夜间横穿行人'];
+const ch4Drawings = ['图纸 #D14 · 畸形五岔口', '图纸 #D08 · 校园信号口', '图纸 #D19 · 匝道衔接口'];
+
+function sampleForStudent(done, idx) {
+  const curIdx = Math.min(Math.max(done - 1, 0), chapters.length - 1);
+  if (curIdx === 0) return ch1Countries[idx % ch1Countries.length];
+  if (curIdx === 1) return '四类线索包 #' + String((idx % 4) + 1).padStart(2, '0');
+  if (curIdx === 2) return ch3Samples[idx % ch3Samples.length];
+  if (curIdx === 3) return ch4Drawings[idx % ch4Drawings.length];
+  if (curIdx === 4) return '21 表原表切片 #' + String((idx % 6) + 1).padStart(2, '0');
+  return '华村立交四色取证包 · 个人令';
+}
+
+const rosters = {
+  c1: Array.from({ length: D.course.studentCount }, (_, i) => {
+    const s = T.students[i];
+    const done = s ? parseInt(s.progress, 10) : (i < 8 ? 5 : i < 17 ? 4 : i < 32 ? 3 : 2);
+    const medByChapter = [
+      done >= 1 ? 1 : 0,
+      done >= 2 ? (i % 3 === 0 ? 1 : 0) : 0,
+      done >= 3 ? (s?.name === '周牧野' ? 0 : 1) : 0,
+      done >= 4 ? 1 : 0,
+      done >= 5 ? (i % 4 === 0 ? 1 : 0) : 0,
+      done >= 6 ? (s?.name === '顾长风' ? 0 : 1) : 0
+    ];
+    return {
+      name: s?.name ?? `演示学员 ${String(i + 1).padStart(2, '0')}`,
+      no: s?.no ?? `20230805${String(i + 1).padStart(2, '0')}`,
+      done,
+      medByChapter,
+      account: '',
+      pass: '',
+      issued: false,
+      disabled: false,
+      resets: 0
+    };
+  }),
+  trial: Array.from({ length: 18 }, (_, i) => {
+    const names = ['陈思远', '林见青', '苏明澈'];
+    const done = i < 2 ? 2 : i < 10 ? 1 : 0;
+    return {
+      name: names[i] ?? `试跑学员 ${String(i + 1).padStart(2, '0')}`,
+      no: `20260901${String(i + 1).padStart(2, '0')}`,
+      done,
+      medByChapter: [done >= 1 ? 1 : 0, 0, 0, 0, 0, 0],
+      account: i < 3 ? `DA26-TR${String(i + 1).padStart(2, '0')}` : '',
+      pass: i < 3 ? '示例-trial0' + (i + 1) : '',
+      issued: i < 3,
+      disabled: false,
+      resets: 0
+    };
+  })
+};
+
+const queues = {
+  c1: T.evalQueue.map(({ student, chapter, version, submittedAt, selfScore, dualTeacherA, dualTeacherB, aiScore }) => ({
+    student,
+    chapter,
+    chapterIdx: 2,
+    version,
+    submittedAt,
+    rubricConfigured: true,
+    selfLocked: true,
+    selfScore,
+    selfReflection: {
+      陆青川: '已独立对照国标条文核验暴雨夜锥桶工况，反思了自身最初混淆宣传口径与实测边界的问题。',
+      温书瑶: '对比三款车型用户手册免责小字，梳理了传感盲区与驾驶人接管责任链。',
+      周牧野: '已完成宣传辨析初稿，认识到样本参数与一手来源标注仍需加强。'
+    }[student],
+    dualTeacherA,
+    dualTeacherB,
+    aiScore,
+    timeout: student === '温书瑶' && aiScore == null,
+    queued: false,
+    record: {
+      陆青川: '已独立核对暴雨夜锥桶工况，标明规范出处和视觉衰减边界。',
+      温书瑶: '个人对比三款车型的手册条款，列出感知限制和宣传差异。',
+      周牧野: '已提交个人宣传辨析，样本参数核算与来源说明仍有不足。'
+    }[student]
+  })),
+  trial: [
+    {
+      student: '陈思远',
+      chapter: '卷一 · 五洲观澜',
+      chapterIdx: 0,
+      version: '提交快照 v1',
+      submittedAt: '2026-12-11 19:20',
+      rubricConfigured: false,
+      selfLocked: true,
+      selfScore: null,
+      selfReflection: '已完成瑞典口径换算与 300 秒打坐（禁字诀）无 AI 静思，认识到仅看死亡绝对数会误判各国真实安全水平。',
+      dualTeacherA: null,
+      dualTeacherB: null,
+      aiScore: null,
+      timeout: false,
+      queued: false,
+      record: '个人领取瑞典演示包，完成译云核对、古天平分母归一、300 秒打坐静思与个人散云拼图。'
+    },
+    {
+      student: '林见青',
+      chapter: '卷二 · 守望归途',
+      chapterIdx: 1,
+      version: '提交快照 v1',
+      submittedAt: '2026-12-12 09:45',
+      rubricConfigured: false,
+      selfLocked: true,
+      selfReflection: '独立梳理四类线索卡后，用现场制动痕迹校准了冲突口述证词，并提交了对策演示文稿。',
+      dualTeacherA: null,
+      dualTeacherB: null,
+      aiScore: null,
+      timeout: false,
+      queued: false,
+      record: '个人查阅四类线索卡并独立完成五方视角分析矩阵与对策讲解稿。'
+    }
+  ]
+};
+
+// 确保卷三评阅队列中的学生在 01 班名册中至少完成 3 卷
+rosters.c1.forEach(s => {
+  if (queues.c1.some(e => e.student === s.name)) {
+    s.done = Math.max(3, s.done);
+  }
+});
+
+const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pill = (text, color = 'ink') => `<span class="pill ${color}">${esc(text)}</span>`;
+const currentClass = () => classProfiles[state.classId];
+const currentRoster = () => rosters[state.classId];
+const currentQueue = () => queues[state.classId];
+const head = (sub, actions = '') => `<div class="sec-head"><div><div class="eyebrow">道安书院 · ${state.sec.startsWith('admin') ? '平台治理' : '教学管理'} · ${esc(currentClass().shortName)}</div>
+  <h2>${document.querySelector('.nav-btn.active span').textContent}</h2><div class="sec-sub">${sub}</div></div>${actions}</div>`;
+const card = (title, body, extra = '') => `<div class="card"><div class="card-title"><span>${title}</span>${extra}</div>${body}</div>`;
+const table = (heads, rows) => `<table><thead><tr>${heads.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>`;
+const button = (label, fn, primary = false, disabled = false) => `<button type="button" class="btn-${primary ? 'primary' : 'outline'}" onclick="${fn}" ${disabled ? 'disabled' : ''}>${label}</button>`;
+const tabs = (key, items) => `<div class="tabs">${items.map(([id, label]) => `<button type="button" class="sub-tab ${state[key] === id ? 'active' : ''}" aria-pressed="${state[key] === id}" onclick="state.${key}='${id}';renderAll()">${label}</button>`).join('')}</div>`;
+const isTeacher = () => state.role === 'teacher';
+const totalRequiredMeditations = () => chapters.reduce((sum, c) => sum + c.requiredMeditations, 0);
+const completedMeditationsFor = s => chapters.reduce((sum, c, idx) => sum + Math.min(c.requiredMeditations, s.medByChapter[idx] || 0), 0);
+const certified = s => s.done >= chapters.length && completedMeditationsFor(s) >= totalRequiredMeditations();
+const pendingCount = () => currentQueue().filter(e => evaluation(e).total == null).length;
+const time = () => new Date().toLocaleTimeString('zh-CN', { hour12: false });
+
+function notify(message) {
   const el = document.getElementById('toast');
-  el.textContent = msg;
+  el.textContent = message;
   el.classList.add('show');
   clearTimeout(window._nt);
-  window._nt = setTimeout(() => el.classList.remove('show'), 3600);
+  window._nt = setTimeout(() => el.classList.remove('show'), 3200);
 }
-
+function audit(action, detail) {
+  state.logs.unshift({ time: time(), actor: roles[state.role], action, detail });
+}
+function logs(items) {
+  return items.map(l => `<div class="log"><div class="muted tabular">${l.time} · ${esc(l.actor)}</div>
+    <strong>${esc(l.action)}</strong><p class="note">${esc(l.detail)}</p></div>`).join('') || '<p class="note">本次会话暂无记录。</p>';
+}
+function setClass(classId) {
+  if (!Object.hasOwn(classProfiles, classId)) return;
+  state.classId = classId;
+  state.selected = 0;
+  state.filter = 'all';
+  state.archive = null;
+  state.accountFilter = 'all';
+  state.certFilter = 'all';
+  const sel = document.getElementById('classSelect');
+  if (sel && sel.value !== classId) sel.value = classId;
+  renderAll();
+  window.scrollTo(0, 0);
+  notify('已切换至 ' + currentClass().shortName + '（班级数据严格隔离）。');
+}
 function setRole(role) {
-  tState.role = role;
-  document.querySelectorAll('.role-pill').forEach(b => b.classList.toggle('active', b.dataset.role === role));
-  const map = {
-    teacher: '当前视角：任课教师（陈明远 · 仅访问所授班级）',
-    dual: '当前视角：双师评价专家（林致远 · 仅访问获分配评阅对象）',
-    admin: '当前视角：平台管理员（维护资源与工具接入 · 不默认修改已发布成绩）'
-  };
-  document.getElementById('roleScopeTag').textContent = map[role];
-  if (role === 'dual') openSec('eval');
-  else if (role === 'admin') openSec('admin-tools');
-  else openSec('analytics');
+  if (!Object.hasOwn(roles, role)) return;
+  state.role = role;
+  state.archive = null;
+  state.filter = 'all';
+  state.classView = 'overview';
+  document.querySelectorAll('.role-pill').forEach(b => {
+    b.classList.toggle('active', b.dataset.role === role);
+    b.setAttribute('aria-pressed', b.dataset.role === role);
+  });
+  document.getElementById('roleScopeTag').textContent = roles[role];
+  document.querySelector('.side-foot>div').textContent = {
+    teacher: '任课教师 · 所授班级管理',
+    dual: '校外双师 · 授权案卷评阅',
+    admin: '平台管理员 · 成绩只读治理'
+  }[role];
+  openSec(role === 'dual' ? 'eval' : role === 'admin' ? 'admin-tools' : 'classes');
 }
-
+const views = {
+  classes: renderClasses,
+  curriculum: renderCurriculum,
+  rules: renderRules,
+  eval: renderEval,
+  analytics: renderAnalytics,
+  cert: renderCert,
+  'admin-tools': renderAdminTools,
+  'admin-ops': renderAdminOps
+};
 function openSec(sec) {
-  tState.sec = sec;
-  location.hash = sec;
-  document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.sec === sec));
-  document.querySelectorAll('.section').forEach(s => s.classList.toggle('active', s.id === 'sec-' + sec));
+  if (!Object.hasOwn(views, sec)) sec = 'classes';
+  document.getElementById('toast').classList.remove('show');
+  state.sec = sec;
+  history.replaceState(null, '', '#' + sec);
+  document.querySelectorAll('.nav-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.sec === sec);
+    if (b.dataset.sec === sec) b.setAttribute('aria-current', 'page');
+    else b.removeAttribute('aria-current');
+  });
+  document.querySelectorAll('.section').forEach(s => {
+    const active = s.id === 'sec-' + sec;
+    s.classList.toggle('active', active);
+    if (!active) s.replaceChildren();
+  });
   renderAll();
+  window.scrollTo(0, 0);
 }
-
 function renderAll() {
-  renderAnalytics();
-  renderEval();
-  renderCurriculum();
-  renderRules();
-  renderClasses();
-  renderCert();
-  renderAdminTools();
-  renderAdminOps();
+  document.querySelector('.section.active').innerHTML = views[state.sec]() +
+    '<div class="section-foot"><span>道安书院 · V2.1 个人项目教研工作台</span><span>本地会话演示 · 刷新后恢复样例</span></div>';
+  const badge = document.querySelector('.nav-badge');
+  const cnt = pendingCount();
+  badge.hidden = !cnt;
+  badge.textContent = cnt + ' 待评';
+}
+function kpis(items) {
+  return `<div class="kpi-row">${items.map(([label, value, note, tone = '']) => `<div class="kpi ${tone}"><div class="kpi-label">${label}</div><div class="kpi-val tabular">${value}</div><div class="kpi-note">${note}</div></div>`).join('')}</div>`;
 }
 
-/* ===== 1. JS-05 循证数据中枢 ===== */
-function renderAnalytics() {
-  const funnel = [
-    ['卷一 · 五洲观澜', 42, 100],
-    ['卷二 · 守望归途', 40, 95],
-    ['卷三 · 智行合一', 31, 74],
-    ['卷四 · 把脉通衢', 12, 29],
-    ['卷五 · 鉴往知来', 0, 0],
-    ['卷六 · 审患护安', 0, 0]
-  ];
-  document.getElementById('sec-analytics').innerHTML = `
-    <div class="sec-head">
-      <div>
-        <h2>循证数据中枢与学情诊断</h2>
-        <div class="sec-sub">全过程伴随式数据聚合，所有诊断结论均可追溯至具体小测、工作单与独立考核样本</div>
-      </div>
-      <div style="display:flex;gap:10px;">
-        <button class="btn-outline" onclick="openSec('curriculum')">调整六卷教学节奏</button>
-        <button class="btn-primary" onclick="openSec('eval')">进入双师待评工作台（3）</button>
-      </div>
-    </div>
-
-    <div class="kpi-row">
-      <div class="kpi jade">
-        <div class="kpi-label">在修天命人 / 卷三提交率</div>
-        <div class="kpi-val tabular">31 / 42</div>
-        <div class="kpi-note">卷三提交率 73.8% · 2 组正在互评</div>
-      </div>
-      <div class="kpi gold">
-        <div class="kpi-label">待双师评阅 / AI 复核</div>
-        <div class="kpi-val tabular">3 份</div>
-        <div class="kpi-note">含 1 份 AI 评分超时（保持待评价）</div>
-      </div>
-      <div class="kpi alert">
-        <div class="kpi-label">班级共性盲区预警</div>
-        <div class="kpi-val tabular">3 项</div>
-        <div class="kpi-note">最高错项：识别视距与停车视距混淆（42.9%）</div>
-      </div>
-      <div class="kpi">
-        <div class="kpi-label">禁字诀独立考核通过率</div>
-        <div class="kpi-val tabular">88.1%</div>
-        <div class="kpi-note">1 人高 AI 依赖预警（结合独立考综合判定）</div>
-      </div>
-    </div>
-
-    <div class="grid-12">
-      <div class="card">
-        <div class="card-title">
-          <span>班级共性盲区诊断（可追溯循证依据）</span>
-          <span class="pill red">供调整下次课节奏</span>
-        </div>
-        ${T.blindSpots.map(b => `
-          <div class="blind-item">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-              <strong style="font-size:14.5px;">${b.title}</strong>
-              <span class="pill red tabular">${b.affected} 人受影响（${b.rate}）</span>
-            </div>
-            <div style="font-size:12.5px;color:var(--ink-2);margin-bottom:6px;">
-              <strong>证据来源（${b.chapter}）：</strong>${b.evidence}
-            </div>
-            <div style="font-size:12.5px;color:var(--celadon);">
-              <strong>教学调整建议：</strong>${b.advice}
-            </div>
-          </div>
-        `).join('')}
-      </div>
-
-      <div class="card">
-        <div class="card-title">
-          <span>六卷项目推进与四维能力均值</span>
-          <span class="pill jade">常规闭环 v1.2</span>
-        </div>
-        <div style="display:flex;flex-direction:column;gap:11px;margin-bottom:20px;">
-          ${funnel.map(([name, cnt, pct]) => `
-            <div>
-              <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px;">
-                <span>${name}</span>
-                <span class="tabular" style="color:var(--ink-2);">${cnt} / 42 人（${pct}%）</span>
-              </div>
-              <div style="height:7px;background:rgba(31,26,22,0.08);">
-                <div style="width:${pct}%;height:100%;background:${pct>70?'var(--celadon)':'var(--bronze)'};"></div>
-              </div>
-            </div>
-          `).join('')}
-        </div>
-        <div style="border-top:1px solid var(--line);padding-top:14px;">
-          <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">班级四维能力分布</div>
-          <svg viewBox="0 0 340 206" style="width:100%;max-width:300px;display:block;margin:0 auto;">
-            <polygon points="170,32 238,100 170,168 102,100" fill="none" stroke="rgba(31,26,22,0.14)"/>
-            <polygon points="170,66 204,100 170,134 136,100" fill="none" stroke="rgba(31,26,22,0.1)"/>
-            <line x1="170" y1="32" x2="170" y2="168" stroke="rgba(31,26,22,0.1)"/>
-            <line x1="102" y1="100" x2="238" y2="100" stroke="rgba(31,26,22,0.1)"/>
-            <polygon points="170,43 224,100 170,160 113,100" fill="rgba(45,92,78,0.16)" stroke="#2d5c4e" stroke-width="1.8"/>
-            <text x="170" y="20" text-anchor="middle" fill="#1f1a16" font-size="12">专业知识 84.2</text>
-            <text x="248" y="104" text-anchor="start" fill="#1f1a16" font-size="12">创新思维 79.5</text>
-            <text x="170" y="188" text-anchor="middle" fill="#1f1a16" font-size="12">职业素养 89.1</text>
-            <text x="92" y="104" text-anchor="end" fill="#1f1a16" font-size="12">团队协作 83.6</text>
-          </svg>
-        </div>
-      </div>
+function showAccounts() {
+  state.classView = 'accounts';
+  openSec('classes');
+}
+function renderClasses() {
+  const cls = currentClass();
+  const roster = currentRoster();
+  const heading = head(`${D.course.name} · ${cls.rubricNote}`, button('进入评阅工作台', "openSec('eval')", true)) +
+    tabs('classView', [['overview', '教学概览'], ['accounts', '班级名单与独立课程账号']]);
+  if (state.classView === 'accounts') return heading + accounts();
+  const counts = chapters.map((_, i) => roster.filter(s => s.done > i).length);
+  const focusIdx = state.classId === 'trial' ? 0 : 2;
+  const reqMed = totalRequiredMeditations();
+  return heading + kpis([
+    ['本班在修学生', `${roster.length} 人`, `${cls.shortName} · 全程个人项目`, 'jade'],
+    [`${chapters[focusIdx].vol}已提交`, `${counts[focusIdx]} / ${roster.length}`, '每人独立提交完整成果'],
+    ['异步待评价', `${pendingCount()} 份`, cls.rubricConfigured ? '缺项保持待评 · 不锁关' : '试跑班未配量表 · 不补算总分', 'gold'],
+    ['必做打坐点配置', `${reqMed} 点`, '按六卷动态配置 · 单卷可为 0']
+  ]) + `<div class="grid-12">${card('六卷修习 · 个人成果提交进度', chapters.map((c, i) => `
+    <div class="chapter-row"><span class="chapter-index">${c.vol} · ${c.title}</span>
+    <div class="track"><i style="width:${roster.length ? (counts[i] / roster.length * 100) : 0}%"></i></div>
+    <span class="tabular muted">${counts[i]} / ${roster.length} 人</span></div>`).join('') +
+    button('配置六章与打坐点', "openSec('curriculum')"))}
+    ${card('本周教研案头', `<p class="narrative">六关全程采用个人项目机制：个人领题、独立取证、独立交卷，不设同伴交换或等待他人。完成必做操作与规定打坐（禁字诀）无 AI 节点并提交即可解锁下一章。</p>
+      <div class="log">${chapters[focusIdx].vol} · ${chapters[focusIdx].title}<p class="muted">${chapters[focusIdx].deadline} 截止 · 任课教师陈明远 / 校外双师林致远</p></div>
+      <div class="log">独立课程账号 · 已发放 ${roster.filter(s => s.issued).length} / ${roster.length} 人
+        <div class="actions">${button('班级与独立账号', 'showAccounts()')} ${button('个人任务与教学包检查', "openSec('rules')")}</div></div>
+      <div class="log">四维能力星盘 · 共性盲区循证追踪<div class="actions">${button('查阅学情诊断', "openSec('analytics')")}</div></div>`)}
     </div>`;
 }
-
-/* ===== 2. JS-04 双师评价工作台 ===== */
-function renderEval() {
-  const cur = T.evalQueue.find(e => e.id === tState.selectedEvalId) || T.evalQueue[0];
-  const calcReady = cur.selfScore != null && cur.peerScore != null && cur.aiScore != null && cur.dualTeacherA != null && cur.dualTeacherB != null;
-  const dualAvg = cur.dualTeacherA != null && cur.dualTeacherB != null ? (cur.dualTeacherA + cur.dualTeacherB) / 2 : null;
-  const total = calcReady ? (cur.selfScore*0.2 + cur.peerScore*0.1 + dualAvg*0.6 + cur.aiScore*0.1).toFixed(1) : null;
-
-  document.getElementById('sec-eval').innerHTML = `
-    <div class="sec-head">
-      <div>
-        <h2>多主体与双师评价工作台</h2>
-        <div class="sec-sub">权重口径：自评 20% + 同伴互评 10% + 双师评价 60% + AI 评分 10%（必需评价未到齐保持「待评价」，绝不按零分结算）</div>
-      </div>
-      <span class="pill gold">生效量表：道路安全审计量表 v1.2</span>
+function accounts() {
+  const cls = currentClass();
+  const roster = currentRoster();
+  if (!isTeacher()) return card('班级名单与独立课程账号', '<p class="note">独立课程账号、口令重置与启用状态仅由任课教师在所授班级内管理。</p>');
+  const filtered = roster.filter(s =>
+    state.accountFilter === 'all' ? true :
+    state.accountFilter === 'issued' ? s.issued :
+    !s.issued
+  );
+  const generated = filtered.filter(s => s.account).length;
+  const issued = filtered.filter(s => s.issued).length;
+  return card('班级名单与独立课程账号发放', `
+    <p class="note">采用独立课程账号体系（不依赖校内统一认证 CAS/OAuth2），按班级与学生严格隔离。本地会话演示中口令仅作分发模拟，刷新后恢复样例。</p>
+    <div class="actions">
+      <select class="class-select filter-select" aria-label="按账号状态筛选" onchange="state.accountFilter=this.value;renderAll()">
+        <option value="all" ${state.accountFilter === 'all' ? 'selected' : ''}>全班学生 · ${roster.length} 人</option>
+        <option value="issued" ${state.accountFilter === 'issued' ? 'selected' : ''}>已发放账号 · ${roster.filter(s => s.issued).length} 人</option>
+        <option value="pending" ${state.accountFilter === 'pending' ? 'selected' : ''}>待生成或待发放 · ${roster.filter(s => !s.issued).length} 人</option>
+      </select>
+      ${button('批量生成账号', 'batchAccounts(false)', false, generated === filtered.length)}
+      ${button('批量发放账号', 'batchAccounts(true)', true, issued === generated || generated === 0)}
+      <span class="muted tabular">当前视图：已生成 ${generated} · 已发放 ${issued} / ${filtered.length}</span>
     </div>
+    ${table(['学生 / 学号', '所属班级', '独立课程账号', '账号状态', '演示初始口令', '操作'], filtered.map(s => {
+      const i = roster.indexOf(s);
+      const statusText = s.disabled ? '已停用' : s.issued ? '已发放' : s.account ? '待发放' : '待生成';
+      const statusTone = s.disabled ? 'red' : s.issued ? 'jade' : 'ink';
+      return `<tr>
+        <td><strong>${esc(s.name)}</strong><div class="muted tabular">${esc(s.no)}</div></td>
+        <td>${esc(cls.shortName)}</td>
+        <td class="tabular">${s.account || '待生成'}</td>
+        <td>${pill(statusText, statusTone)}</td>
+        <td>${s.pass ? `<details><summary>查看口令</summary><code>${esc(s.pass)}</code></details>` : '—'}</td>
+        <td><div class="actions" style="margin:0;gap:6px">${button('重置口令', `resetPass(${i})`, false, !s.account)}${button(s.disabled ? '启用' : '停用', `toggleAccount(${i})`, false, !s.account)}</div>${s.resets ? `<div class="muted">已重置 ${s.resets} 次</div>` : ''}</td>
+      </tr>`;
+    }).join(''))}`);
+}
+function demoPass() {
+  return '示例-' + crypto.getRandomValues(new Uint32Array(1))[0].toString(36);
+}
+function batchAccounts(issue) {
+  if (!isTeacher()) return;
+  const roster = currentRoster();
+  const prefix = state.classId === 'trial' ? 'DA26-TR' : 'DA26-';
+  let count = 0;
+  roster.forEach((s, i) => {
+    const match = state.accountFilter === 'all' || (state.accountFilter === 'issued' ? s.issued : !s.issued);
+    if (!match) return;
+    if (issue && s.account && !s.issued) s.issued = true;
+    else if (!issue && !s.account) {
+      s.account = prefix + String(i + 1).padStart(3, '0');
+      s.pass = demoPass();
+    } else return;
+    count++;
+  });
+  if (!count) return;
+  const message = `${currentClass().shortName}已${issue ? '模拟发放' : '批量生成'} ${count} 个独立课程账号`;
+  audit('独立课程账号管理', message);
+  renderAll();
+  notify(message);
+}
+function resetPass(i) {
+  const s = currentRoster()[i];
+  if (!isTeacher() || !s?.account) return;
+  s.pass = demoPass();
+  s.resets++;
+  audit('重置演示口令', `${s.name} · ${s.account}`);
+  renderAll();
+  notify(`已更新 ${s.name} 的演示口令，点击「查看口令」可查阅。`);
+}
+function toggleAccount(i) {
+  const s = currentRoster()[i];
+  if (!isTeacher() || !s?.account) return;
+  s.disabled = !s.disabled;
+  audit(s.disabled ? '停用课程账号' : '启用课程账号', `${s.name} · ${s.account}`);
+  renderAll();
+  notify(`已${s.disabled ? '停用' : '重新启用'} ${s.name} 的课程账号。`);
+}
 
-    <div class="grid-12">
-      <div class="card">
-        <div class="card-title"><span>评阅详情 · ${cur.student}（${cur.chapter}）</span><span class="pill ${calcReady?'jade':'gold'}">${cur.status}</span></div>
-        <div style="padding:12px 14px;background:var(--paper-bg);margin-bottom:14px;font-size:13px;">
-          <div><strong>提交版本：</strong>${cur.version}（${cur.submittedAt}） · 小组：${cur.group}</div>
-          <div style="margin-top:6px;color:var(--ink-2);"><strong>成果摘要：</strong>${cur.summary}</div>
-          <div style="margin-top:6px;color:var(--bronze);"><strong>AI 评分核查信息：</strong>${cur.aiNote}</div>
-        </div>
-
-        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px;">
-          <div style="padding:10px;border:1px solid var(--line);text-align:center;">
-            <div style="font-size:11.5px;color:var(--muted);">自评（20%）</div>
-            <div class="tabular" style="font-size:20px;font-weight:600;">${cur.selfScore ?? '待评'}</div>
-          </div>
-          <div style="padding:10px;border:1px solid var(--line);text-align:center;">
-            <div style="font-size:11.5px;color:var(--muted);">同伴互评（10%）</div>
-            <div class="tabular" style="font-size:20px;font-weight:600;">${cur.peerScore ?? '待评'}</div>
-          </div>
-          <div style="padding:10px;border:1px solid var(--line);text-align:center;">
-            <div style="font-size:11.5px;color:var(--muted);">双师（60%）</div>
-            <div class="tabular" style="font-size:20px;font-weight:600;color:var(--celadon);">${dualAvg ? dualAvg.toFixed(1) : '待双师齐'}</div>
-          </div>
-          <div style="padding:10px;border:1px solid var(--line);text-align:center;">
-            <div style="font-size:11.5px;color:var(--muted);">AI 评分（10%）</div>
-            <div class="tabular" style="font-size:20px;font-weight:600;color:${cur.aiScore==null?'var(--cinnabar)':'var(--ink)'};">${cur.aiScore ?? '超时待复核'}</div>
-          </div>
-        </div>
-
-        <div style="display:grid;grid-template-columns:160px 1fr;gap:12px;margin-bottom:14px;">
-          <div>
-            <label style="font-size:12px;color:var(--muted);">行业专家/双师打分</label>
-            <input id="dualScoreInp" type="number" class="input-box tabular" min="0" max="100" value="${cur.dualTeacherB ?? tState.dualScoreInput}" />
-          </div>
-          <div>
-            <label style="font-size:12px;color:var(--muted);">双师评语与修改留痕</label>
-            <textarea id="dualCommentInp" class="textarea-box">${tState.dualComment}</textarea>
-          </div>
-        </div>
-
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-          <div style="font-size:13px;">
-            当前计算总分：<strong class="tabular" style="font-size:18px;color:var(--celadon);">${total ? total + ' 分' : '待全部必需项到齐'}</strong>
-          </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            ${cur.aiScore == null ? `<button class="btn-outline" onclick="retryAiEval('${cur.id}')">重跑 AI 评分 / 人工替代复核</button>` : ''}
-            <button class="btn-cinnabar" onclick="returnForRedo('${cur.id}')">退回补做</button>
-            <button class="btn-primary" onclick="saveDualEval('${cur.id}')">提交双师评分（留痕）</button>
-          </div>
-        </div>
+function renderRules() {
+  const roster = currentRoster();
+  const readyCount = chapters.filter(c => c.pkgStatus === 'demo').length;
+  const taskList = roster.slice(0, 12);
+  const canCheck = isTeacher() || state.role === 'admin';
+  return head('六关全程个人独立领题、独立取证、独立提交；取消一切同伴交换与等待依赖。版本化教学包发布前逐卷核验依赖与材料，缺口显式留白。', button('班级与独立账号', 'showAccounts()')) +
+    `<div class="policy-grid">
+      <div><strong>个人领题与隔离</strong><p class="note">按班级、学生和章节一次分配，允许同班多人抽到同一国家或图纸；草稿、笔记与进度互不可见。</p></div>
+      <div><strong>版本化教学包</strong><p class="note">每班每卷锁定一个已发布版本，已有个人任务沿用原版；严禁把系统材料算作学生已完成操作。</p></div>
+      <div><strong>配置缺口透明留白</strong><p class="note">无正式教学数据包时明确标注配置缺口或演示数据边界，绝不编造对照数据或静默放行。</p></div>
+    </div>` +
+    card('六卷版本化教学包检查', `
+      <p class="note">核验每卷个人题池、前置小测题库及原始取证材料完备性；待客户补齐的素材明确呈现配置缺口。</p>
+      ${table(['卷次 / 教学包版本', '个人领题池与取证材料', '教学包状态', '配置缺口说明', '核验操作'], chapters.map((c, i) => `
+        <tr>
+          <td><strong>${c.vol} · ${c.title}</strong><div class="muted tabular">${esc(c.pkgVersion)}</div></td>
+          <td>${esc(c.pkgMaterials)}</td>
+          <td>${pill(c.pkgStatus === 'demo' ? '演示包就绪' : '待补齐素材', c.pkgStatus === 'demo' ? 'jade' : 'gold')}</td>
+          <td><span class="note">${esc(c.pkgGap)}</span>${c.checkedAt ? `<div class="muted tabular">已核验 · ${c.checkedAt}</div>` : ''}</td>
+          <td>${button(c.checkedAt ? '重新核验' : '核验教学包', `checkPackage(${i})`, false, !canCheck)}</td>
+        </tr>`).join(''))}
+      <div class="actions">${button('查看核验留痕', 'openLogs()')}<span class="muted">教学包状态随本次会话记录</span></div>`, pill(`${readyCount} 卷演示就绪 · ${chapters.length - readyCount} 卷待补齐`, 'gold')) +
+    card('本班个人任务领取与隔离抽检', `
+      <div class="actions">
+        <select class="class-select filter-select" aria-label="按卷次筛选任务" onchange="state.taskChapter=Number(this.value);renderAll()">
+          <option value="0" ${state.taskChapter === 0 ? 'selected' : ''}>全部卷次（展示前 12 名学生）</option>
+          ${chapters.map((c, idx) => `<option value="${idx + 1}" ${state.taskChapter === idx + 1 ? 'selected' : ''}>仅看已推进至 ${c.vol} 及以上</option>`).join('')}
+        </select>
+        <span class="muted">全班 ${roster.length} 人均按个人独立领题与交卷，无需等待他人进度</span>
       </div>
-
-      <div class="card">
-        <div class="card-title"><span>待评与异常处理队列</span><span class="pill ink">${T.evalQueue.length} 项</span></div>
-        <div style="display:flex;flex-direction:column;gap:10px;">
-          ${T.evalQueue.map(e => `
-            <div onclick="tState.selectedEvalId='${e.id}';renderEval()" style="padding:12px 14px;cursor:pointer;border:1px solid ${e.id===cur.id?'var(--celadon)':'var(--line)'};background:${e.id===cur.id?'var(--celadon-soft)':'var(--paper-bg)'};">
-              <div style="display:flex;justify-content:space-between;align-items:center;">
-                <strong>${e.student} · ${e.chapter}</strong>
-                <span class="tabular" style="font-size:12px;color:var(--muted);">${e.version}</span>
-              </div>
-              <div style="font-size:12px;color:${e.aiScore==null?'var(--cinnabar)':'var(--ink-2)'};margin-top:4px;">${e.status}</div>
-            </div>
-          `).join('')}
-        </div>
-      </div>
-    </div>`;
+      ${table(['学生 / 学号', '已提交卷数', '个人领题样本（可同班复用）', '绑定教学包版本', '数据隔离状态'],
+        taskList.filter(s => !state.taskChapter || s.done >= state.taskChapter).map((s, idx) => {
+          const curIdx = Math.min(Math.max(s.done - 1, 0), chapters.length - 1);
+          return `<tr>
+            <td><strong>${esc(s.name)}</strong><div class="muted tabular">${esc(s.no)}</div></td>
+            <td class="tabular">已交 ${s.done} 卷（共 ${chapters.length} 卷）</td>
+            <td>${esc(sampleForStudent(s.done, idx))}</td>
+            <td class="tabular">${esc(chapters[curIdx].pkgVersion)}</td>
+            <td>${pill('个人隔离 · 独立交卷', 'jade')}</td>
+          </tr>`;
+        }).join('') || '<tr><td colspan="5" class="muted">当前筛选卷次下暂无已推进学生。</td></tr>')}`);
 }
-
-function saveDualEval(id) {
-  if (tState.role === 'admin') { notify('权限提示：平台管理员不默认具备修改已发布成绩的权限。'); return; }
-  const cur = T.evalQueue.find(e => e.id === id);
-  const val = Number(document.getElementById('dualScoreInp').value);
-  cur.dualTeacherB = val;
-  if (cur.aiScore != null) cur.status = '四主体已齐 · 可发布结算';
-  T.auditLogs.unshift({ time: '刚刚', actor: '双师评价', action: `提交 ${cur.student} 卷三双师评分`, detail: `评分 ${val} 分，已保存独立版本留痕（不重复发放成长值）` });
-  notify(`已保存 ${cur.student} 的双师评分（${val} 分），历史版本已留痕。`);
+function checkPackage(i) {
+  if (!(isTeacher() || state.role === 'admin')) return;
+  const c = chapters[i];
+  c.checkedAt = time();
+  audit('教学包核验', `${c.vol} · ${c.pkgVersion} · ${c.pkgGap}`);
   renderAll();
+  notify(`已核验 ${c.vol}（${c.pkgVersion}）：${c.pkgStatus === 'demo' ? '演示包依赖与材料完整。' : '已记录素材配置缺口，禁止静默放行。'}`);
 }
 
-function retryAiEval(id) {
-  const cur = T.evalQueue.find(e => e.id === id);
-  cur.aiScore = 88;
-  cur.status = 'AI 评分已重试完成 · 可发布结算';
-  notify(`已按替代/重试规则补齐 ${cur.student} 的 AI 评分（88 分），未静默重分配权重。`);
-  renderAll();
-}
-
-function returnForRedo(id) {
-  const cur = T.evalQueue.find(e => e.id === id);
-  cur.status = '已退回补做（保留历史快照）';
-  notify(`已将 ${cur.student} 的成果退回补做，原提交快照完整保留，将触发新版本重交。`);
-  renderAll();
-}
-
-/* ===== 3. JS-02 六卷编排与发布检查 ===== */
 function renderCurriculum() {
-  const blocked = tState.bindPendingGameAsRequired;
-  document.getElementById('sec-curriculum').innerHTML = `
-    <div class="sec-head">
-      <div>
-        <h2>六卷项目编排与发布检查</h2>
-        <div class="sec-sub">配置六卷顺序、开放条件与截止时间；系统在发布前自动校验缺失配置与待定游戏依赖</div>
+  const reqTotal = totalRequiredMeditations();
+  const rows = chapters.map((c, i) => `<tr>
+    <td><strong>${c.vol} · ${c.title}</strong><div class="muted">${c.quiz ? 'AI 准入 · ' + c.quiz : '无 AI 前置小测'}</div></td>
+    <td>${esc(c.record)}</td>
+    <td>${esc(c.node)}</td>
+    <td>${isTeacher()
+      ? `<input class="input-box med-input tabular" type="number" min="0" max="3" step="1" data-med-idx="${i}" aria-label="${c.vol}必做打坐点数" required value="${c.requiredMeditations}">`
+      : `<span class="tabular">${c.requiredMeditations} 点</span>`}</td>
+    <td>${esc(c.file)}</td>
+    <td>${isTeacher()
+      ? `<input class="input-box" type="date" data-date-idx="${i}" aria-label="${c.vol}截止日期" required value="${c.deadline}">`
+      : c.deadline}</td>
+  </tr>`).join('');
+  return head('完成本章必做操作与规定打坐（禁字诀）无 AI 环节并提交个人成果即解锁下一章，不等评分。小游戏答错仅影响评分，绝不阻塞交卷。') +
+    `<div class="policy-grid">
+      <div><strong>按节点核验 AI 准入</strong><p class="note">仅卷三、卷四配置前置小测；其余卷按活动节点授权 DeepSeek，未配置动作默认关闭。</p></div>
+      <div><strong>打坐（禁字诀）无 AI 环节</strong><p class="note">打坐即禁字诀，凡涉及打坐均属无 AI 环节（切页进入法器页同样封禁）。每卷必做打坐点数可设为 0，动态汇总至摘箍判定。</p></div>
+      <div><strong>提交即通 · 不退回锁关</strong><p class="note">提交个人成果立即开放章末回顾画卷与下一卷；不达标按原成果评分并记录备忘，不退回重做、不锁后续章节。</p></div>
+    </div>` +
+    card('六卷任务、打坐点与解锁配置', `<form id="courseDates" onsubmit="publishDates(event)">
+      <div class="med-config-strip">
+        <span>当前动态必做打坐点总计：<strong class="tabular">${reqTotal} 点</strong>（${chapters.map(c => `${c.vol} ${c.requiredMeditations}`).join(' · ')}）</span>
+        <span class="muted">单卷可配置为 0；卷六 30 秒肃穆时刻不计入打坐点</span>
       </div>
-      <span class="pill jade">当前生效版本：v${tState.publishVersion.toFixed(1)}</span>
-    </div>
-
-    <div class="card" style="margin-bottom:18px;">
-      <div class="card-title"><span>六卷教学顺序与游戏状态占位</span><span class="pill gold">玩法待定项目不可误设为必需通关依赖</span></div>
-      <table>
-        <thead><tr><th>卷次与章名</th><th>根器</th><th>教学主题</th><th>截止时间</th><th>游戏配置状态</th><th>当前发布状态</th></tr></thead>
-        <tbody>
-          ${D.chapters.map(c => `
-            <tr>
-              <td><strong>${c.vol} · ${c.title}</strong></td>
-              <td>${c.rootFull}</td>
-              <td>${c.topic}</td>
-              <td class="tabular">${c.deadline}</td>
-              <td><span class="pill gold">玩法待定 / 尚未配置</span></td>
-              <td><span class="pill ${c.status==='locked'?'ink':'jade'}">${c.status==='locked'?'按前置解锁':'已对学生开放'}</span></td>
-            </tr>
-          `).join('')}
-        </tbody>
-      </table>
-    </div>
-
-    <div class="card" style="border-left:3px solid ${blocked?'var(--cinnabar)':'var(--celadon)'};">
-      <div class="card-title"><span>发布前完整性检查清单</span></div>
-      <label style="display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--paper-bg);margin-bottom:14px;cursor:pointer;">
-        <input type="checkbox" ${blocked?'checked':''} onchange="tState.bindPendingGameAsRequired=this.checked;renderCurriculum()" />
-        <span><strong>测试拦截场景：</strong>勾选“将尚未配置完成的「卷三互动游戏」设为必需通关依赖”</span>
-      </label>
-      <div style="display:flex;flex-direction:column;gap:8px;font-size:13px;margin-bottom:16px;">
-        <div>✅ 六卷前置条件无循环冲突</div>
-        <div>✅ 评价权重总和校验通过（20% + 10% + 60% + 10% = 100%）</div>
-        <div style="color:${blocked?'var(--cinnabar)':'var(--celadon)'};">
-          ${blocked ? '❌ 拦截：卷三互动游戏处于「玩法待定 / 尚未配置」状态，禁止作为必需通关依赖发布！' : '✅ 卷三按「常规任务闭环（任务书 + 工作单 + 独立考核）」发布，无待定游戏强依赖。'}
-        </div>
-      </div>
-      <button class="btn-primary" onclick="publishCourseVersion()" style="opacity:${blocked?'0.45':'1'};">生成新教学版本并发布至本班</button>
-    </div>`;
+      ${table(['卷次 / AI 准入', '个人探究与平台内记录', '打坐（禁字诀）无 AI 环节', '必做打坐点数', '个人报告与附件', '截止日期'], rows)}
+      ${isTeacher() ? '<div class="actions"><button class="btn-primary">保存并发布本班配置</button><span class="muted">修改必做打坐点数后，摘箍认证看板实时动态重算</span></div>' : '<p class="note legend">仅任课教师可调整本班打坐点数与截止日期。</p>'}
+    </form>`, pill(`班级配置 · 第 ${state.version} 版`, 'jade'));
 }
-
-function publishCourseVersion() {
-  if (tState.bindPendingGameAsRequired) {
-    notify('发布被拦截：未配置完成的游戏不能作为必需通关依赖发布，请先取消强依赖勾选。');
+function publishDates(event) {
+  event.preventDefault();
+  if (!isTeacher()) return;
+  const medInputs = Array.from(event.target.querySelectorAll('input[data-med-idx]'));
+  const dateInputs = Array.from(event.target.querySelectorAll('input[data-date-idx]'));
+  const meds = medInputs.map(el => el.valueAsNumber);
+  if (!meds.every(n => Number.isSafeInteger(n) && n >= 0 && n <= 3)) {
+    notify('每卷必做打坐点数须为 0 至 3 的整数。');
     return;
   }
-  tState.publishVersion = Number((tState.publishVersion + 0.1).toFixed(1));
-  T.auditLogs.unshift({ time: '刚刚', actor: '陈明远（教师）', action: `发布教学版本 v${tState.publishVersion.toFixed(1)}`, detail: '通过发布前检查清单，进行中的任务继续绑定旧版本避免成绩失据' });
-  notify(`已成功发布教学版本 v${tState.publishVersion.toFixed(1)}（不覆盖学生进行中的已有任务版本）。`);
+  meds.forEach((n, i) => { chapters[i].requiredMeditations = n; });
+  dateInputs.forEach((el, i) => { chapters[i].deadline = el.value; });
+  state.version++;
+  audit('发布六卷配置', `第 ${state.version} 版 · 必做打坐合计 ${totalRequiredMeditations()} 点（${meds.join('/')}）`);
   renderAll();
+  notify(`已更新六章配置：当前必做打坐点总计 ${totalRequiredMeditations()} 点，摘箍状态已同步重算。`);
 }
 
-/* ===== 4. JS-03 三重留白与任务配置 ===== */
-function renderRules() {
-  document.getElementById('sec-rules').innerHTML = `
-    <div class="sec-head">
-      <div><h2>三重留白与独立考核规则配置</h2><div class="sec-sub">集中配置一人一难差异化分配、打坐点时长、门槛资质小测与禁字诀生效范围</div></div>
-      <button class="btn-primary" onclick="notify('已保存本班三重留白规则草稿，将在下一发布版本生效。')">保存规则配置</button>
+function evaluation(e) {
+  const valid = v => Number.isFinite(v) && v >= 0 && v <= 100;
+  if (!e.rubricConfigured) {
+    return {
+      rows: [
+        ['自评', 20, null, ''],
+        ['双师评价', 60, null, 'pine'],
+        ['AI 评分', 20, null, 'bronze']
+      ],
+      total: null,
+      dual: null
+    };
+  }
+  const dual = [e.dualTeacherA, e.dualTeacherB].every(valid) ? (e.dualTeacherA + e.dualTeacherB) / 2 : null;
+  const rows = [
+    ['自评', 20, e.selfScore, ''],
+    ['双师评价', 60, dual, 'pine'],
+    ['AI 评分', 20, e.aiScore, 'bronze']
+  ];
+  const total = rows.every(r => valid(r[2])) ? (rows.reduce((sum, [, weight, value]) => sum + weight * value, 0) / 100).toFixed(1) : null;
+  return { rows, total, dual };
+}
+function gradeStatus(e) {
+  if (!e) return '待评价';
+  if (!e.rubricConfigured) return '试跑班量表待配置 · 不补算总分';
+  if (e.queued) return 'AI 已排队 · 待评价';
+  if (e.timeout) return 'AI 调用超时 · 待评价';
+  if (evaluation(e).dual == null) return '双师待评阅（缺席待评）';
+  return evaluation(e).total == null ? '待评价' : '演示分项已齐';
+}
+const tags = ['依据不足', '口径偏差', '边界不清', '决策取舍不足', '伦理与诚信提醒', '其他'];
+const currentEntry = () => currentQueue()[state.selected];
+function draftFor(e) {
+  const field = isTeacher() ? 'dualTeacherA' : 'dualTeacherB';
+  return state.drafts[state.classId + state.role + e.student] ??= { score: e[field] ?? '', feedback: '', tag: tags[0] };
+}
+function scorePanel(e) {
+  const cls = currentClass();
+  const roster = currentRoster();
+  const studentInfo = roster.find(s => s.name === e.student);
+  const { rows, total } = evaluation(e);
+  const editable = state.role !== 'admin';
+  const scoreAllowed = editable && e.rubricConfigured;
+  const draft = draftFor(e);
+
+  const controls = editable ? `<div class="review-form">
+    <label>${isTeacher() ? '任课教师席评分' : '校外双师席评分'}<input id="dualScoreInp" type="number" min="0" max="100" step="any" class="input-box tabular"
+      oninput="draftFor(currentEntry()).score=this.value" value="${esc(draft.score)}" placeholder="${e.rubricConfigured ? '0–100' : '量表待配置'}" ${scoreAllowed ? '' : 'disabled'}></label>
+    <label>问题标签<select class="input-box" onchange="draftFor(currentEntry()).tag=this.value">
+      ${tags.map(t => `<option ${draft.tag === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+    <label>评语与教学反馈<textarea class="textarea-box" id="feedback" rows="2" maxlength="600" oninput="draftFor(currentEntry()).feedback=this.value" placeholder="填写质性反馈后可单独保存为教学备忘">${esc(draft.feedback)}</textarea></label>
+  </div>` : '';
+
+  const notes = state.notes.filter(n => n.classId === state.classId && n.student === e.student);
+  const trialBanner = !e.rubricConfigured
+    ? `<div class="rule-banner"><strong>试跑班量表待配置约束：</strong>当前班级尚未配置客户正式评分量表，系统仅保留交卷锁定的自评反思文本与教师质性备忘，<strong>绝不补算或伪造正式总分</strong>。</div>`
+    : '';
+
+  return card(`${e.student} · ${e.chapter}`, `
+    <div class="muted tabular">${esc(studentInfo?.no || '个人学号')} · ${esc(cls.shortName)} / ${esc(e.version)} / ${esc(e.submittedAt)}</div>
+    <p class="narrative">平台内个人操作记录与表单 · ${esc(e.record)}<br>个人项目报告附件 · ${esc(chapters[e.chapterIdx].file)}</p>
+    ${trialBanner}
+    <div class="reflection-box"><strong>自评反思（交卷已锁定）：</strong>${esc(e.selfReflection)}</div>
+    <div class="weight-bar" role="img" aria-label="自评 20%，双师评价 60%，AI 评分 20%">
+      ${rows.map(([name, weight, value, tone]) => `<div class="weight-seg ${value == null ? 'pending' : tone}" style="flex:${weight}">${name} ${weight}%</div>`).join('')}
     </div>
-    <div class="grid-2">
-      <div class="card">
-        <div class="card-title"><span>① 时间留白（打坐点）与 ④ 禁字诀</span></div>
-        <div style="display:flex;flex-direction:column;gap:12px;font-size:13px;">
-          <div><label style="color:var(--muted);">卷三打坐点静默思考时长（服务器计时核验）</label><input class="input-box tabular" value="180 秒（3 分钟）" /></div>
-          <div><label style="color:var(--muted);">卷六华村立交「肃穆时刻」时长</label><input class="input-box tabular" value="30 秒（不可跳过，保留顶栏）" /></div>
-          <div><label style="color:var(--muted);">禁字诀生效方式</label><input class="input-box" value="服务端撤销受限 AI 许可并中止在途输出，切页不解除" /></div>
-        </div>
-      </div>
-      <div class="card">
-        <div class="card-title"><span>② 一人一难（任务留白）与 ③ 门槛资质</span></div>
-        <div style="display:flex;flex-direction:column;gap:12px;font-size:13px;">
-          <div><label style="color:var(--muted);">卷二 / 卷三 / 卷四 差异化分配策略</label><input class="input-box" value="按学号与组内角色自动分配独立样本参数，启用行级访问隔离" /></div>
-          <div><label style="color:var(--muted);">门槛资质小测达标线（解锁 AI 协同前置）</label><input class="input-box tabular" value="80 分通过（未通过保持 AI 关闭，允许补测）" /></div>
-          <div><label style="color:var(--muted);">老猴子契约系统提示约束</label><input class="input-box" value="禁止生成最终审计结论、禁止替代听证质证" /></div>
-        </div>
-      </div>
-    </div>`;
-}
-
-/* ===== 5. JS-01 班级、分组与双师 ===== */
-function renderClasses() {
-  document.getElementById('sec-classes').innerHTML = `
-    <div class="sec-head">
-      <div><h2>班级成员、小组与双师权限管理</h2><div class="sec-sub">交通工程 2023 级 01 班 · 教师默认仅访问所授班级，双师专家仅访问获分配的评价对象</div></div>
-      <button class="btn-outline" onclick="notify('已复制班级邀请码：DAOAN-2026-01（亦支持学号名册批量导入）')">获取班级邀请码</button>
-    </div>
-    <div class="card">
-      <table>
-        <thead><tr><th>学生 / 学号</th><th>小组</th><th>学习等级</th><th>六卷进度</th><th>门槛资质</th><th>禁字诀独立考</th><th>AI 调用与风险</th><th>当前状态</th></tr></thead>
-        <tbody>
-          ${T.students.map(s => `
-            <tr>
-              <td><strong>${s.name}</strong><div class="tabular" style="font-size:11.5px;color:var(--muted);">${s.no}</div></td>
-              <td>${s.group}</td>
-              <td><span class="pill gold">${s.rank}</span></td>
-              <td class="tabular">${s.progress}</td>
-              <td>${s.qual}</td>
-              <td>${s.noAi}</td>
-              <td><span class="tabular">${s.aiCalls} 次</span> · <span class="pill ${s.aiRisk==='正常'?'jade':'red'}">${s.aiRisk}</span></td>
-              <td>${s.evalStatus}</td>
-            </tr>
-          `).join('')}
-        </tbody>
-      </table>
-    </div>`;
-}
-
-/* ===== 6. JS-06 补训与摘箍认证 ===== */
-function renderCert() {
-  document.getElementById('sec-cert').innerHTML = `
-    <div class="sec-head">
-      <div><h2>补训安排与结课「摘箍仪式」审核</h2><div class="sec-sub">核验六卷全部达标、禁字诀独立能力证据与异常记录，由教师签核课程认证或下发重训</div></div>
-    </div>
-    <div class="card">
-      <table>
-        <thead><tr><th>学生</th><th>六卷完成</th><th>无 AI 独立考核</th><th>综合均分</th><th>认证核验状态</th><th>操作</th></tr></thead>
-        <tbody>
-          ${T.students.filter(s => s.cert !== '修习中').map(s => `
-            <tr>
-              <td><strong>${s.name}</strong>（${s.group}）</td>
-              <td class="tabular">${s.progress}</td>
-              <td>${s.noAi}</td>
-              <td class="tabular">${s.totalScore ?? '-'}</td>
-              <td><span class="pill ${s.cert==='已获首席认证'?'jade':(s.cert==='建议重训'?'red':'gold')}">${s.cert}</span></td>
-              <td style="display:flex;gap:8px;">
-                ${s.cert==='待摘箍审核' ? `<button class="btn-primary" onclick="approveCert('${s.id}')">核准摘箍 · 颁首席认证</button>` : ''}
-                ${s.cert==='建议重训' ? `<button class="btn-cinnabar" onclick="assignRetrain('${s.id}')">下发认知金箍补训</button>` : ''}
-                ${s.cert==='已获首席认证' ? `<span style="font-size:12px;color:var(--celadon);">已记录审核人与签核原因</span>` : ''}
-              </td>
-            </tr>
-          `).join('')}
-        </tbody>
-      </table>
-    </div>`;
-}
-
-function approveCert(id) {
-  const s = T.students.find(x => x.id === id);
-  s.cert = '已获首席认证';
-  s.rank = '大圣';
-  T.auditLogs.unshift({ time: '刚刚', actor: '陈明远（教师）', action: `核准 ${s.name} 摘箍认证`, detail: '六卷与全部无 AI 独立考核证据齐全，颁发首席审计师课程认证' });
-  notify(`已核准 ${s.name} 触发「摘箍仪式」并获得首席审计师认证。`);
-  renderAll();
-}
-
-function assignRetrain(id) {
-  const s = T.students.find(x => x.id === id);
-  notify(`已向 ${s.name} 下发「认知金箍」独立补训任务，历史提交与原成绩均完整保留。`);
-}
-
-/* ===== 7. GL-01 平台管理：内容与工具接入 ===== */
-function renderAdminTools() {
-  document.getElementById('sec-admin-tools').innerHTML = `
-    <div class="sec-head">
+    ${rows.map(([name, weight, value]) => {
+      let detail = '';
+      if (name === '自评') {
+        detail = e.rubricConfigured
+          ? '自评 20% 随正式交卷同步锁定，学生与教师均不可再修改（防看分回改）'
+          : '随正式交卷同步锁定 · 试跑班未配置正式量表，仅保留反思文本、不计分';
+      } else if (name === '双师评价') {
+        detail = e.rubricConfigured
+          ? `任课教师席 ${e.dualTeacherA ?? '待评阅'} · 校外双师席 ${e.dualTeacherB ?? '待评阅'} · 双席独立落盘，两席齐备取均值，缺一方保持待评`
+          : '试跑班量表未配置 · 仅可记录问题标签与质性备忘，不生成量表分';
+      } else {
+        detail = !e.rubricConfigured
+          ? '试跑班量表未配置 · 暂不触发 AI 自动评分（教师不可手改）'
+          : e.aiScore != null
+            ? 'AI 20% 自动计入总评 · 教师不可手动改分（不设人工复核改分门槛）'
+            : `${gradeStatus(e)} · 绝不计 0 分，教师不可手改，仅可排队重试`;
+      }
+      return `<div class="score-row">
+        <div class="score-name">${name} <small>${weight}%</small></div>
+        <div class="score-track ${value == null ? 'pending' : ''}">${value == null ? '' : `<i style="width:${value}%"></i>`}</div>
+        <div class="score-number tabular ${value == null ? 'pending' : ''}">${value == null ? (e.rubricConfigured ? '待评价' : '待配置') : Number(value).toFixed(1) + ' <small>/100</small>'}</div>
+        <div class="score-detail">${detail}</div>
+      </div>`;
+    }).join('')}
+    ${e.timeout ? `<div class="actions">${button(e.queued ? 'AI 已排队' : '重新排队重试 AI 评分', `retryAI(${state.selected})`, false, e.queued)}<span class="muted">故障重试走异步队列，有效结果返回前保持待评价</span></div>` : ''}
+    ${controls}
+    <div class="summary">
       <div>
-        <h2>公共内容与工具接入管理（平台管理后台）</h2>
-        <div class="sec-sub">职责分离：平台管理员负责「工具能否接入与连接健康」，任课教师负责「本课程何时允许学生使用」</div>
+        <div class="muted">${e.rubricConfigured ? '演示加权总评（20 / 60 / 20）' : '试跑班正式总评'}</div>
+        <strong class="tabular ${total == null ? 'pending' : ''}">${!e.rubricConfigured ? '待配置 · 不补算正式总分' : total == null ? '待评价' : total + ' 分'}</strong>
       </div>
-      <span class="pill red">密钥与连接参数仅存于服务端管理后台</span>
+      ${editable
+        ? `<div class="actions">${button('记录问题与教学备忘', 'saveNote()')}${button(e.rubricConfigured ? '提交本人席位评分' : '量表待配置 · 不可算分', 'saveScore()', true, !scoreAllowed)}</div>`
+        : '<span class="note">平台管理员 · 成绩只读</span>'}
     </div>
-    <div class="card" style="margin-bottom:18px;">
-      <div class="card-title"><span>AI 与专业工具接入矩阵（可切换启停，实时联动学生端「法器」）</span></div>
-      <table>
-        <thead><tr><th>工具名称</th><th>分类</th><th>实际接入与留痕方式</th><th>平台状态</th><th>操作</th></tr></thead>
-        <tbody>
-          ${D.tools.map(t => `
-            <tr>
-              <td><strong>${t.name}</strong></td>
-              <td>${t.category}</td>
-              <td style="font-size:12.5px;color:var(--ink-2);">${t.mode}</td>
-              <td><span class="pill ${t.platformEnabled?'jade':'red'}">${t.platformEnabled?'已接入 · 正常':'已停用 / 未接入'}</span></td>
-              <td><button class="btn-outline" onclick="toggleAdminTool('${t.id}')">${t.platformEnabled?'停用接入':'启用接入'}</button></td>
-            </tr>
-          `).join('')}
-        </tbody>
-      </table>
-    </div>
-    <div class="card">
-      <div class="card-title"><span>公共国标规范与影神图案例版本库</span><span class="pill jade">已发布任务绑定历史版本</span></div>
-      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;font-size:13px;">
-        <div style="padding:12px;background:var(--paper-bg);"><strong>国标规范库</strong><div style="color:var(--muted);margin-top:4px;">已收录 3 部有效版本（JTG B05-2015 等），停用旧版不影响在修任务引用。</div></div>
-        <div style="padding:12px;background:var(--paper-bg);"><strong>影神图公共案例库</strong><div style="color:var(--muted);margin-top:4px;">已审核发布 4 卷（华村立交、大连湾、雅西、智驾AEB），2 卷待教研审核。</div></div>
-        <div style="padding:12px;background:var(--paper-bg);"><strong>分析模板库</strong><div style="color:var(--muted);margin-top:4px;">四层问题链工作单 v2.1、照妖镜核查表 v1.4 均已绑定课程模板。</div></div>
-      </div>
-    </div>`;
+    <p class="note">无同伴互评、无退回重做锁关；按原成果评价，记录的问题不影响章节进度和摘箍。${notes.length ? '本卷已有 ' + notes.length + ' 条教学备忘。' : ''}</p>
+    ${notes.length ? logs(notes) : ''}`, pill(gradeStatus(e), total == null ? 'gold' : 'jade'));
 }
-
-function toggleAdminTool(id) {
-  const t = D.tools.find(x => x.id === id);
-  t.platformEnabled = !t.platformEnabled;
-  T.auditLogs.unshift({ time: '刚刚', actor: '平台管理员', action: `${t.platformEnabled?'启用':'停用'}工具 ${t.name}`, detail: '平台连接状态变更，已记录操作日志' });
-  notify(`已${t.platformEnabled?'启用':'停用'}「${t.name}」的平台接入状态。`);
+function renderEval() {
+  const queue = currentQueue();
+  const filtered = queue.filter(e =>
+    state.filter === 'all' ||
+    (state.filter === 'pending' ? evaluation(e).total == null : state.notes.some(n => n.classId === state.classId && n.student === e.student))
+  );
+  if (filtered.length && !filtered.includes(currentEntry())) state.selected = queue.indexOf(filtered[0]);
+  const list = filtered.map(e => `<button type="button" class="queue-btn ${currentEntry() === e ? 'active' : ''}" onclick="state.selected=${queue.indexOf(e)};renderAll()">
+    <strong>${esc(e.student)}</strong><p>${esc(gradeStatus(e))}</p><small>${esc(e.chapter)} · ${esc(e.version)}</small></button>`).join('');
+  const switchBtn = state.classId === 'c1'
+    ? button('切换至未配量表试跑班', "setClass('trial')")
+    : button('返回 01 班演示案卷', "setClass('c1')");
+  return head('自评 20%（交卷即锁定不可改）+ 双师评价 60%（任课教师与行业双师双席独立评分取均值，缺一方待评）+ AI 评分 20%（自动计入不可手改）；未配置正式评分量表的试跑班不补算正式总分。', switchBtn) +
+    `<div class="eval-layout">${filtered.length ? scorePanel(currentEntry()) : card('暂无符合条件的案卷', button('查看全部', "state.filter='all';renderAll()"))}
+    ${card('案卷队列', tabs('filter', [['all', '全部'], ['pending', '待评'], ['notes', '备忘']]) + list +
+      '<p class="note legend">斜纹代表缺项或量表待配置，绝不计 0 分。双师两席各自独立落盘，互不覆盖。</p>')}</div>`;
+}
+function saveScore() {
+  if (state.role === 'admin') return;
+  const e = currentEntry();
+  if (!e.rubricConfigured) {
+    notify('当前试跑班尚未配置正式评分量表，不可写入量表分或补算正式总分。');
+    return;
+  }
+  const input = document.getElementById('dualScoreInp');
+  if (!input.value || !input.validity.valid) {
+    notify('请填写 0 至 100 的有效分数，留空不计分。');
+    input.focus();
+    return;
+  }
+  const draft = draftFor(e);
+  e[isTeacher() ? 'dualTeacherA' : 'dualTeacherB'] = input.valueAsNumber;
+  audit(`${e.student} · ${isTeacher() ? '任课教师席评分' : '校外双师席评分'}`, `${input.value} 分 ${draft.feedback.trim()}`);
   renderAll();
+  notify(`已独立落盘${isTeacher() ? '任课教师席' : '校外双师席'}评分，${gradeStatus(e)}。`);
+}
+function saveNote() {
+  if (state.role === 'admin') return;
+  const e = currentEntry(), draft = draftFor(e);
+  if (!draft.feedback.trim()) {
+    notify('请填写教学反馈。');
+    document.getElementById('feedback').focus();
+    return;
+  }
+  audit(`${e.student} · ${e.chapter} · ${draft.tag}`, draft.feedback.trim());
+  state.notes.unshift({ ...state.logs[0], classId: state.classId, student: e.student });
+  draft.feedback = '';
+  renderAll();
+  notify('教学备忘已存入学情档案，不退回重做、不影响后续进度。');
+}
+function retryAI(i) {
+  const e = currentQueue()[i];
+  if (!e || !e.timeout || e.queued || e.aiScore != null) return;
+  e.queued = true;
+  audit('AI 评分重新排队', `${e.student} · ${e.chapter} · ${e.version}`);
+  renderAll();
+  notify('模拟重试已排队，有效结果返回前保持待评价（不计 0 分）。');
 }
 
-/* ===== 8. GL-02 系统任务与操作留痕 ===== */
+function renderAnalytics() {
+  const cls = currentClass();
+  const interventions = [
+    ['卷四规范前测与交叉口诊断表的高频错项', '用华村立交分流鼻端实景，对照讲解两种视距的应用条件。'],
+    ['DeepSeek 检索记录较多，个人报告中缺少原文定位', '对照厂商手册与规范原文，示范如何标注条款与适用边界。'],
+    ['个人线索拼图后的分析矩阵过度依赖单方陈述', '在课堂上并列客观现场痕迹与口述证据，复盘二者的证明力权重。']
+  ];
+  const classNotes = state.notes.filter(n => n.classId === state.classId);
+  const dimCards = radarDims.map((d, i) => {
+    const val = cls.radar[i];
+    return `<div class="dim-item"><strong>${d.name}</strong>${pill(val == null ? '待配置' : `样例 ${val.toFixed(1)}`, val == null ? 'gold' : 'jade')}<div>${d.focus}</div></div>`;
+  }).join('');
+  return head('结合前置小测、个人操作留痕与报告分析本班学情。四维能力星盘源自课程正式量表映射，与学生端游戏化「三项修为（研学 / 思辨 / 心力）」口径完全独立。',
+    button('教学备忘 · ' + classNotes.length, "document.getElementById('notes').scrollIntoView({block:'center'})")) +
+    `<div class="analysis-grid">${card('四维能力星盘', radarSVG(cls.radar) + `
+      <div class="radar-caption"><span><i></i>已映射演示维度</span><span><i class="reference"></i>80 分参考刻度</span></div>
+      <div class="dim-grid">${dimCards}</div>
+      <div class="rule-banner celadon" style="margin-top:14px;margin-bottom:0">
+        <strong>星盘口径说明：</strong>「工程决策」为个人项目新替换维度，客户正式评分量表映射核定前严格保持<strong>待配置</strong>，绝不平移旧版维度分值；画像不重复计入总成绩，也不增加解锁或摘箍条件。与学生端游戏化「三项修为：研学 / 思辨 / 心力」明确区分，不混为一谈。
+      </div>`, pill('能力画像 · 不计入总评', 'ink'))}
+      ${card('共性盲区 · 循证诊断', T.blindSpots.map(({ title, chapter, affected, rate }, i) => `
+        <div class="blind-item"><div class="muted">${esc(chapter)}</div><div class="blind-top"><strong>${esc(title)}</strong><span class="tabular">${esc(rate)}</span></div>
+        <div class="note">${affected} 人 · ${interventions[i][0]}</div><div class="advice">教学干预 / ${interventions[i][1]}</div></div>`).join('') +
+        button('对照原始评阅记录', "openSec('eval')", true))}</div>
+      <div id="notes">${card('问题标签与教学备忘', logs(classNotes))}</div>`;
+}
+
+function archiveLines(s) {
+  const cls = currentClass();
+  const reqMed = totalRequiredMeditations();
+  const doneMed = completedMeditationsFor(s);
+  const e = currentQueue().find(entry => entry.student === s.name);
+  const medLine = reqMed === 0
+    ? '本班当前配置无必做打坐点（0 点）'
+    : `规定打坐（禁字诀）已完成 ${doneMed} / ${reqMed} 点（配置：${chapters.map(c => `${c.vol}${c.requiredMeditations}`).join('·')}）`;
+  return [
+    '道安书院 · 个人过程档案摘录',
+    `${s.name} · ${s.no} · ${cls.shortName}`,
+    `六卷提交进度：已交 ${s.done} 卷（共 ${chapters.length} 卷）`,
+    medLine,
+    certified(s) ? '摘箍状态：已自动摘箍认证（客观条件全齐）' : '摘箍状态：尚缺关卡或规定打坐记录',
+    '异步成绩仅归档参考 · ' + (e ? `${e.chapter} ${gradeStatus(e)}` : cls.rubricConfigured ? '待评价' : '试跑班量表待配置'),
+    ...chapters.slice(0, s.done).map(c => `${c.vol} · ${c.title} / ${c.file}`),
+    ...state.notes.filter(n => n.classId === state.classId && n.student === s.name).map(n => `${n.time} ${n.actor} ${n.action} / ${n.detail}`)
+  ];
+}
+function exportArchive(i) {
+  const s = currentRoster()[i];
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([archiveLines(s).join('\n')], { type: 'text/plain;charset=utf-8' }));
+  link.download = s.name + '-个人过程档案摘录.txt';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+  audit('导出个人过程档案', `${s.name} · ${s.no}`);
+}
+function renderCert() {
+  const roster = currentRoster();
+  const reqMed = totalRequiredMeditations();
+  const students = roster.filter(s =>
+    state.certFilter === 'all' ? true :
+    state.certFilter === 'certified' ? certified(s) :
+    !certified(s)
+  );
+  const filterCtrl = `<select class="class-select filter-select" aria-label="按摘箍状态筛选" onchange="state.certFilter=this.value;renderAll()">
+    <option value="all" ${state.certFilter === 'all' ? 'selected' : ''}>全班学生 · ${roster.length} 人</option>
+    <option value="certified" ${state.certFilter === 'certified' ? 'selected' : ''}>已自动摘箍 · ${roster.filter(certified).length} 人</option>
+    <option value="progress" ${state.certFilter === 'progress' ? 'selected' : ''}>尚缺关卡或打坐 · ${roster.filter(s => !certified(s)).length} 人</option>
+  </select>`;
+  return head('摘箍认证仅看两项客观事实：① 全部六卷均已提交完成 + ② 章节配置中的规定打坐（禁字诀）无 AI 节点全部完成。自动达标，绝不叠加总成绩线或教师人工审批门槛。', filterCtrl) +
+    card('摘箍自动达标与过程归档看板', `
+      <div class="med-config-strip">
+        <span>动态打坐点分母：<strong class="tabular">${reqMed === 0 ? '无必做打坐（0 点）' : reqMed + ' 点'}</strong>（${chapters.map(c => `${c.vol} ${c.requiredMeditations}`).join(' · ')}；卷六 30 秒肃穆时刻不计入）</span>
+        ${button('调整章节打坐点配置', "openSec('curriculum')")}
+      </div>
+      ${table(['学生 / 学号', '六卷提交进度', '规定打坐（禁字诀）进度', '自动摘箍状态', '异步成绩（仅归档）', '过程档案'], students.map(s => {
+        const i = roster.indexOf(s);
+        const e = currentQueue().find(entry => entry.student === s.name);
+        const doneMed = completedMeditationsFor(s);
+        const chapterText = s.done >= chapters.length ? `六卷全齐（已交 ${s.done} 卷）` : `已交 ${s.done} 卷（共 ${chapters.length} 卷）`;
+        const medText = reqMed === 0 ? '无必做打坐（0 点）' : `已完成 ${doneMed} / ${reqMed} 点`;
+        return `<tr>
+          <td><strong>${esc(s.name)}</strong><div class="muted tabular">${esc(s.no)}</div></td>
+          <td class="tabular">${chapterText}</td>
+          <td class="tabular">${medText}</td>
+          <td>${certified(s) ? pill('已自动摘箍认证', 'jade') : '尚缺关卡或打坐记录'}</td>
+          <td>${e ? `${esc(e.chapter.split(' ')[0])} · ${esc(gradeStatus(e))}` : (currentClass().rubricConfigured ? '待评价' : '量表待配置')}</td>
+          <td>${button(state.archive === i ? '收起过程档案' : '查看过程档案', `state.archive=state.archive===${i}?null:${i};renderAll()`)}</td>
+        </tr>
+        ${state.archive === i ? `<tr class="archive"><td colspan="6"><p>${archiveLines(s).map(esc).join('<br>')}</p>${button('导出个人归档摘录', `exportArchive(${i})`, true)}</td></tr>` : ''}`;
+      }).join(''))}`, pill(`${roster.filter(certified).length} / ${roster.length} 人已自动摘箍`, 'jade'));
+}
+
+function renderAdminTools() {
+  const admin = state.role === 'admin';
+  const quota = (name, value) => `<input class="input-box quota-input" type="number" aria-label="${name}" min="0" required value="${value}" ${admin ? '' : 'disabled'}>`;
+  return head('全站学生端 AI 入口唯一收口至 DeepSeek 思辨推演（老猴子）网关，不再并列任何外部第三方 AI 工具。以下配额、调用记录与拦截策略为本地演示。', button('调用与操作留痕', 'openLogs()')) +
+    card('单一 AI 网关底座（DeepSeek 思辨推演 · 老猴子契约）', `
+      <div class="policy-grid">
+        <div><strong>老猴子边界契约</strong><p class="note">仅通过单一 DeepSeek 网关提供翻译、检索与术语释义支架，严禁代写结论或替代听证质证。</p></div>
+        <div><strong>节点授权与评分隔离</strong><p class="note">仅卷三、卷四核验前置小测，卷一译云按节点开放；异步 AI 评分复用模型通道，与学生对话配额完全隔离。</p></div>
+        <div><strong>打坐（禁字诀）403 硬拦截</strong><p class="note">只要涉及打坐（禁字诀）无 AI 环节，服务端立即拒绝调用并中止输出，切页进入法器页同样保持封禁。</p></div>
+      </div>
+      <form id="quotaForm" onsubmit="saveQuotas(event)">
+        <div class="actions"><label>全局配额 · 每人每学期 ${quota('全局配额', state.globalQuota)} 次</label>
+        <span class="muted">每卷同时受全局与分卷上限约束，0 次表示停用。</span></div>
+        <div class="volumes">${chapters.map((c, i) => `<label>${c.vol} · ${c.title}${quota(c.vol + '配额', state.chapterQuotas[i])}</label>`).join('')}</div>
+        ${admin ? '<button class="btn-primary">保存 DeepSeek 配额策略</button>' : pill('仅平台管理员可调整配额')}
+      </form>`, pill('唯一 DeepSeek 网关', 'jade')) +
+    card('各关内置专业实验能力（非 AI 法器）', `<div class="experiments">
+      <p><strong>卷四 · 交叉口四诊仿真</strong><br>在关内四诊台对照交通冲突与整改前后的运行表现，属教学插件内置专业实验能力。</p>
+      <p><strong>卷五 · 21 表数据核验实验</strong><br>在关内核验统计口径，独立完成制图、跨表与同比分析。</p></div>`) +
+    card('DeepSeek 网关调用留痕 · 样例', callHistory());
+}
+function saveQuotas(event) {
+  event.preventDefault();
+  if (state.role !== 'admin' || !event.target.checkValidity()) return;
+  const values = Array.from(event.target.querySelectorAll('input'), el => el.valueAsNumber);
+  if (!values.every(n => Number.isSafeInteger(n) && n >= 0)) {
+    notify('请输入有效的非负整数。');
+    return;
+  }
+  [state.globalQuota, ...state.chapterQuotas] = values;
+  audit('更新 DeepSeek 网关配额', `全局 ${state.globalQuota} 次 · 六卷 ${state.chapterQuotas.join(' / ')}`);
+  renderAll();
+  notify('已在本次会话保存 DeepSeek 全局与六卷配额。');
+}
+function callHistory() {
+  return table(['时间', '卷次', '调用通道与场景', '服务端裁决结果'], `
+    <tr><td class="tabular">09:15</td><td>卷一</td><td>DeepSeek 老猴子 · 译云术语检索</td><td>${pill('200 · 允许调用', 'jade')}</td></tr>
+    <tr><td class="tabular">09:37</td><td>卷一</td><td>DeepSeek 老猴子 · 打坐（禁字诀）无 AI 环节请求</td><td>${pill('403 · 无 AI 硬拦截', 'red')}</td></tr>
+    <tr><td class="tabular">14:08</td><td>卷三</td><td>DeepSeek 老猴子 · 打坐（禁字诀）切页法器页请求</td><td>${pill('403 · 跨页持续封禁', 'red')}</td></tr>`);
+}
+function openLogs() {
+  state.resources = 'logs';
+  openSec('admin-ops');
+}
 function renderAdminOps() {
-  document.getElementById('sec-admin-ops').innerHTML = `
-    <div class="sec-head">
-      <div><h2>系统异步任务与操作审计留痕</h2><div class="sec-sub">监控 AI 评分、仿真与盲区聚合等长任务运行状态，支持失败重试与关键教学行为追溯</div></div>
-    </div>
-    <div class="grid-2">
-      <div class="card">
-        <div class="card-title"><span>异步任务队列</span></div>
-        <table>
-          <thead><tr><th>任务编号</th><th>类型</th><th>对象</th><th>状态</th><th>操作</th></tr></thead>
-          <tbody>
-            ${T.asyncJobs.map(j => `
-              <tr>
-                <td class="tabular">${j.id}</td>
-                <td>${j.type}</td>
-                <td>${j.target}</td>
-                <td><span class="pill ${j.retryable?'red':'jade'}">${j.status}</span></td>
-                <td>${j.retryable ? `<button class="btn-primary" style="padding:4px 10px;font-size:12px;" onclick="retryJob('${j.id}')">重试任务</button>` : '<span style="color:var(--muted);font-size:12px;">—</span>'}</td>
-              </tr>
-            `).join('')}
-          </tbody>
-        </table>
-      </div>
-      <div class="card">
-        <div class="card-title"><span>关键操作审计日志（不含密钥与敏感隐私）</span></div>
-        <div style="display:flex;flex-direction:column;gap:10px;">
-          ${T.auditLogs.map(l => `
-            <div style="padding:10px 12px;background:var(--paper-bg);border-left:2px solid var(--celadon);font-size:13px;">
-              <div style="display:flex;justify-content:space-between;"><strong>${l.action}</strong><span class="tabular" style="color:var(--muted);font-size:12px;">${l.time} · ${l.actor}</span></div>
-              <div style="color:var(--ink-2);font-size:12.5px;margin-top:3px;">${l.detail}</div>
-            </div>
-          `).join('')}
-        </div>
-      </div>
-    </div>`;
+  let body;
+  if (state.resources === 'standards') {
+    body = card('现行国标典籍 · 课程样例', table(['典籍编号', '名称', '样例版本', '适用卷次'],
+      D.standards.filter(s => s.type !== '分析模板').map(s => `<tr><td class="tabular">${esc(s.code)}</td><td>${esc(s.name)}</td><td>${esc(s.version)}</td><td>${esc(s.chapter)}</td></tr>`).join('')));
+  } else if (state.resources === 'cases') {
+    body = card('影神图 · 资源卷库', `<div class="case-grid">${D.cases.slice().sort((a, b) => chapters.findIndex(c => c.vol === a.chapter) - chapters.findIndex(c => c.vol === b.chapter)).map(c => `
+      <div class="case-item">${c.scrollArt ? `<img src="${c.scrollArt}" alt="${esc(c.name)}白描卷">` : ''}
+      <div><strong>${esc(c.scrollArt ? c.name : c.chapter + ' · 案例待配置')}</strong><p class="note">${esc(c.chapter)} · ${esc(c.category)}</p>
+      ${pill(c.scrollArt ? '已收录' : '待配置', c.scrollArt ? 'jade' : 'gold')}</div></div>`).join('')}</div>`);
+  } else {
+    const queue = currentQueue();
+    body = card('本次会话 · 操作留痕', logs(state.logs)) +
+      card('AI 评分 · 超时重试队列', queue.map((e, i) => e.timeout ? `<div class="actions">${esc(e.student)} · ${esc(e.chapter)} · ${esc(gradeStatus(e))}
+        ${button(e.queued ? 'AI 已排队' : '重新排队重试 AI 评分', `retryAI(${i})`, false, e.queued)}</div>` : '').join('') || '<p class="note">当前班级无 AI 评分超时任务。</p>') +
+      card('DeepSeek 网关调用留痕 · 样例', callHistory());
+  }
+  return head('查阅课程引用的现行国标典籍与影神图案例，追踪本次会话的账号、教学包、评价与 DeepSeek 网关操作。') +
+    tabs('resources', [['standards', '国标典籍'], ['cases', '影神图卷库'], ['logs', '任务与操作留痕']]) + body;
 }
 
-function retryJob(id) {
-  const j = T.asyncJobs.find(x => x.id === id);
-  j.status = '已完成（重试成功）';
-  j.retryable = false;
-  T.auditLogs.unshift({ time: '刚刚', actor: '平台管理员', action: `重试异步任务 ${id}`, detail: `${j.target} 已重新调度并执行完成` });
-  notify(`异步任务 ${id} 已重试成功！`);
-  renderAll();
+document.querySelectorAll('.role-pill').forEach(b => b.setAttribute('aria-pressed', b.dataset.role === state.role));
+window.addEventListener('hashchange', () => openSec(location.hash.slice(1)));
+const initial = location.hash.slice(1);
+if (initial === 'eval' || initial.startsWith('admin-')) {
+  setRole(initial === 'eval' ? 'dual' : 'admin');
 }
-
-// 启动路由
-const initHash = location.hash.replace('#', '');
-openSec(['analytics','eval','curriculum','rules','classes','cert','admin-tools','admin-ops'].includes(initHash) ? initHash : 'analytics');
+openSec(initial || 'classes');
 </script>
 </body>
 </html>

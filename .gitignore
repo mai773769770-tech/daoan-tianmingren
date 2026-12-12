@@ -2,5 +2,10 @@
 Thumbs.db
 wukong-ui-refs.zip
 *.log
+*.tmp
+*.bak
 .env
 .env.*
+*.key
+*.pem
+node_modules/
