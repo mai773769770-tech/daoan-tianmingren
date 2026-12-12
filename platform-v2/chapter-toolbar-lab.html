@@ -1,0 +1,3531 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>道安天命人 · 章节内平台工具栏三方案实机对比实验台</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%23a83226'/%3E%3Ctext x='16' y='22' text-anchor='middle' fill='%23f8efe4' font-family='serif' font-size='18'%3E道%3C/text%3E%3C/svg%3E" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@600;700&display=swap" />
+<style>
+  /* =====================================================================
+   * 道安天命人 · 暗漆金墨 Design Tokens（100% 对齐 DESIGN_AND_FRAMEWORK.md v2.1）
+   * 严禁圆红点 · 原生 700 字重 --display-zh · 方案 D 松烟浓墨藏朱锋
+   * ===================================================================== */
+  :root {
+    --lacquer: #0c0a08;
+    --lacquer-2: #14100d;
+    --lacquer-3: #1b1510;
+    --paper: #ece2cf;
+    --paper-deep: #d6c3a0;
+    --paper-ink: #1a140e;
+
+    --gold: #c9a25e;
+    --gold-bright: #e6c684;
+    --gold-warm: #f2daa6;
+    --gold-soft: rgba(214, 180, 118, 0.72);
+    --gold-dim: #7b633c;
+    --vermilion: #a83226;
+    --vermilion-soft: rgba(168, 50, 38, 0.28);
+    --jade: #63967f;
+    --jade-bright: #9ad2b8;
+
+    /* 严格五级字色明度阶梯 */
+    --ink: #f4ece0;
+    --ink-2: rgba(224, 212, 193, 0.74);
+    --ink-3: rgba(192, 179, 159, 0.56);
+    --muted: rgba(162, 149, 130, 0.46);
+    --ink-faint: rgba(138, 126, 110, 0.34);
+
+    --display-zh: "Source Han Serif CN", "Noto Serif SC", "Songti SC", "STZhongsong", "STSong", serif;
+    --kaiti: "STKaiti", "Kaiti SC", "Songti SC", "STSong", "Noto Serif SC", serif;
+    --song: "Songti SC", "STSong", "Noto Serif SC", Georgia, serif;
+    --sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, sans-serif;
+
+    /* 全站唯一选中态标准：方案 D · 松烟浓墨藏朱锋（零圆红点） */
+    --ink-brush-nav: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 44' preserveAspectRatio='none'%3E%3Cdefs%3E%3Cfilter id='dN' x='-8%25' y='-20%25' width='116%25' height='140%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.05 0.24' numOctaves='3' seed='31' result='n'/%3E%3CfeDisplacementMap in='SourceGraphic' in2='n' scale='4.5' xChannelSelector='R' yChannelSelector='G'/%3E%3C/filter%3E%3ClinearGradient id='dSoot' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0%25' stop-color='%231c1510' stop-opacity='0'/%3E%3Cstop offset='15%25' stop-color='%23231914' stop-opacity='0.88'/%3E%3Cstop offset='52%25' stop-color='%23271c16' stop-opacity='0.94'/%3E%3Cstop offset='86%25' stop-color='%231d1510' stop-opacity='0.72'/%3E%3Cstop offset='100%25' stop-color='%23140f0b' stop-opacity='0'/%3E%3C/linearGradient%3E%3ClinearGradient id='dCin' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0%25' stop-color='%239b2f24' stop-opacity='0'/%3E%3Cstop offset='14%25' stop-color='%23b63a2c' stop-opacity='0.92'/%3E%3Cstop offset='46%25' stop-color='%23992c21' stop-opacity='0.64'/%3E%3Cstop offset='82%25' stop-color='%23782018' stop-opacity='0.18'/%3E%3Cstop offset='100%25' stop-color='%23782018' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg filter='url(%23dN)'%3E%3Cpath d='M10,12 C42,8 134,8 170,13 C166,22 170,30 162,36 C126,39 46,39 14,35 C8,27 12,19 10,12 Z' fill='url(%23dSoot)'/%3E%3C/g%3E%3Cpath d='M14,38.2 C38,36.4 82,36.6 138,37.8 C152,38.1 160,38.6 168,39.2 C142,39.4 92,38.8 46,39.0 C28,39.1 19,39.2 14,38.2 Z' fill='url(%23dCin)'/%3E%3C/svg%3E");
+    --ink-brush-side: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 286 64' preserveAspectRatio='none'%3E%3Cdefs%3E%3Cfilter id='dS' x='-4%25' y='-14%25' width='108%25' height='128%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.036 0.21' numOctaves='3' seed='41' result='n'/%3E%3CfeDisplacementMap in='SourceGraphic' in2='n' scale='5.0' xChannelSelector='R' yChannelSelector='G'/%3E%3C/filter%3E%3ClinearGradient id='dBody' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0%25' stop-color='%23291d17' stop-opacity='0.92'/%3E%3Cstop offset='14%25' stop-color='%23231914' stop-opacity='0.92'/%3E%3Cstop offset='54%25' stop-color='%231c1510' stop-opacity='0.68'/%3E%3Cstop offset='84%25' stop-color='%2316100c' stop-opacity='0.22'/%3E%3Cstop offset='100%25' stop-color='%23120d0a' stop-opacity='0'/%3E%3C/linearGradient%3E%3ClinearGradient id='dGlow' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0%25' stop-color='%23a83226' stop-opacity='0.24'/%3E%3Cstop offset='18%25' stop-color='%238c281e' stop-opacity='0.08'/%3E%3Cstop offset='50%25' stop-color='%238c281e' stop-opacity='0'/%3E%3C/linearGradient%3E%3ClinearGradient id='dBlade' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23a83226' stop-opacity='0'/%3E%3Cstop offset='16%25' stop-color='%23bc3e30' stop-opacity='0.94'/%3E%3Cstop offset='55%25' stop-color='%23a83226' stop-opacity='0.88'/%3E%3Cstop offset='86%25' stop-color='%237d2219' stop-opacity='0.44'/%3E%3Cstop offset='100%25' stop-color='%237d2219' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg filter='url(%23dS)'%3E%3Cpath d='M3,7 C32,5 128,6 218,11 C250,13 268,16 278,22 C254,28 268,36 244,44 C214,52 152,57 74,58 C32,58 10,56 3,52 Z' fill='url(%23dBody)'/%3E%3Cpath d='M3,8 C36,7 92,9 124,14 C112,28 118,44 102,55 C56,57 18,56 3,52 Z' fill='url(%23dGlow)'/%3E%3C/g%3E%3Cpath d='M2.2,9 C4.4,13 4.8,29 4.2,43 C3.8,50 3.0,54 1.6,57 C1.0,45 1.1,21 2.2,9 Z' fill='url(%23dBlade)'/%3E%3Cpath d='M6,19 C64,17 132,18 198,20' fill='none' stroke='%23d8b678' stroke-opacity='0.09' stroke-width='0.85'/%3E%3C/svg%3E");
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    background: var(--lacquer);
+    color: var(--ink);
+    font-family: var(--song);
+    font-size: 14px;
+    line-height: 1.6;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+  .tabular { font-variant-numeric: tabular-nums; font-family: var(--sans); }
+  .kaiti { font-family: var(--kaiti); }
+  .sans { font-family: var(--sans); }
+  .display-h1 {
+    font-family: var(--display-zh);
+    font-weight: 700;
+    font-synthesis: none;
+    letter-spacing: 0.08em;
+    line-height: 1.28;
+  }
+
+  /* 低动效模式 */
+  body.reduced-ink-motion *,
+  body.reduced-ink-motion *::before,
+  body.reduced-ink-motion *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+
+  /* 朱砂印章（方印/横印/圆印，严格零圆红点） */
+  .seal-v {
+    writing-mode: vertical-rl;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--vermilion);
+    color: #f8efe4;
+    font-family: var(--kaiti);
+    font-size: 11px;
+    letter-spacing: 2px;
+    padding: 4px 3px;
+    border-radius: 2px;
+    border: 1px solid rgba(255, 224, 205, 0.25);
+    box-shadow: inset 0 0 0 1px rgba(12, 10, 8, 0.35), 0 3px 10px rgba(168, 50, 38, 0.36);
+    user-select: none;
+    flex-shrink: 0;
+  }
+  .seal-h {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--vermilion);
+    color: #f8efe4;
+    font-family: var(--kaiti);
+    font-size: 11.5px;
+    letter-spacing: 0.1em;
+    padding: 1px 7px;
+    border-radius: 2px;
+    border: 1px solid rgba(255, 224, 205, 0.24);
+    user-select: none;
+    white-space: nowrap;
+  }
+  .seal-mini-ban {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 17px;
+    height: 17px;
+    background: rgba(168, 50, 38, 0.92);
+    color: #f9efe4;
+    font-family: var(--kaiti);
+    font-size: 10.5px;
+    line-height: 1;
+    border-radius: 2px;
+    border: 1px solid rgba(255, 224, 205, 0.34);
+    box-shadow: 0 2px 8px rgba(168, 50, 38, 0.45);
+    user-select: none;
+    flex-shrink: 0;
+  }
+  .seal-round {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: 1.8px solid var(--vermilion);
+    color: var(--vermilion);
+    font-family: var(--kaiti);
+    font-size: 11.5px;
+    line-height: 1.05;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    transform: rotate(-8deg);
+    opacity: 0.88;
+    flex-shrink: 0;
+  }
+
+  .wukong-divider {
+    display: block;
+    width: 100%;
+    margin: 8px 0 12px;
+  }
+  .wukong-divider img {
+    display: block;
+    width: 100%;
+    max-width: 460px;
+    height: auto;
+    opacity: 0.74;
+    filter: sepia(0.45) saturate(1.25) brightness(0.96);
+    -webkit-mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.6) 0%, #000 10%, #000 76%, transparent 100%);
+    mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.6) 0%, #000 10%, #000 76%, transparent 100%);
+  }
+  .ink-line {
+    height: 1px;
+    background: linear-gradient(90deg, rgba(207, 169, 104, 0.32), rgba(207, 169, 104, 0.08) 72%, transparent);
+  }
+
+  /* =====================================================================
+   * 1. 全屏真实关卡背景舞台（普通闯关态 / 打坐禁字诀态）
+   * ===================================================================== */
+  .app-shell {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    background: var(--lacquer);
+  }
+
+  .stage-backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    overflow: hidden;
+  }
+  .stage-bg-img {
+    position: absolute;
+    inset: -2%;
+    width: 104%;
+    height: 104%;
+    object-fit: cover;
+    transition: opacity 0.45s ease, transform 0.65s ease;
+    pointer-events: none;
+  }
+  .stage-bg-normal {
+    opacity: 0.34;
+    filter: saturate(0.66) contrast(1.06) brightness(0.68);
+    object-position: 62% 28%;
+  }
+  .stage-bg-meditate {
+    opacity: 0;
+    filter: saturate(0.55) contrast(1.12) brightness(0.62);
+    object-position: center 26%;
+  }
+  body.scene-meditate .stage-bg-normal { opacity: 0; }
+  body.scene-meditate .stage-bg-meditate { opacity: 0.56; }
+
+  .stage-scrim {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+    background:
+      radial-gradient(ellipse 74% 66% at 50% 48%, rgba(15, 11, 8, 0.36) 0%, rgba(10, 8, 6, 0.84) 68%, rgba(8, 6, 5, 0.96) 100%),
+      linear-gradient(180deg, rgba(9, 7, 6, 0.88) 0%, rgba(9, 7, 6, 0.18) 18%, rgba(9, 7, 6, 0.14) 76%, rgba(8, 6, 5, 0.92) 100%);
+  }
+  body.scene-meditate .stage-scrim {
+    background:
+      radial-gradient(ellipse 64% 62% at 50% 45%, rgba(12, 13, 18, 0.24) 0%, rgba(10, 9, 10, 0.78) 68%, rgba(8, 7, 7, 0.95) 100%),
+      linear-gradient(180deg, rgba(10, 8, 8, 0.88) 0%, rgba(10, 8, 8, 0.16) 20%, rgba(10, 8, 8, 0.22) 78%, rgba(8, 6, 6, 0.94) 100%);
+  }
+
+  /* 飘雪层（仅打坐禁字诀场景可见） */
+  .snow-layer {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.45s ease;
+    overflow: hidden;
+  }
+  body.scene-meditate .snow-layer { opacity: 1; }
+  .snow-flake {
+    position: absolute;
+    top: -12px;
+    border-radius: 50%;
+    background: rgba(244, 238, 228, 0.64);
+    box-shadow: 0 0 6px rgba(244, 238, 228, 0.4);
+    animation: snowDrift linear infinite;
+  }
+  @keyframes snowDrift {
+    0% { transform: translate3d(0, -10px, 0); opacity: 0; }
+    12% { opacity: 0.75; }
+    85% { opacity: 0.55; }
+    100% { transform: translate3d(26px, 102vh, 0); opacity: 0; }
+  }
+
+  /* =====================================================================
+   * 2. 极简电影章节顶栏（随 A / B / C 方案精准切换形态）
+   * ===================================================================== */
+  .chapter-topbar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 60px;
+    padding: 0 32px;
+    z-index: 40;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 16px;
+    pointer-events: auto;
+  }
+  .chapter-topbar::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 98px;
+    z-index: -1;
+    pointer-events: none;
+    background: linear-gradient(
+      180deg,
+      rgba(9, 7, 6, 0.92) 0%,
+      rgba(9, 7, 6, 0.76) 28%,
+      rgba(9, 7, 6, 0.42) 60%,
+      rgba(9, 7, 6, 0) 100%
+    );
+  }
+  body.mode-overview .chapter-topbar,
+  body.mode-overview .stage-main,
+  body.mode-overview .plan-a-hotzone,
+  body.mode-overview .plan-a-curtain,
+  body.mode-overview .plan-b-rail {
+    display: none !important;
+  }
+
+  .tb-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .tb-brand {
+    font-family: var(--kaiti);
+    font-size: 19px;
+    color: var(--gold-bright);
+    letter-spacing: 0.12em;
+    white-space: nowrap;
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
+  }
+  .tb-slash {
+    width: 1px;
+    height: 15px;
+    background: rgba(201, 162, 94, 0.34);
+    flex-shrink: 0;
+  }
+  .tb-chapter {
+    font-family: var(--song);
+    font-size: 13.5px;
+    color: var(--ink-2);
+    letter-spacing: 0.08em;
+    white-space: nowrap;
+  }
+  .tb-noai-tag {
+    display: none;
+    align-items: center;
+    gap: 6px;
+    margin-left: 6px;
+    padding: 2px 9px;
+    border-radius: 2px;
+    background: rgba(168, 50, 38, 0.22);
+    border: 1px solid rgba(196, 72, 58, 0.56);
+    color: #f3c4bc;
+    font-family: var(--kaiti);
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    white-space: nowrap;
+  }
+  body.scene-meditate .tb-noai-tag { display: inline-flex; }
+
+  /* 居中：7 枚微光菱形玉珠进度轨 */
+  .jade-rail {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0;
+    position: relative;
+  }
+  .jade-node {
+    position: relative;
+    background: none;
+    border: none;
+    padding: 8px 11px;
+    cursor: pointer;
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: var(--ink-3);
+    transition: color 0.18s ease;
+  }
+  .jade-node::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: -10px;
+    width: 20px;
+    height: 1px;
+    background: linear-gradient(90deg, rgba(201, 162, 94, 0.16), rgba(201, 162, 94, 0.34));
+    transform: translateY(-50%);
+    pointer-events: none;
+  }
+  .jade-node:first-child::before { display: none; }
+  .jade-bead {
+    width: 9px;
+    height: 9px;
+    transform: rotate(45deg);
+    border: 1px solid rgba(201, 162, 94, 0.44);
+    background: rgba(16, 12, 9, 0.85);
+    transition: transform 0.2s ease, background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+  .jade-node.is-done .jade-bead {
+    background: rgba(99, 150, 127, 0.65);
+    border-color: rgba(154, 210, 184, 0.82);
+  }
+  .jade-node.is-active .jade-bead {
+    width: 11px;
+    height: 11px;
+    background: linear-gradient(135deg, #f7dfa6, #c9a25e);
+    border-color: #fff2cf;
+    box-shadow: 0 0 12px rgba(230, 198, 132, 0.72);
+  }
+  body.scene-meditate .jade-node.is-active .jade-bead {
+    background: linear-gradient(135deg, #f0c27d, #a83226);
+    border-color: #f6d5c8;
+    box-shadow: 0 0 12px rgba(168, 50, 38, 0.68);
+  }
+  .jade-node:hover .jade-bead {
+    transform: rotate(45deg) scale(1.18);
+    border-color: var(--gold-bright);
+  }
+  .jade-tip {
+    position: absolute;
+    top: calc(100% + 2px);
+    left: 50%;
+    transform: translateX(-50%) translateY(-2px);
+    padding: 2px 8px;
+    background: rgba(14, 11, 8, 0.94);
+    border: 1px solid rgba(201, 162, 94, 0.28);
+    border-radius: 2px;
+    font-family: var(--kaiti);
+    font-size: 11.5px;
+    color: var(--gold-warm);
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.16s ease, transform 0.16s ease;
+  }
+  .jade-node:hover .jade-tip,
+  .jade-node:focus-visible .jade-tip {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+
+  /* 顶栏右侧：随方案动态切换内容 */
+  .tb-right {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  /* 通用玄石音微按钮 */
+  .tb-sound-btn {
+    background: rgba(18, 14, 10, 0.56);
+    border: 1px solid rgba(201, 162, 94, 0.22);
+    color: var(--ink-3);
+    height: 30px;
+    padding: 0 10px;
+    border-radius: 2px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-family: var(--sans);
+    font-size: 11.5px;
+    cursor: pointer;
+    transition: color 0.18s, border-color 0.18s, background 0.18s;
+    white-space: nowrap;
+  }
+  .tb-sound-btn:hover {
+    color: var(--gold-bright);
+    border-color: rgba(230, 198, 132, 0.52);
+    background: rgba(28, 21, 15, 0.78);
+  }
+  .tb-sound-btn.is-muted {
+    color: var(--muted);
+    border-color: rgba(162, 149, 130, 0.16);
+  }
+
+  /* ======== 方案 A：右上角古铜「行囊」徽标 + 顶边感应热区 + 220ms 垂落松烟墨帘 ======== */
+  .plan-a-only { display: none; }
+  body.mode-a .plan-a-only { display: inline-flex; }
+
+  .pouch-badge-btn {
+    position: relative;
+    height: 32px;
+    padding: 0 13px;
+    background: linear-gradient(180deg, rgba(32, 24, 16, 0.82), rgba(16, 12, 9, 0.88));
+    border: 1px solid rgba(201, 162, 94, 0.42);
+    border-radius: 2px;
+    color: var(--gold-warm);
+    font-family: var(--kaiti);
+    font-size: 15px;
+    letter-spacing: 0.12em;
+    align-items: center;
+    gap: 7px;
+    cursor: pointer;
+    transition: border-color 0.18s, box-shadow 0.18s, color 0.18s, background 0.18s;
+    white-space: nowrap;
+  }
+  .pouch-badge-btn:hover,
+  .pouch-badge-btn.is-open {
+    border-color: rgba(230, 198, 132, 0.84);
+    color: #fff3d4;
+    background: linear-gradient(180deg, rgba(46, 33, 21, 0.92), rgba(24, 17, 12, 0.94));
+    box-shadow: 0 0 18px rgba(201, 162, 94, 0.22);
+  }
+  .pouch-kbd {
+    font-family: var(--sans);
+    font-size: 10px;
+    letter-spacing: 0.04em;
+    color: rgba(214, 180, 118, 0.72);
+    padding: 1px 5px;
+    border: 1px solid rgba(201, 162, 94, 0.26);
+    border-radius: 2px;
+    background: rgba(12, 10, 8, 0.56);
+  }
+
+  /* 顶部 0-14px 边缘感应热区（方案 A） */
+  .plan-a-hotzone {
+    display: none;
+    position: fixed;
+    top: 0;
+    left: 18%;
+    right: 18%;
+    height: 14px;
+    z-index: 62;
+    cursor: pointer;
+  }
+  body.mode-a .plan-a-hotzone { display: block; }
+  body.mode-a.curtain-open .plan-a-hotzone { pointer-events: none; }
+  .plan-a-edge-cue {
+    position: fixed;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 41;
+    display: none;
+    align-items: center;
+    gap: 6px;
+    padding: 1px 14px 3px;
+    background: linear-gradient(180deg, rgba(201, 162, 94, 0.22), rgba(14, 11, 8, 0.65) 75%, transparent);
+    border-bottom: 1px solid rgba(201, 162, 94, 0.34);
+    border-left: 1px solid rgba(201, 162, 94, 0.14);
+    border-right: 1px solid rgba(201, 162, 94, 0.14);
+    border-radius: 0 0 3px 3px;
+    color: rgba(230, 198, 132, 0.62);
+    font-family: var(--sans);
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    pointer-events: none;
+    transition: opacity 0.22s ease;
+  }
+  body.mode-a .plan-a-edge-cue { display: inline-flex; }
+  body.mode-a.curtain-open .plan-a-edge-cue { opacity: 0; }
+
+  /* 方案 A 松烟墨帘（220ms 丝滑垂落） */
+  .plan-a-curtain {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 60;
+    padding: 16px 36px 20px;
+    background:
+      radial-gradient(ellipse 68% 120% at 50% 0%, rgba(36, 27, 19, 0.96) 0%, rgba(14, 11, 8, 0.95) 64%, rgba(10, 8, 6, 0.93) 100%);
+    border-bottom: 1px solid rgba(201, 162, 94, 0.32);
+    box-shadow: 0 22px 48px rgba(0, 0, 0, 0.78), inset 0 -1px 0 rgba(230, 198, 132, 0.12);
+    backdrop-filter: blur(14px);
+    transform: translateY(-104%);
+    opacity: 0;
+    pointer-events: none;
+    transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease;
+  }
+  body.mode-a.curtain-open .plan-a-curtain {
+    transform: translateY(0);
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .curtain-inner {
+    max-width: 1360px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+  }
+  .curtain-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+  .curtain-title {
+    font-family: var(--kaiti);
+    font-size: 17px;
+    color: var(--gold-bright);
+    letter-spacing: 0.16em;
+  }
+  .curtain-sub {
+    font-family: var(--sans);
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 0.04em;
+  }
+  .curtain-tools {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    flex: 1;
+  }
+  .curtain-tool-btn {
+    position: relative;
+    background: none;
+    border: 1px solid transparent;
+    padding: 9px 18px 10px;
+    min-width: 102px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    color: var(--ink-2);
+    cursor: pointer;
+    transition: color 0.18s ease, transform 0.18s ease, border-color 0.18s ease;
+    z-index: 1;
+  }
+  .curtain-tool-btn::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background-image: var(--ink-brush-nav);
+    background-size: 100% 100%;
+    background-repeat: no-repeat;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+  }
+  .curtain-tool-btn:hover::before { opacity: 0.56; }
+  .curtain-tool-btn.is-active::before { opacity: 1; }
+  .curtain-tool-btn:hover,
+  .curtain-tool-btn.is-active {
+    color: var(--gold-warm);
+  }
+  .curtain-tool-btn .tool-svg {
+    width: 22px;
+    height: 22px;
+    color: var(--gold);
+    transition: color 0.18s, transform 0.18s;
+  }
+  .curtain-tool-btn:hover .tool-svg,
+  .curtain-tool-btn.is-active .tool-svg {
+    color: var(--gold-bright);
+    transform: translateY(-1px);
+  }
+  .curtain-tool-name {
+    font-family: var(--kaiti);
+    font-size: 16.5px;
+    letter-spacing: 0.12em;
+    line-height: 1.15;
+  }
+  .curtain-tool-sub {
+    font-family: var(--sans);
+    font-size: 10.5px;
+    color: var(--muted);
+    letter-spacing: 0.04em;
+  }
+
+  /* 方案 A 打坐禁字诀封禁态：极细暗朱砂「禁」字封条 + 置灰 */
+  .curtain-tool-btn.is-sealed {
+    color: rgba(154, 140, 126, 0.44);
+    cursor: not-allowed;
+  }
+  .curtain-tool-btn.is-sealed .tool-svg {
+    color: rgba(154, 140, 126, 0.36);
+  }
+  .curtain-tool-btn.is-sealed::before { opacity: 0 !important; }
+  .curtain-tool-btn.is-sealed .seal-strip {
+    position: absolute;
+    inset: 6px 8px;
+    border: 1px dashed rgba(186, 62, 48, 0.54);
+    background: linear-gradient(135deg, rgba(168, 50, 38, 0.16), rgba(20, 10, 9, 0.48));
+    border-radius: 2px;
+    pointer-events: none;
+    display: flex;
+    align-items: flex-start;
+    justify-content: flex-end;
+    padding: 3px;
+  }
+  .curtain-tool-btn:not(.is-sealed) .seal-strip { display: none; }
+
+  .curtain-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+  .curtain-map-btn {
+    background: linear-gradient(90deg, rgba(201, 162, 94, 0.14), rgba(18, 14, 11, 0.85));
+    border: 1px solid rgba(201, 162, 94, 0.34);
+    border-left: 2px solid var(--gold);
+    color: var(--gold-bright);
+    font-family: var(--kaiti);
+    font-size: 14.5px;
+    letter-spacing: 0.1em;
+    padding: 7px 14px;
+    border-radius: 2px;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    cursor: pointer;
+    transition: color 0.16s, border-color 0.16s, background 0.16s;
+    white-space: nowrap;
+  }
+  .curtain-map-btn:hover {
+    color: #fff4d8;
+    border-color: rgba(230, 198, 132, 0.72);
+    background: linear-gradient(90deg, rgba(201, 162, 94, 0.24), rgba(24, 18, 12, 0.92));
+  }
+  .curtain-close-btn {
+    background: none;
+    border: 1px solid rgba(201, 162, 94, 0.22);
+    color: var(--ink-3);
+    font-family: var(--sans);
+    font-size: 11px;
+    padding: 6px 10px;
+    border-radius: 2px;
+    cursor: pointer;
+    transition: color 0.16s, border-color 0.16s;
+  }
+  .curtain-close-btn:hover {
+    color: var(--gold-bright);
+    border-color: rgba(230, 198, 132, 0.54);
+  }
+
+  /* ======== 方案 B：侧边极窄 42px RPG 随身玉牌悬浮栏（支持右/左切换） ======== */
+  .plan-b-only { display: none; }
+  body.mode-b .plan-b-only { display: inline-flex; }
+
+  .plan-b-side-btn {
+    height: 30px;
+    padding: 0 11px;
+    background: rgba(18, 14, 10, 0.64);
+    border: 1px solid rgba(201, 162, 94, 0.28);
+    border-radius: 2px;
+    color: var(--gold-soft);
+    font-family: var(--sans);
+    font-size: 11.5px;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    transition: color 0.16s, border-color 0.16s, background 0.16s;
+    white-space: nowrap;
+  }
+  .plan-b-side-btn:hover {
+    color: var(--gold-bright);
+    border-color: rgba(230, 198, 132, 0.58);
+    background: rgba(30, 22, 15, 0.85);
+  }
+
+  .plan-b-rail {
+    display: none;
+    position: fixed;
+    top: 50%;
+    right: 14px;
+    transform: translateY(-50%);
+    width: 42px;
+    z-index: 52;
+    padding: 10px 0;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    background: linear-gradient(180deg, rgba(20, 15, 11, 0.88) 0%, rgba(13, 10, 8, 0.92) 50%, rgba(20, 15, 11, 0.88) 100%);
+    border: 1px solid rgba(201, 162, 94, 0.30);
+    border-radius: 3px;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65), inset 0 0 0 1px rgba(230, 198, 132, 0.06);
+    backdrop-filter: blur(10px);
+    opacity: 0.48;
+    transition: opacity 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease, left 0.24s ease, right 0.24s ease;
+  }
+  body.mode-b .plan-b-rail { display: flex; }
+  body.mode-b.rail-left .plan-b-rail {
+    right: auto;
+    left: 14px;
+  }
+  .plan-b-rail:hover,
+  .plan-b-rail.is-engaged,
+  .plan-b-rail:focus-within {
+    opacity: 1;
+    border-color: rgba(230, 198, 132, 0.54);
+    box-shadow: 0 16px 42px rgba(0, 0, 0, 0.82), 0 0 22px rgba(201, 162, 94, 0.14);
+  }
+  .rail-cap {
+    width: 18px;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, rgba(201, 162, 94, 0.65), transparent);
+    margin: 2px 0 4px;
+  }
+  .rail-sep {
+    width: 20px;
+    height: 1px;
+    background: rgba(201, 162, 94, 0.22);
+    margin: 4px 0;
+  }
+  .rail-btn {
+    position: relative;
+    width: 34px;
+    height: 38px;
+    background: none;
+    border: 1px solid transparent;
+    border-radius: 2px;
+    color: rgba(214, 180, 118, 0.78);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: color 0.16s ease, background 0.16s ease, border-color 0.16s ease;
+  }
+  .rail-btn .tool-svg {
+    width: 19px;
+    height: 19px;
+    transition: transform 0.18s ease;
+  }
+  .rail-btn:hover,
+  .rail-btn.is-hovered,
+  .rail-btn.is-active {
+    color: var(--gold-warm);
+    background: rgba(38, 28, 19, 0.86);
+    border-color: rgba(230, 198, 132, 0.42);
+  }
+  .rail-btn.is-active {
+    box-shadow: inset 2px 0 0 var(--vermilion), 0 0 12px rgba(201, 162, 94, 0.18);
+  }
+  body.rail-left .rail-btn.is-active {
+    box-shadow: inset -2px 0 0 var(--vermilion), 0 0 12px rgba(201, 162, 94, 0.18);
+  }
+  .rail-btn:hover .tool-svg,
+  .rail-btn.is-hovered .tool-svg {
+    transform: scale(1.08);
+  }
+
+  /* 侧栏内侧展开精致汉字铭牌 */
+  .rail-plate {
+    position: absolute;
+    top: 50%;
+    right: calc(100% + 10px);
+    transform: translateY(-50%) translateX(8px);
+    padding: 6px 14px 6px 16px;
+    background:
+      linear-gradient(90deg, rgba(16, 12, 9, 0.96), rgba(28, 20, 15, 0.95));
+    border: 1px solid rgba(201, 162, 94, 0.46);
+    border-right: 2px solid var(--vermilion);
+    border-radius: 2px;
+    color: var(--gold-warm);
+    font-family: var(--kaiti);
+    font-size: 14.5px;
+    letter-spacing: 0.1em;
+    white-space: nowrap;
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.78);
+    opacity: 0;
+    pointer-events: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    transition: opacity 0.18s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  body.rail-left .rail-plate {
+    right: auto;
+    left: calc(100% + 10px);
+    transform: translateY(-50%) translateX(-8px);
+    border-right: 1px solid rgba(201, 162, 94, 0.46);
+    border-left: 2px solid var(--vermilion);
+    padding: 6px 16px 6px 14px;
+  }
+  .rail-plate-sub {
+    font-family: var(--sans);
+    font-size: 11px;
+    color: var(--ink-3);
+    letter-spacing: 0.04em;
+  }
+  .rail-btn:hover .rail-plate,
+  .rail-btn.is-hovered .rail-plate,
+  .rail-btn:focus-visible .rail-plate {
+    opacity: 1;
+    transform: translateY(-50%) translateX(0);
+  }
+
+  /* 方案 B 打坐禁字诀封禁态：玉牌缠暗朱砂斜封条 + 微型「禁」印 */
+  .rail-btn.is-sealed {
+    color: rgba(154, 140, 126, 0.38);
+    background: rgba(42, 14, 12, 0.56);
+    border-color: rgba(168, 50, 38, 0.56);
+    cursor: not-allowed;
+  }
+  .rail-btn.is-sealed::after {
+    content: "";
+    position: absolute;
+    inset: 2px;
+    background: repeating-linear-gradient(
+      -45deg,
+      rgba(168, 50, 38, 0.28) 0px,
+      rgba(168, 50, 38, 0.28) 2px,
+      transparent 2px,
+      transparent 7px
+    );
+    pointer-events: none;
+  }
+  .rail-ban-badge {
+    display: none;
+    position: absolute;
+    bottom: -2px;
+    right: -2px;
+    width: 14px;
+    height: 14px;
+    background: var(--vermilion);
+    color: #fff0e6;
+    font-family: var(--kaiti);
+    font-size: 9px;
+    line-height: 1;
+    align-items: center;
+    justify-content: center;
+    border-radius: 2px;
+    border: 1px solid rgba(255, 224, 205, 0.35);
+    z-index: 2;
+  }
+  .rail-btn.is-sealed .rail-ban-badge { display: inline-flex; }
+  .rail-btn.is-sealed .rail-plate {
+    border-color: rgba(186, 62, 48, 0.62);
+    color: #f3c4bc;
+  }
+
+  /* ======== 方案 C：顶栏高频直出（法器 / 材料 / 影神图）+ 行囊 ▾ 下拉浮笺 ======== */
+  .plan-c-only { display: none; }
+  body.mode-c .plan-c-only { display: inline-flex; }
+
+  .plan-c-group {
+    align-items: center;
+    gap: 2px;
+  }
+  .plan-c-btn {
+    position: relative;
+    background: none;
+    border: none;
+    padding: 6px 13px;
+    color: var(--gold-soft);
+    font-family: var(--kaiti);
+    font-size: 16px;
+    letter-spacing: 0.1em;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    transition: color 0.18s ease;
+    z-index: 1;
+    white-space: nowrap;
+  }
+  .plan-c-btn::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background-image: var(--ink-brush-nav);
+    background-size: 100% 100%;
+    opacity: 0;
+    transition: opacity 0.18s ease;
+  }
+  .plan-c-btn:hover { color: var(--gold-warm); }
+  .plan-c-btn:hover::before { opacity: 0.48; }
+  .plan-c-btn.is-active { color: var(--gold-warm); }
+  .plan-c-btn.is-active::before { opacity: 1; }
+  .plan-c-btn .tool-svg {
+    width: 15px;
+    height: 15px;
+    color: var(--gold);
+    opacity: 0.85;
+  }
+  .plan-c-btn.is-sealed {
+    color: rgba(162, 149, 130, 0.42);
+    cursor: not-allowed;
+  }
+  .plan-c-btn.is-sealed .tool-svg {
+    color: rgba(162, 149, 130, 0.36);
+  }
+  .plan-c-btn.is-sealed::before { opacity: 0 !important; }
+  .plan-c-btn .c-ban-seal { display: none; margin-left: 2px; }
+  .plan-c-btn.is-sealed .c-ban-seal { display: inline-flex; }
+
+  .plan-c-dropdown-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+  }
+  .plan-c-pouch-btn {
+    height: 31px;
+    padding: 0 12px;
+    background: linear-gradient(180deg, rgba(28, 21, 14, 0.8), rgba(15, 11, 8, 0.88));
+    border: 1px solid rgba(201, 162, 94, 0.36);
+    border-radius: 2px;
+    color: var(--gold-warm);
+    font-family: var(--kaiti);
+    font-size: 15px;
+    letter-spacing: 0.1em;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    transition: border-color 0.18s, background 0.18s, color 0.18s;
+    white-space: nowrap;
+  }
+  .plan-c-pouch-btn:hover,
+  .plan-c-pouch-btn.is-open {
+    border-color: rgba(230, 198, 132, 0.78);
+    color: #fff4d8;
+    background: linear-gradient(180deg, rgba(42, 31, 20, 0.92), rgba(20, 15, 11, 0.95));
+  }
+  .plan-c-slip {
+    position: absolute;
+    top: calc(100% + 10px);
+    right: 0;
+    width: 236px;
+    padding: 8px 6px;
+    background: linear-gradient(180deg, rgba(20, 15, 11, 0.97), rgba(12, 10, 8, 0.98));
+    border: 1px solid rgba(201, 162, 94, 0.38);
+    border-top: 2px solid var(--gold);
+    border-radius: 2px;
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.84);
+    backdrop-filter: blur(12px);
+    opacity: 0;
+    transform: translateY(-6px);
+    pointer-events: none;
+    transition: opacity 0.18s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    z-index: 70;
+  }
+  .plan-c-slip.is-open {
+    opacity: 1;
+    transform: translateY(0);
+    pointer-events: auto;
+  }
+  .slip-item {
+    position: relative;
+    width: 100%;
+    padding: 9px 12px 9px 14px;
+    background: none;
+    border: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    color: var(--ink-2);
+    cursor: pointer;
+    text-align: left;
+    transition: color 0.16s ease;
+    z-index: 1;
+  }
+  .slip-item::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background-image: var(--ink-brush-side);
+    background-size: 100% 100%;
+    opacity: 0;
+    transition: opacity 0.18s ease;
+  }
+  .slip-item:hover::before,
+  .slip-item.is-active::before { opacity: 0.9; }
+  .slip-item:hover,
+  .slip-item.is-active { color: var(--gold-warm); }
+  .slip-item-l {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .slip-item-l .tool-svg {
+    width: 16px;
+    height: 16px;
+    color: var(--gold);
+    flex-shrink: 0;
+  }
+  .slip-item-title {
+    font-family: var(--kaiti);
+    font-size: 15.5px;
+    letter-spacing: 0.1em;
+  }
+  .slip-item-meta {
+    font-family: var(--sans);
+    font-size: 10.5px;
+    color: var(--muted);
+  }
+  .slip-divider {
+    height: 1px;
+    margin: 6px 10px;
+    background: linear-gradient(90deg, rgba(201, 162, 94, 0.32), transparent);
+  }
+
+  /* =====================================================================
+   * 3. 关卡内部真实器物舞台（普通闯关态：归一青铜天平 / 打坐禁字诀态：雪夜长香）
+   * ===================================================================== */
+  .stage-main {
+    position: relative;
+    z-index: 10;
+    width: 100%;
+    height: 100vh;
+    padding: 74px 66px 78px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .stage-scene {
+    display: none;
+    width: 100%;
+    max-width: 1120px;
+    margin: 0 auto;
+    animation: stageFadeIn 0.32s ease;
+  }
+  body.mode-b .stage-main { padding-right: 96px; }
+  body.mode-b.rail-left .stage-main { padding-right: 66px; padding-left: 96px; }
+  body.scene-normal .stage-scene-normal { display: grid; }
+  body.scene-meditate .stage-scene-meditate { display: grid; }
+  @keyframes stageFadeIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* 场景一：普通闯关态 · 二 · 归一 青铜双盘古天平舞台 */
+  .stage-scene-normal {
+    grid-template-columns: 1.15fr 0.85fr;
+    gap: 44px;
+    align-items: center;
+  }
+  .scale-altar {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .scale-svg {
+    width: 100%;
+    max-width: 600px;
+    height: auto;
+    display: block;
+    filter: drop-shadow(0 20px 36px rgba(0, 0, 0, 0.65));
+  }
+  .scale-beam-g {
+    transform-origin: 290px 112px;
+    transition: transform 0.72s cubic-bezier(0.22, 1.18, 0.36, 1);
+  }
+  .scale-pan-counter {
+    transition: transform 0.72s cubic-bezier(0.22, 1.18, 0.36, 1);
+  }
+  .stage-eyebrow {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-family: var(--sans);
+    font-size: 12px;
+    color: var(--gold-soft);
+    letter-spacing: 0.08em;
+    margin-bottom: 6px;
+  }
+  .stage-title {
+    font-size: clamp(28px, 2.5vw, 34px);
+    color: var(--gold-bright);
+    text-shadow: 0 4px 20px rgba(0, 0, 0, 0.82);
+  }
+  .stage-lead {
+    font-family: var(--song);
+    font-size: 14.5px;
+    color: var(--ink-2);
+    line-height: 1.75;
+    margin-bottom: 18px;
+  }
+  .stage-demo-note {
+    font-family: var(--sans);
+    font-size: 11.5px;
+    color: var(--muted);
+    margin-top: 8px;
+  }
+
+  /* 玉砝与分母铜牌选择器（无框暗漆器物感） */
+  .plaque-group-label {
+    font-family: var(--kaiti);
+    font-size: 14.5px;
+    color: var(--gold-soft);
+    letter-spacing: 0.12em;
+    margin-bottom: 8px;
+  }
+  .plaque-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+  .jade-plaque {
+    position: relative;
+    background: linear-gradient(180deg, rgba(26, 20, 15, 0.84), rgba(14, 11, 8, 0.90));
+    border: 1px solid rgba(201, 162, 94, 0.26);
+    border-radius: 2px;
+    padding: 8px 15px;
+    color: var(--ink-2);
+    font-family: var(--kaiti);
+    font-size: 15px;
+    letter-spacing: 0.08em;
+    cursor: pointer;
+    transition: border-color 0.18s, color 0.18s, transform 0.16s, box-shadow 0.18s;
+  }
+  .jade-plaque:hover {
+    color: var(--gold-bright);
+    border-color: rgba(230, 198, 132, 0.56);
+    transform: translateY(-1px);
+  }
+  .jade-plaque.is-picked {
+    color: var(--gold-warm);
+    border-color: rgba(230, 198, 132, 0.78);
+    border-left: 2.5px solid var(--vermilion);
+    background: linear-gradient(90deg, rgba(42, 26, 18, 0.92), rgba(20, 15, 11, 0.92));
+    box-shadow: 0 0 18px rgba(201, 162, 94, 0.16);
+  }
+
+  .stage-action-row {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-top: 6px;
+  }
+  .gold-cta {
+    position: relative;
+    background: linear-gradient(96deg, #e5c788 0%, #cfa458 55%, #b2843a 100%);
+    border: 1px solid rgba(255, 240, 202, 0.42);
+    border-radius: 2px;
+    color: #16100a;
+    font-family: var(--kaiti);
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    padding: 9px 26px;
+    white-space: nowrap;
+    flex-shrink: 0;
+    cursor: pointer;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+    transition: transform 0.16s, filter 0.18s;
+  }
+  .gold-cta:hover {
+    transform: translateY(-1px);
+    filter: brightness(1.07);
+  }
+  .stage-feedback {
+    font-family: var(--sans);
+    font-size: 12.5px;
+    color: var(--jade-bright);
+    min-height: 20px;
+  }
+
+  /* 场景二：打坐静思态 · 雪夜长香 + 禁字诀生效 */
+  .stage-scene-meditate {
+    grid-template-columns: 0.86fr 1.14fr;
+    gap: 48px;
+    align-items: center;
+  }
+  .med-altar {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+  .incense-smoke {
+    animation: smokeWave 4.4s ease-in-out infinite;
+    transform-origin: 110px 144px;
+  }
+  @keyframes smokeWave {
+    0%, 100% { transform: translateX(0) scaleY(1); opacity: 0.38; }
+    50% { transform: translateX(4px) scaleY(1.06); opacity: 0.76; }
+  }
+  .med-ring-rot {
+    animation: slowOrbit 28s linear infinite;
+    transform-origin: 110px 84px;
+  }
+  @keyframes slowOrbit {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+  .med-status-banner {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 5px 14px;
+    margin-bottom: 12px;
+    background: linear-gradient(90deg, rgba(168, 50, 38, 0.24), rgba(18, 12, 10, 0.72));
+    border: 1px solid rgba(186, 62, 48, 0.48);
+    border-left: 2.5px solid var(--vermilion);
+    border-radius: 2px;
+    color: #f3c4bc;
+    font-family: var(--kaiti);
+    font-size: 14px;
+    letter-spacing: 0.1em;
+  }
+  .med-prompt-quote {
+    font-family: var(--kaiti);
+    font-size: 18px;
+    line-height: 1.65;
+    color: var(--gold-warm);
+    padding: 12px 16px;
+    margin-bottom: 14px;
+    background: linear-gradient(90deg, rgba(24, 18, 14, 0.78), rgba(14, 11, 9, 0.45));
+    border-left: 2px solid var(--gold);
+  }
+  .med-textarea {
+    width: 100%;
+    min-height: 82px;
+    padding: 10px 14px;
+    background: rgba(14, 11, 9, 0.78);
+    border: 1px solid rgba(201, 162, 94, 0.26);
+    border-radius: 2px;
+    color: var(--ink);
+    font-family: var(--song);
+    font-size: 13.5px;
+    line-height: 1.65;
+    resize: none;
+    outline: none;
+    transition: border-color 0.18s;
+  }
+  .med-textarea:focus {
+    border-color: rgba(230, 198, 132, 0.68);
+  }
+  .country-plaques {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 12px 0 14px;
+  }
+  .country-wood {
+    padding: 5px 13px;
+    background: rgba(24, 18, 13, 0.82);
+    border: 1px solid rgba(201, 162, 94, 0.24);
+    border-radius: 2px;
+    color: var(--ink-2);
+    font-family: var(--kaiti);
+    font-size: 14.5px;
+    letter-spacing: 0.08em;
+    cursor: pointer;
+    transition: border-color 0.16s, color 0.16s, background 0.16s;
+  }
+  .country-wood:hover {
+    color: var(--gold-bright);
+    border-color: rgba(230, 198, 132, 0.56);
+  }
+  .country-wood.is-picked {
+    color: var(--gold-warm);
+    border-color: rgba(230, 198, 132, 0.78);
+    border-left: 2px solid var(--vermilion);
+    background: rgba(44, 28, 18, 0.90);
+  }
+  .med-hint-foot {
+    font-family: var(--sans);
+    font-size: 11.5px;
+    color: var(--ink-3);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  /* =====================================================================
+   * 4. 三套方案共用的「不离关古卷浮层」真实体验
+   * ===================================================================== */
+  .overlay-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 80;
+    background: rgba(8, 6, 5, 0.64);
+    backdrop-filter: blur(4px);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.22s ease;
+  }
+  .overlay-backdrop.is-open {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .scroll-drawer {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    bottom: 68px;
+    width: min(720px, calc(100vw - 40px));
+    z-index: 85;
+    display: flex;
+    flex-direction: column;
+    background:
+      radial-gradient(ellipse 80% 45% at 85% 10%, rgba(44, 32, 20, 0.42), transparent 70%),
+      linear-gradient(180deg, rgba(20, 15, 11, 0.98) 0%, rgba(12, 10, 8, 0.99) 100%);
+    border: 1px solid rgba(201, 162, 94, 0.40);
+    border-top: 2px solid var(--gold);
+    border-radius: 3px;
+    box-shadow: -18px 20px 60px rgba(0, 0, 0, 0.86), inset 0 0 0 1px rgba(230, 198, 132, 0.08);
+    transform: translateX(36px);
+    opacity: 0;
+    pointer-events: none;
+    transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+    overflow: hidden;
+  }
+  .scroll-drawer.is-open {
+    transform: translateX(0);
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .drawer-head {
+    padding: 16px 24px 12px;
+    border-bottom: 1px solid rgba(201, 162, 94, 0.20);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-shrink: 0;
+  }
+  .drawer-head-l {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+  .drawer-kicker {
+    font-family: var(--sans);
+    font-size: 11px;
+    color: var(--gold-soft);
+    letter-spacing: 0.08em;
+  }
+  .drawer-title {
+    font-size: 22px;
+    color: var(--gold-bright);
+  }
+  .drawer-freeze-tag {
+    padding: 2px 9px;
+    border: 1px solid rgba(99, 150, 127, 0.42);
+    background: rgba(20, 44, 34, 0.56);
+    color: var(--jade-bright);
+    font-family: var(--sans);
+    font-size: 11px;
+    border-radius: 2px;
+    white-space: nowrap;
+  }
+  .drawer-close {
+    background: rgba(22, 17, 12, 0.84);
+    border: 1px solid rgba(201, 162, 94, 0.34);
+    color: var(--gold-warm);
+    font-family: var(--kaiti);
+    font-size: 14px;
+    letter-spacing: 0.1em;
+    padding: 5px 13px;
+    border-radius: 2px;
+    cursor: pointer;
+    transition: border-color 0.16s, color 0.16s;
+    white-space: nowrap;
+  }
+  .drawer-close:hover {
+    border-color: var(--gold-bright);
+    color: #fff4d8;
+  }
+  .drawer-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 18px 24px 22px;
+  }
+  .drawer-body::-webkit-scrollbar { width: 6px; }
+  .drawer-body::-webkit-scrollbar-thumb { background: rgba(201, 162, 94, 0.28); border-radius: 2px; }
+
+  /* 浮层内组件样式 */
+  .ov-hero-band {
+    display: grid;
+    grid-template-columns: 1fr 144px;
+    gap: 18px;
+    align-items: center;
+    padding-bottom: 14px;
+    margin-bottom: 14px;
+    border-bottom: 1px solid rgba(201, 162, 94, 0.16);
+  }
+  .ov-hero-art {
+    width: 144px;
+    height: 108px;
+    object-fit: cover;
+    border-radius: 2px;
+    border: 1px solid rgba(201, 162, 94, 0.26);
+    -webkit-mask-image: radial-gradient(ellipse 92% 90% at 50% 50%, #000 66%, transparent 100%);
+    mask-image: radial-gradient(ellipse 92% 90% at 50% 50%, #000 66%, transparent 100%);
+  }
+  .ov-search {
+    width: 100%;
+    padding: 8px 13px;
+    margin-bottom: 14px;
+    background: rgba(12, 10, 8, 0.85);
+    border: 1px solid rgba(201, 162, 94, 0.30);
+    border-radius: 2px;
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 13px;
+    outline: none;
+  }
+  .ov-search:focus { border-color: var(--gold-bright); }
+  .ov-list-row {
+    padding: 11px 14px;
+    border-bottom: 1px solid rgba(201, 162, 94, 0.14);
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+    transition: background 0.16s;
+  }
+  .ov-list-row:hover { background: rgba(30, 22, 15, 0.45); }
+  .ov-row-title {
+    font-family: var(--kaiti);
+    font-size: 16px;
+    color: var(--gold-warm);
+    letter-spacing: 0.06em;
+  }
+  .ov-row-sub {
+    font-family: var(--sans);
+    font-size: 11.5px;
+    color: var(--ink-3);
+    margin-top: 2px;
+  }
+  .ov-mini-btn {
+    background: rgba(24, 18, 12, 0.85);
+    border: 1px solid rgba(201, 162, 94, 0.34);
+    color: var(--gold-bright);
+    font-family: var(--kaiti);
+    font-size: 13px;
+    letter-spacing: 0.08em;
+    padding: 4px 11px;
+    border-radius: 2px;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .ov-mini-btn:hover { border-color: var(--gold-warm); color: #fff4d8; }
+  .ov-mini-btn.is-done {
+    border-color: rgba(99, 150, 127, 0.65);
+    color: var(--jade-bright);
+    background: rgba(20, 46, 35, 0.64);
+  }
+  .ov-parchment {
+    background: linear-gradient(180deg, #efe5d1, #dfd0b2);
+    color: var(--paper-ink);
+    padding: 14px 18px;
+    border-radius: 2px;
+    border: 1px solid rgba(164, 134, 84, 0.55);
+    margin: 12px 0;
+    position: relative;
+  }
+  .ov-chat-box {
+    background: rgba(14, 11, 8, 0.72);
+    border: 1px solid rgba(201, 162, 94, 0.22);
+    border-radius: 2px;
+    padding: 12px 14px;
+    margin-top: 12px;
+    font-family: var(--song);
+    font-size: 13.5px;
+    color: var(--ink-2);
+    line-height: 1.7;
+  }
+  .ov-prompt-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .ov-chip {
+    background: rgba(28, 21, 15, 0.84);
+    border: 1px solid rgba(201, 162, 94, 0.30);
+    color: var(--gold-warm);
+    font-family: var(--sans);
+    font-size: 12px;
+    padding: 5px 11px;
+    border-radius: 2px;
+    cursor: pointer;
+  }
+  .ov-chip:hover { border-color: var(--gold-bright); }
+
+  /* 影神图双栏 */
+  .ov-yingshen-grid {
+    display: grid;
+    grid-template-columns: 185px 1fr;
+    gap: 18px;
+  }
+  .ov-side-item {
+    width: 100%;
+    text-align: left;
+    background: none;
+    border: none;
+    border-bottom: 1px solid rgba(201, 162, 94, 0.14);
+    padding: 10px 10px 10px 12px;
+    color: var(--ink-2);
+    cursor: pointer;
+    position: relative;
+    z-index: 1;
+  }
+  .ov-side-item.is-active {
+    color: var(--gold-warm);
+    background-image: var(--ink-brush-side);
+    background-size: 100% 100%;
+  }
+  .ov-scroll-art {
+    width: 100%;
+    height: 170px;
+    object-fit: cover;
+    border-radius: 2px;
+    border: 1px solid rgba(201, 162, 94, 0.28);
+    margin-bottom: 10px;
+  }
+
+  /* 修养星盘 + 修为条 */
+  .ov-xiuyang-grid {
+    display: grid;
+    grid-template-columns: 260px 1fr;
+    gap: 20px;
+    align-items: center;
+  }
+  .cult-bar-row { margin-bottom: 12px; }
+  .cult-bar-head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12.5px;
+    margin-bottom: 4px;
+  }
+  .cult-track {
+    height: 7px;
+    background: rgba(255, 255, 255, 0.08);
+    transform: skewX(-18deg);
+    overflow: hidden;
+  }
+  .cult-fill { height: 100%; }
+
+  /* 设置中式开关 */
+  .ov-setting-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 14px 0;
+    border-bottom: 1px solid rgba(201, 162, 94, 0.16);
+  }
+  .cn-switch {
+    position: relative;
+    width: 48px;
+    height: 24px;
+    background: rgba(26, 20, 15, 0.9);
+    border: 1px solid rgba(201, 162, 94, 0.36);
+    border-radius: 2px;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background 0.18s, border-color 0.18s;
+  }
+  .cn-switch::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 16px;
+    height: 16px;
+    background: var(--muted);
+    border-radius: 1px;
+    transition: transform 0.18s, background 0.18s;
+  }
+  .cn-switch.is-on {
+    background: rgba(201, 162, 94, 0.24);
+    border-color: var(--gold-bright);
+  }
+  .cn-switch.is-on::after {
+    transform: translateX(24px);
+    background: var(--gold-bright);
+  }
+
+  /* =====================================================================
+   * 5. 三方案并排总览模式（1500×863 & 1305×863 双视口零溢出）
+   * ===================================================================== */
+  .overview-stage {
+    display: none;
+    position: relative;
+    z-index: 20;
+    width: 100vw;
+    height: 100vh;
+    padding: 20px 30px 72px;
+    flex-direction: column;
+    justify-content: space-between;
+    max-width: 1480px;
+    margin: 0 auto;
+  }
+  body.mode-overview .overview-stage { display: flex; }
+
+  .ov-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid rgba(201, 162, 94, 0.22);
+    flex-shrink: 0;
+  }
+  .ov-header-l {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .ov-header-title {
+    font-size: 22px;
+    color: var(--gold-bright);
+  }
+  .ov-header-sub {
+    font-family: var(--sans);
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+  .ov-scene-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 12px;
+    border: 1px solid rgba(201, 162, 94, 0.30);
+    background: rgba(20, 15, 11, 0.80);
+    border-radius: 2px;
+    font-family: var(--sans);
+    font-size: 12px;
+    color: var(--gold-warm);
+  }
+  body.scene-meditate .ov-scene-pill {
+    border-color: rgba(186, 62, 48, 0.56);
+    background: rgba(44, 16, 14, 0.78);
+    color: #f3c4bc;
+  }
+
+  .ov-cards-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+    flex: 1;
+    min-height: 0;
+    padding-top: 14px;
+  }
+  .plan-card {
+    display: flex;
+    flex-direction: column;
+    background: linear-gradient(180deg, rgba(20, 15, 11, 0.90) 0%, rgba(12, 10, 8, 0.94) 100%);
+    border: 1px solid rgba(201, 162, 94, 0.26);
+    border-top: 2px solid rgba(201, 162, 94, 0.55);
+    border-radius: 2px;
+    padding: 14px 16px 14px;
+    transition: border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+    cursor: pointer;
+    min-height: 0;
+  }
+  .plan-card:hover {
+    border-color: rgba(230, 198, 132, 0.72);
+    transform: translateY(-2px);
+    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.72);
+  }
+  .plan-card-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .plan-card-name {
+    font-size: 18px;
+    color: var(--gold-bright);
+  }
+  .plan-card-tag {
+    font-family: var(--sans);
+    font-size: 11px;
+    color: var(--gold-soft);
+    padding: 1px 7px;
+    border: 1px solid rgba(201, 162, 94, 0.28);
+    border-radius: 2px;
+    white-space: nowrap;
+  }
+
+  /* 缩略实机预览画幅 */
+  .mini-preview {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9.2;
+    border-radius: 2px;
+    overflow: hidden;
+    border: 1px solid rgba(201, 162, 94, 0.24);
+    background: #0c0a08;
+    margin-bottom: 12px;
+    flex-shrink: 0;
+  }
+  .mini-bg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0.45;
+    filter: brightness(0.72) saturate(0.7);
+  }
+  .mini-vignette {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse at 50% 52%, rgba(12, 10, 8, 0.25), rgba(8, 6, 5, 0.88));
+  }
+  .mini-top {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 26px;
+    padding: 0 10px;
+    background: linear-gradient(180deg, rgba(10, 8, 6, 0.92), transparent);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 9px;
+    color: var(--gold-warm);
+    z-index: 2;
+  }
+  .mini-diamonds {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .mini-d {
+    width: 5px;
+    height: 5px;
+    transform: rotate(45deg);
+    border: 1px solid rgba(201, 162, 94, 0.5);
+  }
+  .mini-d.on {
+    background: var(--gold-bright);
+    border-color: #fff2cf;
+  }
+  .mini-stage-glyph {
+    position: absolute;
+    inset: 30px 16px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: rgba(230, 198, 132, 0.32);
+    font-family: var(--kaiti);
+    font-size: 13px;
+    letter-spacing: 0.2em;
+    pointer-events: none;
+  }
+
+  /* 预览 A：垂落松烟墨帘 */
+  .mini-curtain {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 44px;
+    padding: 6px 10px;
+    background: rgba(15, 11, 8, 0.94);
+    border-bottom: 1px solid rgba(201, 162, 94, 0.44);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    z-index: 4;
+  }
+  .mini-curtain-tools {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+  .mini-chip {
+    padding: 3px 6px;
+    border-radius: 2px;
+    font-family: var(--kaiti);
+    font-size: 9.5px;
+    color: var(--gold-warm);
+    background: rgba(34, 24, 17, 0.85);
+    border: 1px solid rgba(201, 162, 94, 0.26);
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+  }
+  .mini-chip.is-ban {
+    color: rgba(162, 149, 130, 0.45);
+    border-color: rgba(168, 50, 38, 0.56);
+    background: rgba(54, 18, 15, 0.42);
+  }
+  .mini-ban-tag {
+    background: var(--vermilion);
+    color: #fff;
+    font-size: 8px;
+    padding: 0 3px;
+    border-radius: 1px;
+    line-height: 1.3;
+  }
+
+  /* 预览 B：右侧极窄玉牌栏 + 悬停展开铭牌 */
+  .mini-rail {
+    position: absolute;
+    top: 52%;
+    right: 8px;
+    transform: translateY(-50%);
+    width: 18px;
+    padding: 5px 0;
+    background: rgba(16, 12, 9, 0.92);
+    border: 1px solid rgba(201, 162, 94, 0.42);
+    border-radius: 2px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    z-index: 4;
+  }
+  .mini-rail-sq {
+    width: 10px;
+    height: 10px;
+    border: 1px solid rgba(201, 162, 94, 0.52);
+    border-radius: 1px;
+    background: rgba(201, 162, 94, 0.14);
+  }
+  .mini-rail-sq.is-ban {
+    border-color: rgba(186, 62, 48, 0.8);
+    background: rgba(168, 50, 38, 0.45);
+  }
+  .mini-rail-plate {
+    position: absolute;
+    top: 43%;
+    right: 32px;
+    padding: 3px 8px;
+    background: rgba(20, 15, 11, 0.95);
+    border: 1px solid rgba(201, 162, 94, 0.48);
+    border-right: 2px solid var(--vermilion);
+    color: var(--gold-warm);
+    font-family: var(--kaiti);
+    font-size: 9.5px;
+    z-index: 4;
+  }
+
+  /* 预览 C：顶栏高频直出 + 下拉浮笺 */
+  .mini-c-slip {
+    position: absolute;
+    top: 28px;
+    right: 10px;
+    width: 76px;
+    padding: 5px 6px;
+    background: rgba(16, 12, 9, 0.95);
+    border: 1px solid rgba(201, 162, 94, 0.42);
+    border-top: 1.5px solid var(--gold);
+    font-family: var(--kaiti);
+    font-size: 9px;
+    color: var(--ink-2);
+    line-height: 1.65;
+    z-index: 4;
+  }
+
+  /* 四维对比表 */
+  .spec-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    flex: 1;
+    margin-bottom: 12px;
+  }
+  .spec-row {
+    display: grid;
+    grid-template-columns: 74px 1fr;
+    gap: 8px;
+    font-size: 12.5px;
+    line-height: 1.48;
+    padding-bottom: 7px;
+    border-bottom: 1px solid rgba(201, 162, 94, 0.11);
+  }
+  .spec-row:last-child { border-bottom: none; padding-bottom: 0; }
+  .spec-k {
+    font-family: var(--sans);
+    font-size: 11px;
+    color: var(--gold-soft);
+    letter-spacing: 0.04em;
+    padding-top: 1px;
+  }
+  .spec-v {
+    font-family: var(--song);
+    color: var(--ink-2);
+  }
+
+  .card-enter-btn {
+    width: 100%;
+    padding: 8px 14px;
+    background: linear-gradient(90deg, rgba(201, 162, 94, 0.16), rgba(32, 23, 15, 0.9) 40%, rgba(201, 162, 94, 0.14));
+    border: 1px solid rgba(201, 162, 94, 0.42);
+    border-radius: 2px;
+    color: var(--gold-warm);
+    font-family: var(--kaiti);
+    font-size: 15px;
+    letter-spacing: 0.14em;
+    cursor: pointer;
+    transition: border-color 0.18s, color 0.18s, background 0.18s;
+    flex-shrink: 0;
+  }
+  .plan-card:hover .card-enter-btn {
+    border-color: var(--gold-bright);
+    color: #fff5da;
+    background: linear-gradient(90deg, rgba(201, 162, 94, 0.28), rgba(46, 33, 21, 0.95) 50%, rgba(201, 162, 94, 0.24));
+  }
+
+  /* =====================================================================
+   * 6. 底部极克制悬浮选型切换胶囊（可一键折叠隐藏，100% 评估真实画幅）
+   * ===================================================================== */
+  .lab-dock {
+    position: fixed;
+    bottom: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 95;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 8px;
+    background: rgba(13, 10, 8, 0.92);
+    border: 1px solid rgba(201, 162, 94, 0.34);
+    border-radius: 3px;
+    box-shadow: 0 12px 34px rgba(0, 0, 0, 0.82), inset 0 1px 0 rgba(230, 198, 132, 0.10);
+    backdrop-filter: blur(12px);
+    transition: opacity 0.2s ease, transform 0.22s ease;
+    max-width: calc(100vw - 24px);
+  }
+  .lab-dock.is-collapsed {
+    opacity: 0;
+    pointer-events: none;
+    transform: translateX(-50%) translateY(18px);
+  }
+  .dock-btn {
+    position: relative;
+    background: none;
+    border: 1px solid transparent;
+    padding: 5px 12px;
+    color: var(--ink-3);
+    font-family: var(--kaiti);
+    font-size: 14px;
+    letter-spacing: 0.08em;
+    border-radius: 2px;
+    cursor: pointer;
+    transition: color 0.16s, border-color 0.16s;
+    white-space: nowrap;
+    z-index: 1;
+  }
+  .dock-btn::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background-image: var(--ink-brush-nav);
+    background-size: 100% 100%;
+    opacity: 0;
+    transition: opacity 0.18s;
+  }
+  .dock-btn:hover { color: var(--ink); }
+  .dock-btn:hover::before { opacity: 0.42; }
+  .dock-btn.is-active {
+    color: var(--gold-warm);
+    border-color: rgba(201, 162, 94, 0.28);
+  }
+  .dock-btn.is-active::before { opacity: 1; }
+
+  .dock-sep {
+    width: 1px;
+    height: 18px;
+    background: rgba(201, 162, 94, 0.24);
+    margin: 0 3px;
+    flex-shrink: 0;
+  }
+  .dock-scene-btn {
+    background: rgba(24, 18, 13, 0.86);
+    border: 1px solid rgba(201, 162, 94, 0.34);
+    color: var(--gold-warm);
+    font-family: var(--sans);
+    font-size: 11.5px;
+    padding: 5px 11px;
+    border-radius: 2px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: border-color 0.16s, background 0.16s, color 0.16s;
+  }
+  .dock-scene-btn:hover {
+    border-color: var(--gold-bright);
+    color: #fff4d8;
+  }
+  body.scene-meditate .dock-scene-btn {
+    border-color: rgba(186, 62, 48, 0.62);
+    background: rgba(68, 22, 18, 0.62);
+    color: #f6cac2;
+  }
+
+  .dock-collapse-btn {
+    background: none;
+    border: 1px solid rgba(201, 162, 94, 0.20);
+    color: var(--muted);
+    font-family: var(--sans);
+    font-size: 11px;
+    padding: 5px 9px;
+    border-radius: 2px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: color 0.16s, border-color 0.16s;
+  }
+  .dock-collapse-btn:hover {
+    color: var(--gold-bright);
+    border-color: rgba(230, 198, 132, 0.5);
+  }
+
+  /* 折叠后左下极微弱展开签 */
+  .dock-restore-btn {
+    position: fixed;
+    bottom: 12px;
+    left: 16px;
+    z-index: 95;
+    padding: 4px 11px;
+    background: rgba(14, 11, 8, 0.80);
+    border: 1px solid rgba(201, 162, 94, 0.28);
+    border-radius: 2px;
+    color: var(--gold-soft);
+    font-family: var(--sans);
+    font-size: 11px;
+    cursor: pointer;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease, border-color 0.16s, color 0.16s;
+  }
+  .dock-restore-btn.is-visible {
+    opacity: 0.56;
+    pointer-events: auto;
+  }
+  .dock-restore-btn.is-visible:hover {
+    opacity: 1;
+    color: var(--gold-bright);
+    border-color: rgba(230, 198, 132, 0.65);
+  }
+
+  /* 轻提示条（暗漆朱砂/鎏金微提示） */
+  .ink-toast {
+    position: fixed;
+    top: 72px;
+    left: 50%;
+    transform: translateX(-50%) translateY(-8px);
+    z-index: 110;
+    padding: 8px 18px;
+    background: rgba(16, 12, 9, 0.95);
+    border: 1px solid rgba(201, 162, 94, 0.44);
+    border-left: 3px solid var(--gold);
+    border-radius: 2px;
+    color: var(--gold-warm);
+    font-family: var(--kaiti);
+    font-size: 14.5px;
+    letter-spacing: 0.1em;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.78);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.18s ease, transform 0.2s ease;
+    white-space: nowrap;
+  }
+  .ink-toast.is-vermilion {
+    border-color: rgba(186, 62, 48, 0.62);
+    border-left: 3px solid var(--vermilion);
+    background: rgba(28, 12, 10, 0.96);
+    color: #f6cdc5;
+  }
+  .ink-toast.is-show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+
+  /* =====================================================================
+   * 7. 响应式精调（1305×863 紧凑视口同样零溢出、零挤压）
+   * ===================================================================== */
+  @media (max-width: 1360px) {
+    .chapter-topbar { padding: 0 22px; }
+    .stage-main { padding: 70px 56px 74px; }
+    .stage-scene-normal { gap: 28px; }
+    .stage-scene-meditate { gap: 32px; }
+    .curtain-tool-btn { min-width: 90px; padding: 8px 12px; }
+    .overview-stage { padding: 16px 22px 68px; }
+    .ov-cards-grid { gap: 14px; }
+    .plan-card { padding: 12px 13px; }
+    .spec-row { font-size: 12px; grid-template-columns: 68px 1fr; }
+    .dock-btn { padding: 5px 9px; font-size: 13.5px; }
+  }
+</style>
+</head>
+<body class="mode-a scene-normal">
+  <div class="app-shell">
+    <!-- ========== 真实关卡暗漆背景画布 ========== -->
+    <div class="stage-backdrop" aria-hidden="true">
+      <img class="stage-bg-img stage-bg-normal" src="assets/hero_map_hd.jpeg" alt="" />
+      <img class="stage-bg-img stage-bg-meditate" src="../wukong-ui-refs/07_meditation_spellbinder/meditation_snow_futujie.png" alt="" />
+      <div class="stage-scrim"></div>
+      <div class="snow-layer" id="snowLayer"></div>
+    </div>
+
+    <!-- ========== 方案 A 顶部 0-14px 边缘感应热区与微弱提示 ========== -->
+    <div class="plan-a-hotzone" id="planAHotzone" title="移入顶边展开松烟墨帘行囊"></div>
+    <div class="plan-a-edge-cue" id="planAEdgeCue">顶边移入 · 或按 Tab 垂落松烟墨帘</div>
+
+    <!-- ========== 极简电影章节顶栏（A / B / C 共用框架，右侧按方案呈现） ========== -->
+    <header class="chapter-topbar" id="chapterTopbar">
+      <div class="tb-left">
+        <span class="seal-v">道安</span>
+        <span class="tb-brand">道安天命</span>
+        <span class="tb-slash"></span>
+        <span class="tb-chapter">卷一 · 五洲观澜</span>
+        <span class="tb-noai-tag">
+          <span class="seal-mini-ban">禁</span>
+          打坐静思中 · AI 暂退
+        </span>
+      </div>
+
+      <!-- 中央 7 枚微光菱形玉珠进度轨 -->
+      <nav class="jade-rail" id="jadeRail" aria-label="卷一七幕进度轨"></nav>
+
+      <!-- 右侧入口区：按当前方案呈现 -->
+      <div class="tb-right">
+        <!-- 方案 A 入口：精致古铜「行囊」徽标 -->
+        <button type="button" class="pouch-badge-btn plan-a-only" id="planAPouchBtn" aria-expanded="false">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M8 7c0-2.2 1.8-4 4-4s4 1.8 4 4" />
+            <path d="M5.5 9.5h13l1.2 9.2a2.2 2.2 0 0 1-2.2 2.5H6.5a2.2 2.2 0 0 1-2.2-2.5L5.5 9.5Z" />
+            <path d="M8.5 13h7" />
+          </svg>
+          <span>行囊</span>
+          <span class="pouch-kbd">Tab</span>
+        </button>
+
+        <!-- 方案 B 辅助切换钮：右侧 / 左侧对比 -->
+        <button type="button" class="plan-b-side-btn plan-b-only" id="planBSideBtn" title="切换侧边玉牌栏在屏幕右侧或左侧">
+          侧栏：<span id="planBSideLabel">右侧</span> ⇄
+        </button>
+
+        <!-- 方案 C 入口：高频三工具直出 + 行囊 ▾ 下拉浮笺 -->
+        <div class="plan-c-group plan-c-only" id="planCTools">
+          <button type="button" class="plan-c-btn" data-tool="faqi" id="planCFaqiBtn">
+            <span class="tool-icon-slot" data-icon="faqi"></span>
+            <span>法器</span>
+            <span class="seal-mini-ban c-ban-seal">禁</span>
+          </button>
+          <button type="button" class="plan-c-btn" data-tool="cailiao">
+            <span class="tool-icon-slot" data-icon="cailiao"></span>
+            <span>材料</span>
+          </button>
+          <button type="button" class="plan-c-btn" data-tool="yingshentu">
+            <span class="tool-icon-slot" data-icon="yingshentu"></span>
+            <span>影神图</span>
+          </button>
+          <span class="tb-slash" style="margin:0 5px;"></span>
+          <div class="plan-c-dropdown-wrap">
+            <button type="button" class="plan-c-pouch-btn" id="planCPouchBtn" aria-expanded="false">
+              <span>行囊 ▾</span>
+            </button>
+            <div class="plan-c-slip" id="planCSlip" role="menu">
+              <button type="button" class="slip-item" data-tool="zhuangbei">
+                <span class="slip-item-l">
+                  <span class="tool-icon-slot" data-icon="zhuangbei"></span>
+                  <span class="slip-item-title">装备</span>
+                </span>
+                <span class="slip-item-meta">审计尺 · 国标</span>
+              </button>
+              <button type="button" class="slip-item" data-tool="xiuyang">
+                <span class="slip-item-l">
+                  <span class="tool-icon-slot" data-icon="xiuyang"></span>
+                  <span class="slip-item-title">修养</span>
+                </span>
+                <span class="slip-item-meta">六根 · 星盘</span>
+              </button>
+              <button type="button" class="slip-item" data-tool="shezhi">
+                <span class="slip-item-l">
+                  <span class="tool-icon-slot" data-icon="shezhi"></span>
+                  <span class="slip-item-title">设置</span>
+                </span>
+                <span class="slip-item-meta">玄石音 · 动效</span>
+              </button>
+              <div class="slip-divider"></div>
+              <button type="button" class="slip-item" data-tool="map">
+                <span class="slip-item-l">
+                  <span class="tool-icon-slot" data-icon="map"></span>
+                  <span class="slip-item-title">返回六境地图</span>
+                </span>
+                <span class="slip-item-meta">留存进度</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 通用玄石音微控 -->
+        <button type="button" class="tb-sound-btn" id="tbSoundBtn" title="切换玄石微叩音效">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+            <path id="soundWavePath" d="M15.5 8.5a5 5 0 0 1 0 7M18.8 5.8a9 9 0 0 1 0 12.4" />
+          </svg>
+          <span id="tbSoundText">玄石音</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- ========== 方案 A 垂落松烟墨帘（220ms） ========== -->
+    <section class="plan-a-curtain" id="planACurtain" aria-label="随身行囊松烟墨帘">
+      <div class="curtain-inner">
+        <div class="curtain-head">
+          <span class="seal-v">行囊</span>
+          <div>
+            <div class="curtain-title">随身行囊</div>
+            <div class="curtain-sub">不离本关 · 随启随合</div>
+          </div>
+        </div>
+
+        <div class="curtain-tools" id="planACurtainTools"></div>
+
+        <div class="curtain-right">
+          <button type="button" class="curtain-map-btn" data-tool="map">
+            <span class="tool-icon-slot" data-icon="map"></span>
+            <span>返回六境地图</span>
+          </button>
+          <button type="button" class="curtain-close-btn" id="planACloseBtn">收起 ▴</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== 方案 B 侧边极窄 42px RPG 随身玉牌悬浮栏 ========== -->
+    <aside class="plan-b-rail" id="planBRail" aria-label="侧边随身玉牌悬浮栏">
+      <div class="rail-cap"></div>
+      <div id="planBRailTools" style="display:flex;flex-direction:column;align-items:center;gap:4px;"></div>
+      <div class="rail-sep"></div>
+      <button type="button" class="rail-btn" data-tool="map" aria-label="返回六境地图">
+        <span class="tool-icon-slot" data-icon="map"></span>
+        <span class="rail-plate">返回六境地图<span class="rail-plate-sub">留存进度</span></span>
+      </button>
+      <div class="rail-cap"></div>
+    </aside>
+
+    <!-- ========== 真实全屏关卡内部舞台 ========== -->
+    <main class="stage-main" id="stageMain">
+      <!-- 场景 1：普通闯关态（二 · 归一 青铜双盘古天平器物舞台） -->
+      <section class="stage-scene stage-scene-normal" aria-label="普通闯关态：二·归一 青铜天平舞台">
+        <div class="scale-altar" id="scaleAltar"></div>
+
+        <div>
+          <div class="stage-eyebrow">
+            <span class="seal-h">第二幕 · 归一</span>
+            <span>个人抽签国别：瑞典（演示数据 · 非真实官方统计）</span>
+          </div>
+          <h1 class="display-h1 stage-title">青铜衡尺 · 口径归一</h1>
+          <div class="wukong-divider">
+            <img src="../wukong-ui-refs/08_ui_ornaments_icons/ui_divider_circle.png" alt="" />
+          </div>
+          <p class="stage-lead">
+            瑞典 2023 年道路交通死亡 <strong class="tabular" style="color:var(--gold-warm)">229</strong> 人，与亿级人口大国直接比较绝对数会导致严重体量失真。请为右盘置入统一口径玉砝与暴露分母铜牌，使青铜天平归零平衡。
+          </p>
+
+          <div class="plaque-group-label">一、择选统一口径玉砝</div>
+          <div class="plaque-row" id="metricPlaques">
+            <button type="button" class="jade-plaque is-picked" data-metric="per100k">每 10 万人口死亡率</button>
+            <button type="button" class="jade-plaque" data-metric="per10kveh">每万辆机动车死亡率</button>
+            <button type="button" class="jade-plaque" data-metric="raw">维持绝对死亡人数</button>
+          </div>
+
+          <div class="plaque-group-label">二、置入暴露分母铜牌</div>
+          <div class="plaque-row" id="denomPlaques">
+            <button type="button" class="jade-plaque is-picked" data-denom="pop">全国常住人口 · 1,054 万</button>
+            <button type="button" class="jade-plaque" data-denom="veh">注册机动车 · 582 万辆</button>
+          </div>
+
+          <div class="stage-action-row">
+            <button type="button" class="gold-cta" id="calibrateBtn">落砝校准天平</button>
+            <div class="stage-feedback" id="scaleFeedback">提示：展开上方或侧边任意工具，本关天平状态将原样保留。</div>
+          </div>
+          <div class="stage-demo-note">演示数据 · 非真实官方统计（待配置真实教学报告） · 校准后仍可自由调阅国标与材料</div>
+        </div>
+      </section>
+
+      <!-- 场景 2：打坐静思态（三 · 打坐 5 分钟 · 浮屠雪夜长香 + 禁字诀生效） -->
+      <section class="stage-scene stage-scene-meditate" aria-label="打坐静思态：浮屠雪夜长香与禁字诀">
+        <div class="med-altar">
+          <div class="med-status-banner">
+            <span class="seal-mini-ban">禁</span>
+            <span>打坐即禁字诀 · 300 秒无 AI 静思中</span>
+          </div>
+
+          <svg width="248" height="224" viewBox="0 0 220 200" role="img" aria-label="三花聚顶燃香圆环与博山炉长香">
+            <circle cx="110" cy="84" r="74" fill="rgba(10,9,10,0.48)" stroke="rgba(201,162,94,0.22)" stroke-width="1" />
+            <circle cx="110" cy="84" r="66" fill="none" stroke="rgba(201,162,94,0.24)" stroke-width="2.2" />
+            <g class="med-ring-rot">
+              <circle cx="110" cy="84" r="57" fill="none" stroke="rgba(230,198,132,0.28)" stroke-width="1" stroke-dasharray="2 7" />
+              <path d="M110,16 C113,22 113,27 110,30 C107,27 107,22 110,16 Z" fill="rgba(230,198,132,0.80)" />
+              <path d="M96,21 C99,25 99,29 97,31 C94,29 94,25 96,21 Z" fill="rgba(201,162,94,0.50)" />
+              <path d="M124,21 C126,25 126,29 123,31 C121,29 121,25 124,21 Z" fill="rgba(201,162,94,0.50)" />
+            </g>
+            <circle id="medArc" cx="110" cy="84" r="66" fill="none" stroke="#e6c684" stroke-width="3" stroke-dasharray="414.7" stroke-dashoffset="62" stroke-linecap="round" transform="rotate(-90 110 84)" />
+            <text id="medClockText" x="110" y="92" text-anchor="middle" fill="#f6e0ae" font-family="PingFang SC,sans-serif" font-size="27" font-weight="700" letter-spacing="2">04:32</text>
+            <text x="110" y="108" text-anchor="middle" fill="rgba(214,180,118,0.72)" font-family="STKaiti,serif" font-size="11.5" letter-spacing="3">三花聚顶 · 静思</text>
+
+            <!-- 博山炉与飘烟长香 -->
+            <g class="incense-smoke" opacity="0.82">
+              <path d="M110,136 C105,127 115,121 110,112" fill="none" stroke="rgba(236,228,214,0.50)" stroke-width="1.4" stroke-linecap="round" />
+            </g>
+            <line x1="110" y1="130" x2="110" y2="138" stroke="rgba(150,142,132,0.38)" stroke-width="2" stroke-dasharray="2 2" />
+            <line x1="110" y1="138" x2="110" y2="170" stroke="#c9a25e" stroke-width="2.5" stroke-linecap="round" />
+            <rect x="108" y="136.5" width="4" height="3" rx="0.5" fill="#e89a48" />
+            <path d="M88,170 L132,170 L126,186 L94,186 Z" fill="#2c2015" stroke="#b98f4d" stroke-width="1.2" />
+            <line x1="84" y1="170" x2="136" y2="170" stroke="#e6c684" stroke-width="1.6" />
+            <line x1="90" y1="188" x2="130" y2="188" stroke="rgba(201,162,94,0.44)" stroke-width="1.2" />
+          </svg>
+
+          <p class="sans" style="font-size:12px;color:#eabeb6;max-width:300px;margin-top:4px;">
+            禁字诀已由服务端硬锁定：工具栏「法器」自动盖印封禁，查阅「材料 / 装备 / 设置」不受影响且不中断静思计时。
+          </p>
+        </div>
+
+        <div>
+          <div class="stage-eyebrow">
+            <span class="seal-h">第三幕 · 打坐 5 分钟</span>
+            <span>浮屠雪夜 · 独立思辨留痕</span>
+          </div>
+          <h1 class="display-h1 stage-title">雪夜长香 · 独断预判</h1>
+          <div class="wukong-divider">
+            <img src="../wukong-ui-refs/08_ui_ornaments_icons/ui_divider_circle.png" alt="" />
+          </div>
+          <div class="med-prompt-quote">
+            「现在 AI 暂退。请写下：你负责的国家近年事故有什么特点？为什么？请问你预判事故率最高的国家是哪个？」
+          </div>
+
+          <div class="plaque-group-label">一、简述瑞典近年事故特点与成因（草稿原位冻结保留）</div>
+          <textarea class="med-textarea" id="medDraftInput" placeholder="例如：瑞典在零死亡愿景与中央缆索护栏推动下整体死亡率极低，但郊区无隔离公路冲出路外事故与弱势骑行群体仍构成主要风险……">瑞典在零死亡愿景推动下每 10 万人死亡率仅 2.17（演示口径），但郊区无隔离路段冲出路外与弱势骑行者风险仍突出。</textarea>
+
+          <div class="plaque-group-label" style="margin-top:12px;">二、点击木牌预判演示池中事故率最高之国</div>
+          <div class="country-plaques" id="medCountryPlaques">
+            <button type="button" class="country-wood" data-country="瑞典">瑞典</button>
+            <button type="button" class="country-wood" data-country="日本">日本</button>
+            <button type="button" class="country-wood" data-country="德国">德国</button>
+            <button type="button" class="country-wood is-picked" data-country="印度">印度</button>
+            <button type="button" class="country-wood" data-country="巴西">巴西</button>
+            <button type="button" class="country-wood" data-country="美国">美国</button>
+          </div>
+          <div class="med-hint-foot">
+            <span>当前预判：<strong style="color:var(--gold-warm)" id="medPickedLabel">印度</strong></span>
+            <span>·</span>
+            <span>请尝试点击当前方案中的「法器」验证朱砂封禁，再点「材料」验证不离关查阅。</span>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- ========== 三方案并排总览模式 ========== -->
+    <section class="overview-stage" id="overviewStage" aria-label="三方案并排总览对比">
+      <div class="ov-header">
+        <div class="ov-header-l">
+          <span class="seal-v">选型</span>
+          <div>
+            <h1 class="display-h1 ov-header-title">章节内平台工具栏 · 三方案并排总览</h1>
+            <div class="ov-header-sub">6 大模块随身工具化（法器 / 材料 / 装备 / 影神图 / 修养 / 设置 + 回六境地图） · 点击任意卡片一键切入 1:1 全屏实机试玩</div>
+          </div>
+        </div>
+        <div class="ov-scene-pill" id="ovScenePill">当前联动场景：普通闯关态</div>
+      </div>
+
+      <div class="ov-cards-grid" id="ovCardsGrid"></div>
+    </section>
+
+    <!-- ========== 三套方案共用：「不离关古卷浮层」 ========== -->
+    <div class="overlay-backdrop" id="overlayBackdrop"></div>
+    <aside class="scroll-drawer" id="scrollDrawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
+      <div class="drawer-head">
+        <div class="drawer-head-l">
+          <span class="seal-v" id="drawerSeal">材料</span>
+          <div>
+            <div class="drawer-kicker" id="drawerKicker">随身行囊 · 不离关古卷浮层</div>
+            <h2 class="display-h1 drawer-title" id="drawerTitle">材料 · 典籍与样本检索</h2>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span class="drawer-freeze-tag">本关进度已原位冻结</span>
+          <button type="button" class="drawer-close" id="drawerCloseBtn">合卷归关 (Esc)</button>
+        </div>
+      </div>
+      <div class="drawer-body" id="drawerBody"></div>
+    </aside>
+
+    <!-- ========== 底部极克制悬浮选型切换胶囊 ========== -->
+    <nav class="lab-dock" id="labDock" aria-label="方案选型切换浮条">
+      <button type="button" class="dock-btn is-active" data-mode="a">方案 A · 松烟墨帘</button>
+      <button type="button" class="dock-btn" data-mode="b">方案 B · 侧边玉牌</button>
+      <button type="button" class="dock-btn" data-mode="c">方案 C · 顶栏直出</button>
+      <button type="button" class="dock-btn" data-mode="overview">三方案总览</button>
+      <span class="dock-sep"></span>
+      <button type="button" class="dock-scene-btn" id="dockSceneBtn">场景：普通闯关 ⇄ 打坐禁字诀</button>
+      <button type="button" class="dock-collapse-btn" id="dockCollapseBtn" title="隐藏底部选型浮条，100% 评估真实全屏画幅">隐藏浮条 ▾</button>
+    </nav>
+    <button type="button" class="dock-restore-btn" id="dockRestoreBtn">展开选型浮条 ▴</button>
+
+    <!-- ========== 轻提示 ========== -->
+    <div class="ink-toast" id="inkToast" role="status" aria-live="polite"></div>
+  </div>
+
+<script src="sfx.js?v=3"></script>
+<script>
+(function () {
+  'use strict';
+
+  /* =====================================================================
+   * 细线描国风 SVG 图标库（零生硬系统符号 · 纯古铜金细线描）
+   * ===================================================================== */
+  const ICONS = {
+    faqi: `<svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <circle cx="12" cy="10.5" r="6.5"/>
+      <polygon points="12,6.2 14.8,10.5 12,14.8 9.2,10.5"/>
+      <path d="M9.5 17.5L8 21h8l-1.5-3.5"/>
+    </svg>`,
+    cailiao: `<svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M5 5.5A2 2 0 0 1 7 3.5h11a2 2 0 0 1 2 2v12.5a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5.5Z"/>
+      <path d="M8.5 8h7M8.5 11.8h7M8.5 15.6h4.5"/>
+      <path d="M3.5 6.5v11.5"/>
+    </svg>`,
+    zhuangbei: `<svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M4 18.5L18.5 4l1.8 1.8L5.8 20.3L4 18.5Z"/>
+      <path d="M9.5 13l1.6 1.6M12.5 10l1.6 1.6M15.5 7l1.6 1.6"/>
+      <path d="M5 5.5h5.5V11"/>
+    </svg>`,
+    yingshentu: `<svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="4" y="4.5" width="16" height="15" rx="1.5"/>
+      <path d="M4.5 15.5l4.2-4.2 3.2 2.8 3.6-4.4 4 4.8"/>
+      <circle cx="9.2" cy="8.8" r="1.2"/>
+    </svg>`,
+    xiuyang: `<svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="8"/>
+      <polygon points="12,5.5 14.3,9.8 18.5,12 14.3,14.2 12,18.5 9.7,14.2 5.5,12 9.7,9.8"/>
+      <circle cx="12" cy="12" r="1.6"/>
+    </svg>`,
+    shezhi: `<svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="3.4"/>
+      <path d="M12 3.5v2.4M12 18.1v2.4M3.5 12h2.4M18.1 12h2.4M6 6l1.7 1.7M16.3 16.3L18 18M18 6l-1.7 1.7M7.7 16.3L6 18"/>
+    </svg>`,
+    map: `<svg class="tool-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M9.5 7L4.5 12l5 5"/>
+      <path d="M5 12h11.5a3.5 3.5 0 0 1 0 7H14"/>
+      <path d="M13 6.5h6.5"/>
+    </svg>`
+  };
+
+  const TOOLS = [
+    { id: 'faqi',       name: '法器',   sub: 'DeepSeek', railLabel: '法器 · DeepSeek', seal: '法器', kicker: '单一 AI 网关 · 老猴子契约边界', title: '法器 · DeepSeek 思辨推演' },
+    { id: 'cailiao',    name: '材料',   sub: '典籍库',   railLabel: '材料 · 典籍库',   seal: '材料', kicker: '个人样本与原始报告 · 不离关检索', title: '材料 · 国标与原始报告检索' },
+    { id: 'zhuangbei',  name: '装备',   sub: '审计尺',   railLabel: '装备 · 审计尺',   seal: '装备', kicker: '现行国家与行业标准 · 随卷摘引',   title: '装备 · 现行国标审计尺' },
+    { id: 'yingshentu', name: '影神图', sub: '案卷',     railLabel: '影神图 · 案卷',   seal: '影图', kicker: '重大工程与事故案例 · 宋元白描',   title: '影神图 · 案例对照卷宗' },
+    { id: 'xiuyang',    name: '修养',   sub: '六根',     railLabel: '修养 · 六根',     seal: '修养', kicker: '四维能力星盘 · 三项修为摘要',     title: '修养 · 天命人能力与修为' },
+    { id: 'shezhi',     name: '设置',   sub: '视听',     railLabel: '设置 · 视听',     seal: '设置', kicker: '玄石微叩音效 · 水墨低动效开关',   title: '设置 · 视听与修习偏好' }
+  ];
+
+  const STEPS = [
+    { id: 'brief',     label: '入章 · 任务书' },
+    { id: 'translate', label: '一 · 译云' },
+    { id: 'normalize', label: '二 · 归一' },
+    { id: 'meditate',  label: '三 · 打坐 5 分钟' },
+    { id: 'puzzle',    label: '四 · 个人拼图' },
+    { id: 'submit',    label: '五 · 个人提交' },
+    { id: 'scroll',    label: '终幕 · 回顾画卷' }
+  ];
+
+  const CASES = [
+    {
+      id: 'dalian', name: '大连湾海底隧道 · 明暗过渡护航', vol: '第零柒号卷 · 卷一',
+      art: 'assets/dalian_baimiao_scroll.png',
+      poem: '长龙卧海通南北，洞口光影一瞬殊。莫轻黑洞三秒暗，须护行车万里途。',
+      story: '在洞口布置阶梯式减光棚与高显色诱导光带，消解正午强光入洞的“黑洞效应”，用工程细节守住人眼暗适应的黄金三秒。'
+    },
+    {
+      id: 'yaxi', name: '雅西高速 · 干海子云端避险道', vol: '第拾捌号卷 · 卷二',
+      art: 'assets/yaxi_baimiao_scroll.png',
+      poem: '云端天路绕群峰，长坡百里试锋芒。若无避险安澜处，重车何以保平安？',
+      story: '连续 51 公里高山长下坡以“宽容路侧”理念在峭壁辟出松散集料避险车道，彰显不放弃任何一条生命的中国工程伦理担当。'
+    },
+    {
+      id: 'aeb', name: '雨雾盲区 · 智驾宣传照妖镜', vol: '第叁拾贰号卷 · 卷三',
+      art: 'assets/aeb_baimiao_scroll.png',
+      poem: '莫信神通万事灵，浓雾雨夜眼亦昏。人机共驾须守界，莫把广告作真经。',
+      story: '以 GB/T 39901-2021 ODD 运行边界为照妖镜，拆解夸大宣传诱导驾驶人误将 L2 辅助驾驶当作全场景接管的责任链断裂机理。'
+    },
+    {
+      id: 'huacun', name: '华村立交 · 匝道交织段审计', vol: '第玖拾肆号卷 · 卷六',
+      art: 'assets/huacun_baimiao_scroll.jpg',
+      poem: '飞桥百尺入云端，错道交织车马喧。莫道线形微末事，毫厘视距系平安。',
+      story: '沿桩号逐米复核识别视距与标线提前诱导距离，穿透“驾驶人加塞”表层归因，以微创工程改造压降高密度合流冲突。'
+    }
+  ];
+
+  const MATERIALS = [
+    { id: 'CH1-SE', title: '瑞典交通管理局 2023 道路安全统计摘录（演示数据）', type: '本关原始报告', tag: '30 日口径 · 人口 1,054 万 · 死亡 229 人', cited: false },
+    { id: 'JTG-532', title: 'JTG B05-2015《公路项目安全性评价规范》第 5.3.2 条', type: '现行国标', tag: '识别视距 · 决策视距 · 交织区长度', cited: true },
+    { id: 'M-304', title: '大连湾海底隧道入口段照度实测与运营审计报告.pdf', type: '案例报告', tag: '卷一 / 卷二教学包可见 · 6.4 MB', cited: false },
+    { id: 'M-302', title: '个人样本 #C07 暴雨夜高速锥桶碰撞参数包.zip', type: '个人隔离样本', tag: '仅陆青川本人可见 · 14.2 MB', cited: false }
+  ];
+
+  const STANDARDS = [
+    { code: 'JTG B05-2015', name: '公路项目安全性评价规范', excerpt: '第 5.3.2 条：互通式立体交叉分流鼻端前识别视距不应小于设计速度对应的决策视距，交织区长度应结合设计小时交通量与运行速度差综合核验。', cited: true },
+    { code: 'GB/T 39901-2021', name: '乘用车自动紧急制动系统（AEBS）性能要求及试验方法', excerpt: '第 4.2 条：试验须在干燥平整沥青路面、良好能见度条件下进行；企业面向消费者说明时应明示系统运行边界（ODD）与局限工况。', cited: false },
+    { code: 'GB 5768.2-2022', name: '道路交通标志和标线 第2部分：道路交通标志', excerpt: '第 6.1 条：指路标志信息量单块版面不宜超过 6 组地名，确保驾驶人在设计车速下 2.5 秒内完成识读。', cited: false }
+  ];
+
+  const state = {
+    mode: 'a',          // 'a' | 'b' | 'c' | 'overview'
+    scene: 'normal',    // 'normal' | 'meditate'
+    curtainOpen: false,
+    curtainPinned: false,
+    railSide: 'right',  // 'right' | 'left'
+    planCSlipOpen: false,
+    activeTool: null,   // null | 'faqi' | 'cailiao' | ...
+    dockCollapsed: false,
+    // 关卡内交互态（验证打开浮层 100% 冻结不丢状态）
+    metric: 'per100k',
+    denom: 'pop',
+    tiltDeg: -13,
+    calibrated: false,
+    medSec: 272,        // 04:32
+    medCountry: '印度',
+    // 浮层内部态
+    materialQuery: '',
+    activeCaseId: 'dalian',
+    faqiReply: '老猴子提示：比较跨国道路安全水平时，先核验两项前提——① 统计时间窗口是否同为「30 日内死亡口径」；② 暴露分母选用「每 10 万常住人口」还是「每万辆机动车」，二者分别反映社会公共健康风险与机动化暴露风险。',
+    reducedMotion: false
+  };
+
+  /* ---------- SFX 安全封装 ---------- */
+  function sfx(method, ...args) {
+    try {
+      if (window.DaoanSFX && typeof window.DaoanSFX[method] === 'function') {
+        window.DaoanSFX[method](...args);
+      }
+    } catch (_) {}
+  }
+
+  /* ---------- Toast 提示 ---------- */
+  let toastTimer = null;
+  function showToast(msg, isVermilion) {
+    const el = document.getElementById('inkToast');
+    el.textContent = msg;
+    el.classList.toggle('is-vermilion', !!isVermilion);
+    el.classList.add('is-show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('is-show'), 2500);
+  }
+
+  /* ---------- 填充图标插槽 ---------- */
+  function hydrateIconSlots(root) {
+    (root || document).querySelectorAll('.tool-icon-slot[data-icon]').forEach((slot) => {
+      const key = slot.getAttribute('data-icon');
+      if (ICONS[key]) slot.innerHTML = ICONS[key];
+    });
+  }
+
+  /* ---------- 飘雪初始化 ---------- */
+  function initSnow() {
+    const layer = document.getElementById('snowLayer');
+    const positions = [5, 13, 21, 29, 37, 45, 53, 61, 69, 77, 85, 93, 18, 49, 74, 88];
+    layer.innerHTML = positions.map((left, i) => {
+      const sz = 2.5 + (i % 3) * 1.1;
+      const dur = (7.4 + (i % 5) * 1.9).toFixed(1);
+      const delay = (i * 0.65).toFixed(1);
+      return `<span class="snow-flake" style="left:${left}%;width:${sz}px;height:${sz}px;animation-duration:${dur}s;animation-delay:-${delay}s;"></span>`;
+    }).join('');
+  }
+
+  /* ---------- 渲染 7 枚菱形玉珠进度轨 ---------- */
+  function renderJadeRail() {
+    const rail = document.getElementById('jadeRail');
+    const activeIdx = state.scene === 'meditate' ? 3 : 2;
+    rail.innerHTML = STEPS.map((st, idx) => {
+      const cls = idx < activeIdx ? 'is-done' : (idx === activeIdx ? 'is-active' : '');
+      return `
+        <button type="button" class="jade-node ${cls}" data-step-idx="${idx}" aria-label="${st.label}">
+          <span class="jade-bead"></span>
+          <span class="jade-tip">${st.label}</span>
+        </button>`;
+    }).join('');
+
+    rail.querySelectorAll('.jade-node').forEach((btn) => {
+      btn.addEventListener('mouseenter', () => sfx('playHover'));
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.getAttribute('data-step-idx'));
+        sfx('playNavClick', idx % 6);
+        if (idx === 3) {
+          setScene('meditate');
+        } else if (idx === 2) {
+          setScene('normal');
+        } else {
+          showToast(`实验台当前内置演示「二 · 归一」与「三 · 打坐 5 分钟」两幕实景`);
+        }
+      });
+    });
+  }
+
+  /* ---------- 渲染方案 A 垂落墨帘工具项 ---------- */
+  function renderPlanACurtain() {
+    const wrap = document.getElementById('planACurtainTools');
+    wrap.innerHTML = TOOLS.map((t) => {
+      const sealed = state.scene === 'meditate' && t.id === 'faqi';
+      const active = state.activeTool === t.id;
+      return `
+        <button type="button" class="curtain-tool-btn ${sealed ? 'is-sealed' : ''} ${active ? 'is-active' : ''}" data-tool="${t.id}" ${sealed ? 'aria-disabled="true"' : ''}>
+          <span class="seal-strip"><span class="seal-mini-ban">禁</span></span>
+          ${ICONS[t.id]}
+          <span class="curtain-tool-name">${t.name}</span>
+          <span class="curtain-tool-sub">${sealed ? 'AI 暂退' : t.sub}</span>
+        </button>`;
+    }).join('');
+
+    wrap.querySelectorAll('.curtain-tool-btn').forEach((btn) => {
+      btn.addEventListener('mouseenter', () => sfx('playHover'));
+      btn.addEventListener('click', () => handleToolClick(btn.getAttribute('data-tool')));
+    });
+  }
+
+  /* ---------- 渲染方案 B 侧边 42px 玉牌栏 ---------- */
+  function renderPlanBRail() {
+    const wrap = document.getElementById('planBRailTools');
+    wrap.innerHTML = TOOLS.map((t) => {
+      const sealed = state.scene === 'meditate' && t.id === 'faqi';
+      const active = state.activeTool === t.id;
+      const plateText = sealed ? '法器 · 禁字诀封禁' : t.railLabel;
+      const plateSub = sealed ? '打坐静思中' : '';
+      return `
+        <button type="button" class="rail-btn ${sealed ? 'is-sealed' : ''} ${active ? 'is-active' : ''}" data-tool="${t.id}" aria-label="${plateText}" ${sealed ? 'aria-disabled="true"' : ''}>
+          ${ICONS[t.id]}
+          <span class="rail-ban-badge">禁</span>
+          <span class="rail-plate">${plateText}${plateSub ? `<span class="rail-plate-sub">${plateSub}</span>` : ''}</span>
+        </button>`;
+    }).join('');
+
+    wrap.querySelectorAll('.rail-btn').forEach((btn) => {
+      btn.addEventListener('mouseenter', () => sfx('playHover'));
+      btn.addEventListener('click', () => handleToolClick(btn.getAttribute('data-tool')));
+    });
+  }
+
+  /* ---------- 同步方案 C 顶栏状态 ---------- */
+  function syncPlanC() {
+    const faqiBtn = document.getElementById('planCFaqiBtn');
+    const sealed = state.scene === 'meditate';
+    faqiBtn.classList.toggle('is-sealed', sealed);
+    if (sealed) faqiBtn.setAttribute('aria-disabled', 'true');
+    else faqiBtn.removeAttribute('aria-disabled');
+
+    document.querySelectorAll('.plan-c-btn[data-tool], .slip-item[data-tool]').forEach((btn) => {
+      const id = btn.getAttribute('data-tool');
+      btn.classList.toggle('is-active', state.activeTool === id && !(sealed && id === 'faqi'));
+    });
+
+    const slip = document.getElementById('planCSlip');
+    const pouchBtn = document.getElementById('planCPouchBtn');
+    slip.classList.toggle('is-open', state.planCSlipOpen);
+    pouchBtn.classList.toggle('is-open', state.planCSlipOpen);
+    pouchBtn.setAttribute('aria-expanded', String(state.planCSlipOpen));
+  }
+
+  /* ---------- 渲染青铜双盘古天平（普通闯关态） ---------- */
+  function renderBronzeScale() {
+    const altar = document.getElementById('scaleAltar');
+    const isBalanced = state.calibrated && state.tiltDeg === 0;
+    const metricLabel = state.metric === 'per100k' ? '每 10 万人' : (state.metric === 'per10kveh' ? '每万辆车' : '绝对亡数');
+    const denomLabel = state.denom === 'pop' ? '常住人口分母' : '机动车分母';
+    let rightVal = '2.17 /10万';
+    if (state.metric === 'per10kveh' && state.denom === 'veh') rightVal = '0.39 /万辆';
+    else if (state.metric === 'raw') rightVal = '229 人';
+    else if (!isBalanced) rightVal = '待落砝校准';
+
+    altar.innerHTML = `
+      <svg class="scale-svg" viewBox="0 0 580 310" role="img" aria-label="青铜双盘口径校准天平">
+        <defs>
+          <linearGradient id="labBronze" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#f2d594"/>
+            <stop offset="48%" stop-color="#b68a46"/>
+            <stop offset="100%" stop-color="#5e431e"/>
+          </linearGradient>
+          <linearGradient id="labPan" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#d8b36c"/>
+            <stop offset="100%" stop-color="#694c24"/>
+          </linearGradient>
+          <radialGradient id="labGlow" cx="50%" cy="40%" r="50%">
+            <stop offset="0%" stop-color="${isBalanced ? '#63967f' : '#c9a25e'}" stop-opacity="0.24"/>
+            <stop offset="100%" stop-color="#0c0a08" stop-opacity="0"/>
+          </radialGradient>
+        </defs>
+
+        <ellipse cx="290" cy="148" rx="228" ry="126" fill="url(#labGlow)"/>
+
+        <g transform="translate(290, 96)">
+          <path d="M-66,-16 A70,70 0 0,1 66,-16" fill="none" stroke="rgba(201,162,94,0.34)" stroke-width="1.5"/>
+          <line x1="0" y1="-54" x2="0" y2="-42" stroke="${isBalanced ? '#9ad2b8' : '#e6c684'}" stroke-width="2.2"/>
+          <line x1="-34" y1="-44" x2="-30" y2="-35" stroke="rgba(201,162,94,0.45)" stroke-width="1.2"/>
+          <line x1="34" y1="-44" x2="30" y2="-35" stroke="rgba(201,162,94,0.45)" stroke-width="1.2"/>
+          <text x="0" y="-68" text-anchor="middle" fill="${isBalanced ? '#9ad2b8' : '#e6c684'}" font-family="STKaiti,serif" font-size="14">
+            ${isBalanced ? '◆ 口径归零平衡 ◆' : (state.calibrated ? '◇ 轻微偏斜 · 可再校准' : '◇ 绝对亡数失衡')}
+          </text>
+          <text x="-76" y="-22" text-anchor="end" fill="rgba(214,180,118,0.52)" font-family="PingFang SC,sans-serif" font-size="10">体量失真</text>
+          <text x="76" y="-22" text-anchor="start" fill="rgba(214,180,118,0.52)" font-family="PingFang SC,sans-serif" font-size="10">口径偏置</text>
+        </g>
+
+        <path d="M282,114 L298,114 L305,260 L275,260 Z" fill="url(#labBronze)" stroke="#3e2a12" stroke-width="1"/>
+        <path d="M222,260 L358,260 L374,276 L206,276 Z" fill="url(#labBronze)" stroke="#3e2a12" stroke-width="1.2"/>
+        <rect x="234" y="276" width="112" height="9" rx="2" fill="#2e2012" stroke="#8c6834" stroke-width="0.9"/>
+        <text x="290" y="271" text-anchor="middle" fill="#1c1208" font-family="STKaiti,serif" font-size="11.5" font-weight="700" letter-spacing="4">归一衡尺</text>
+
+        <g class="scale-beam-g" style="transform:rotate(${state.tiltDeg}deg);">
+          <polygon points="290,54 295,108 285,108" fill="${isBalanced ? '#9ad2b8' : '#e8c47a'}"/>
+          <path d="M110,112 C168,104 235,102 290,104 C345,102 412,104 470,112 C412,118 345,119 290,118 C235,119 168,118 110,112 Z" fill="url(#labBronze)" stroke="#3f2b14" stroke-width="1"/>
+          <circle cx="290" cy="112" r="11" fill="#24180d" stroke="#f0d18d" stroke-width="2"/>
+          <polygon points="290,107 295,112 290,117 285,112" fill="${isBalanced ? '#9ad2b8' : '#e6c684'}"/>
+          <circle cx="118" cy="112" r="4.5" fill="#f0d18d"/>
+          <circle cx="462" cy="112" r="4.5" fill="#f0d18d"/>
+
+          <g class="scale-pan-counter" style="transform-origin:118px 112px; transform:rotate(${-state.tiltDeg}deg);">
+            <line x1="118" y1="115" x2="62" y2="196" stroke="rgba(226,192,126,0.72)" stroke-width="1.3"/>
+            <line x1="118" y1="115" x2="174" y2="196" stroke="rgba(226,192,126,0.72)" stroke-width="1.3"/>
+            <line x1="118" y1="115" x2="118" y2="196" stroke="rgba(226,192,126,0.42)" stroke-width="1" stroke-dasharray="3 3"/>
+            <rect x="70" y="150" width="96" height="46" rx="2" fill="rgba(26,19,14,0.92)" stroke="#b38849" stroke-width="1.1"/>
+            <text x="118" y="167" text-anchor="middle" fill="#e6c684" font-family="PingFang SC,sans-serif" font-size="10">绝对亡数直比</text>
+            <text x="118" y="182" text-anchor="middle" fill="#f5e7cf" font-family="PingFang SC,sans-serif" font-size="11.5" font-weight="600">瑞典 229 人</text>
+            <text x="118" y="193" text-anchor="middle" fill="#d4b38c" font-family="PingFang SC,sans-serif" font-size="9.5">vs 大国数万例</text>
+            <path d="M54,196 Q118,220 182,196 Z" fill="url(#labPan)" stroke="#442f16" stroke-width="1.2"/>
+          </g>
+
+          <g class="scale-pan-counter" style="transform-origin:462px 112px; transform:rotate(${-state.tiltDeg}deg);">
+            <line x1="462" y1="115" x2="406" y2="196" stroke="rgba(226,192,126,0.72)" stroke-width="1.3"/>
+            <line x1="462" y1="115" x2="518" y2="196" stroke="rgba(226,192,126,0.72)" stroke-width="1.3"/>
+            <line x1="462" y1="115" x2="462" y2="196" stroke="rgba(226,192,126,0.42)" stroke-width="1" stroke-dasharray="3 3"/>
+            <rect x="396" y="148" width="132" height="48" rx="2" fill="${isBalanced ? 'rgba(20,46,35,0.94)' : 'rgba(34,26,18,0.94)'}" stroke="${isBalanced ? '#9ad2b8' : '#e6c684'}" stroke-width="1.3"/>
+            <text x="462" y="164" text-anchor="middle" fill="${isBalanced ? '#9ad2b8' : '#e6c684'}" font-family="PingFang SC,sans-serif" font-size="9.2">${metricLabel} · ${denomLabel}</text>
+            <text x="462" y="185" text-anchor="middle" fill="#fff4d8" font-family="PingFang SC,sans-serif" font-size="14.5" font-weight="700">${rightVal}</text>
+            <path d="M398,196 Q462,220 526,196 Z" fill="url(#labPan)" stroke="#442f16" stroke-width="1.2"/>
+          </g>
+        </g>
+      </svg>`;
+  }
+
+  /* ---------- 渲染三方案并排总览 ---------- */
+  function renderOverview() {
+    const grid = document.getElementById('ovCardsGrid');
+    const isMed = state.scene === 'meditate';
+    const bgSrc = isMed
+      ? '../wukong-ui-refs/07_meditation_spellbinder/meditation_snow_futujie.png'
+      : 'assets/hero_map_hd.jpeg';
+    const stageMark = isMed ? '雪夜长香 · 禁字诀生效' : '青铜衡尺 · 归一舞台';
+
+    document.getElementById('ovScenePill').textContent = isMed
+      ? '当前联动场景：打坐禁字诀态（法器已封禁）'
+      : '当前联动场景：普通闯关态（全工具开放）';
+
+    const cards = [
+      {
+        mode: 'a',
+        name: '方案 A · 松烟墨帘行囊',
+        tag: '电影画幅最纯净',
+        preview: `
+          <div class="mini-preview">
+            <img class="mini-bg" src="${bgSrc}" alt="" />
+            <div class="mini-vignette"></div>
+            <div class="mini-curtain">
+              <span style="font-family:var(--kaiti);font-size:10px;color:var(--gold-bright);">随身行囊</span>
+              <div class="mini-curtain-tools">
+                <span class="mini-chip ${isMed ? 'is-ban' : ''}">法器${isMed ? '<span class="mini-ban-tag">禁</span>' : ''}</span>
+                <span class="mini-chip">材料</span>
+                <span class="mini-chip">装备</span>
+                <span class="mini-chip">影神图</span>
+                <span class="mini-chip">修养</span>
+                <span class="mini-chip">设置</span>
+              </div>
+            </div>
+            <div class="mini-stage-glyph" style="top:54px;">${stageMark}</div>
+          </div>`,
+        specs: [
+          ['视觉占地', '常态 0px 额外占位，仅右上角一枚古铜「行囊」徽标，100% 纯净电影画幅。'],
+          ['操作步数', '2 步直达：点右上「行囊」/ 按 Tab / 鼠标移至顶边 0–14px 垂落墨帘 → 点工具。'],
+          ['打坐封禁', '垂落墨帘中「法器」自动盖暗朱砂「禁」字封条置灰，点击轻提示 AI 暂退。'],
+          ['适用场景', '偏爱《黑神话》原版无干扰沉浸感、大画幅器物交互与雪夜静思仪式感。']
+        ]
+      },
+      {
+        mode: 'b',
+        name: '方案 B · 侧边极窄玉牌栏',
+        tag: 'RPG 随身手感',
+        preview: `
+          <div class="mini-preview">
+            <img class="mini-bg" src="${bgSrc}" alt="" />
+            <div class="mini-vignette"></div>
+            <div class="mini-top">
+              <span class="kaiti">道安天命 · 卷一</span>
+              <span class="mini-diamonds">
+                <span class="mini-d"></span><span class="mini-d"></span><span class="mini-d ${!isMed ? 'on' : ''}"></span><span class="mini-d ${isMed ? 'on' : ''}"></span><span class="mini-d"></span><span class="mini-d"></span><span class="mini-d"></span>
+              </span>
+              <span class="sans" style="color:var(--muted);font-size:8.5px;">玄石音</span>
+            </div>
+            <div class="mini-rail">
+              <span class="mini-rail-sq ${isMed ? 'is-ban' : ''}"></span>
+              <span class="mini-rail-sq"></span>
+              <span class="mini-rail-sq"></span>
+              <span class="mini-rail-sq"></span>
+              <span class="mini-rail-sq"></span>
+              <span class="mini-rail-sq"></span>
+            </div>
+            <div class="mini-rail-plate">${isMed ? '法器 · 禁字诀封禁' : '材料 · 典籍库'}</div>
+            <div class="mini-stage-glyph">${stageMark}</div>
+          </div>`,
+        specs: [
+          ['视觉占地', '屏幕侧边常驻 42px 极窄暗漆玉牌竖栏，平时 48% 低透隐匿融入底幕，支持左右切换。'],
+          ['操作步数', '1 步直达：悬停图标亮金并在内侧滑出汉字铭牌，所见即点无需先展开菜单。'],
+          ['打坐封禁', '侧栏「法器」玉牌缠暗朱砂斜封纹并烙迷你「禁」印，无需打开菜单即可一眼感知封禁。'],
+          ['适用场景', '关内需高频在材料、国标、影神图间来回切换，偏好 RPG 随身快捷装备栏体验。']
+        ]
+      },
+      {
+        mode: 'c',
+        name: '方案 C · 顶栏高频直出',
+        tag: '课堂零门槛',
+        preview: `
+          <div class="mini-preview">
+            <img class="mini-bg" src="${bgSrc}" alt="" />
+            <div class="mini-vignette"></div>
+            <div class="mini-top">
+              <span class="kaiti">道安天命</span>
+              <span class="mini-diamonds">
+                <span class="mini-d"></span><span class="mini-d"></span><span class="mini-d ${!isMed ? 'on' : ''}"></span><span class="mini-d ${isMed ? 'on' : ''}"></span><span class="mini-d"></span><span class="mini-d"></span><span class="mini-d"></span>
+              </span>
+              <span class="kaiti" style="display:flex;gap:5px;align-items:center;">
+                <span style="${isMed ? 'opacity:0.45;' : ''}">法器${isMed ? '<span class="mini-ban-tag" style="margin-left:2px;">禁</span>' : ''}</span>
+                <span>材料</span>
+                <span>影神图</span>
+                <span style="border:1px solid rgba(201,162,94,0.4);padding:0 3px;">行囊▾</span>
+              </span>
+            </div>
+            <div class="mini-c-slip">
+              <div>装备 · 国标</div>
+              <div>修养 · 星盘</div>
+              <div>设置 · 视听</div>
+              <div style="border-top:1px solid rgba(201,162,94,0.25);margin-top:2px;padding-top:2px;color:var(--gold-warm);">返回六境地图</div>
+            </div>
+            <div class="mini-stage-glyph">${stageMark}</div>
+          </div>`,
+        specs: [
+          ['视觉占地', '利用既有顶栏右侧直出 3 枚高频轻字入口，中下部主画幅 100% 完整无侧栏干扰。'],
+          ['操作步数', '高频（法器/材料/影神图）1 步直达；低频（装备/修养/设置/回地图）2 步经「行囊 ▾」浮笺。'],
+          ['打坐封禁', '顶栏「法器」字样旁常驻一枚迷你朱砂「禁」方印并置灰，全屏随时可见禁字诀态。'],
+          ['适用场景', '高校真实课堂首次上手零学习成本，兼顾高频核查效率与主舞台视野洁净。']
+        ]
+      }
+    ];
+
+    grid.innerHTML = cards.map((c) => `
+      <article class="plan-card" data-enter-mode="${c.mode}" tabindex="0">
+        <div class="plan-card-head">
+          <h2 class="display-h1 plan-card-name">${c.name}</h2>
+          <span class="plan-card-tag">${c.tag}</span>
+        </div>
+        ${c.preview}
+        <div class="spec-list">
+          ${c.specs.map(([k, v]) => `<div class="spec-row"><span class="spec-k">${k}</span><span class="spec-v">${v}</span></div>`).join('')}
+        </div>
+        <button type="button" class="card-enter-btn" data-enter-mode="${c.mode}">切入 1:1 全屏实机体验 →</button>
+      </article>`).join('');
+
+    grid.querySelectorAll('.plan-card').forEach((card) => {
+      card.addEventListener('mouseenter', () => sfx('playHover'));
+      card.addEventListener('click', () => {
+        const target = card.getAttribute('data-enter-mode');
+        sfx('playConfirm');
+        setMode(target);
+      });
+    });
+  }
+
+  /* ---------- 打开/渲染「不离关古卷浮层」 ---------- */
+  function handleToolClick(toolId) {
+    if (!toolId) return;
+    if (toolId === 'map') {
+      sfx('playNavClick', 5);
+      closeAllPopups();
+      showToast('实验页模拟：本关进度已留存，即将返回「六境地图」');
+      return;
+    }
+    if (toolId === 'faqi' && state.scene === 'meditate') {
+      sfx('playSeal');
+      showToast('打坐静思中 · 禁字诀生效 · AI 暂退', true);
+      return;
+    }
+    sfx('playScrollTurn');
+    state.activeTool = toolId;
+    state.planCSlipOpen = false;
+    // 在方案 A 中打开浮层后柔和收起顶帘避免遮挡浮层头部
+    if (state.mode === 'a') {
+      setCurtainOpen(false, false);
+    }
+    renderDrawerContent(toolId);
+    document.getElementById('overlayBackdrop').classList.add('is-open');
+    document.getElementById('scrollDrawer').classList.add('is-open');
+    syncAllToolbars();
+  }
+
+  function closeDrawer() {
+    if (!state.activeTool) return;
+    sfx('playNavClick', 1);
+    state.activeTool = null;
+    document.getElementById('overlayBackdrop').classList.remove('is-open');
+    document.getElementById('scrollDrawer').classList.remove('is-open');
+    syncAllToolbars();
+  }
+
+  function closeAllPopups() {
+    state.planCSlipOpen = false;
+    setCurtainOpen(false, false);
+    closeDrawer();
+    syncAllToolbars();
+  }
+
+  function renderDrawerContent(toolId) {
+    const meta = TOOLS.find((t) => t.id === toolId) || TOOLS[0];
+    document.getElementById('drawerSeal').textContent = meta.seal;
+    document.getElementById('drawerKicker').textContent = meta.kicker;
+    document.getElementById('drawerTitle').textContent = meta.title;
+
+    const body = document.getElementById('drawerBody');
+
+    if (toolId === 'faqi') {
+      body.innerHTML = `
+        <div class="ov-hero-band">
+          <div>
+            <div class="sans" style="font-size:12px;color:var(--gold-soft);margin-bottom:4px;">平台代理网关 · 老猴子契约受控 · 本卷已用 <strong class="tabular">5 / 12</strong> 次</div>
+            <p style="color:var(--ink-2);font-size:13.5px;">仅可梳理统计口径、指引国标检索方向与思辨支架，严禁生成最终审计结论；进入打坐（禁字诀）无 AI 环节由服务端硬拦截。</p>
+          </div>
+          <img class="ov-hero-art" src="../wukong-ui-refs/05_yingshentu_portraits/portrait_old_monkey.png" alt="老猴子思辨推演" />
+        </div>
+        <div class="plaque-group-label">快捷思辨发问（老猴子不代答结论）</div>
+        <div class="ov-prompt-chips">
+          <button type="button" class="ov-chip" data-ask="def">为何须先统一「30 日内死亡」与暴露分母？</button>
+          <button type="button" class="ov-chip" data-ask="pop">每 10 万人与每万辆车死亡率视角有何区别？</button>
+          <button type="button" class="ov-chip" data-ask="se">如何辨析瑞典低死亡率背后的高风险细分群体？</button>
+        </div>
+        <div class="ov-chat-box" id="faqiChatOutput">${state.faqiReply}</div>
+        <div style="margin-top:16px;display:flex;align-items:center;gap:14px;padding-top:14px;border-top:1px solid rgba(201,162,94,0.16);">
+          <img src="assets/artifact_bronze_mirror.jpg" alt="青铜照妖鉴" style="width:92px;height:64px;object-fit:cover;border-radius:2px;border:1px solid rgba(201,162,94,0.24);" />
+          <div class="sans" style="font-size:12px;color:var(--ink-3);">
+            近期协同留痕：14:12 检索「30-day fatality definition」口径核验 · 已记入个人 AI 使用合规日志。
+          </div>
+        </div>`;
+      body.querySelectorAll('.ov-chip').forEach((chip) => {
+        chip.addEventListener('click', () => {
+          sfx('playConfirm');
+          const key = chip.getAttribute('data-ask');
+          const map = {
+            def: '老猴子点拨：若 A 国采用「24 小时内死亡」而 B 国采用「30 日内死亡」，直接横向对比会系统性低估 A 国约 15%–20%；请先查阅「材料」中各国摘录的口径附注再校准天平。',
+            pop: '老猴子点拨：「每 10 万常住人口」衡量全社会公共安全风险，「每万辆机动车」衡量机动化出行系统风险；高机动化国家两者往往显著分化，须结合机动化率综合判断。',
+            se: '老猴子点拨：总量低不代表无盲区——请回看瑞典原始摘录 P3 段，聚焦未设中央护栏的郊区公路与骑行/微出行弱势参与者，并在下一幕「打坐」中独立落笔。'
+          };
+          state.faqiReply = map[key] || state.faqiReply;
+          document.getElementById('faqiChatOutput').textContent = state.faqiReply;
+        });
+      });
+      return;
+    }
+
+    if (toolId === 'cailiao') {
+      const renderMatRows = () => {
+        const q = state.materialQuery.trim().toLowerCase();
+        const filtered = MATERIALS.filter((m) => !q || m.title.toLowerCase().includes(q) || m.tag.toLowerCase().includes(q) || m.type.toLowerCase().includes(q));
+        return filtered.map((m) => `
+          <div class="ov-list-row">
+            <div>
+              <div class="ov-row-title">${m.title}</div>
+              <div class="ov-row-sub"><span style="color:var(--gold-soft)">${m.type}</span> · ${m.tag}</div>
+            </div>
+            <button type="button" class="ov-mini-btn ${m.cited ? 'is-done' : ''}" data-cite-mat="${m.id}">${m.cited ? '已摘引' : '摘引入笔记'}</button>
+          </div>`).join('') || `<div class="sans" style="padding:18px 0;color:var(--muted);">未检索到匹配典籍或样本，请尝试「瑞典 / JTG / 隧道」。</div>`;
+      };
+
+      body.innerHTML = `
+        <div class="ov-hero-band">
+          <div>
+            <div class="sans" style="font-size:12px;color:var(--gold-soft);margin-bottom:4px;">不离关即时核查 · 个人账号数据隔离保护</div>
+            <p style="color:var(--ink-2);font-size:13.5px;">支持随时检索本关原始统计摘录、教学包报告与个人专属样本；即便在「打坐禁字诀」静思环节仍可自由翻阅一手原始材料。</p>
+          </div>
+          <img class="ov-hero-art" src="assets/artifact_blueprint_tube.png" alt="古铜乌木图纸筒" />
+        </div>
+        <input type="search" class="ov-search" id="matSearchInput" placeholder="检索国标、样本或报告关键词（如：瑞典 / 30 日 / JTG / 隧道）…" value="${state.materialQuery}" />
+        <div id="matListContainer">${renderMatRows()}</div>`;
+
+      const bindMatCite = () => {
+        body.querySelectorAll('[data-cite-mat]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            sfx('playConfirm');
+            const id = btn.getAttribute('data-cite-mat');
+            const item = MATERIALS.find((m) => m.id === id);
+            if (item) {
+              item.cited = !item.cited;
+              document.getElementById('matListContainer').innerHTML = renderMatRows();
+              bindMatCite();
+              showToast(item.cited ? `已将「${item.type}」摘引记入本关笔记` : '已取消该条摘引');
+            }
+          });
+        });
+      };
+      bindMatCite();
+      document.getElementById('matSearchInput').addEventListener('input', (e) => {
+        state.materialQuery = e.target.value;
+        document.getElementById('matListContainer').innerHTML = renderMatRows();
+        bindMatCite();
+      });
+      return;
+    }
+
+    if (toolId === 'zhuangbei') {
+      body.innerHTML = `
+        <div class="sans" style="font-size:12px;color:var(--gold-soft);margin-bottom:10px;">现行国家标准与行业规范审计尺 · 点击条目即时引用入本卷</div>
+        ${STANDARDS.map((s) => `
+          <div class="ov-parchment">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px;">
+              <div>
+                <div class="tabular" style="font-size:14px;font-weight:700;color:#2b1f14;">${s.code}</div>
+                <div class="kaiti" style="font-size:16px;color:#1a140e;">${s.name}</div>
+              </div>
+              <span class="seal-round">现行<br/>有效</span>
+            </div>
+            <p style="font-family:var(--song);font-size:13px;line-height:1.65;color:#2c2218;margin-bottom:10px;">${s.excerpt}</p>
+            <button type="button" class="ov-mini-btn ${s.cited ? 'is-done' : ''}" data-cite-std="${s.code}">${s.cited ? '已引用入本卷' : '引用此条文'}</button>
+          </div>`).join('')}`;
+
+      body.querySelectorAll('[data-cite-std]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          sfx('playConfirm');
+          const code = btn.getAttribute('data-cite-std');
+          const item = STANDARDS.find((x) => x.code === code);
+          if (item) {
+            item.cited = !item.cited;
+            renderDrawerContent('zhuangbei');
+            showToast(item.cited ? `已引用 ${code} 至本关审计依据` : `已移出 ${code} 引用`);
+          }
+        });
+      });
+      return;
+    }
+
+    if (toolId === 'yingshentu') {
+      const cur = CASES.find((c) => c.id === state.activeCaseId) || CASES[0];
+      body.innerHTML = `
+        <div class="ov-yingshen-grid">
+          <div>
+            ${CASES.map((c) => `
+              <button type="button" class="ov-side-item ${c.id === cur.id ? 'is-active' : ''}" data-case-id="${c.id}">
+                <div class="kaiti" style="font-size:15px;">${c.name.split(' · ')[0]}</div>
+                <div class="sans" style="font-size:10.5px;color:var(--muted);margin-top:2px;">${c.vol}</div>
+              </button>`).join('')}
+          </div>
+          <div>
+            <img class="ov-scroll-art" src="${cur.art}" alt="${cur.name}" />
+            <div class="sans" style="font-size:11px;color:var(--gold-soft);margin-bottom:3px;">道安影神图 · ${cur.vol}</div>
+            <h3 class="display-h1" style="font-size:20px;color:var(--gold-bright);margin-bottom:8px;">${cur.name}</h3>
+            <blockquote class="kaiti" style="font-size:15px;color:var(--gold-warm);padding:8px 12px;border-left:2px solid var(--gold);background:rgba(24,18,13,0.68);margin-bottom:10px;">
+              ${cur.poem}
+            </blockquote>
+            <p style="font-size:13.5px;color:var(--ink-2);line-height:1.72;">${cur.story}</p>
+          </div>
+        </div>`;
+
+      body.querySelectorAll('[data-case-id]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          sfx('playNavClick', 3);
+          state.activeCaseId = btn.getAttribute('data-case-id');
+          renderDrawerContent('yingshentu');
+        });
+      });
+      return;
+    }
+
+    if (toolId === 'xiuyang') {
+      body.innerHTML = `
+        <div class="ov-xiuyang-grid">
+          <div style="text-align:center;">
+            <svg width="244" height="244" viewBox="0 0 260 260" role="img" aria-label="四维能力星盘">
+              <circle cx="130" cy="130" r="96" fill="rgba(22,17,12,0.52)" stroke="rgba(201,162,94,0.28)" stroke-width="1"/>
+              <polygon points="130,52 208,130 130,208 52,130" fill="none" stroke="rgba(201,162,94,0.26)" stroke-width="1"/>
+              <polygon points="130,78 182,130 130,182 78,130" fill="none" stroke="rgba(201,162,94,0.18)" stroke-width="1" stroke-dasharray="3 3"/>
+              <line x1="130" y1="42" x2="130" y2="218" stroke="rgba(201,162,94,0.20)" stroke-width="1"/>
+              <line x1="42" y1="130" x2="218" y2="130" stroke="rgba(201,162,94,0.20)" stroke-width="1"/>
+              <polygon points="130,88 172,130 130,172 88,130" fill="rgba(201,162,94,0.12)" stroke="rgba(230,198,132,0.56)" stroke-width="1.3" stroke-dasharray="4 3"/>
+              <text x="130" y="28" text-anchor="middle" fill="#e6c684" font-family="STKaiti,serif" font-size="13.5">专业知识 · 待评</text>
+              <text x="234" y="134" text-anchor="middle" fill="#e6c684" font-family="STKaiti,serif" font-size="13">创新思维</text>
+              <text x="130" y="242" text-anchor="middle" fill="#e6c684" font-family="STKaiti,serif" font-size="13.5">职业素养 · 待评</text>
+              <text x="26" y="134" text-anchor="middle" fill="#e6c684" font-family="STKaiti,serif" font-size="13">工程决策</text>
+              <text x="130" y="134" text-anchor="middle" fill="rgba(224,212,193,0.72)" font-family="PingFang SC,sans-serif" font-size="10.5">量表待配置</text>
+            </svg>
+            <div class="sans" style="font-size:11px;color:var(--muted);">四维能力星盘（诚实待评，绝不计 0 分）</div>
+          </div>
+
+          <div>
+            <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;">
+              <img src="assets/rank_02_houzi.jpg" alt="二阶猴子猴孙" style="width:58px;height:74px;object-fit:cover;object-position:top;border-radius:2px;border:1px solid rgba(201,162,94,0.38);" />
+              <div>
+                <div class="sans" style="font-size:11px;color:var(--gold-soft);">当前职级 · 灵光 6</div>
+                <div class="display-h1" style="font-size:20px;color:var(--gold-bright);">二阶 · 猴子猴孙</div>
+                <div class="sans" style="font-size:11.5px;color:var(--ink-3);">成长值 <strong class="tabular" style="color:var(--gold-warm)">486</strong> · 评价权重 20% 自评 / 60% 双师 / 20% AI</div>
+              </div>
+            </div>
+
+            <div class="plaque-group-label" style="margin-bottom:10px;">三项游戏化修为（与正式评分独立）</div>
+            <div class="cult-bar-row">
+              <div class="cult-bar-head"><span class="kaiti">研学值</span><span class="tabular" style="color:var(--ink)">82</span></div>
+              <div class="cult-track"><div class="cult-fill" style="width:82%;background:linear-gradient(90deg,#cfc5b2,#f5efe2);"></div></div>
+            </div>
+            <div class="cult-bar-row">
+              <div class="cult-bar-head"><span class="kaiti">思辨值</span><span class="tabular" style="color:var(--jade-bright)">71</span></div>
+              <div class="cult-track"><div class="cult-fill" style="width:71%;background:linear-gradient(90deg,#477362,#83b8a0);"></div></div>
+            </div>
+            <div class="cult-bar-row">
+              <div class="cult-bar-head"><span class="kaiti">心力值</span><span class="tabular" style="color:var(--gold-bright)">78</span></div>
+              <div class="cult-track"><div class="cult-fill" style="width:78%;background:linear-gradient(90deg,#9b783c,#e6c684);"></div></div>
+            </div>
+          </div>
+        </div>`;
+      return;
+    }
+
+    if (toolId === 'shezhi') {
+      const soundOn = window.DaoanSFX ? window.DaoanSFX.isEnabled() : true;
+      body.innerHTML = `
+        <div class="ov-setting-row">
+          <div>
+            <div class="kaiti" style="font-size:16.5px;color:var(--gold-warm);">音色包 A · 玄石微叩交互提示音</div>
+            <div class="sans" style="font-size:12px;color:var(--ink-3);margin-top:2px;">冷峻极简玄石轻触（25–80 ms，65% 存在感甜点），与全局 localStorage 双向同步。</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;">
+            <button type="button" class="ov-mini-btn" id="ovTestSfxBtn">试听微叩</button>
+            <button type="button" class="cn-switch ${soundOn ? 'is-on' : ''}" id="ovSfxSwitch" role="switch" aria-checked="${soundOn}" aria-label="切换玄石微叩音效"></button>
+          </div>
+        </div>
+
+        <div class="ov-setting-row">
+          <div>
+            <div class="kaiti" style="font-size:16.5px;color:var(--gold-warm);">水墨低动效模式</div>
+            <div class="sans" style="font-size:12px;color:var(--ink-3);margin-top:2px;">关闭雪夜飘雪、焚香青烟与墨帘缓动过渡，适合专注阅读或低功耗设备。</div>
+          </div>
+          <button type="button" class="cn-switch ${state.reducedMotion ? 'is-on' : ''}" id="ovMotionSwitch" role="switch" aria-checked="${state.reducedMotion}" aria-label="切换低动效模式"></button>
+        </div>
+
+        <div style="margin-top:16px;padding:12px 14px;background:rgba(16,12,9,0.72);border:1px solid rgba(201,162,94,0.18);border-radius:2px;">
+          <div class="sans" style="font-size:11.5px;color:var(--gold-soft);margin-bottom:4px;">当前独立课程账号（学生端严格隔离）</div>
+          <div class="sans" style="font-size:13px;color:var(--ink-2);">陆青川 · 学号 <span class="tabular">2023080412</span> · 交通工程 2023 级 01 班</div>
+        </div>`;
+
+      document.getElementById('ovTestSfxBtn').addEventListener('click', () => {
+        sfx('playConfirm');
+        showToast('已试听音色包 A · 玄石微叩');
+      });
+      document.getElementById('ovSfxSwitch').addEventListener('click', () => {
+        const next = !(window.DaoanSFX ? window.DaoanSFX.isEnabled() : true);
+        if (window.DaoanSFX) window.DaoanSFX.setEnabled(next);
+        syncSoundUI();
+        renderDrawerContent('shezhi');
+      });
+      document.getElementById('ovMotionSwitch').addEventListener('click', () => {
+        state.reducedMotion = !state.reducedMotion;
+        document.body.classList.toggle('reduced-ink-motion', state.reducedMotion);
+        sfx('playConfirm');
+        renderDrawerContent('shezhi');
+      });
+    }
+  }
+
+  /* ---------- 方案 A 墨帘控制（点击徽标 / Tab / 顶边 0-14px 悬停） ---------- */
+  let curtainLeaveTimer = null;
+  function setCurtainOpen(open, pinned) {
+    state.curtainOpen = !!open;
+    if (typeof pinned === 'boolean') state.curtainPinned = pinned;
+    if (!open) state.curtainPinned = false;
+    document.body.classList.toggle('curtain-open', state.curtainOpen);
+    const btn = document.getElementById('planAPouchBtn');
+    btn.classList.toggle('is-open', state.curtainOpen);
+    btn.setAttribute('aria-expanded', String(state.curtainOpen));
+  }
+
+  /* ---------- 模式切换（a / b / c / overview） ---------- */
+  function setMode(mode) {
+    state.mode = mode;
+    document.body.classList.remove('mode-a', 'mode-b', 'mode-c', 'mode-overview');
+    document.body.classList.add('mode-' + mode);
+    state.planCSlipOpen = false;
+    setCurtainOpen(false, false);
+    if (mode === 'overview') {
+      closeDrawer();
+      renderOverview();
+    }
+    document.querySelectorAll('.dock-btn[data-mode]').forEach((b) => {
+      b.classList.toggle('is-active', b.getAttribute('data-mode') === mode);
+    });
+    syncAllToolbars();
+  }
+
+  /* ---------- 场景切换（normal / meditate） ---------- */
+  function setScene(scene) {
+    state.scene = scene;
+    document.body.classList.toggle('scene-normal', scene === 'normal');
+    document.body.classList.toggle('scene-meditate', scene === 'meditate');
+    // 若当前开着「法器」浮层，切入打坐禁字诀时必须立刻服务端式硬关闭
+    if (scene === 'meditate' && state.activeTool === 'faqi') {
+      closeDrawer();
+      showToast('已进入打坐静思 · 禁字诀自动封禁「法器」', true);
+    }
+    const dockSceneBtn = document.getElementById('dockSceneBtn');
+    dockSceneBtn.textContent = scene === 'meditate'
+      ? '场景：打坐禁字诀 ⇄ 普通闯关'
+      : '场景：普通闯关 ⇄ 打坐禁字诀';
+    renderJadeRail();
+    syncAllToolbars();
+    if (state.mode === 'overview') renderOverview();
+  }
+
+  function syncSoundUI() {
+    const on = window.DaoanSFX ? window.DaoanSFX.isEnabled() : true;
+    const btn = document.getElementById('tbSoundBtn');
+    btn.classList.toggle('is-muted', !on);
+    document.getElementById('tbSoundText').textContent = on ? '玄石音' : '已静音';
+    document.getElementById('soundWavePath').style.opacity = on ? '1' : '0.22';
+  }
+
+  function syncAllToolbars() {
+    renderPlanACurtain();
+    renderPlanBRail();
+    syncPlanC();
+  }
+
+  /* ---------- 事件绑定 ---------- */
+  function bindEvents() {
+    // 方案 A：点击「行囊」徽标
+    document.getElementById('planAPouchBtn').addEventListener('click', () => {
+      sfx('playScrollTurn');
+      if (state.curtainOpen) {
+        setCurtainOpen(false, false);
+      } else {
+        setCurtainOpen(true, true);
+      }
+    });
+    document.getElementById('planACloseBtn').addEventListener('click', () => {
+      sfx('playNavClick', 0);
+      setCurtainOpen(false, false);
+    });
+    document.querySelector('#planACurtain .curtain-map-btn').addEventListener('click', () => handleToolClick('map'));
+
+    // 方案 A：顶边 0–14px 边缘热区移入垂落
+    const hotzone = document.getElementById('planAHotzone');
+    const curtain = document.getElementById('planACurtain');
+    const onHotEnter = () => {
+      if (state.mode !== 'a' || state.activeTool) return;
+      clearTimeout(curtainLeaveTimer);
+      if (!state.curtainOpen) {
+        sfx('playHover');
+        setCurtainOpen(true, false);
+      }
+    };
+    const onCurtainLeave = () => {
+      if (state.curtainPinned) return;
+      clearTimeout(curtainLeaveTimer);
+      curtainLeaveTimer = setTimeout(() => {
+        if (!state.curtainPinned) setCurtainOpen(false, false);
+      }, 240);
+    };
+    hotzone.addEventListener('mouseenter', onHotEnter);
+    hotzone.addEventListener('mouseleave', onCurtainLeave);
+    curtain.addEventListener('mouseenter', () => clearTimeout(curtainLeaveTimer));
+    curtain.addEventListener('mouseleave', onCurtainLeave);
+    document.addEventListener('mousemove', (e) => {
+      if (state.mode === 'a' && state.curtainOpen && !state.curtainPinned) {
+        const rect = curtain.getBoundingClientRect();
+        if (e.clientY > rect.bottom + 16) {
+          onCurtainLeave();
+        }
+      }
+    });
+
+    // 方案 B：左右切换
+    document.getElementById('planBSideBtn').addEventListener('click', () => {
+      sfx('playNavClick', 2);
+      state.railSide = state.railSide === 'right' ? 'left' : 'right';
+      document.body.classList.toggle('rail-left', state.railSide === 'left');
+      document.getElementById('planBSideLabel').textContent = state.railSide === 'right' ? '右侧' : '左侧';
+      showToast(`方案 B 玉牌栏已切换至屏幕${state.railSide === 'right' ? '右侧' : '左侧'}`);
+    });
+    document.querySelector('#planBRail .rail-btn[data-tool="map"]').addEventListener('click', () => handleToolClick('map'));
+
+    // 方案 C：顶栏高频直出与行囊下拉浮笺
+    document.querySelectorAll('#planCTools .plan-c-btn[data-tool]').forEach((btn) => {
+      btn.addEventListener('mouseenter', () => sfx('playHover'));
+      btn.addEventListener('click', () => handleToolClick(btn.getAttribute('data-tool')));
+    });
+    document.getElementById('planCPouchBtn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      sfx('playScrollTurn');
+      state.planCSlipOpen = !state.planCSlipOpen;
+      syncPlanC();
+    });
+    document.querySelectorAll('#planCSlip .slip-item[data-tool]').forEach((btn) => {
+      btn.addEventListener('mouseenter', () => sfx('playHover'));
+      btn.addEventListener('click', () => handleToolClick(btn.getAttribute('data-tool')));
+    });
+    document.addEventListener('click', (e) => {
+      if (state.planCSlipOpen && !e.target.closest('.plan-c-dropdown-wrap')) {
+        state.planCSlipOpen = false;
+        syncPlanC();
+      }
+    });
+
+    // 玄石音顶栏快捷开关
+    document.getElementById('tbSoundBtn').addEventListener('click', () => {
+      if (window.DaoanSFX) {
+        const next = !window.DaoanSFX.isEnabled();
+        window.DaoanSFX.setEnabled(next);
+        syncSoundUI();
+        showToast(next ? '已开启玄石微叩音效' : '已静音交互提示音');
+      }
+    });
+
+    // 浮层关闭（空白遮罩 / 按钮）
+    document.getElementById('overlayBackdrop').addEventListener('click', closeDrawer);
+    document.getElementById('drawerCloseBtn').addEventListener('click', closeDrawer);
+
+    // 键盘快捷键：Tab（方案 A 垂落/收起墨帘）、Esc（关闭浮层/墨帘/浮笺）
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        if (state.activeTool) {
+          closeDrawer();
+        } else if (state.curtainOpen) {
+          setCurtainOpen(false, false);
+        } else if (state.planCSlipOpen) {
+          state.planCSlipOpen = false;
+          syncPlanC();
+        }
+        return;
+      }
+      if (e.key === 'Tab' && state.mode === 'a' && !state.activeTool) {
+        const tag = (document.activeElement && document.activeElement.tagName) || '';
+        if (tag !== 'TEXTAREA' && tag !== 'INPUT') {
+          e.preventDefault();
+          sfx('playScrollTurn');
+          setCurtainOpen(!state.curtainOpen, !state.curtainOpen);
+        }
+      }
+    });
+
+    // 底部选型胶囊切换
+    document.querySelectorAll('.dock-btn[data-mode]').forEach((btn) => {
+      btn.addEventListener('mouseenter', () => sfx('playHover'));
+      btn.addEventListener('click', () => {
+        sfx('playNavClick', 2);
+        setMode(btn.getAttribute('data-mode'));
+      });
+    });
+    document.getElementById('dockSceneBtn').addEventListener('click', () => {
+      sfx('playReveal', state.scene === 'normal');
+      setScene(state.scene === 'normal' ? 'meditate' : 'normal');
+    });
+    document.getElementById('dockCollapseBtn').addEventListener('click', () => {
+      sfx('playNavClick', 0);
+      state.dockCollapsed = true;
+      document.getElementById('labDock').classList.add('is-collapsed');
+      document.getElementById('dockRestoreBtn').classList.add('is-visible');
+    });
+    document.getElementById('dockRestoreBtn').addEventListener('click', () => {
+      sfx('playNavClick', 1);
+      state.dockCollapsed = false;
+      document.getElementById('labDock').classList.remove('is-collapsed');
+      document.getElementById('dockRestoreBtn').classList.remove('is-visible');
+    });
+
+    // 关卡内真实器物交互：口径玉砝 / 分母铜牌 / 校准天平
+    document.querySelectorAll('#metricPlaques .jade-plaque').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        sfx('playNavClick', 1);
+        state.metric = btn.getAttribute('data-metric');
+        document.querySelectorAll('#metricPlaques .jade-plaque').forEach((b) => b.classList.toggle('is-picked', b === btn));
+      });
+    });
+    document.querySelectorAll('#denomPlaques .jade-plaque').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        sfx('playNavClick', 2);
+        state.denom = btn.getAttribute('data-denom');
+        document.querySelectorAll('#denomPlaques .jade-plaque').forEach((b) => b.classList.toggle('is-picked', b === btn));
+      });
+    });
+    document.getElementById('calibrateBtn').addEventListener('click', () => {
+      sfx('playConfirm');
+      state.calibrated = true;
+      const matchPop = state.metric === 'per100k' && state.denom === 'pop';
+      const matchVeh = state.metric === 'per10kveh' && state.denom === 'veh';
+      if (matchPop || matchVeh) {
+        state.tiltDeg = 0;
+        document.getElementById('scaleFeedback').textContent = '天平已归零校准！现在打开任意随身工具，平衡状态仍会 100% 保留。';
+      } else if (state.metric === 'raw') {
+        state.tiltDeg = -13;
+        document.getElementById('scaleFeedback').textContent = '绝对人数未做暴露归一，横梁仍因人口体量差显著失衡（不卡关，已留痕）。';
+      } else {
+        state.tiltDeg = 6;
+        document.getElementById('scaleFeedback').textContent = '玉砝口径与暴露分母略有错配，横梁微偏；可调换铜牌再试。';
+      }
+      renderBronzeScale();
+    });
+
+    // 打坐木牌选择
+    document.querySelectorAll('#medCountryPlaques .country-wood').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        sfx('playNavClick', 3);
+        state.medCountry = btn.getAttribute('data-country');
+        document.querySelectorAll('#medCountryPlaques .country-wood').forEach((b) => b.classList.toggle('is-picked', b === btn));
+        document.getElementById('medPickedLabel').textContent = state.medCountry;
+      });
+    });
+
+    // 打坐倒计时微跳动（真实感）
+    setInterval(() => {
+      if (state.scene !== 'meditate') return;
+      state.medSec = state.medSec > 1 ? state.medSec - 1 : 300;
+      const mm = String(Math.floor(state.medSec / 60)).padStart(2, '0');
+      const ss = String(state.medSec % 60).padStart(2, '0');
+      const clock = document.getElementById('medClockText');
+      if (clock) clock.textContent = `${mm}:${ss}`;
+      const arc = document.getElementById('medArc');
+      if (arc) {
+        const C = 414.7;
+        const progress = (300 - state.medSec) / 300;
+        arc.setAttribute('stroke-dashoffset', (C * (1 - progress)).toFixed(1));
+      }
+    }, 1000);
+  }
+
+  /* ---------- 初始化 ---------- */
+  hydrateIconSlots(document);
+  initSnow();
+  renderJadeRail();
+  renderBronzeScale();
+  syncAllToolbars();
+  syncSoundUI();
+  bindEvents();
+
+  // 暴露给实机验收与快捷调试的只读/可控钩子
+  window.__TOOLBAR_LAB__ = {
+    setMode,
+    setScene,
+    setCurtainOpen,
+    openTool: handleToolClick,
+    closeDrawer,
+    togglePlanCSlip: (v) => { state.planCSlipOpen = typeof v === 'boolean' ? v : !state.planCSlipOpen; syncPlanC(); },
+    setRailSide: (side) => {
+      state.railSide = side === 'left' ? 'left' : 'right';
+      document.body.classList.toggle('rail-left', state.railSide === 'left');
+      document.getElementById('planBSideLabel').textContent = state.railSide === 'right' ? '右侧' : '左侧';
+    },
+    getState: () => ({ ...state })
+  };
+})();
+</script>
+</body>
+</html>

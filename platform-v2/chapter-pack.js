@@ -1,0 +1,200 @@
+/* 松烟墨帘随身行囊 · independent chapter shell. No chapter DOM is replaced. */
+(function (global) {
+  'use strict';
+  const tools = [
+    ['map', '地图', '六境', '<path d="M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16M5 13l2-3m4 1 2 2m4-3 2-2"/>'],
+    ['faqi', '法器', 'DeepSeek', '<path d="M8 4h8l2 4-3 4 2 7H7l2-7-3-4zM8 8h8M9 12h6M10 4V2m4 2V2"/>'],
+    ['cailiao', '材料', '典籍库', '<path d="M4 4h7l1 2 1-2h7v15h-7l-1 2-1-2H4zM12 6v15M7 8h2m6 0h2M7 12h2m6 0h2"/>'],
+    ['zhuangbei', '装备', '审计尺', '<path d="M4 18.5 18.5 4l1.8 1.8L5.8 20.3zM9.5 13l1.6 1.6m1.4-4.6 1.6 1.6m1.4-4.6 1.6 1.6M5 5.5h5.5V11"/>'],
+    ['yingshentu', '影神图', '案卷', '<rect x="4" y="4.5" width="16" height="15" rx="1"/><path d="m4.5 15.5 4.2-4.2 3.2 2.8 3.6-4.4 4 4.8"/><circle cx="9" cy="8" r="1"/>'],
+    ['xiuyang', '修养', '六根', '<circle cx="12" cy="12" r="8"/><path d="m12 5.5 2.3 4.3 4.2 2.2-4.2 2.2-2.3 4.3-2.3-4.3L5.5 12l4.2-2.2z"/>'],
+    ['gongji', '功绩', '结算', '<path d="M6 3h12v8a6 6 0 0 1-12 0zM9 21h6M12 17v4M6 5H3v4l4 3m11-7h3v4l-4 3"/>'],
+    ['shezhi', '设置', '视听', '<circle cx="12" cy="12" r="3.4"/><path d="M12 3.5v2.4m0 12.2v2.4M3.5 12h2.4m12.2 0h2.4M6 6l1.7 1.7m8.6 8.6L18 18m0-12-1.7 1.7m-8.6 8.6L6 18"/>']
+  ];
+  const svg = path => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
+  const escape = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  let current = null;
+  function mount(options = {}) {
+    // One active chapter shell per document; remounting cleans up listeners.
+    current?.destroy();
+    const config = { ...options };
+    const root = document.createElement('div');
+    root.className = 'daoan-chapter-pack';
+    root.hidden = true;
+    root.innerHTML = `
+      <header class="dcp-topbar">
+        <div class="dcp-brand"><span class="dcp-brand-seal">道安<br>天命</span><span class="dcp-chapter-title"></span><span class="dcp-noai-tag" hidden>打坐 · 禁字诀</span></div>
+        <nav class="dcp-jade-rail" aria-label="章节进度玉珠"></nav>
+        <div class="dcp-top-right"><button type="button" class="dcp-pouch" aria-expanded="false" aria-controls="daoan-pack-curtain">${svg('<path d="M8 3h8l-2 4c6 4 7 12 1 14H9C3 19 4 11 10 7zM8 7h8M9 11l3 2 3-2"/>')}<span>行囊</span><kbd>Tab</kbd></button><button type="button" class="dcp-sound" aria-label="切换玄石音"></button></div>
+      </header>
+      <div class="dcp-hotzone" aria-hidden="true"></div><div class="dcp-edge-cue" aria-hidden="true">顶边移入 · 或按 Tab 垂落松烟墨帘</div>
+      <section class="dcp-curtain" id="daoan-pack-curtain" aria-label="随身行囊松烟墨帘" inert>
+        <div class="dcp-curtain-inner"><div class="dcp-curtain-head"><span class="dcp-vertical-seal">行囊</span><div><div class="dcp-curtain-title">随身行囊</div><div class="dcp-curtain-sub">不离本关 · 随启随合</div></div></div>
+        <nav class="dcp-tools" aria-label="随身工具">${tools.map(([id, name, sub, path]) => `<button type="button" class="dcp-tool" data-tool="${id}" aria-label="${name} · ${sub}">${svg(path)}<span class="dcp-tool-name">${name}</span><span class="dcp-tool-sub">${sub}</span>${id === 'faqi' ? '<span class="dcp-seal-strip" hidden><span>禁</span></span>' : ''}</button>`).join('')}</nav>
+        <div class="dcp-curtain-right"><button type="button" class="dcp-map">← 返回六境地图</button><button type="button" class="dcp-collapse">收起 ▴</button></div></div>
+      </section>
+      <div class="dcp-backdrop"></div>
+      <section class="dcp-drawer" role="dialog" aria-modal="true" aria-labelledby="daoan-pack-title" aria-hidden="true" inert>
+        <header class="dcp-drawer-head"><div><div class="dcp-kicker">随身行囊 · 不离关古卷浮层</div><h2 id="daoan-pack-title"></h2></div><span class="dcp-freeze-tag">本关进度已原位冻结</span><button type="button" class="dcp-return">合卷归关 <span>(Esc)</span></button></header>
+        <div class="dcp-drawer-body"></div>
+      </section><div class="dcp-notice" role="status" aria-live="polite"></div>`;
+    (config.host || document.body).append(root);
+    const find = selector => root.querySelector(selector);
+    const curtain = find('.dcp-curtain'), drawer = find('.dcp-drawer');
+    const homeButton = document.createElement('button');
+    homeButton.type = 'button'; homeButton.className = 'dcp-home'; homeButton.textContent = '← 首页';
+    homeButton.addEventListener('click', () => config.onMap?.());
+    find('.dcp-brand').append(homeButton);
+    const demoButton = document.createElement('button');
+    demoButton.type = 'button'; demoButton.className = 'dcp-demo'; demoButton.textContent = '演示工具';
+    demoButton.addEventListener('click', () => config.onDemo?.());
+    find('.dcp-top-right').prepend(demoButton);
+    const currentLabel = document.createElement('span'); currentLabel.className = 'dcp-current-label';
+    find('.dcp-topbar').append(currentLabel);
+    let active = false, open = false, pinned = false, locked = false, activeTool = null;
+    let leaveTimer, noticeTimer, restoreContent, lastFocus, background = [];
+    const listeners = new AbortController();
+    const listen = (target, event, fn, opts = {}) => target.addEventListener(event, fn, { ...opts, signal: listeners.signal });
+    function sound(method) { global.DaoanSFX?.[method]?.(); }
+    function syncSound() {
+      const enabled = config.isSoundEnabled ? config.isSoundEnabled() : global.DaoanSFX?.isEnabled() !== false;
+      find('.dcp-sound').textContent = enabled ? '玄石音' : '玄石音 · 静';
+      find('.dcp-sound').setAttribute('aria-pressed', String(enabled));
+    }
+    function setCurtain(next, pin = next, audible = true, openingTool = false) {
+      if (!active || activeTool) return;
+      clearTimeout(leaveTimer);
+      const changed = open !== !!next;
+      open = !!next; pinned = open && !!pin;
+      root.classList.toggle('is-curtain-open', open);
+      curtain.inert = !open;
+      find('.dcp-pouch').setAttribute('aria-expanded', String(open));
+      if (changed && audible) sound('playScrollTurn');
+      if (open && document.activeElement instanceof HTMLIFrameElement) find('.dcp-collapse').focus({ preventScroll: true });
+      if (!open && curtain.contains(document.activeElement)) find('.dcp-pouch').focus({ preventScroll: true });
+      if (changed && !openingTool) config.onPause?.(open);
+    }
+    function notice(message) {
+      const el = find('.dcp-notice'); el.textContent = message; el.classList.add('is-visible');
+      clearTimeout(noticeTimer); noticeTimer = setTimeout(() => el.classList.remove('is-visible'), 2600);
+      config.onBlocked?.(message);
+    }
+    function closeTool({ focus = true, audible = true } = {}) {
+      if (!activeTool) return;
+      activeTool = null;
+      root.classList.remove('is-tool-open'); drawer.inert = true; drawer.setAttribute('aria-hidden', 'true');
+      try { restoreContent?.(); } finally {
+        restoreContent = null; find('.dcp-drawer-body').replaceChildren();
+        background.forEach(([el, wasInert]) => { el.inert = wasInert; }); background = [];
+        document.body.style.overflow = savedOverflow;
+        global.scrollTo({ left: savedScroll.x, top: savedScroll.y, behavior: 'instant' });
+      }
+      if (audible) sound('playScrollTurn');
+      if (focus && active) (lastFocus?.isConnected && !lastFocus.closest('[inert]') ? lastFocus : find('.dcp-pouch')).focus({ preventScroll: true });
+      config.onClose?.();
+      config.onPause?.(false);
+    }
+    let savedOverflow = '';
+    let savedScroll = { x: 0, y: 0 };
+    function openTool(id) {
+      if (!active) return false;
+      const tool = tools.find(t => t[0] === id); if (!tool) return false;
+      if (id === 'faqi' && locked) { sound('playSeal'); notice('打坐静思中 · AI 暂退'); return false; }
+      if (activeTool) closeTool({ focus: false, audible: false });
+      lastFocus = document.activeElement;
+      setCurtain(false, false, false, true); activeTool = id;
+      config.onPause?.(true);
+      find('#daoan-pack-title').textContent = `${tool[1]} · ${tool[2]}`;
+      drawer.inert = false; drawer.setAttribute('aria-hidden', 'false');
+      root.classList.add('is-tool-open');
+      savedScroll = { x: global.scrollX, y: global.scrollY };
+      savedOverflow = document.body.style.overflow; document.body.style.overflow = 'hidden';
+      const candidates = config.backgroundElements || Array.from(document.body.children).filter(el => el !== root && !['SCRIPT','STYLE','LINK'].includes(el.tagName));
+      background = candidates.map(el => [el, el.inert]); background.forEach(([el]) => { el.inert = true; });
+      try {
+        const callback = config.onTool || config.tools?.[id];
+        const result = config.onTool ? callback?.(id, find('.dcp-drawer-body'), api) : callback?.(find('.dcp-drawer-body'), api);
+        if (typeof result === 'function') restoreContent = result;
+        else if (result instanceof Node) find('.dcp-drawer-body').append(result);
+      } catch (error) { closeTool({ focus: true, audible: false }); throw error; }
+      sound('playScrollTurn'); find('.dcp-return').focus({ preventScroll: true }); return true;
+    }
+    function setNoAiLock(value) {
+      locked = !!value; root.classList.toggle('is-noai-locked', locked);
+      const faqi = find('[data-tool="faqi"]'); faqi.classList.toggle('is-sealed', locked);
+      faqi.setAttribute('aria-disabled', String(locked)); find('.dcp-seal-strip').hidden = !locked;
+      find('.dcp-noai-tag').hidden = !locked;
+      if (locked && activeTool === 'faqi') { closeTool(); notice('打坐静思中 · AI 暂退'); }
+    }
+    function update(next = {}) {
+      Object.assign(config, next);
+      find('.dcp-chapter-title').textContent = config.title || '';
+      currentLabel.textContent = next.sceneLabel || config.steps?.find(s => s.id === config.currentStep)?.label || '';
+      if (next.steps || Object.hasOwn(next, 'currentStep')) {
+        const steps = config.steps || [];
+        const index = steps.findIndex(s => s.id === config.currentStep);
+        find('.dcp-jade-rail').innerHTML = steps.map((step, i) => `<button type="button" class="dcp-jade-node ${i === index ? 'is-active' : step.done ?? i < index ? 'is-done' : ''}" data-step="${escape(step.id)}" aria-label="${escape(step.label)}" ${i === index ? 'aria-current="step"' : ''} ${step.disabled ? 'disabled' : ''}><span class="dcp-jade-bead"></span><span class="dcp-jade-tip">${escape(step.label)}</span></button>`).join('');
+      }
+      if (Object.hasOwn(next, 'noAiLock')) setNoAiLock(next.noAiLock);
+      syncSound();
+    }
+    function setActive(value) {
+      const next = !!value; if (next === active) return;
+      if (!next) { closeTool({ focus: false, audible: false }); setCurtain(false, false, false); }
+      active = next; root.hidden = !active;
+      document.body.classList.toggle('has-chapter-pack', active);
+      if (config.platformHeader) config.platformHeader.inert = active;
+      if (active) syncSound();
+      if (!active) config.onPause?.(true);
+    }
+    const api = { root, update, setActive, setNoAiLock, syncSound, openTool, closeTool, setCurtain,
+      getState: () => ({ active, curtainOpen: open, noAiLock: locked, activeTool }),
+      destroy() { setActive(false); listeners.abort(); clearTimeout(leaveTimer); clearTimeout(noticeTimer); root.remove(); if (current === api) current = null; }
+    };
+    listen(find('.dcp-pouch'), 'click', () => setCurtain(!open));
+    listen(find('.dcp-collapse'), 'click', () => setCurtain(false));
+    listen(find('.dcp-map'), 'click', () => { setCurtain(false); config.onMap?.(); });
+    listen(find('.dcp-tools'), 'click', e => { const button = e.target.closest('[data-tool]'); if (button) openTool(button.dataset.tool); });
+    listen(find('.dcp-jade-rail'), 'click', e => { const button = e.target.closest('[data-step]'); if (button && !button.disabled) { sound('playNavClick'); config.onStep?.(button.dataset.step); } });
+    listen(find('.dcp-sound'), 'click', () => {
+      if (config.onSoundToggle) config.onSoundToggle();
+      else if (global.DaoanSFX) global.DaoanSFX.setEnabled(!global.DaoanSFX.isEnabled());
+      syncSound();
+    });
+    listen(find('.dcp-hotzone'), 'pointerenter', () => setCurtain(true, false));
+    listen(curtain, 'pointerenter', () => clearTimeout(leaveTimer));
+    listen(curtain, 'pointerleave', () => { if (!pinned) leaveTimer = setTimeout(() => setCurtain(false, false), 420); });
+    listen(find('.dcp-backdrop'), 'click', () => closeTool());
+    listen(find('.dcp-return'), 'click', () => closeTool());
+    listen(document, 'pointerover', e => { if (active && e.target.closest('.dcp-tool, .dcp-pouch, .dcp-map, .dcp-jade-node, .dcp-return')) sound('playHover'); });
+    listen(document, 'keydown', e => {
+      if (!active || e.isComposing) return;
+      if (e.key === 'Escape' && (activeTool || open)) {
+        e.preventDefault(); e.stopImmediatePropagation();
+        if (activeTool) closeTool(); else setCurtain(false); return;
+      }
+      if (e.key !== 'Tab' || e.ctrlKey || e.altKey || e.metaKey) return;
+      if (activeTool) {
+        const focusables = Array.from(drawer.querySelectorAll('button, a[href], input, textarea, select, [tabindex="0"]')).filter(el => !el.disabled && !el.closest('[inert]') && el.getClientRects().length);
+        const first = focusables[0], last = focusables.at(-1);
+        if ((e.shiftKey && document.activeElement === first) || (!e.shiftKey && document.activeElement === last)) { e.preventDefault(); (e.shiftKey ? last : first)?.focus(); }
+      } else if (!e.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) {
+        e.preventDefault(); setCurtain(!open);
+      }
+    }, { capture: true });
+    update(options);
+    current = api;
+    return api;
+  }
+  global.DaoanChapterPack = {
+    version: '1.0.0', mount,
+    update: options => current?.update(options),
+    setActive: value => current?.setActive(value),
+    setNoAiLock: value => current?.setNoAiLock(value),
+    setCurtain: value => current?.setCurtain(value),
+    openTool: id => current?.openTool(id),
+    closeTool: () => current?.closeTool(),
+    getState: () => current?.getState(),
+    destroy: () => current?.destroy()
+  };
+})(window);

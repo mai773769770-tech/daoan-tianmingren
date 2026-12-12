@@ -5,6 +5,31 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>道安天命人 · 交通安全审计师成长计划</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%23a83226'/%3E%3Ctext x='16' y='22' text-anchor='middle' fill='%23f8efe4' font-family='serif' font-size='18'%3E道%3C/text%3E%3C/svg%3E" />
+<script>
+(function () {
+  function readJson(key) {
+    try {
+      var raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : null;
+    } catch (_) { return null; }
+  }
+  var params = new URLSearchParams(window.location.search);
+  var wantTeacherPreview = params.get('preview') === 'teacher';
+  var tSession = readJson('daoan_teacher_session');
+  var hasValidTeacher = !!(tSession && tSession.account && tSession.name && ['teacher', 'mentor', 'admin'].indexOf(tSession.role) !== -1);
+  var sSession = readJson('daoan_student_session');
+  var hasValidStudent = !!(sSession && sSession.account && sSession.name);
+
+  if (wantTeacherPreview && hasValidTeacher) {
+    window.__DAOAN_AUTH__ = { mode: 'teacher_preview', teacherSession: tSession, studentSession: null };
+  } else if (hasValidStudent) {
+    window.__DAOAN_AUTH__ = { mode: 'student', studentSession: sSession, teacherSession: null };
+  } else {
+    window.__DAOAN_AUTH__ = null;
+    window.location.replace('student-login.html');
+  }
+})();
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@600;700&display=swap" />
@@ -3132,6 +3157,7 @@
     .mural-page { padding: 88px 20px 48px; }
   }
 </style>
+<link rel="stylesheet" href="chapter-pack.css?v=2" />
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute;">
@@ -3163,19 +3189,18 @@
     <button class="nav-tab" data-tab="shezhi" onclick="openView('shezhi')">设置</button>
   </nav>
 
-  <div class="top-right">
+  <div class="top-right" id="topRightBar">
     <button id="syncBtn" class="top-link" onclick="retryDraftSync()">已同步</button>
     <button class="top-link" onclick="if(window.DaoanSFX)window.DaoanSFX.playScrollTurn();document.getElementById('helpModal').classList.add('open')">修习说明</button>
-    <a class="top-link" href="teacher.html">书院台 ↗</a>
-    <a class="top-link" href="index.html">切换身份</a>
+    <button id="authActionBtn" class="top-link" onclick="logoutStudent()">退出登录</button>
   </div>
 </header>
 
 <div id="noaiRibbon" class="noai-ribbon">
   <span class="seal-h">打坐 · 禁字诀</span>
   <span>打坐（禁字诀）无 AI 环节进行中 · DeepSeek 法器已跨页封禁</span>
-  <span class="tabular" style="color:var(--gold-bright);font-weight:700;">05 : 00</span>
-  <button class="brush-ink-btn" style="padding:2px 14px;font-size:13px;" onclick="openProject(state.activeChapterId,'meditate')">回到打坐静思</button>
+  <span class="tabular" style="color:var(--gold-bright);font-weight:700;">静思封缄</span>
+  <button class="brush-ink-btn" style="padding:2px 14px;font-size:13px;" onclick="openProject(state.noAiMode==='ch1_meditate' ? 1 : state.activeChapterId,'meditate')">回到打坐静思</button>
 </div>
 
 <!-- ========== 1. 默认主页（全幅定制水墨青绿六庙长卷） ========== -->
@@ -3214,7 +3239,7 @@
       <button class="spark-entry" onclick="openView('xiuyang')">
         <img src="../wukong-ui-refs/03_six_roots_sparks/icon_spark_lingguangdian.png" alt="灵光点" />
         <div style="text-align:left;">
-          <div class="kaiti" style="font-size:14.5px;color:var(--gold-soft);">猴子猴孙 · 审计师</div>
+          <div id="homeRankLabel" class="kaiti" style="font-size:14.5px;color:var(--gold-soft);">猴子猴孙 · 审计师</div>
           <div class="tabular" style="font-size:11px;color:var(--muted);">灵光 <strong id="homeSparkNum" style="color:var(--ink-2);font-weight:600;">6</strong></div>
         </div>
       </button>
@@ -3306,7 +3331,7 @@
     <div class="wukong-divider"><img src="../wukong-ui-refs/08_ui_ornaments_icons/ui_divider_circle.png" alt=""/></div>
     <div class="sans" style="font-size:13.5px;color:var(--ink-2);display:flex;flex-direction:column;gap:10px;line-height:1.72;">
       <div><strong style="color:var(--gold-bright);">独立课程账号与全程个人项目：</strong>采用后台统一配置发放的独立课程账号（全程个人独立推进，按班级与个人账号隔离）；顶栏常驻「修养（成长与评价）、法器（单一 DeepSeek 思辨推演）、装备（国标与模板）、材料（个人证据包）、影神图（案例图鉴）、设置」，点击「← 返回主页」或左上标识可随时回到六境地图。</div>
-      <div><strong style="color:var(--gold-bright);">单一法器与打坐（禁字诀）无 AI 环节：</strong>学生端 AI 入口统一收口为 DeepSeek「老猴子」（讲背景、指方向、不代作结论）；仅指定关卡设 AI 前置小测（卷一直接开放译云）。打坐即禁字诀，只要涉及打坐环节均属无 AI 环节，切页进入「法器」同样保持封禁。</div>
+      <div><strong style="color:var(--gold-bright);">单一法器与打坐（禁字诀）无 AI 环节：</strong>卷一译云案前的老猴子提供离线概念提示。行囊中的「法器」是全站统一的 DeepSeek 思辨推演入口。打坐期间跨页封禁，香尽后仍须火漆封签方可恢复。</div>
       <div><strong style="color:var(--gold-bright);">提交即通与三主体评价：</strong>每人按本关流程提交个人完整成果（平台内记录/表单 + 附件上传），提交即解锁下一章、不等评分且不退回锁关；评价严格执行<strong>自评 20%（交卷同步锁定不可修改）+ 双师 60%（任课教师与行业双师双席独立评分取均值，缺一方待评）+ AI 20%（自动计入不可手改）</strong>，已整体取消生生互评与四层问题链，未配置正式量表的试跑班不补算正式总分，缺项保持「待评价」绝不计 0 分。</div>
       <div><strong style="color:var(--gold-bright);">摘箍自动达标与当前演示：</strong>全部六卷关卡提交完成且章节配置的全部必做打坐点均足时完成即自动达标摘箍（按各卷实际配置逐点动态计算，单卷可为 0，不设总分门槛或教师人工审批）。卷一「五洲观澜 · 散云图鉴」已开放全流程个人演示（内置演示数据，待配置真实教学报告与客户正式评分量表）。</div>
     </div>
@@ -3316,11 +3341,47 @@
 <div class="toast" id="toastBox"></div>
 
 <script src="data.js?v=6"></script>
-<script src="sfx.js?v=3"></script>
-<script src="ch1-wuzhou.js?v=6"></script>
+<script src="sfx.js?v=3.0-guanlan"></script>
+<script src="ch1-wuzhou.js?v=8"></script>
+<script src="chapter-pack.js?v=2"></script>
 <script>
 const D = window.DAOAN_DATA;
 const SFX = window.DaoanSFX;
+const AUTH = window.__DAOAN_AUTH__ || { mode: 'student', studentSession: null, teacherSession: null };
+
+if (AUTH.mode === 'student' && AUTH.studentSession) {
+  const ss = AUTH.studentSession;
+  D.student.name = ss.name;
+  D.student.studentNo = ss.account;
+  D.student.accountId = ss.accountId || ('stu_' + ss.account);
+  if (ss.className) D.course.className = ss.className;
+  if (ss.rank) {
+    D.student.rank = ss.rank;
+    const rankLabelEl = document.getElementById('homeRankLabel');
+    if (rankLabelEl) {
+      rankLabelEl.textContent = ss.rank.replace('（', ' · ').replace('）', '');
+    }
+  }
+  const personalMat = D.materials.find(m => m.exclusive);
+  if (personalMat) personalMat.scope = `仅${D.student.name}本人可见（个人账号隔离）`;
+} else if (AUTH.mode === 'teacher_preview' && AUTH.teacherSession) {
+  const authBtn = document.getElementById('authActionBtn');
+  if (authBtn) {
+    const backLink = document.createElement('a');
+    backLink.id = 'authActionBtn';
+    backLink.className = 'top-link';
+    backLink.href = 'teacher.html';
+    backLink.style.color = 'var(--gold-bright)';
+    backLink.textContent = '返回书院台 ↗';
+    authBtn.replaceWith(backLink);
+  }
+}
+
+function logoutStudent() {
+  playSfx('playNavClick');
+  try { localStorage.removeItem('daoan_student_session'); } catch (_) {}
+  window.location.replace('student-login.html');
+}
 function playSfx(method, ...args) {
   if (SFX && typeof SFX[method] === 'function') SFX[method](...args);
 }
@@ -3388,20 +3449,12 @@ function toast(title, desc) {
 function updateChrome() {
   document.querySelectorAll('.nav-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === state.view));
   const ribbon = document.getElementById('noaiRibbon');
-  if (state.noAiActive && state.noAiMode === 'ch1_meditate' && window.DaoanCh1) {
-    window.DaoanCh1.syncNoAiRibbon();
-  } else if (ribbon) {
-    ribbon.innerHTML = `
-      <span class="seal-h">打坐 · 禁字诀</span>
-      <span>打坐（禁字诀）无 AI 环节进行中 · DeepSeek 法器已跨页封禁</span>
-      <span class="tabular" style="color:var(--gold-bright);font-weight:700;">静思封缄</span>
-      <button class="brush-ink-btn" style="padding:2px 14px;font-size:13px;" onclick="openProject(state.activeChapterId,'meditate')">回到打坐静思</button>`;
-  }
   if (ribbon) ribbon.classList.toggle('show', state.noAiActive);
   document.body.classList.toggle('has-noai-ribbon', state.noAiActive);
   const sb = document.getElementById('syncBtn');
   sb.classList.toggle('unsynced', state.draftUnsynced);
   sb.textContent = state.draftUnsynced ? '未同步 · 重试' : '已同步';
+  syncChapterPack();
 }
 
 function retryDraftSync() {
@@ -3410,13 +3463,24 @@ function retryDraftSync() {
   toast(state.draftUnsynced ? '草稿未同步' : '草稿已恢复同步',
         state.draftUnsynced ? '本地作答已安全保留，再次点击顶栏按钮可幂等重试。' : '已同步最新草稿版本。');
   updateChrome();
-  if (state.view === 'shezhi') renderShezhi();
+  if (isPlatformModuleVisible('shezhi')) renderShezhi();
 }
 
 function openView(name, opts) {
+  // The chapter stays mounted while its real platform module is in the scroll.
+  if (chapterPack && chapterPack.getState().activeTool) {
+    if (name === 'home') { chapterPack.closeTool(); return; }
+    if (chapterModuleRenderers[name]) { chapterPack.openTool(name); return; }
+    chapterPack.closeTool({ focus: false });
+  }
+  if (chapterPack && state.view === 'project' && chapterModuleRenderers[name]) {
+    chapterPack.openTool(name);
+    return;
+  }
   const silent = !!(opts && opts.silent);
   if (!silent) playSfx('playNavClick');
   state.view = name;
+  document.body.classList.toggle('has-guanlan-stage', name === 'project' && state.activeChapterId === 1);
   document.querySelectorAll('.page').forEach(p => p.classList.toggle('active', p.id === 'view-' + name));
   window.scrollTo({ top: 0, behavior: 'instant' });
   updateChrome();
@@ -3478,6 +3542,10 @@ function renderHome() {
 function openProject(id, sub='brief') {
   const ch = getChapter(id);
   if (ch.status === 'locked') { playSfx('playSeal'); toast('此卷暂未解锁', ch.lockReason); return; }
+  if (chapterPack && chapterPack.getState().activeTool) {
+    chapterPack.closeTool({ focus: false });
+    if (state.activeChapterId === id && state.projTab === sub) return;
+  }
   playSfx('playConfirm');
   state.activeChapterId = id; state.selectedChapterId = id;
   if (id === 1) {
@@ -3645,6 +3713,7 @@ function submitMeditation() {
   renderProject();
 }
 function toggleNoAi(on) {
+  if (state.noAiMode === 'ch1_meditate') return openProject(1, 'meditate');
   playSfx(on ? 'playSeal' : 'playNavClick');
   state.noAiActive = on;
   state.noAiMode = 'jinzifa';
@@ -3653,6 +3722,7 @@ function toggleNoAi(on) {
   renderProject();
 }
 function finishNoAi() {
+  if (state.noAiMode === 'ch1_meditate') return openProject(1, 'meditate');
   playSfx('playConfirm');
   const ch = getChapter(state.activeChapterId);
   ch.noAiPassed = true;
@@ -3811,7 +3881,7 @@ function renderSixRootsMandala() {
   const radialVeins = outer.map((c, i) => {
     const a = angles[i];
     const isPicked = state.selectedRootId === c.id;
-    const isLit = c.status === 'completed' || c.status === 'in_progress';
+  const isLit = c.id === 1 ? c.status === 'completed' : c.status === 'completed' || c.status === 'in_progress';
     const x1 = (cx + Math.cos(a) * 64).toFixed(1);
     const y1 = (cy + Math.sin(a) * 64).toFixed(1);
     const x2 = (cx + Math.cos(a) * (r - 2)).toFixed(1);
@@ -4260,7 +4330,7 @@ function renderGrowthEngine() {
 
 let _rankWheelLastTs = 0;
 function handleGrowthWheel(e) {
-  if (state.view !== 'xiuyang' || state.xiuyangTab !== 'growth') return;
+  if (!isPlatformModuleVisible('xiuyang') || state.xiuyangTab !== 'growth') return;
   e.preventDefault();
   if (Math.abs(e.deltaY) < 10) return;
   const now = performance.now();
@@ -4290,7 +4360,7 @@ function selectRank(idx, dir) {
   state.selectedRankIdx = target;
   state.revealLockedRank = false;
   const host = document.getElementById('xiuyangStageHost');
-  if (host && state.view === 'xiuyang' && state.xiuyangTab === 'growth') {
+  if (host && isPlatformModuleVisible('xiuyang') && state.xiuyangTab === 'growth') {
     host.innerHTML = renderGrowthEngine();
     bindGrowthStageWheel();
   } else {
@@ -4322,7 +4392,7 @@ function toggleRevealLockedRank() {
 }
 
 window.addEventListener('keydown', (e) => {
-  if (state.view !== 'xiuyang' || state.xiuyangTab !== 'growth') return;
+  if (!isPlatformModuleVisible('xiuyang') || state.xiuyangTab !== 'growth') return;
   const modal = document.getElementById('helpModal');
   if (modal && modal.classList.contains('open')) return;
   const tag = (document.activeElement?.tagName || '').toLowerCase();
@@ -4489,7 +4559,7 @@ function renderXiuyang() {
           <div class="root-detail-meta">
             <span>截止 <strong class="tabular">${sel.deadline}</strong></span>
             ${sel.id === 1
-              ? `<span>AI 协作 <strong>直接开放（无前置小测）</strong></span><span>打坐（禁字诀） <strong>${sel.noAiPassed ? '300 秒已完成' : '300 秒待静思'}</strong></span>`
+              ? `<span>AI 协作 <strong>${state.noAiActive ? '禁字诀生效中' : '直接开放（无前置小测）'}</strong></span><span>打坐（禁字诀） <strong>${sel.noAiPassed ? (sel.fastDemo ? '快速试玩 · 已封签' : '300 秒已完成') : (state.noAiMode === 'ch1_meditate' ? '待封签' : '300 秒待静思')}</strong></span>`
               : `<span>门槛资质 <strong>${sel.qualPassed ? '已通过' : '待核验'}</strong></span><span>打坐（禁字诀） <strong>${selReqMed === 0 ? '本卷配 0 点' : (sel.noAiPassed ? '已完成' : '待静思')}</strong></span>`}
           </div>
           ${sel.status !== 'locked'
@@ -4781,7 +4851,7 @@ function renderFaqi() {
     actionBlock = `
       <div class="faqi-block-banner">
         <div class="faqi-block-head"><span class="seal-h">打坐 · 禁字诀</span><span>打坐（禁字诀）无 AI 环节进行中 · DeepSeek 已封禁</span></div>
-        <div class="faqi-block-desc">打坐即禁字诀，只要涉及打坐环节均属无 AI 环节。当前处于卷一 300 秒打坐静思，切换顶栏至「法器」同样保持封禁、绝不可解除；请完成计时并落笔出定后再恢复老猴子协作（原型本地演示态，真实课堂版由服务端计时与权限裁决）。</div>
+        <div class="faqi-block-desc">卷一正在打坐静思，切页或香尽均不会解封。请回到卷一写下三问与预判，火漆封签后再使用 DeepSeek。当前为本机演示。</div>
         <button class="brush-ink-btn" onclick="openProject(1,'meditate')">回到卷一打坐（禁字诀）→</button>
       </div>`;
   } else if (sealedByNoAi) {
@@ -5078,7 +5148,7 @@ function toggleSetting(key, checked) {
     toast(state.settings.soundFx ? '已开启提示音' : '已静音提示音',
           state.settings.soundFx ? '已开启音色包 A「玄石微叩」极简石器微响提示音。' : '已静音界面玄石微叩提示音。');
   }
-  renderShezhi();
+  if (key !== 'soundFx') renderShezhi();
 }
 
 function renderShezhi() {
@@ -5092,7 +5162,7 @@ function renderShezhi() {
     {
       id: 'av',
       label: '视听与账号',
-      sub: '动效、音效与角色切换',
+      sub: '动效、音效与登录状态',
       meta: state.draftUnsynced ? '未同步' : '已同步',
       locked: state.draftUnsynced
     }
@@ -5146,7 +5216,7 @@ function renderShezhi() {
   } else {
     right = `
       <div class="shezhi-stage">
-        <div class="shezhi-kicker">动效、音效与角色切换</div>
+        <div class="shezhi-kicker">动效、音效与账号会话</div>
         <h2 class="ink-h1 stage-title">视听与账号</h2>
         <div class="wukong-divider"><img src="../wukong-ui-refs/08_ui_ornaments_icons/ui_divider_circle.png" alt=""/></div>
         <div class="shezhi-rows">
@@ -5188,10 +5258,13 @@ function renderShezhi() {
           </div>
         </div>
         <div class="shezhi-account-block">
-          <div class="shezhi-account-head">角色与端侧通道</div>
+          <div class="shezhi-account-head">${AUTH.mode === 'teacher_preview' && AUTH.teacherSession
+            ? `教师备课预览视角 · ${escapeAttr(AUTH.teacherSession.name)}`
+            : `当前登录账号 · ${escapeAttr(D.student.name)}（${escapeAttr(D.student.studentNo)}）`}</div>
           <div class="shezhi-actions">
-            <a class="brush-ink-btn" href="index.html">退出 / 切换角色</a>
-            <a class="brush-ink-btn" href="teacher.html">前往书院教师台 ↗</a>
+            ${AUTH.mode === 'teacher_preview'
+              ? '<a class="brush-ink-btn" href="teacher.html">返回书院台 ↗</a>'
+              : '<button type="button" class="brush-ink-btn" onclick="logoutStudent()">退出登录</button>'}
           </div>
         </div>
       </div>`;
@@ -5221,7 +5294,91 @@ document.addEventListener('pointerover', (e) => {
   SFX.playHover();
 });
 
-openView('home', { silent: true });
+/* Shared chapter pack adapter. Module bodies are moved, never cloned; the
+ * chapter's DOM, draft fields, scroll and running timers remain untouched. */
+let chapterPack = null;
+const chapterModuleRenderers = {
+  faqi: renderFaqi, cailiao: renderCailiao, zhuangbei: renderZhuangbei,
+  yingshentu: renderYingshentu, xiuyang: renderXiuyang, shezhi: renderShezhi
+};
+function isPlatformModuleVisible(name) {
+  return state.view === name || !!(chapterPack && state.view === 'project' && chapterPack.getState().activeTool === name);
+}
+function renderPackMap(host) {
+  const map = document.createElement('nav');
+  map.className = 'dcp-map-scroll';
+  map.setAttribute('aria-label', '六境地图');
+  for (const chapter of D.chapters) {
+    const here = chapter.id === state.activeChapterId;
+    const stop = document.createElement('button');
+    stop.type = 'button';
+    stop.className = 'dcp-map-stop';
+    stop.disabled = chapter.status === 'locked';
+    if (here) stop.setAttribute('aria-current', 'location');
+    stop.innerHTML = `<img src="${chapter.rootIcon}" alt=""><span>${chapter.vol} · ${chapter.title}
+      <small>${chapter.rootFull} · ${chapter.statusLabel}${here ? ' · 合卷归关' : ''}</small></span>`;
+    stop.onclick = () => here ? chapterPack.closeTool() : openProject(chapter.id);
+    map.append(stop);
+  }
+  host.append(map);
+}
+function syncChapterPack() {
+  if (!chapterPack) return;
+  const inChapter = state.view === 'project';
+  chapterPack.setActive(inChapter);
+  chapterPack.setNoAiLock(!!state.noAiActive);
+  if (!inChapter) return;
+  if (state.activeChapterId === 1) {
+    const header = window.DaoanCh1.getHeader();
+    if (header) chapterPack.update(header);
+    return;
+  }
+  const ch = getChapter(state.activeChapterId);
+  const buttons = Array.from(document.querySelectorAll('#projSubtabs [data-sub]'));
+  chapterPack.update({
+    title: `${ch.vol} · ${ch.title}`,
+    steps: buttons.map(button => ({ id: button.dataset.sub, label: button.textContent.trim(), disabled: button.disabled || button.classList.contains('is-scroll-locked') })),
+    currentStep: buttons.find(button => button.classList.contains('active'))?.dataset.sub || state.projTab
+  });
+}
+chapterPack = window.DaoanChapterPack.mount({
+  platformHeader: document.querySelector('.topbar'),
+  onStep: id => switchProjTab(id),
+  onMap: () => { chapterPack.closeTool({ focus: false }); openView('home'); },
+  isSoundEnabled: () => !!state.settings.soundFx,
+  onSoundToggle: () => toggleSetting('soundFx', !state.settings.soundFx),
+  onPause: value => window.DaoanCh1?.pause(value),
+  onDemo: () => { if (state.activeChapterId === 1) window.DaoanCh1.openTools(); },
+  onTool(id, host) {
+    if (id === 'map') return renderPackMap(host);
+    if (id === 'xiuyang') { state.xiuyangTab = 'roots'; state.selectedRootId = state.activeChapterId; }
+    if (id === 'gongji') { id = 'xiuyang'; state.xiuyangTab = 'eval'; state.evalChapterId = state.activeChapterId; }
+    const body = document.getElementById(id + 'Body');
+    const anchor = document.createComment('chapter-pack: module return anchor');
+    body.before(anchor);
+    host.append(body);
+    if (id === 'shezhi') state.shezhiTab = 'av';
+    try { chapterModuleRenderers[id](); }
+    catch (error) { anchor.replaceWith(body); throw error; }
+    return () => anchor.replaceWith(body);
+  }
+});
+window.addEventListener('daoan:soundchange', event => {
+  state.settings.soundFx = event.detail.enabled;
+  chapterPack.syncSound();
+  window.DaoanCh1?.syncSound();
+  if (isPlatformModuleVisible('shezhi')) renderShezhi();
+});
+// Chapter one renders its own steps. Observe only the existing progress rail,
+// never the chapter body, so opening/closing a tool cannot rerender a draft.
+new MutationObserver(syncChapterPack).observe(document.getElementById('projSubtabs'), {
+  childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'disabled']
+});
+
+if (window.__DAOAN_AUTH__) {
+  window.DaoanCh1.syncProgress();
+  openView('home', { silent: true });
+}
 </script>
 </body>
 </html>

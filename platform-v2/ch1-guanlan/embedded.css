@@ -1,0 +1,14 @@
+/* The host owns the sole 60px chapter header. This document is the stage. */
+#topbar { display: none !important; }
+body { --chapter-header-height: 0px; }
+@media (min-width: 761px) {
+  main { padding-top: 8px; }
+  .home main { padding-top: 8px; }
+  body.atlas main { padding-top: 8px; }
+  body.rank main { padding-top: 8px; }
+  .drawHeader { top: 12px; }
+  body.end main { padding-top: 8px; }
+}
+html.pack-paused *, html.pack-paused *::before, html.pack-paused *::after {
+  animation-play-state: paused !important;
+}

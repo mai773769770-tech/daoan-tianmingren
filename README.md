@@ -24,9 +24,11 @@
 
 ### 在线预览（GitHub Pages）
 
-- **双端统一入口**：https://mai773769770-tech.github.io/daoan-tianmingren/platform-v2/index.html
-- **学生端**：https://mai773769770-tech.github.io/daoan-tianmingren/platform-v2/student.html
-- **教师 / 平台管理端**：https://mai773769770-tech.github.io/daoan-tianmingren/platform-v2/teacher.html
+- **学生端独立登录入口**：https://mai773769770-tech.github.io/daoan-tianmingren/platform-v2/student-login.html
+- **教师 / 平台管理端独立登录入口**：https://mai773769770-tech.github.io/daoan-tianmingren/platform-v2/teacher-login.html
+- **内部演示导航索引**：https://mai773769770-tech.github.io/daoan-tianmingren/platform-v2/index.html
+
+> 正式部署时学生端与教师端通过各自独立入口访问、互不暴露；未登录直接访问 `student.html` 或 `teacher.html` 将自动拦截跳转至对应登录页。
 
 ### 本地一键预览
 
@@ -38,9 +40,20 @@ python3 -m http.server 8899
 
 启动后在浏览器打开：
 
-- 统一入口：`http://127.0.0.1:8899/platform-v2/index.html`
-- 学生端：`http://127.0.0.1:8899/platform-v2/student.html`
-- 教师端：`http://127.0.0.1:8899/platform-v2/teacher.html`
+- 学生端独立登录：`http://127.0.0.1:8899/platform-v2/student-login.html`
+- 教师 / 管理端独立登录：`http://127.0.0.1:8899/platform-v2/teacher-login.html`
+- 内部演示导航索引：`http://127.0.0.1:8899/platform-v2/index.html`
+
+### 原型演示账号速查（登录页均内置快捷填入）
+
+| 端侧 | 角色 / 身份 | 演示账号 | 演示口令 | 登录后默认入口 |
+| :--- | :--- | :--- | :--- | :--- |
+| **学生端** | 陆青川（交通工程 2023 级 01 班） | `2023080412` | `daoan2026` | `student.html` |
+| **学生端** | 沈知微（交通工程 2023 级 01 班） | `2023080403` | `daoan2026` | `student.html` |
+| **学生端** | 陈思远（交通工程 2026 试跑班） | `2026090101` | `daoan2026` | `student.html` |
+| **教师 / 管理端** | 任课教师 · 陈明远 | `T202601` | `shuyuan2026` | `teacher.html#classes` |
+| **教师 / 管理端** | 校外双师 · 周正衡 | `E202608` | `shuyuan2026` | `teacher.html#eval` |
+| **教师 / 管理端** | 平台管理员 · 林致远 | `ADMIN01` | `shuyuan2026` | `teacher.html#admin-tools` |
 
 ---
 
@@ -53,10 +66,12 @@ daoan-tianmingren/
 ├── DESIGN_AND_FRAMEWORK.md        # ★ 视觉设计规范与前端框架（v2.1）
 ├── TECH_ARCHITECTURE.md           # [已过时] 早期架构草案归档
 ├── SPEC_REFACTOR_ISSUES.md        # [已归档] 早期需求边界梳理记录
-├── platform-v2/                   # ★ 当前主交付平台（V2.1 双端原型）
-│   ├── index.html                 # 双端统一身份入口页（学生端 / 教师端 / 管理端）
-│   ├── student.html               # 学生端 SPA（首页六境地图、关卡壳层、六大固定顶栏模块）
-│   ├── teacher.html               # 教师 / 行业双师 / 平台管理端工作台（6 教学 + 2 治理模块）
+├── platform-v2/                   # ★ 当前主交付平台（V2.1 双端独立登录原型）
+│   ├── index.html                 # 内部演示导航索引页（双独立入口对照，不绕过登录）
+│   ├── student-login.html         # 学生端独立登录页（暗漆金墨标题门 · 独立课程账号登录）
+│   ├── teacher-login.html         # 教师 / 双师 / 管理端独立登录页（道安书院宣纸风）
+│   ├── student.html               # 学生端 SPA（受登录守卫保护，端内与教师端绝对隔离）
+│   ├── teacher.html               # 教师 / 行业双师 / 平台管理端工作台（受登录守卫保护，含单向备课预览）
 │   ├── ch1-wuzhou.js              # 卷一《五洲观澜 · 散云图鉴》独立七幕交互状态机与古海图组件
 │   ├── data.js                    # 双端共享静态数据层（课程、六卷、法器、国标、材料、影神图）
 │   ├── sfx.js                     # 零依赖 Web Audio 交互音效引擎（音色包 A · 玄石微叩）

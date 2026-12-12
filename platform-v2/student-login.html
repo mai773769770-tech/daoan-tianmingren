@@ -1,0 +1,937 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>道安天命人 · 学生端登录</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%23a83226'/%3E%3Ctext x='16' y='22' text-anchor='middle' fill='%23f8efe4' font-family='serif' font-size='18'%3E道%3C/text%3E%3C/svg%3E" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@600;700&display=swap" />
+<style>
+  :root {
+    --lacquer: #0c0a08;
+    --lacquer-2: #14100d;
+    --gold: #c9a25e;
+    --gold-bright: #e6c684;
+    --gold-soft: rgba(214, 180, 118, 0.72);
+    --gold-dim: #7b633c;
+    --vermilion: #a83226;
+    --vermilion-soft: rgba(168, 50, 38, 0.16);
+    --jade: #63967f;
+    --ink: #f4ece0;
+    --ink-2: rgba(224, 212, 193, 0.78);
+    --ink-3: rgba(192, 179, 159, 0.58);
+    --muted: rgba(162, 149, 130, 0.48);
+    --ink-faint: rgba(138, 126, 110, 0.34);
+    /* 方案 D · 松烟浓墨藏朱锋（主按钮专属笔触底纹，零圆红点） */
+    --plan-d-cta: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 380 54' preserveAspectRatio='none'%3E%3Cdefs%3E%3Cfilter id='pd' x='-4%25' y='-14%25' width='108%25' height='128%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.032 0.22' numOctaves='3' seed='31' result='n'/%3E%3CfeDisplacementMap in='SourceGraphic' in2='n' scale='4.2' xChannelSelector='R' yChannelSelector='G'/%3E%3C/filter%3E%3ClinearGradient id='soot' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0%25' stop-color='%23231812' stop-opacity='0.96'/%3E%3Cstop offset='28%25' stop-color='%232c1e16' stop-opacity='0.98'/%3E%3Cstop offset='72%25' stop-color='%23261a13' stop-opacity='0.96'/%3E%3Cstop offset='100%25' stop-color='%231b130e' stop-opacity='0.94'/%3E%3C/linearGradient%3E%3ClinearGradient id='cinGlow' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0%25' stop-color='%23a83226' stop-opacity='0.34'/%3E%3Cstop offset='26%25' stop-color='%23992c21' stop-opacity='0.14'/%3E%3Cstop offset='65%25' stop-color='%238c281e' stop-opacity='0'/%3E%3Cstop offset='100%25' stop-color='%238c281e' stop-opacity='0'/%3E%3C/linearGradient%3E%3ClinearGradient id='cinBlade' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23a83226' stop-opacity='0'/%3E%3Cstop offset='16%25' stop-color='%23c24133' stop-opacity='0.96'/%3E%3Cstop offset='54%25' stop-color='%23a83226' stop-opacity='0.92'/%3E%3Cstop offset='88%25' stop-color='%237d2219' stop-opacity='0.42'/%3E%3Cstop offset='100%25' stop-color='%237d2219' stop-opacity='0'/%3E%3C/linearGradient%3E%3ClinearGradient id='cinBottom' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0%25' stop-color='%23b63a2c' stop-opacity='0.88'/%3E%3Cstop offset='38%25' stop-color='%23992c21' stop-opacity='0.58'/%3E%3Cstop offset='78%25' stop-color='%23782018' stop-opacity='0.16'/%3E%3Cstop offset='100%25' stop-color='%23782018' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg filter='url(%23pd)'%3E%3Cpath d='M3,5 C82,2 296,3 377,6 C375,20 378,36 374,48 C292,51 86,51 5,48 C2,35 4,18 3,5 Z' fill='url(%23soot)'/%3E%3Cpath d='M3,6 C62,5 128,7 166,12 C152,26 158,39 140,48 C78,50 26,49 3,47 Z' fill='url(%23cinGlow)'/%3E%3C/g%3E%3Cpath d='M2.4,6 C5.2,11 5.4,28 4.8,41 C4.2,46 3.2,49 1.6,51 C1.0,39 1.1,18 2.4,6 Z' fill='url(%23cinBlade)'/%3E%3Cpath d='M4,50.8 C64,49.4 166,49.6 286,50.5 C322,50.8 348,51.2 372,51.8 C298,52.2 162,51.6 64,51.8 C30,51.9 14,51.9 4,50.8 Z' fill='url(%23cinBottom)'/%3E%3C/svg%3E");
+    --display-zh: "Source Han Serif CN", "Noto Serif SC", "Songti SC", "STZhongsong", "STSong", serif;
+    --kaiti: "STKaiti", "Kaiti SC", "Songti SC", "STSong", "Noto Serif SC", serif;
+    --song: "Songti SC", "STSong", "Noto Serif SC", Georgia, serif;
+    --sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    height: 100%;
+    width: 100%;
+    background: var(--lacquer);
+    color: var(--ink);
+    font-family: var(--song);
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .tabular { font-variant-numeric: tabular-nums; font-family: var(--sans); }
+
+  /* ======== 全屏暗漆金墨画卷舞台 ======== */
+  .gate-stage {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    background: #0a0807;
+    padding: 0 clamp(28px, 3.6vw, 48px);
+  }
+
+  /* 复用 3K 暗漆长卷，左展巨佛石桥，右化松烟墨霭 */
+  .gate-art {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -5%;
+    width: 110%;
+    z-index: 0;
+    background: url("assets/hero_map_hd.jpeg") 28% 24% / cover no-repeat;
+    filter: brightness(0.86) contrast(1.06) saturate(0.94);
+    pointer-events: none;
+  }
+
+  .gate-scrim {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background:
+      linear-gradient(
+        180deg,
+        rgba(9, 7, 6, 0.72) 0%,
+        rgba(9, 7, 6, 0.24) 18%,
+        rgba(9, 7, 6, 0.14) 54%,
+        rgba(9, 7, 6, 0.56) 84%,
+        rgba(8, 6, 5, 0.92) 100%
+      ),
+      linear-gradient(
+        90deg,
+        rgba(8, 6, 5, 0.62) 0%,
+        rgba(8, 6, 5, 0.30) 26%,
+        rgba(10, 8, 6, 0.26) 46%,
+        rgba(11, 9, 7, 0.72) 64%,
+        rgba(11, 9, 7, 0.88) 82%,
+        rgba(10, 8, 6, 0.94) 100%
+      ),
+      radial-gradient(ellipse 42% 58% at 32% 56%, rgba(8, 6, 5, 0.44) 0%, transparent 100%);
+  }
+
+  .giant-watermark {
+    position: absolute;
+    left: clamp(22px, 3vw, 48px);
+    top: 44px;
+    z-index: 2;
+    pointer-events: none;
+    font-family: var(--kaiti);
+    font-size: clamp(148px, 12vw, 192px);
+    line-height: 0.92;
+    color: rgba(235, 224, 204, 0.038);
+    writing-mode: vertical-rl;
+    user-select: none;
+  }
+
+  /* ======== 居中黄金比例双栏主容器 ======== */
+  .gate-frame {
+    position: relative;
+    z-index: 3;
+    width: min(1140px, 100%);
+    height: 100%;
+    margin: 0 auto;
+    padding: clamp(28px, 4vh, 46px) 0;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    row-gap: clamp(16px, 2.4vh, 28px);
+  }
+
+  .gate-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1.12fr) minmax(380px, 428px);
+    gap: clamp(48px, 6vw, 88px);
+    align-items: center;
+    min-height: 0;
+  }
+
+  /* ======== 左侧主视觉：游戏标题登录门 ======== */
+  .gate-hero {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+  }
+
+  .hero-top-mark {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-family: var(--sans);
+    font-size: 12px;
+    letter-spacing: 0.18em;
+    color: var(--gold-soft);
+  }
+
+  .hero-top-mark::before {
+    content: "";
+    width: 24px;
+    height: 1px;
+    background: linear-gradient(90deg, var(--gold), transparent);
+  }
+
+  .hero-title-block {
+    max-width: 560px;
+    padding-bottom: 12px;
+  }
+
+  .title-lockup {
+    display: flex;
+    align-items: flex-start;
+    gap: 18px;
+  }
+
+  .seal-v {
+    writing-mode: vertical-rl;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--vermilion);
+    color: #f8efe4;
+    font-family: var(--kaiti);
+    font-size: 15px;
+    letter-spacing: 4px;
+    padding: 8px 5px;
+    border-radius: 2px;
+    border: 1px solid rgba(255, 224, 205, 0.28);
+    box-shadow: inset 0 0 0 1px rgba(12, 10, 8, 0.36), 0 8px 22px rgba(168, 50, 38, 0.42);
+    user-select: none;
+    margin-top: 8px;
+    flex-shrink: 0;
+  }
+
+  .hero-heading {
+    font-family: var(--display-zh);
+    font-weight: 700;
+    font-synthesis: none;
+    font-size: clamp(46px, 4.4vw, 64px);
+    line-height: 1.18;
+    letter-spacing: 0.14em;
+    color: var(--ink);
+    text-shadow: 0 6px 28px rgba(0, 0, 0, 0.88), 0 0 32px rgba(230, 198, 132, 0.12);
+  }
+
+  .hero-subtitle {
+    margin-top: 10px;
+    font-family: var(--kaiti);
+    font-size: clamp(18px, 1.55vw, 22px);
+    letter-spacing: 0.22em;
+    color: var(--gold-bright);
+    text-shadow: 0 2px 14px rgba(0, 0, 0, 0.9);
+  }
+
+  .wukong-divider {
+    display: block;
+    width: 100%;
+    max-width: 460px;
+    margin: 20px 0 18px;
+  }
+
+  .wukong-divider img {
+    display: block;
+    width: 100%;
+    height: auto;
+    opacity: 0.82;
+    filter: sepia(0.45) saturate(1.25) brightness(0.98);
+    -webkit-mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.65) 0%, #000 12%, #000 74%, transparent 100%);
+    mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.65) 0%, #000 12%, #000 74%, transparent 100%);
+  }
+
+  .hero-epigraph {
+    font-family: var(--kaiti);
+    font-size: clamp(16px, 1.3vw, 18.5px);
+    line-height: 1.9;
+    letter-spacing: 0.12em;
+    color: var(--ink-2);
+    text-shadow: 0 2px 14px rgba(0, 0, 0, 0.92);
+    max-width: 540px;
+  }
+
+  .hero-foot {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font-family: var(--sans);
+    font-size: 12px;
+    color: var(--muted);
+    letter-spacing: 0.08em;
+  }
+
+  .hero-foot-sep {
+    width: 1px;
+    height: 11px;
+    background: rgba(201, 162, 94, 0.26);
+  }
+
+  /* ======== 右侧暗漆鎏金登录台（无厚重白框，透墨玻璃+细古铜金线） ======== */
+  .gate-dais-wrap {
+    position: relative;
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .login-dais {
+    position: relative;
+    width: 100%;
+    padding: clamp(26px, 3.2vh, 34px) clamp(26px, 2.4vw, 34px);
+    background: linear-gradient(
+      180deg,
+      rgba(20, 16, 13, 0.80) 0%,
+      rgba(13, 10, 8, 0.88) 100%
+    );
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(201, 162, 94, 0.24);
+    box-shadow:
+      0 24px 64px rgba(0, 0, 0, 0.72),
+      inset 0 1px 0 rgba(230, 198, 132, 0.12),
+      inset 0 0 36px rgba(10, 8, 6, 0.45);
+  }
+
+  /* 古铜金微角饰（克制东方窗棂收边） */
+  .login-dais::before,
+  .login-dais::after {
+    content: "";
+    position: absolute;
+    left: 18px;
+    right: 18px;
+    height: 1px;
+    pointer-events: none;
+    background: linear-gradient(90deg, transparent, rgba(201, 162, 94, 0.48) 50%, transparent);
+  }
+  .login-dais::before { top: -1px; }
+  .login-dais::after { bottom: -1px; }
+
+  .dais-kicker {
+    font-family: var(--sans);
+    font-size: 11.5px;
+    letter-spacing: 0.2em;
+    color: var(--gold-soft);
+    margin-bottom: 6px;
+  }
+
+  .dais-title {
+    font-family: var(--display-zh);
+    font-weight: 700;
+    font-synthesis: none;
+    font-size: 25px;
+    letter-spacing: 0.14em;
+    color: var(--ink);
+    line-height: 1.3;
+  }
+
+  .dais-rule {
+    height: 1px;
+    margin: 14px 0 18px;
+    background: linear-gradient(90deg, rgba(201, 162, 94, 0.42), rgba(201, 162, 94, 0.08) 76%, transparent);
+  }
+
+  /* 已登录快捷继续条 */
+  .session-strip {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 16px;
+    padding: 9px 12px;
+    background: rgba(99, 150, 127, 0.10);
+    border: 1px solid rgba(99, 150, 127, 0.34);
+    font-family: var(--sans);
+    font-size: 12px;
+    color: var(--ink-2);
+  }
+  .session-strip.show { display: flex; }
+  .session-strip strong { color: var(--gold-bright); font-weight: 600; }
+  .session-continue-btn {
+    background: none;
+    border: 1px solid rgba(201, 162, 94, 0.42);
+    color: var(--gold-bright);
+    padding: 4px 10px;
+    font-family: var(--kaiti);
+    font-size: 13.5px;
+    letter-spacing: 0.08em;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.16s, border-color 0.16s;
+  }
+  .session-continue-btn:hover {
+    background: rgba(201, 162, 94, 0.14);
+    border-color: var(--gold-bright);
+  }
+
+  .login-form {
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+  }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .field-label-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .field-label {
+    font-family: var(--sans);
+    font-size: 12.5px;
+    letter-spacing: 0.08em;
+    color: var(--ink-2);
+  }
+
+  .field-sub {
+    font-family: var(--sans);
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .input-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+
+  .ink-input {
+    width: 100%;
+    height: 42px;
+    padding: 0 13px;
+    background: rgba(10, 8, 6, 0.72);
+    border: 1px solid rgba(201, 162, 94, 0.24);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 14px;
+    letter-spacing: 0.03em;
+    outline: none;
+    transition: border-color 0.18s, background 0.18s, box-shadow 0.18s;
+  }
+
+  .ink-input.has-eye { padding-right: 42px; }
+
+  .ink-input::placeholder { color: rgba(162, 149, 130, 0.42); }
+
+  .ink-input:focus {
+    border-color: rgba(230, 198, 132, 0.68);
+    background: rgba(14, 11, 9, 0.90);
+    box-shadow: 0 0 0 2px rgba(201, 162, 94, 0.12);
+  }
+
+  .eye-btn {
+    position: absolute;
+    right: 6px;
+    width: 32px;
+    height: 32px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: none;
+    border: none;
+    color: var(--ink-3);
+    cursor: pointer;
+    transition: color 0.16s;
+  }
+  .eye-btn:hover { color: var(--gold-bright); }
+
+  .form-options {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: -2px;
+  }
+
+  .remember-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--sans);
+    font-size: 12.5px;
+    color: var(--ink-3);
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .remember-label input[type="checkbox"] {
+    width: 14px;
+    height: 14px;
+    accent-color: var(--gold);
+    cursor: pointer;
+  }
+
+  /* 暗朱砂内联错误提示（零圆红点、零弹窗） */
+  .error-banner {
+    display: none;
+    padding: 9px 12px;
+    background: rgba(168, 50, 38, 0.14);
+    border-left: 2.5px solid var(--vermilion);
+    border-top: 1px solid rgba(168, 50, 38, 0.24);
+    border-right: 1px solid rgba(168, 50, 38, 0.16);
+    border-bottom: 1px solid rgba(168, 50, 38, 0.20);
+    font-family: var(--sans);
+    font-size: 12.5px;
+    line-height: 1.55;
+    color: #f3b5ad;
+  }
+  .error-banner.show { display: block; }
+
+  /* 方案 D「松烟浓墨藏朱锋」主动作按钮 */
+  .plan-d-submit {
+    position: relative;
+    width: 100%;
+    height: 48px;
+    border: 1px solid rgba(201, 162, 94, 0.38);
+    background: var(--plan-d-cta) center / 100% 100% no-repeat;
+    color: #f2daa6;
+    font-family: var(--kaiti);
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: 0.28em;
+    text-indent: 0.28em;
+    cursor: pointer;
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.94), 0 0 14px rgba(230, 198, 132, 0.24);
+    box-shadow:
+      0 10px 26px rgba(0, 0, 0, 0.54),
+      inset 0 1px 0 rgba(230, 198, 132, 0.14);
+    transition: transform 0.15s ease, border-color 0.2s ease, color 0.2s ease, filter 0.2s ease;
+  }
+
+  .plan-d-submit:hover {
+    border-color: rgba(230, 198, 132, 0.72);
+    color: #fbf0d3;
+    filter: brightness(1.08);
+    transform: translateY(-1px);
+  }
+
+  .plan-d-submit:active {
+    transform: translateY(0);
+    filter: brightness(0.98);
+  }
+
+  .policy-note {
+    margin-top: 14px;
+    font-family: var(--sans);
+    font-size: 11.5px;
+    line-height: 1.65;
+    color: var(--muted);
+  }
+
+  /* 演示账号快捷填入（低存在感细线分隔） */
+  .demo-zone {
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid rgba(201, 162, 94, 0.16);
+  }
+
+  .demo-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-family: var(--sans);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+
+  .demo-fill-btn {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 12px;
+    background: rgba(20, 16, 13, 0.56);
+    border: 1px solid rgba(201, 162, 94, 0.20);
+    color: var(--ink-2);
+    font-family: var(--sans);
+    font-size: 12px;
+    cursor: pointer;
+    text-align: left;
+    transition: border-color 0.18s, background 0.18s, color 0.18s;
+  }
+
+  .demo-fill-btn:hover {
+    border-color: rgba(201, 162, 94, 0.52);
+    background: rgba(32, 25, 19, 0.74);
+    color: var(--gold-bright);
+  }
+
+  .demo-fill-main {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .demo-fill-name {
+    font-size: 12.5px;
+    color: var(--ink);
+  }
+
+  .demo-fill-meta {
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .demo-fill-tag {
+    font-family: var(--kaiti);
+    font-size: 13px;
+    letter-spacing: 0.08em;
+    color: var(--gold-soft);
+    white-space: nowrap;
+  }
+
+  .demo-hint {
+    display: none;
+    margin-top: 8px;
+    font-family: var(--sans);
+    font-size: 11.5px;
+    color: #9ad2b8;
+    line-height: 1.5;
+  }
+  .demo-hint.show { display: block; }
+
+  @media (max-width: 960px), (max-height: 700px) {
+    html, body { overflow-y: auto; }
+    .gate-stage {
+      height: auto;
+      min-height: 100vh;
+      padding: 0 24px;
+    }
+    .gate-frame {
+      height: auto;
+      min-height: 100vh;
+      padding: 28px 0 36px;
+      row-gap: 24px;
+    }
+    .gate-columns {
+      grid-template-columns: 1fr;
+      gap: 28px;
+    }
+    .hero-title-block { padding-bottom: 0; }
+  }
+</style>
+</head>
+<body>
+<main class="gate-stage">
+  <div class="gate-art" aria-hidden="true"></div>
+  <div class="gate-scrim" aria-hidden="true"></div>
+  <div class="giant-watermark" aria-hidden="true">天命</div>
+
+  <div class="gate-frame">
+    <header class="hero-top-mark">学生端独立入口 · 2026 秋季学期</header>
+
+    <div class="gate-columns">
+      <!-- 左侧：暗漆金墨沉浸标题门 -->
+      <section class="gate-hero" aria-label="平台标题">
+        <div class="hero-title-block">
+          <div class="title-lockup">
+            <span class="seal-v" aria-hidden="true">道安</span>
+            <div>
+              <h1 class="hero-heading">道安天命人</h1>
+              <p class="hero-subtitle">道路交通安全 · 六境修行平台</p>
+            </div>
+          </div>
+
+          <div class="wukong-divider" aria-hidden="true">
+            <img src="../wukong-ui-refs/08_ui_ornaments_icons/ui_divider_circle.png" alt="" />
+          </div>
+
+          <p class="hero-epigraph">
+            直面隐患，修得真本事。<br />
+            以零死亡为尺，以真本事为杖，步入六境取经长卷。
+          </p>
+        </div>
+      </section>
+
+      <!-- 右侧：暗漆鎏金登录台 -->
+      <section class="gate-dais-wrap" aria-label="学生登录台">
+        <div class="login-dais">
+      <div class="dais-kicker">独立课程账号 · 身份核验</div>
+      <h2 class="dais-title">启卷入境</h2>
+      <div class="dais-rule" aria-hidden="true"></div>
+
+      <div id="existingSessionStrip" class="session-strip" role="status">
+        <div>当前已登录：<strong id="existingSessionName"></strong></div>
+        <button type="button" id="continueSessionBtn" class="session-continue-btn">继续入卷 →</button>
+      </div>
+
+      <form id="studentLoginForm" class="login-form" novalidate>
+        <div class="field">
+          <div class="field-label-row">
+            <label class="field-label" for="studentAccount">独立课程账号（学号）</label>
+            <span class="field-sub">由任课教师发放</span>
+          </div>
+          <div class="input-wrap">
+            <input
+              id="studentAccount"
+              name="account"
+              type="text"
+              class="ink-input tabular"
+              autocomplete="username"
+              placeholder="请输入学号，如 2023080412"
+              required
+            />
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="field-label-row">
+            <label class="field-label" for="studentPassword">登录口令</label>
+            <span class="field-sub">区分大小写</span>
+          </div>
+          <div class="input-wrap">
+            <input
+              id="studentPassword"
+              name="password"
+              type="password"
+              class="ink-input has-eye"
+              autocomplete="current-password"
+              placeholder="请输入课程登录口令"
+              required
+            />
+            <button
+              type="button"
+              id="togglePwdBtn"
+              class="eye-btn"
+              aria-label="显示登录口令"
+              aria-pressed="false"
+            >
+              <svg id="eyeIconShow" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/>
+                <circle cx="12" cy="12" r="3"/>
+              </svg>
+              <svg id="eyeIconHide" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:none;">
+                <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/>
+                <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c6.4 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/>
+                <path d="M6.61 6.61A13.52 13.52 0 0 0 2 12s3.6 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/>
+                <line x1="2" y1="2" x2="22" y2="22"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="form-options">
+          <label class="remember-label">
+            <input id="studentRemember" type="checkbox" checked />
+            <span>记住本机登录状态</span>
+          </label>
+        </div>
+
+        <div id="loginError" class="error-banner" role="alert" aria-live="polite"></div>
+
+        <button type="submit" id="loginSubmitBtn" class="plan-d-submit">启程入卷</button>
+      </form>
+
+      <p class="policy-note">
+        由任课教师后台统一配置并发放独立课程账号，不对接校内统一认证，不开放自行注册；如忘口令请联系任课教师重置。
+      </p>
+
+      <div class="demo-zone">
+        <div class="demo-head">
+          <span>原型演示快捷填入</span>
+          <span class="tabular">口令：daoan2026</span>
+        </div>
+        <button type="button" id="demoFillBtn" class="demo-fill-btn">
+          <span class="demo-fill-main">
+            <span class="demo-fill-name">陆青川 · <span class="tabular">2023080412</span></span>
+            <span class="demo-fill-meta">交通工程 2023 级 01 班</span>
+          </span>
+          <span class="demo-fill-tag">快捷填入</span>
+        </button>
+        <div id="demoHint" class="demo-hint" role="status" aria-live="polite"></div>
+      </div>
+    </div>
+      </section>
+    </div>
+
+    <footer class="hero-foot">
+      <span>交通安全审计师成长计划</span>
+      <span class="hero-foot-sep" aria-hidden="true"></span>
+      <span>全程个人独立探究 · 独立课程账号登录</span>
+    </footer>
+  </div>
+</main>
+
+<script src="sfx.js?v=3"></script>
+<script>
+(function () {
+  'use strict';
+
+  const SESSION_KEY = 'daoan_student_session';
+  const DEMO_PASSWORD = 'daoan2026';
+
+  const STUDENT_ACCOUNTS = {
+    '2023080412': {
+      account: '2023080412',
+      accountId: 'stu_2023080412',
+      name: '陆青川',
+      className: '交通工程 2023 级 01 班',
+      rank: '猴子猴孙（审计师）'
+    },
+    '2023080403': {
+      account: '2023080403',
+      accountId: 'stu_2023080403',
+      name: '沈知微',
+      className: '交通工程 2023 级 01 班',
+      rank: '天命人（资深审计师）'
+    },
+    '2026090101': {
+      account: '2026090101',
+      accountId: 'stu_2026090101',
+      name: '陈思远',
+      className: '交通工程 2026 试跑班',
+      rank: '吗喽（见习审计员）'
+    }
+  };
+
+  const SFX = window.DaoanSFX;
+  const playSfx = (method, ...args) => {
+    if (SFX && typeof SFX[method] === 'function') SFX[method](...args);
+  };
+
+  const form = document.getElementById('studentLoginForm');
+  const accountInput = document.getElementById('studentAccount');
+  const passwordInput = document.getElementById('studentPassword');
+  const rememberInput = document.getElementById('studentRemember');
+  const errorEl = document.getElementById('loginError');
+  const demoFillBtn = document.getElementById('demoFillBtn');
+  const demoHintEl = document.getElementById('demoHint');
+  const togglePwdBtn = document.getElementById('togglePwdBtn');
+  const eyeIconShow = document.getElementById('eyeIconShow');
+  const eyeIconHide = document.getElementById('eyeIconHide');
+  const existingStrip = document.getElementById('existingSessionStrip');
+  const existingName = document.getElementById('existingSessionName');
+  const continueBtn = document.getElementById('continueSessionBtn');
+  const submitBtn = document.getElementById('loginSubmitBtn');
+
+  function getSafeNextUrl() {
+    const params = new URLSearchParams(window.location.search);
+    const next = (params.get('next') || '').trim();
+    if (!next) return 'student.html';
+    // 仅允许站内学生端合法相对路径，严禁跨端或外链跳转
+    if (/^student\.html([?#][^\s]*)?$/i.test(next) && !/preview=teacher/i.test(next)) {
+      return next;
+    }
+    return 'student.html';
+  }
+
+  function readExistingSession() {
+    try {
+      const raw = localStorage.getItem(SESSION_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.account && parsed.name) return parsed;
+    } catch (_) {}
+    return null;
+  }
+
+  function showError(msg) {
+    errorEl.textContent = msg;
+    errorEl.classList.add('show');
+    playSfx('playSeal');
+  }
+
+  function clearError() {
+    errorEl.textContent = '';
+    errorEl.classList.remove('show');
+  }
+
+  // 检查是否已有登录态（未带 ?force=1 时提供快捷继续条，同时允许下方切换账号）
+  const params = new URLSearchParams(window.location.search);
+  const existing = readExistingSession();
+  if (existing && params.get('force') !== '1') {
+    existingName.textContent = `${existing.name}（${existing.account}）`;
+    existingStrip.classList.add('show');
+    continueBtn.addEventListener('click', () => {
+      playSfx('playConfirm');
+      window.location.href = getSafeNextUrl();
+    });
+  }
+
+  // 明暗文切换
+  togglePwdBtn.addEventListener('click', () => {
+    playSfx('playNavClick');
+    const showing = passwordInput.type === 'text';
+    passwordInput.type = showing ? 'password' : 'text';
+    togglePwdBtn.setAttribute('aria-pressed', String(!showing));
+    togglePwdBtn.setAttribute('aria-label', showing ? '显示登录口令' : '隐藏登录口令');
+    eyeIconShow.style.display = showing ? '' : 'none';
+    eyeIconHide.style.display = showing ? 'none' : '';
+  });
+
+  // 演示学生快捷填入（仅填入账号与口令，保留真实提交流程感知）
+  demoFillBtn.addEventListener('click', () => {
+    playSfx('playNavClick');
+    clearError();
+    accountInput.value = '2023080412';
+    passwordInput.value = DEMO_PASSWORD;
+    rememberInput.checked = true;
+    demoHintEl.textContent = '已填入「陆青川（2023080412）」演示账号与口令（daoan2026），点击「启程入卷」即可进入。';
+    demoHintEl.classList.add('show');
+    submitBtn.focus();
+  });
+
+  accountInput.addEventListener('input', clearError);
+  passwordInput.addEventListener('input', clearError);
+
+  // 表单提交校验
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    clearError();
+
+    const rawAccount = accountInput.value.trim();
+    const normalized = rawAccount.replace(/^stu_/i, '');
+    const password = passwordInput.value;
+
+    if (!rawAccount) {
+      showError('请输入由任课教师发放的独立课程账号（学号）。');
+      accountInput.focus();
+      return;
+    }
+    if (!password) {
+      showError('请输入登录口令。');
+      passwordInput.focus();
+      return;
+    }
+
+    const matched = STUDENT_ACCOUNTS[normalized];
+    if (!matched || password !== DEMO_PASSWORD) {
+      showError('课程账号或登录口令有误。请核对任课教师发放的独立账号凭证，或联系任课教师重置口令。');
+      passwordInput.focus();
+      passwordInput.select();
+      return;
+    }
+
+    const session = {
+      account: matched.account,
+      accountId: matched.accountId,
+      name: matched.name,
+      className: matched.className,
+      rank: matched.rank,
+      loggedInAt: new Date().toISOString(),
+      remember: !!rememberInput.checked
+    };
+
+    try {
+      localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    } catch (_) {
+      showError('浏览器本地存储不可用，无法保存登录状态，请检查隐私模式设置。');
+      return;
+    }
+
+    playSfx('playConfirm');
+    submitBtn.disabled = true;
+    submitBtn.textContent = '正在入卷……';
+
+    const target = getSafeNextUrl();
+    setTimeout(() => {
+      window.location.href = target;
+    }, 110);
+  });
+
+  // 悬停轻触音效
+  document.addEventListener('pointerover', (e) => {
+    if (!SFX) return;
+    const el = e.target.closest('.plan-d-submit, .demo-fill-btn, .session-continue-btn');
+    if (!el || (e.relatedTarget && el.contains(e.relatedTarget))) return;
+    SFX.playHover();
+  });
+})();
+</script>
+</body>
+</html>

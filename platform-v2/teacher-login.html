@@ -1,0 +1,887 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>道安书院工作台 · 教师与平台管理登录</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='4' fill='%232d5c4e'/%3E%3Ctext x='32' y='45' text-anchor='middle' font-size='40' font-family='serif' fill='%23fbf8f1'%3E安%3C/text%3E%3C/svg%3E" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@600;700&display=swap" />
+<style>
+  :root {
+    --paper-bg: #f4efe5;
+    --paper-wash: #ede6d7;
+    --paper-card: #fbf8f1;
+    --paper-input: #fffdf8;
+    --ink: #1f1a16;
+    --ink-2: #554c42;
+    --muted: #82776a;
+    --celadon: #2d5c4e;
+    --celadon-hover: #244b3f;
+    --celadon-soft: rgba(45, 92, 78, 0.08);
+    --cinnabar: #a83226;
+    --cinnabar-soft: rgba(168, 50, 38, 0.08);
+    --bronze: #8e6c3a;
+    --line: rgba(31, 26, 22, 0.11);
+    --line-strong: rgba(31, 26, 22, 0.22);
+    --display-zh: "Source Han Serif CN", "Noto Serif SC", "Songti SC", "STZhongsong", "STSong", serif;
+    --kaiti: "STKaiti", "Kaiti SC", "Songti SC", "STSong", "Noto Serif SC", serif;
+    --song: "Songti SC", "STSong", "Noto Serif SC", Georgia, serif;
+    --sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    height: 100%;
+    width: 100%;
+    background: var(--paper-bg);
+    color: var(--ink);
+    font-family: var(--sans);
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .tabular { font-variant-numeric: tabular-nums; }
+
+  /* ======== 宣纸素雅双栏一屏构图（居中古典书卷对页） ======== */
+  .academy-stage {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    background-color: var(--paper-bg);
+    padding: 0 clamp(28px, 3.6vw, 48px);
+  }
+
+  /* 远山墨影宣纸底纹 */
+  .paper-backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background:
+      linear-gradient(112deg, rgba(244, 239, 229, 0.92) 0%, rgba(244, 239, 229, 0.72) 48%, rgba(244, 239, 229, 0.88) 100%),
+      url("assets/academy_paper_wash.png") right bottom / cover no-repeat;
+  }
+
+  .paper-grain {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background-image:
+      radial-gradient(rgba(31, 26, 22, 0.03) 1px, transparent 0),
+      linear-gradient(180deg, rgba(255, 253, 248, 0.45) 0%, transparent 28%, rgba(232, 223, 206, 0.25) 100%);
+    background-size: 24px 24px, 100% 100%;
+  }
+
+  .paper-watermark {
+    position: absolute;
+    left: clamp(20px, 3vw, 52px);
+    bottom: 24px;
+    z-index: 1;
+    pointer-events: none;
+    font-family: var(--kaiti);
+    font-size: clamp(132px, 11vw, 176px);
+    line-height: 0.95;
+    color: rgba(45, 92, 78, 0.042);
+    writing-mode: vertical-rl;
+    user-select: none;
+  }
+
+  /* 居中书卷对页主容器 */
+  .academy-frame {
+    position: relative;
+    z-index: 2;
+    width: min(1140px, 100%);
+    height: 100%;
+    margin: 0 auto;
+    padding: clamp(28px, 4.2vh, 46px) 0;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    row-gap: clamp(18px, 2.6vh, 30px);
+  }
+
+  .academy-spread {
+    --spread-gap: clamp(56px, 6vw, 80px);
+    display: grid;
+    grid-template-columns: minmax(0, 1.12fr) minmax(392px, 428px);
+    gap: var(--spread-gap);
+    align-items: center;
+    min-height: 0;
+  }
+
+  /* ======== 左侧：书院铭牌区 ======== */
+  .plaque-col {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+  }
+
+  /* 居中书脊细线：清晰温和，左右各留 28px–40px 匀称呼吸间距 */
+  .plaque-col::after {
+    content: "";
+    position: absolute;
+    top: -12px;
+    bottom: -12px;
+    right: calc(var(--spread-gap) / -2);
+    width: 1px;
+    pointer-events: none;
+    background: linear-gradient(
+      180deg,
+      transparent 0%,
+      rgba(31, 26, 22, 0.13) 14%,
+      rgba(31, 26, 22, 0.13) 86%,
+      transparent 100%
+    );
+  }
+
+  .plaque-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--line);
+    font-size: 12px;
+    color: var(--muted);
+    letter-spacing: 0.12em;
+  }
+
+  .plaque-top-badge {
+    color: var(--celadon);
+    background: var(--celadon-soft);
+    padding: 3px 10px;
+    border-radius: 2px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+  }
+
+  .plaque-main {
+    width: 100%;
+    padding: 4px 0;
+  }
+
+  .brand-lockup {
+    display: flex;
+    align-items: flex-start;
+    gap: 16px;
+  }
+
+  /* 朱砂方印「书院」 */
+  .square-seal {
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    background: var(--cinnabar);
+    color: #fbf6ef;
+    font-family: var(--kaiti);
+    font-size: 17px;
+    line-height: 1.05;
+    letter-spacing: 1px;
+    border-radius: 2px;
+    border: 1px solid rgba(120, 28, 20, 0.35);
+    box-shadow: inset 0 0 0 2px rgba(251, 246, 239, 0.22);
+    margin-top: 6px;
+    user-select: none;
+  }
+
+  .academy-heading {
+    font-family: var(--display-zh);
+    font-weight: 700;
+    font-synthesis: none;
+    font-size: clamp(38px, 3.6vw, 52px);
+    line-height: 1.2;
+    letter-spacing: 0.08em;
+    color: var(--ink);
+  }
+
+  .academy-subtitle {
+    margin-top: 8px;
+    font-family: var(--kaiti);
+    font-size: clamp(18px, 1.45vw, 21px);
+    letter-spacing: 0.2em;
+    color: var(--celadon);
+  }
+
+  .plaque-rule {
+    height: 1px;
+    margin: 26px 0 24px;
+    background: linear-gradient(90deg, var(--line-strong), rgba(31, 26, 22, 0.06) 80%, transparent);
+  }
+
+  /* 极简三席职能说明 */
+  .seats-heading {
+    font-size: 11.5px;
+    letter-spacing: 0.16em;
+    color: var(--muted);
+    font-weight: 600;
+    margin-bottom: 14px;
+  }
+
+  .seat-list {
+    display: flex;
+    flex-direction: column;
+    border-top: 1px solid var(--line);
+  }
+
+  .seat-item {
+    display: grid;
+    grid-template-columns: 144px 1fr;
+    gap: 18px;
+    align-items: baseline;
+    padding: 17px 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .seat-name {
+    font-family: var(--kaiti);
+    font-size: 17px;
+    color: var(--ink);
+    letter-spacing: 0.06em;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+  }
+
+  .seat-bar {
+    width: 3px;
+    height: 14px;
+    background: var(--celadon);
+    flex-shrink: 0;
+  }
+  .seat-item.mentor .seat-bar { background: var(--bronze); }
+  .seat-item.admin .seat-bar { background: var(--cinnabar); }
+
+  .seat-desc {
+    font-size: 13.5px;
+    line-height: 1.72;
+    color: var(--ink-2);
+  }
+
+  .plaque-foot {
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  /* ======== 右侧：素雅册页登录卡 ======== */
+  .folio-col {
+    position: relative;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .folio-card {
+    width: 100%;
+    padding: clamp(24px, 3vh, 32px) clamp(24px, 2.4vw, 32px);
+    background: var(--paper-card);
+    border: 1px solid rgba(31, 26, 22, 0.14);
+    border-top: 2.5px solid var(--celadon);
+    box-shadow: 0 18px 44px rgba(31, 26, 22, 0.07);
+  }
+
+  .folio-kicker {
+    font-size: 11.5px;
+    letter-spacing: 0.16em;
+    color: var(--celadon);
+    font-weight: 600;
+    margin-bottom: 5px;
+  }
+
+  .folio-title {
+    font-family: var(--display-zh);
+    font-weight: 700;
+    font-synthesis: none;
+    font-size: 24px;
+    letter-spacing: 0.08em;
+    color: var(--ink);
+    line-height: 1.3;
+  }
+
+  .folio-rule {
+    height: 1px;
+    margin: 13px 0 16px;
+    background: var(--line);
+  }
+
+  /* 已登录快捷继续条 */
+  .session-strip {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 14px;
+    padding: 8px 11px;
+    background: var(--celadon-soft);
+    border: 1px solid rgba(45, 92, 78, 0.24);
+    font-size: 12px;
+    color: var(--ink-2);
+  }
+  .session-strip.show { display: flex; }
+  .session-strip strong { color: var(--celadon); font-weight: 600; }
+  .session-continue-btn {
+    background: var(--paper-card);
+    border: 1px solid rgba(45, 92, 78, 0.35);
+    color: var(--celadon);
+    padding: 4px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.15s, color 0.15s;
+  }
+  .session-continue-btn:hover {
+    background: var(--celadon);
+    color: #fbf8f1;
+  }
+
+  .login-form {
+    display: flex;
+    flex-direction: column;
+    gap: 13px;
+  }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .field-label-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .field-label {
+    font-size: 12.5px;
+    color: var(--ink);
+    font-weight: 500;
+  }
+
+  .field-sub {
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .input-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+
+  .paper-input {
+    width: 100%;
+    height: 40px;
+    padding: 0 12px;
+    background: var(--paper-input);
+    border: 1px solid var(--line-strong);
+    border-radius: 2px;
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 13.5px;
+    outline: none;
+    transition: border-color 0.16s, box-shadow 0.16s;
+  }
+
+  .paper-input.has-eye { padding-right: 40px; }
+  .paper-input::placeholder { color: #a19688; }
+  .paper-input:focus {
+    border-color: var(--celadon);
+    box-shadow: 0 0 0 2px rgba(45, 92, 78, 0.12);
+  }
+
+  .eye-btn {
+    position: absolute;
+    right: 5px;
+    width: 30px;
+    height: 30px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: none;
+    border: none;
+    color: var(--muted);
+    cursor: pointer;
+    transition: color 0.15s;
+  }
+  .eye-btn:hover { color: var(--celadon); }
+
+  .remember-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12.5px;
+    color: var(--ink-2);
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .remember-label input[type="checkbox"] {
+    width: 14px;
+    height: 14px;
+    accent-color: var(--celadon);
+    cursor: pointer;
+  }
+
+  .error-banner {
+    display: none;
+    padding: 8px 11px;
+    background: var(--cinnabar-soft);
+    border-left: 2.5px solid var(--cinnabar);
+    border-top: 1px solid rgba(168, 50, 38, 0.18);
+    border-right: 1px solid rgba(168, 50, 38, 0.14);
+    border-bottom: 1px solid rgba(168, 50, 38, 0.16);
+    font-size: 12px;
+    line-height: 1.55;
+    color: #8f261b;
+  }
+  .error-banner.show { display: block; }
+
+  .btn-celadon {
+    width: 100%;
+    height: 44px;
+    background: var(--celadon);
+    color: #fbf8f1;
+    border: 1px solid var(--celadon);
+    border-radius: 2px;
+    font-family: var(--kaiti);
+    font-size: 18px;
+    letter-spacing: 0.16em;
+    text-indent: 0.16em;
+    cursor: pointer;
+    transition: background 0.16s, transform 0.12s;
+  }
+
+  .btn-celadon:hover { background: var(--celadon-hover); }
+  .btn-celadon:active { transform: translateY(1px); }
+
+  .policy-note {
+    margin-top: 12px;
+    font-size: 11.5px;
+    line-height: 1.6;
+    color: var(--muted);
+  }
+
+  /* 底部三角色演示快捷填入 */
+  .demo-zone {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+  }
+
+  .demo-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+
+  .demo-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+
+  .demo-role-btn {
+    padding: 8px 8px 7px;
+    background: var(--paper-bg);
+    border: 1px solid var(--line);
+    border-top: 2px solid var(--celadon);
+    border-radius: 2px;
+    cursor: pointer;
+    text-align: left;
+    transition: border-color 0.15s, background 0.15s, transform 0.12s;
+  }
+
+  .demo-role-btn[data-role="mentor"] { border-top-color: var(--bronze); }
+  .demo-role-btn[data-role="admin"] { border-top-color: var(--cinnabar); }
+
+  .demo-role-btn:hover {
+    background: #efe8d8;
+    border-color: var(--line-strong);
+    transform: translateY(-1px);
+  }
+
+  .demo-role-btn[data-role="teacher"]:hover { border-top-color: var(--celadon); }
+  .demo-role-btn[data-role="mentor"]:hover { border-top-color: var(--bronze); }
+  .demo-role-btn[data-role="admin"]:hover { border-top-color: var(--cinnabar); }
+
+  .demo-role-title {
+    display: block;
+    font-family: var(--kaiti);
+    font-size: 14.5px;
+    color: var(--ink);
+    line-height: 1.25;
+  }
+
+  .demo-role-meta {
+    display: block;
+    margin-top: 3px;
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.35;
+  }
+
+  .demo-hint {
+    display: none;
+    margin-top: 8px;
+    font-size: 11.5px;
+    color: var(--celadon);
+    line-height: 1.45;
+  }
+  .demo-hint.show { display: block; }
+
+  @media (max-width: 960px), (max-height: 700px) {
+    html, body { overflow-y: auto; }
+    .academy-stage {
+      height: auto;
+      min-height: 100vh;
+      padding: 0 24px;
+    }
+    .academy-frame {
+      height: auto;
+      min-height: 100vh;
+      padding: 24px 0 36px;
+      row-gap: 24px;
+    }
+    .academy-spread {
+      grid-template-columns: 1fr;
+      gap: 28px;
+    }
+    .plaque-col::after { display: none; }
+    .plaque-foot { flex-wrap: wrap; gap: 8px; }
+  }
+</style>
+</head>
+<body>
+<main class="academy-stage">
+  <div class="paper-backdrop" aria-hidden="true"></div>
+  <div class="paper-grain" aria-hidden="true"></div>
+  <div class="paper-watermark" aria-hidden="true">書院</div>
+
+  <div class="academy-frame">
+    <header class="plaque-top">
+      <span>道路交通安全工程 · 教学与治理独立入口</span>
+      <span class="plaque-top-badge">2026 秋季学期</span>
+    </header>
+
+    <div class="academy-spread">
+      <!-- 左侧：书院铭牌区 -->
+      <section class="plaque-col" aria-label="道安书院介绍">
+        <div class="plaque-main">
+          <div class="brand-lockup">
+            <div class="square-seal" aria-hidden="true">书院</div>
+            <div>
+              <h1 class="academy-heading">道安书院工作台</h1>
+              <p class="academy-subtitle">教研有据 · 治学有方</p>
+            </div>
+          </div>
+
+          <div class="plaque-rule" aria-hidden="true"></div>
+
+          <div class="seats-heading">按教务配置账号自动识别三席权限</div>
+          <div class="seat-list">
+            <div class="seat-item teacher">
+              <div class="seat-name"><span class="seat-bar" aria-hidden="true"></span>任课教师</div>
+              <div class="seat-desc">课程与班级名册管理、独立学生账号配置发放、六章参数解锁、主讲席双师评阅与学情诊断。</div>
+            </div>
+            <div class="seat-item mentor">
+              <div class="seat-name"><span class="seat-bar" aria-hidden="true"></span>校外行业双师</div>
+              <div class="seat-desc">查阅授权班级个人提交成果与过程留痕，独立完成行业双师席评阅，与主讲席取均值合成 60% 双师评价。</div>
+            </div>
+            <div class="seat-item admin">
+              <div class="seat-name"><span class="seat-bar" aria-hidden="true"></span>平台管理员</div>
+              <div class="seat-desc">单一 DeepSeek 老猴子边界网关与配额治理、国标典籍与影神图资源维护、异步任务重试及审计留痕。</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 右侧：素雅册页登录卡 -->
+      <section class="folio-col" aria-label="教工与管理员登录">
+        <div class="folio-card">
+      <div class="folio-kicker">教工与平台治理 · 身份核验</div>
+      <h2 class="folio-title">书院登录</h2>
+      <div class="folio-rule" aria-hidden="true"></div>
+
+      <div id="existingSessionStrip" class="session-strip" role="status">
+        <div>当前已登录：<strong id="existingSessionName"></strong></div>
+        <button type="button" id="continueSessionBtn" class="session-continue-btn">进入工作台 →</button>
+      </div>
+
+      <form id="teacherLoginForm" class="login-form" novalidate>
+        <div class="field">
+          <div class="field-label-row">
+            <label class="field-label" for="teacherAccount">教工 / 管理账号</label>
+            <span class="field-sub">自动匹配三席权限</span>
+          </div>
+          <div class="input-wrap">
+            <input
+              id="teacherAccount"
+              name="account"
+              type="text"
+              class="paper-input tabular"
+              autocomplete="username"
+              placeholder="如 T202601 / E202608 / ADMIN01"
+              required
+            />
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="field-label-row">
+            <label class="field-label" for="teacherPassword">登录口令</label>
+            <span class="field-sub">区分大小写</span>
+          </div>
+          <div class="input-wrap">
+            <input
+              id="teacherPassword"
+              name="password"
+              type="password"
+              class="paper-input has-eye"
+              autocomplete="current-password"
+              placeholder="请输入工作台登录口令"
+              required
+            />
+            <button
+              type="button"
+              id="togglePwdBtn"
+              class="eye-btn"
+              aria-label="显示登录口令"
+              aria-pressed="false"
+            >
+              <svg id="eyeIconShow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/>
+                <circle cx="12" cy="12" r="3"/>
+              </svg>
+              <svg id="eyeIconHide" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:none;">
+                <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/>
+                <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c6.4 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/>
+                <path d="M6.61 6.61A13.52 13.52 0 0 0 2 12s3.6 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/>
+                <line x1="2" y1="2" x2="22" y2="22"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <label class="remember-label">
+          <input id="teacherRemember" type="checkbox" checked />
+          <span>记住本机登录状态</span>
+        </label>
+
+        <div id="loginError" class="error-banner" role="alert" aria-live="polite"></div>
+
+        <button type="submit" id="loginSubmitBtn" class="btn-celadon">登录书院工作台</button>
+      </form>
+
+      <p class="policy-note">
+        教学与平台治理独立入口，按教务配置账号自动识别任课教师、校外双师或平台管理员权限，不对接校内统一认证。
+      </p>
+
+      <div class="demo-zone">
+        <div class="demo-head">
+          <span>原型演示三席快捷填入</span>
+          <span class="tabular">口令：shuyuan2026</span>
+        </div>
+        <div class="demo-grid">
+          <button type="button" class="demo-role-btn" data-role="teacher" data-account="T202601">
+            <span class="demo-role-title">任课教师</span>
+            <span class="demo-role-meta tabular">T202601<br />陈明远</span>
+          </button>
+          <button type="button" class="demo-role-btn" data-role="mentor" data-account="E202608">
+            <span class="demo-role-title">校外双师</span>
+            <span class="demo-role-meta tabular">E202608<br />周正衡</span>
+          </button>
+          <button type="button" class="demo-role-btn" data-role="admin" data-account="ADMIN01">
+            <span class="demo-role-title">平台管理员</span>
+            <span class="demo-role-meta tabular">ADMIN01<br />林致远</span>
+          </button>
+        </div>
+        <div id="demoHint" class="demo-hint" role="status" aria-live="polite"></div>
+      </div>
+    </div>
+      </section>
+    </div>
+
+    <footer class="plaque-foot">
+      <span>班级数据按授权严格隔离 · 全程留痕可溯</span>
+      <span>三主体评价：自评 20% + 双师 60% + AI 20%</span>
+    </footer>
+  </div>
+</main>
+
+<script>
+(function () {
+  'use strict';
+
+  const SESSION_KEY = 'daoan_teacher_session';
+  const DEMO_PASSWORD = 'shuyuan2026';
+
+  const TEACHER_ACCOUNTS = {
+    'T202601': {
+      account: 'T202601',
+      name: '陈明远',
+      role: 'teacher',
+      roleLabel: '任课教师',
+      defaultHash: '#classes'
+    },
+    'E202608': {
+      account: 'E202608',
+      name: '周正衡',
+      role: 'mentor',
+      roleLabel: '校外双师',
+      defaultHash: '#eval'
+    },
+    'ADMIN01': {
+      account: 'ADMIN01',
+      name: '林致远',
+      role: 'admin',
+      roleLabel: '平台管理员',
+      defaultHash: '#admin-tools'
+    }
+  };
+
+  const form = document.getElementById('teacherLoginForm');
+  const accountInput = document.getElementById('teacherAccount');
+  const passwordInput = document.getElementById('teacherPassword');
+  const rememberInput = document.getElementById('teacherRemember');
+  const errorEl = document.getElementById('loginError');
+  const demoHintEl = document.getElementById('demoHint');
+  const togglePwdBtn = document.getElementById('togglePwdBtn');
+  const eyeIconShow = document.getElementById('eyeIconShow');
+  const eyeIconHide = document.getElementById('eyeIconHide');
+  const existingStrip = document.getElementById('existingSessionStrip');
+  const existingName = document.getElementById('existingSessionName');
+  const continueBtn = document.getElementById('continueSessionBtn');
+  const submitBtn = document.getElementById('loginSubmitBtn');
+
+  function readExistingSession() {
+    try {
+      const raw = localStorage.getItem(SESSION_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.account && parsed.name && ['teacher', 'mentor', 'admin'].includes(parsed.role)) {
+        return parsed;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  function showError(msg) {
+    errorEl.textContent = msg;
+    errorEl.classList.add('show');
+  }
+
+  function clearError() {
+    errorEl.textContent = '';
+    errorEl.classList.remove('show');
+  }
+
+  const params = new URLSearchParams(window.location.search);
+  const existing = readExistingSession();
+  if (existing && params.get('force') !== '1') {
+    const roleMap = { teacher: '任课教师', mentor: '校外双师', admin: '平台管理员' };
+    existingName.textContent = `${existing.name} · ${roleMap[existing.role] || existing.role}`;
+    existingStrip.classList.add('show');
+    continueBtn.addEventListener('click', () => {
+      window.location.href = 'teacher.html' + (existing.defaultHash || '#classes');
+    });
+  }
+
+  togglePwdBtn.addEventListener('click', () => {
+    const showing = passwordInput.type === 'text';
+    passwordInput.type = showing ? 'password' : 'text';
+    togglePwdBtn.setAttribute('aria-pressed', String(!showing));
+    togglePwdBtn.setAttribute('aria-label', showing ? '显示登录口令' : '隐藏登录口令');
+    eyeIconShow.style.display = showing ? '' : 'none';
+    eyeIconHide.style.display = showing ? 'none' : '';
+  });
+
+  document.querySelectorAll('.demo-role-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      clearError();
+      const acc = btn.getAttribute('data-account');
+      const matched = TEACHER_ACCOUNTS[acc];
+      if (!matched) return;
+      accountInput.value = matched.account;
+      passwordInput.value = DEMO_PASSWORD;
+      rememberInput.checked = true;
+      demoHintEl.textContent = `已填入「${matched.roleLabel} · ${matched.name}（${matched.account}）」演示凭证，点击「登录书院工作台」即可进入。`;
+      demoHintEl.classList.add('show');
+      submitBtn.focus();
+    });
+  });
+
+  accountInput.addEventListener('input', clearError);
+  passwordInput.addEventListener('input', clearError);
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    clearError();
+
+    const rawAccount = accountInput.value.trim().toUpperCase();
+    const password = passwordInput.value;
+
+    if (!rawAccount) {
+      showError('请输入教工或平台管理账号。');
+      accountInput.focus();
+      return;
+    }
+    if (!password) {
+      showError('请输入工作台登录口令。');
+      passwordInput.focus();
+      return;
+    }
+
+    const matched = TEACHER_ACCOUNTS[rawAccount];
+    if (!matched || password !== DEMO_PASSWORD) {
+      showError('账号或登录口令有误。请核对教务处或平台管理员发放的工作台凭证。');
+      passwordInput.focus();
+      passwordInput.select();
+      return;
+    }
+
+    const session = {
+      account: matched.account,
+      name: matched.name,
+      role: matched.role,
+      defaultHash: matched.defaultHash,
+      loggedInAt: new Date().toISOString(),
+      remember: !!rememberInput.checked
+    };
+
+    try {
+      localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    } catch (_) {
+      showError('浏览器本地存储不可用，无法保存登录状态，请检查隐私模式设置。');
+      return;
+    }
+
+    submitBtn.disabled = true;
+    submitBtn.textContent = '正在进入工作台……';
+    window.location.href = 'teacher.html' + matched.defaultHash;
+  });
+})();
+</script>
+</body>
+</html>

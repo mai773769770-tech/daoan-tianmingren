@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>五洲观澜 · 散云图鉴（精修版）｜道安天命人</title>
+<link rel="stylesheet" href="base.css"><link rel="stylesheet" href="scene.css"><link rel="stylesheet" href="embedded.css">
+</head>
+<body>
+<div id="sceneWrap" aria-hidden="true">
+  <div id="scene"></div>
+  <div id="draw25dMount"></div>
+  <canvas id="fxCanvas"></canvas>
+</div>
+<div id="inkCurtain" aria-hidden="true">
+  <div class="inkCloud c1"></div>
+  <div class="inkCloud c2"></div>
+  <div class="inkCloud c3"></div>
+  <div class="inkGlow"></div>
+</div>
+<div id="mirrorLens" aria-hidden="true">
+  <svg viewBox="0 0 210 210" width="168" height="168">
+    <defs>
+      <radialGradient id="mirrorGlass" cx="44%" cy="38%" r="54%">
+        <stop offset="0%" stop-color="#fff4cc" stop-opacity=".14"/>
+        <stop offset="56%" stop-color="#f0c26b" stop-opacity=".05"/>
+        <stop offset="84%" stop-color="#d59a3e" stop-opacity=".18"/>
+        <stop offset="100%" stop-color="#7c521b" stop-opacity=".42"/>
+      </radialGradient>
+      <linearGradient id="bronzeRim" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#3f2a12"/>
+        <stop offset="22%" stop-color="#f1d38e"/>
+        <stop offset="46%" stop-color="#7a5828"/>
+        <stop offset="72%" stop-color="#e5c176"/>
+        <stop offset="100%" stop-color="#2f1e0c"/>
+      </linearGradient>
+      <linearGradient id="bronzeHandle" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#d9b267"/>
+        <stop offset="28%" stop-color="#5d3d1b"/>
+        <stop offset="62%" stop-color="#2c190a"/>
+        <stop offset="88%" stop-color="#a57a3a"/>
+        <stop offset="100%" stop-color="#3c2610"/>
+      </linearGradient>
+      <filter id="mirrorDrop" x="-18%" y="-18%" width="142%" height="142%">
+        <feDropShadow dx="3" dy="6" stdDeviation="5" flood-color="#0a0602" flood-opacity=".55"/>
+      </filter>
+    </defs>
+    <g filter="url(#mirrorDrop)">
+      <!-- 精巧雕花古铜柄颈与暗漆短柄（右斜 32°，轻盈不遮下方眉批译注） -->
+      <path d="M134 114 L145 121 L141 128 L130 121 Z" fill="#c89d52" stroke="#36220d" stroke-width="1"/>
+      <path d="M141 119 L196 154 C202 158 203 165 199 170 C195 176 188 177 182 173 L131 131 Z" fill="url(#bronzeHandle)" stroke="#2b1809" stroke-width="1.4"/>
+      <path d="M143 123 L192 155" stroke="#f5da98" stroke-width="1.2" opacity=".55" stroke-linecap="round"/>
+      <path d="M138 131 L145 120 M152 141 L159 130 M174 157 L182 146" stroke="#f1cf84" stroke-width="2.1" stroke-linecap="round" opacity=".88"/>
+      <circle cx="192" cy="164" r="4.6" fill="#1c1107" stroke="#e4be70" stroke-width="1.5"/>
+
+      <!-- 暖琥珀琉璃镜面与光学折射高光 -->
+      <circle cx="84" cy="84" r="61" fill="url(#mirrorGlass)"/>
+      <circle cx="84" cy="84" r="57.5" fill="none" stroke="#ffebb8" stroke-width=".9" opacity=".46"/>
+      <path d="M47 59 A43 43 0 0 1 97 43" fill="none" stroke="#fff7dc" stroke-width="3" stroke-linecap="round" opacity=".56"/>
+      <path d="M41 71 A47 47 0 0 1 46 62" fill="none" stroke="#fff7dc" stroke-width="2.1" stroke-linecap="round" opacity=".42"/>
+      <path d="M114 113 A43 43 0 0 1 75 127" fill="none" stroke="#f2c46c" stroke-width="1.4" stroke-linecap="round" opacity=".32"/>
+
+      <!-- 多层古铜云雷纹外框 -->
+      <circle cx="84" cy="84" r="64.5" fill="none" stroke="url(#bronzeRim)" stroke-width="8"/>
+      <circle cx="84" cy="84" r="68.5" fill="none" stroke="#241508" stroke-width="1.4" opacity=".82"/>
+      <circle cx="84" cy="84" r="60.4" fill="none" stroke="#442b10" stroke-width="1.3" opacity=".85"/>
+      <circle cx="84" cy="84" r="64.5" fill="none" stroke="#fae0a0" stroke-width="1.1" stroke-dasharray="5.5 3.5 2 3.5" opacity=".82"/>
+      <g stroke="#fae0a0" stroke-width="1.35" fill="none" opacity=".9">
+        <path d="M80 17 L84 22.5 L88 17 M80 151 L84 145.5 L88 151 M17 80 L22.5 84 L17 88 M151 80 L145.5 84 L151 88"/>
+      </g>
+    </g>
+  </svg>
+</div>
+
+<header id="topbar" hidden></header>
+<main tabindex="-1"></main>
+
+<footer id="footbar">
+  <div class="footLeft">
+    <span class="demoBadge">演示数据 · 非真实官方统计</span>
+  </div>
+  <span id="mode"></span>
+  <span id="saved"></span>
+</footer>
+
+<dialog id="modal">
+  <button id="close" type="button" aria-label="关闭">×</button>
+  <article id="modalBody"></article>
+</dialog>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+// A direct visit always goes through the student page's existing session guard.
+if (window.frameElement?.id !== 'guanlanStage' || !parent.__DAOAN_AUTH__ || !parent.DaoanCh1) {
+  location.replace('../student.html');
+} else {
+  for (const file of ['data', 'sfx', 'fx', 'reports', 'play', 'bridge']) {
+    const script = document.createElement('script');
+    script.async = false;
+    script.src = file + '.js';
+    document.body.append(script);
+  }
+}
+</script>
+</body>
+</html>

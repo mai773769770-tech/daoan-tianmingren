@@ -372,7 +372,7 @@
   function setEnabled(nextVal, options) {
     const opts = options || {};
     enabled = !!nextVal;
-    persistEnabled(enabled);
+    if (!opts.fromStorage) persistEnabled(enabled);
 
     if (masterGain && ctx) {
       const now = ctx.currentTime;
@@ -386,6 +386,7 @@
       lastPlayTs.confirm = 0;
       playConfirm();
     }
+    global.dispatchEvent(new CustomEvent('daoan:soundchange', { detail: { enabled } }));
     return enabled;
   }
 
@@ -421,4 +422,7 @@
   };
 
   global.DaoanSFX = api;
+  global.addEventListener('storage', event => {
+    if (event.key === STORAGE_KEY) setEnabled(readPersistedEnabled(), { silent: true, fromStorage: true });
+  });
 })(window);

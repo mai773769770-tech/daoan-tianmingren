@@ -3,267 +3,484 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>道安天命人 · 交通安全审计师成长计划</title>
+<title>道安天命人 · 内部演示导航索引</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%23a83226'/%3E%3Ctext x='16' y='22' text-anchor='middle' fill='%23f8efe4' font-family='serif' font-size='18'%3E道%3C/text%3E%3C/svg%3E" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@600;700&display=swap" />
 <style>
   :root {
-    --lacquer: #110e0c;
-    --lacquer-panel: #191411;
-    --gold: #cfa968;
-    --gold-bright: #e3c283;
+    --lacquer: #0c0a08;
+    --gold: #c9a25e;
+    --gold-bright: #e6c684;
+    --gold-soft: rgba(214, 180, 118, 0.74);
     --vermilion: #a83226;
-    --ink: #efe7d9;
-    --muted: #a29584;
-    --paper: #f5efe2;
+    --ink: #f4ece0;
+    --ink-2: rgba(224, 212, 193, 0.78);
+    --ink-3: rgba(192, 179, 159, 0.56);
+    --paper: #f4efe5;
     --paper-card: #fbf8f1;
     --academy-ink: #1f1a16;
-    --academy-muted: #655b50;
-    --celadon: #2f5d50;
-    --kaiti: "STKaiti", "Kaiti SC", "Songti SC", "STSong", serif;
+    --academy-ink-2: #554c42;
+    --academy-muted: #7f7467;
+    --celadon: #2d5c4e;
+    --celadon-hover: #244b3f;
+    --line-light: rgba(31, 26, 22, 0.12);
+    --plan-d-btn: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 280 50' preserveAspectRatio='none'%3E%3Cdefs%3E%3Cfilter id='pd' x='-4%25' y='-14%25' width='108%25' height='128%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.036 0.22' numOctaves='3' seed='31' result='n'/%3E%3CfeDisplacementMap in='SourceGraphic' in2='n' scale='4' xChannelSelector='R' yChannelSelector='G'/%3E%3C/filter%3E%3ClinearGradient id='soot' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0%25' stop-color='%23231812' stop-opacity='0.96'/%3E%3Cstop offset='50%25' stop-color='%232b1e16' stop-opacity='0.98'/%3E%3Cstop offset='100%25' stop-color='%231b130e' stop-opacity='0.94'/%3E%3C/linearGradient%3E%3ClinearGradient id='cinBlade' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23a83226' stop-opacity='0'/%3E%3Cstop offset='18%25' stop-color='%23c24133' stop-opacity='0.95'/%3E%3Cstop offset='56%25' stop-color='%23a83226' stop-opacity='0.9'/%3E%3Cstop offset='100%25' stop-color='%237d2219' stop-opacity='0'/%3E%3C/linearGradient%3E%3ClinearGradient id='cinBottom' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0%25' stop-color='%23b63a2c' stop-opacity='0.86'/%3E%3Cstop offset='55%25' stop-color='%23992c21' stop-opacity='0.44'/%3E%3Cstop offset='100%25' stop-color='%23782018' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg filter='url(%23pd)'%3E%3Cpath d='M3,5 C64,2 214,3 277,6 C275,20 278,34 274,45 C210,48 68,48 5,45 C2,32 4,17 3,5 Z' fill='url(%23soot)'/%3E%3C/g%3E%3Cpath d='M2.2,6 C4.8,11 5.0,26 4.4,38 C3.8,43 3.0,46 1.5,48 C1.0,36 1.1,18 2.2,6 Z' fill='url(%23cinBlade)'/%3E%3Cpath d='M4,47.2 C54,46.0 132,46.2 218,47.0 C246,47.3 262,47.8 274,48.3 C218,48.6 124,48.0 46,48.2 C22,48.3 10,48.3 4,47.2 Z' fill='url(%23cinBottom)'/%3E%3C/svg%3E");
+    --display-zh: "Source Han Serif CN", "Noto Serif SC", "Songti SC", "STZhongsong", "STSong", serif;
+    --kaiti: "STKaiti", "Kaiti SC", "Songti SC", "STSong", "Noto Serif SC", serif;
     --sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, sans-serif;
   }
+
   * { box-sizing: border-box; margin: 0; padding: 0; }
+
   html, body {
-    min-height: 100vh;
-    font-family: var(--sans);
+    height: 100%;
+    width: 100%;
     background: var(--lacquer);
-    color: var(--ink);
+    font-family: var(--sans);
+    overflow: hidden;
     -webkit-font-smoothing: antialiased;
   }
-  .split {
-    min-height: 100vh;
+
+  .index-shell {
+    height: 100vh;
+    width: 100vw;
     display: grid;
-    grid-template-columns: 1.08fr 0.92fr;
-  }
-  /* 左侧：学生端暗漆国风（黑悟空官网×游戏延伸风） */
-  .side-student {
-    position: relative;
-    padding: 52px 60px;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    background:
-      linear-gradient(125deg, rgba(12,10,8,0.88) 0%, rgba(12,10,8,0.52) 52%, rgba(12,10,8,0.92) 100%),
-      url("assets/hero_pilgrimage_ink.jpg") left center/cover no-repeat;
-    border-right: 1px solid rgba(207,169,104,0.22);
+    grid-template-rows: 46px 1fr;
     overflow: hidden;
   }
-  .watermark {
-    position: absolute; right: 28px; bottom: 24px;
-    font-family: var(--kaiti); font-size: 180px; line-height: 0.95;
-    color: rgba(255,255,255,0.035); writing-mode: vertical-rl; pointer-events: none;
-  }
-  .brand-row { display: flex; align-items: center; gap: 14px; position: relative; z-index: 2; }
-  .seal-v {
-    writing-mode: vertical-rl;
-    background: var(--vermilion); color: #f8efe4;
-    font-family: var(--kaiti); font-size: 13px; letter-spacing: 2px;
-    padding: 6px 4px; border-radius: 2px;
-    border: 1px solid rgba(255,220,200,0.28);
-  }
-  .brand-text h1 {
-    font-family: var(--kaiti); font-size: 28px; color: var(--gold-bright);
-    letter-spacing: 0.1em; font-weight: 600;
-  }
-  .brand-text p { font-size: 12px; color: var(--muted); letter-spacing: 0.16em; margin-top: 2px; }
 
-  .hero-block { position: relative; z-index: 2; max-width: 540px; margin: 40px 0; }
-  .role-tag {
-    display: inline-block; font-size: 12px; letter-spacing: 0.16em;
-    color: var(--gold); border-bottom: 1px solid rgba(207,169,104,0.45);
-    padding-bottom: 4px; margin-bottom: 18px;
-  }
-  .hero-title {
-    font-family: var(--kaiti); font-size: 52px; line-height: 1.15;
-    color: #f4ece0; letter-spacing: 0.08em; font-weight: 600;
-  }
-  .hero-desc {
-    margin-top: 16px; color: #c7bba9; font-size: 14.5px; line-height: 1.75;
-  }
-  .course-box {
-    margin-top: 28px; padding: 18px 20px;
-    background: rgba(17,14,12,0.82);
-    border: 1px solid rgba(207,169,104,0.24);
-  }
-  .course-box label { display: block; font-size: 12px; color: var(--gold); letter-spacing: 0.1em; margin-bottom: 8px; }
-  .course-select {
-    width: 100%; padding: 10px 12px; background: #130f0d; color: var(--ink);
-    border: 1px solid rgba(207,169,104,0.3); font-size: 14px; font-family: var(--sans);
-  }
-  .btn-gold-torn {
-    margin-top: 22px; display: inline-flex; align-items: center; justify-content: center; gap: 10px;
-    padding: 13px 44px; text-decoration: none;
-    background: linear-gradient(95deg, #dec07f 0%, #cfa458 50%, #b8893f 100%);
-    color: #16100a; font-family: var(--kaiti); font-size: 22px; font-weight: 700; letter-spacing: 0.18em;
-    clip-path: polygon(0.5% 5%, 99.3% 0%, 100% 93%, 98.2% 100%, 0.8% 96%, 0% 87%);
-    box-shadow: 0 12px 28px rgba(0,0,0,0.45);
-    transition: filter 0.18s, transform 0.15s;
-  }
-  .btn-gold-torn:hover { filter: brightness(1.08); transform: translateY(-1px); }
-  .meta-foot {
-    position: relative; z-index: 2;
-    display: flex; gap: 22px; font-size: 12px; color: var(--muted);
+  /* 顶部极简内部演示索引定位条 */
+  .index-bar {
+    display: flex;
+    align-items: center;
+    padding: 0 clamp(24px, 3vw, 44px);
+    background: #120e0b;
+    border-bottom: 1px solid rgba(201, 162, 94, 0.22);
+    color: var(--ink-3);
+    font-size: 12px;
+    letter-spacing: 0.06em;
   }
 
-  /* 右侧：教师端 & 平台管理端（宣纸素雅、浅色新中式、书院气质） */
-  .side-academy {
-    padding: 52px 56px;
-    background: url("assets/academy_paper_wash.png") right bottom / cover no-repeat;
-    color: var(--academy-ink);
+  .index-bar-inner {
+    width: min(1240px, 100%);
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  .index-bar-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--ink-2);
+  }
+
+  .index-tag {
+    padding: 2px 8px;
+    background: rgba(201, 162, 94, 0.14);
+    border: 1px solid rgba(201, 162, 94, 0.34);
+    color: var(--gold-bright);
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    white-space: nowrap;
+  }
+
+  .index-bar-right {
+    color: rgba(192, 179, 159, 0.56);
+    white-space: nowrap;
+  }
+
+  /* 双独立入口对照主体 */
+  .dual-stage {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .portal-pane {
+    position: relative;
+    padding: clamp(32px, 4.4vh, 52px) clamp(32px, 4.2vw, 64px);
+    display: flex;
+    overflow: hidden;
+    min-width: 0;
+  }
+
+  /* 宽屏下向中轴黄金视觉重心收拢，左右对页对称均衡 */
+  .pane-inner {
+    position: relative;
+    z-index: 2;
+    width: min(548px, 100%);
+    height: 100%;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
   }
-  .academy-head {
-    display: flex; align-items: center; justify-content: space-between;
-    padding-bottom: 16px; border-bottom: 1px solid rgba(31,26,22,0.1);
+  .pane-student .pane-inner {
+    margin-left: auto;
+    margin-right: clamp(0px, 1.2vw, 18px);
   }
-  .academy-mark {
-    display: flex; align-items: center; gap: 10px;
-    font-family: var(--kaiti); font-size: 20px; color: var(--celadon); letter-spacing: 0.1em;
+  .pane-teacher .pane-inner {
+    margin-right: auto;
+    margin-left: clamp(0px, 1.2vw, 18px);
   }
-  .academy-pill {
-    font-size: 12px; color: var(--academy-muted);
-    background: rgba(47,93,80,0.08); padding: 3px 10px; border-radius: 2px;
+
+  /* 左：学生端独立入口预览（暗漆金墨） */
+  .pane-student {
+    background:
+      linear-gradient(120deg, rgba(10, 8, 6, 0.88) 0%, rgba(10, 8, 6, 0.54) 50%, rgba(10, 8, 6, 0.90) 100%),
+      url("assets/hero_map_hd.jpeg") 28% 24% / cover no-repeat;
+    color: var(--ink);
+    border-right: 1px solid rgba(201, 162, 94, 0.26);
   }
-  .academy-main { margin: 36px 0; }
-  .academy-kicker {
-    font-size: 12px; letter-spacing: 0.16em; color: var(--celadon); font-weight: 600;
+
+  .pane-watermark {
+    position: absolute;
+    right: 26px;
+    bottom: 22px;
+    font-family: var(--kaiti);
+    font-size: clamp(132px, 11vw, 172px);
+    line-height: 0.92;
+    writing-mode: vertical-rl;
+    pointer-events: none;
+    user-select: none;
   }
-  .academy-title {
-    font-family: var(--kaiti); font-size: 38px; line-height: 1.2;
-    color: var(--academy-ink); margin-top: 10px; letter-spacing: 0.06em;
+  .pane-student .pane-watermark { color: rgba(244, 236, 224, 0.04); }
+  .pane-teacher .pane-watermark { color: rgba(45, 92, 78, 0.045); }
+
+  .pane-head {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
   }
-  .academy-sub {
-    margin-top: 12px; font-size: 14px; color: var(--academy-muted); line-height: 1.75;
+
+  .brand-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
   }
-  .role-cards {
-    margin-top: 28px; display: flex; flex-direction: column; gap: 14px;
+
+  .seal-v {
+    writing-mode: vertical-rl;
+    background: var(--vermilion);
+    color: #f8efe4;
+    font-family: var(--kaiti);
+    font-size: 13px;
+    letter-spacing: 3px;
+    padding: 6px 4px;
+    border-radius: 2px;
+    border: 1px solid rgba(255, 224, 205, 0.26);
+    user-select: none;
   }
-  .role-card {
-    display: flex; align-items: center; justify-content: space-between; gap: 16px;
-    padding: 18px 20px; text-decoration: none; color: inherit;
+
+  .seal-sq {
+    width: 36px;
+    height: 36px;
+    display: grid;
+    place-items: center;
+    background: var(--vermilion);
+    color: #fbf6ef;
+    font-family: var(--kaiti);
+    font-size: 14px;
+    border-radius: 2px;
+    box-shadow: inset 0 0 0 2px rgba(251, 246, 239, 0.2);
+    user-select: none;
+  }
+
+  .brand-label {
+    font-family: var(--kaiti);
+    font-size: 20px;
+    letter-spacing: 0.12em;
+  }
+  .pane-student .brand-label { color: var(--gold-bright); }
+  .pane-teacher .brand-label { color: var(--celadon); }
+
+  .path-badge {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11.5px;
+    padding: 3px 9px;
+    border-radius: 2px;
+    letter-spacing: 0.02em;
+  }
+  .pane-student .path-badge {
+    background: rgba(20, 16, 13, 0.72);
+    border: 1px solid rgba(201, 162, 94, 0.28);
+    color: var(--gold-soft);
+  }
+  .pane-teacher .path-badge {
+    background: rgba(45, 92, 78, 0.08);
+    border: 1px solid rgba(45, 92, 78, 0.22);
+    color: var(--celadon);
+  }
+
+  .pane-body {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    margin: auto 0;
+  }
+
+  .pane-kicker {
+    font-size: 12px;
+    letter-spacing: 0.18em;
+    margin-bottom: 12px;
+  }
+  .pane-student .pane-kicker { color: var(--gold-soft); }
+  .pane-teacher .pane-kicker { color: var(--celadon); font-weight: 600; }
+
+  .pane-title {
+    font-family: var(--display-zh);
+    font-weight: 700;
+    font-synthesis: none;
+    font-size: clamp(26px, 2.2vw, 33px);
+    line-height: 1.28;
+    letter-spacing: 0.06em;
+    white-space: nowrap;
+  }
+  .pane-student .pane-title {
+    color: var(--ink);
+    text-shadow: 0 4px 22px rgba(0, 0, 0, 0.85);
+  }
+  .pane-teacher .pane-title { color: var(--academy-ink); }
+
+  .wukong-divider {
+    display: block;
+    width: 100%;
+    max-width: 400px;
+    margin: 18px 0 16px;
+  }
+  .wukong-divider img {
+    display: block;
+    width: 100%;
+    height: auto;
+    opacity: 0.78;
+    filter: sepia(0.45) saturate(1.25) brightness(0.98);
+    -webkit-mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.65) 0%, #000 12%, #000 76%, transparent 100%);
+    mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.65) 0%, #000 12%, #000 76%, transparent 100%);
+  }
+
+  .paper-rule {
+    height: 1px;
+    max-width: 400px;
+    margin: 20px 0 18px;
+    background: linear-gradient(90deg, rgba(31, 26, 22, 0.24), rgba(31, 26, 22, 0.04) 78%, transparent);
+  }
+
+  .pane-desc {
+    font-size: 14px;
+    line-height: 1.8;
+  }
+  .pane-student .pane-desc { color: var(--ink-2); }
+  .pane-teacher .pane-desc { color: var(--academy-ink-2); }
+
+  .role-chips {
+    margin-top: 20px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .role-chip {
+    font-size: 12px;
+    padding: 4px 10px;
+    border-radius: 2px;
+  }
+  .pane-student .role-chip {
+    background: rgba(14, 11, 9, 0.72);
+    border: 1px solid rgba(201, 162, 94, 0.24);
+    color: var(--ink-2);
+  }
+  .pane-teacher .role-chip {
     background: var(--paper-card);
-    border: 1px solid rgba(31,26,22,0.12);
-    border-left: 3px solid var(--celadon);
-    transition: border-color 0.18s, transform 0.15s, box-shadow 0.18s;
+    border: 1px solid var(--line-light);
+    color: var(--academy-ink);
   }
-  .role-card:hover {
-    border-color: var(--celadon); transform: translateX(3px);
-    box-shadow: 0 8px 22px rgba(31,26,22,0.07);
-  }
-  .role-card.dual { border-left-color: #8f6d3b; }
-  .role-card.admin { border-left-color: var(--vermilion); }
-  .role-card h3 {
-    font-family: var(--kaiti); font-size: 20px; color: var(--academy-ink); letter-spacing: 0.06em;
-  }
-  .role-card p { font-size: 13px; color: var(--academy-muted); margin-top: 4px; }
-  .role-arrow {
-    font-size: 13px; color: var(--celadon); font-weight: 600; white-space: nowrap;
-  }
-  .role-card.dual .role-arrow { color: #8f6d3b; }
-  .role-card.admin .role-arrow { color: var(--vermilion); }
 
-  .academy-foot {
-    padding-top: 16px; border-top: 1px solid rgba(31,26,22,0.1);
-    display: flex; justify-content: space-between; align-items: center;
-    font-size: 12px; color: var(--academy-muted);
+  .cta-wrap {
+    margin-top: 28px;
   }
-  .academy-foot a { color: var(--celadon); text-decoration: none; }
-  .academy-foot a:hover { text-decoration: underline; }
 
-  @media (max-width: 980px) {
-    .split { grid-template-columns: 1fr; }
-    .side-student, .side-academy { padding: 36px 24px; }
-    .hero-title { font-size: 38px; }
+  .cta-student {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 12px 34px;
+    text-decoration: none;
+    border: 1px solid rgba(201, 162, 94, 0.42);
+    background: var(--plan-d-btn) center / 100% 100% no-repeat;
+    color: #f2daa6;
+    font-family: var(--kaiti);
+    font-size: 19px;
+    letter-spacing: 0.16em;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.52);
+    transition: border-color 0.18s, color 0.18s, transform 0.15s, filter 0.18s;
+  }
+  .cta-student:hover {
+    border-color: rgba(230, 198, 132, 0.76);
+    color: #fbf0d3;
+    filter: brightness(1.08);
+    transform: translateY(-1px);
+  }
+
+  /* 右：教师与平台管理端独立入口预览（道安书院宣纸） */
+  .pane-teacher {
+    background:
+      linear-gradient(125deg, rgba(244, 239, 229, 0.92) 0%, rgba(244, 239, 229, 0.76) 52%, rgba(244, 239, 229, 0.90) 100%),
+      url("assets/academy_paper_wash.png") right bottom / cover no-repeat;
+    color: var(--academy-ink);
+  }
+
+  .cta-teacher {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 12px 34px;
+    text-decoration: none;
+    background: var(--celadon);
+    border: 1px solid var(--celadon);
+    border-radius: 2px;
+    color: #fbf8f1;
+    font-family: var(--kaiti);
+    font-size: 19px;
+    letter-spacing: 0.14em;
+    box-shadow: 0 10px 24px rgba(45, 92, 78, 0.16);
+    transition: background 0.16s, transform 0.15s;
+  }
+  .cta-teacher:hover {
+    background: var(--celadon-hover);
+    transform: translateY(-1px);
+  }
+
+  .pane-foot {
+    position: relative;
+    z-index: 2;
+    font-size: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-top: 14px;
+  }
+  .pane-student .pane-foot {
+    border-top: 1px solid rgba(201, 162, 94, 0.18);
+    color: var(--ink-3);
+  }
+  .pane-teacher .pane-foot {
+    border-top: 1px solid var(--line-light);
+    color: var(--academy-muted);
+  }
+
+  @media (max-width: 960px), (max-height: 680px) {
+    html, body { overflow-y: auto; }
+    .index-shell { height: auto; min-height: 100vh; }
+    .dual-stage { grid-template-columns: 1fr; }
+    .pane-student { border-right: none; border-bottom: 1px solid rgba(201, 162, 94, 0.26); }
+    .pane-student .pane-inner,
+    .pane-teacher .pane-inner { margin: 0 auto; gap: 28px; }
+    .index-bar { height: auto; padding: 10px 18px; }
+    .index-bar-inner { flex-wrap: wrap; }
   }
 </style>
 </head>
 <body>
-<div class="split">
-  <!-- 左侧：学生端入口（黑悟空延伸风格） -->
-  <section class="side-student">
-    <div class="watermark">天命</div>
-    <header class="brand-row">
-      <div class="seal-v">道安</div>
-      <div class="brand-text">
-        <h1>道安天命人</h1>
-        <p>交通安全审计师成长计划 · v0.2</p>
+<div class="index-shell">
+  <header class="index-bar">
+    <div class="index-bar-inner">
+      <div class="index-bar-left">
+        <span class="index-tag">内部演示导航索引</span>
+        <span>正式部署时学生端与教师端各自独立入口访问，互不暴露</span>
       </div>
-    </header>
-
-    <div class="hero-block">
-      <div class="role-tag">学生端 · 暗漆金墨沉浸取经</div>
-      <h2 class="hero-title">直面隐患<br/>修得真本事</h2>
-      <p class="hero-desc">
-        以“六卷取经地图”为主页学习入口，顶部常驻「修养 · 法器 · 装备 · 材料 · 影神图 · 设置」六大模块；全程个人独立探究，融合指定关卡 AI 前置小测、打坐（禁字诀）无 AI 静思与三主体异步评价。
-      </p>
-
-      <div class="course-box">
-        <label for="courseSel">已加入课程与班级（独立课程账号由后台配置发放）</label>
-        <select id="courseSel" class="course-select">
-          <option value="CRS-2026-AUT-01">2026 秋 · 道路交通安全工程（交通工程 2023 级 01 班 · 陆青川）</option>
-          <option value="CRS-2026-AUT-02">2026 秋 · 交通安全审计实务专题班（试点班）</option>
-        </select>
-      </div>
-
-      <a class="btn-gold-torn" href="student.html">进入天命人主页 →</a>
+      <span class="index-bar-right">道安天命人 · V2.1 双端独立登录架构</span>
     </div>
+  </header>
 
-    <footer class="meta-foot">
-      <span>六卷取经 · 交通安全审计师成长计划</span>
-      <span>·</span>
-      <span>以零死亡为尺，以真本事为杖</span>
-    </footer>
-  </section>
+  <main class="dual-stage">
+    <!-- 左：学生端独立登录入口 -->
+    <section class="portal-pane pane-student" aria-label="学生端独立登录入口">
+      <div class="pane-watermark" aria-hidden="true">天命</div>
 
-  <!-- 右侧：教师端 & 平台管理端入口（宣纸素雅书院风格） -->
-  <section class="side-academy">
-    <header class="academy-head">
-      <div class="academy-mark">
-        <span>道安书院 · 教学与治理工作台</span>
+      <div class="pane-inner">
+        <div class="pane-head">
+          <div class="brand-row">
+            <span class="seal-v" aria-hidden="true">道安</span>
+            <span class="brand-label">道安天命人</span>
+          </div>
+          <span class="path-badge">student-login.html</span>
+        </div>
+
+        <div class="pane-body">
+          <div class="pane-kicker">学生端 · 暗漆金墨沉浸修行</div>
+          <h1 class="pane-title">学生端独立登录入口</h1>
+          <div class="wukong-divider" aria-hidden="true">
+            <img src="../wukong-ui-refs/08_ui_ornaments_icons/ui_divider_circle.png" alt="" />
+          </div>
+          <p class="pane-desc">
+            面向选课学生的专属登录门与六境修行空间。采用任课教师后台发放的独立课程账号核验身份，端内与教师工作台彻底隔离，完整承载六卷个人探究、打坐（禁字诀）无 AI 静思与单一 DeepSeek 思辨推演。
+          </p>
+          <div class="role-chips">
+            <span class="role-chip">独立课程账号登录</span>
+            <span class="role-chip">端内绝对隔离</span>
+            <span class="role-chip">含学生演示账号快捷填入</span>
+          </div>
+          <div class="cta-wrap">
+            <a class="cta-student" href="student-login.html">前往学生端登录 →</a>
+          </div>
+        </div>
+
+        <footer class="pane-foot">
+          <span>受登录守卫保护 · 未登录自动拦截至本入口</span>
+          <span>不对接校内统一认证</span>
+        </footer>
       </div>
-      <span class="academy-pill">独立工作台 · 宣纸素雅</span>
-    </header>
+    </section>
 
-    <div class="academy-main">
-      <div class="academy-kicker">教研、双师评阅与平台运维</div>
-      <h2 class="academy-title">清雅书院气度<br/>循证精准施教</h2>
-      <p class="academy-sub">
-        教师与平台管理人员工作台独立于学生端六大模块之外，采用温润宣纸底色与松烟墨排版，聚焦班级编排、双师评价、共性盲区循证诊断与 AI 工具权限治理。
-      </p>
+    <!-- 右：教师与平台管理端独立登录入口 -->
+    <section class="portal-pane pane-teacher" aria-label="教师与平台管理端独立登录入口">
+      <div class="pane-watermark" aria-hidden="true">書院</div>
 
-      <div class="role-cards">
-        <a class="role-card" href="teacher.html#analytics">
-          <div>
-            <h3>任课教师工作台（陈明远 教授）</h3>
-            <p>循证数据中枢、班级共性盲区、独立课程账号发放与六卷异构参数配置</p>
+      <div class="pane-inner">
+        <div class="pane-head">
+          <div class="brand-row">
+            <span class="seal-sq" aria-hidden="true">书院</span>
+            <span class="brand-label">道安书院工作台</span>
           </div>
-          <span class="role-arrow">进入书院台 →</span>
-        </a>
+          <span class="path-badge">teacher-login.html</span>
+        </div>
 
-        <a class="role-card dual" href="teacher.html#eval">
-          <div>
-            <h3>双师评价专家席（林致远 · 交研院总工）</h3>
-            <p>查看授权班级个人提交与过程留痕，与任课教师双席独立完成 60% 双师评分取均值（20/60/20 三主体）</p>
+        <div class="pane-body">
+          <div class="pane-kicker">教研与治理 · 宣纸素雅书院工作台</div>
+          <h1 class="pane-title">教师与平台管理端独立登录入口</h1>
+          <div class="paper-rule" aria-hidden="true"></div>
+          <p class="pane-desc">
+            面向教学管理与平台治理的独立登录入口。按教务配置账号自动识别<strong>任课教师 / 校外双师 / 平台管理员</strong>权限，登录后直达对应职能工作台；备课需要时可从书院台单向进入学生端预览视角。
+          </p>
+          <div class="role-chips">
+            <span class="role-chip">任课教师</span>
+            <span class="role-chip">校外双师</span>
+            <span class="role-chip">平台管理员</span>
+            <span class="role-chip">含三席演示账号快捷填入</span>
           </div>
-          <span class="role-arrow">进入评阅席 →</span>
-        </a>
+          <div class="cta-wrap">
+            <a class="cta-teacher" href="teacher-login.html">前往书院工作台登录 →</a>
+          </div>
+        </div>
 
-        <a class="role-card admin" href="teacher.html#admin-tools">
-          <div>
-            <h3>平台管理后台（系统管理员）</h3>
-            <p>公共案例与规范库版本维护、单一 DeepSeek 老猴子网关配额治理、异步任务重试与审计日志</p>
-          </div>
-          <span class="role-arrow">进入治理台 →</span>
-        </a>
+        <footer class="pane-foot">
+          <span>受登录守卫保护 · 按角色自动分流模块</span>
+          <span>三主体评价：20% / 60% / 20%</span>
+        </footer>
       </div>
-    </div>
-
-    <footer class="academy-foot">
-      <span>角色与班级数据按授权严格隔离</span>
-      <a href="../wukong-ui-refs/gallery.html">查看黑悟空视觉素材参考库 ↗</a>
-    </footer>
-  </section>
+    </section>
+  </main>
 </div>
 </body>
 </html>

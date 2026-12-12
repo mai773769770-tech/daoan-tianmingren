@@ -5,6 +5,20 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>道安书院 · 教师教学与平台治理工作台</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%274%27 fill=%27%232d5c4e%27/%3E%3Ctext x=%2732%27 y=%2745%27 text-anchor=%27middle%27 font-size=%2740%27 font-family=%27serif%27 fill=%27%23fbf8f1%27%3E安%3C/text%3E%3C/svg%3E" />
+<script>
+(function () {
+  try {
+    var raw = localStorage.getItem('daoan_teacher_session');
+    var parsed = raw ? JSON.parse(raw) : null;
+    if (parsed && parsed.account && parsed.name && ['teacher', 'mentor', 'admin'].indexOf(parsed.role) !== -1) {
+      window.__DAOAN_TEACHER_SESSION__ = parsed;
+      return;
+    }
+  } catch (_) {}
+  window.__DAOAN_TEACHER_SESSION__ = null;
+  window.location.replace('teacher-login.html');
+})();
+</script>
 <style>
 :root {
   --paper-bg: #f4efe3;
@@ -173,6 +187,23 @@ body {
 }
 
 .side-foot a:hover {
+  text-decoration: underline;
+}
+
+.side-logout-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  text-align: left;
+  font-family: var(--sans);
+  font-size: 12px;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.15s;
+}
+
+.side-logout-btn:hover {
+  color: var(--cinnabar);
   text-decoration: underline;
 }
 
@@ -1546,8 +1577,8 @@ table .btn-primary {
 
     <div class="side-foot">
       <div>数据隔离：仅访问所授班级</div>
-      <a href="student.html">切换预览学生端（天命人视角） ↗</a>
-      <a href="index.html">返回角色登录入口</a>
+      <a href="student.html?preview=teacher">预览学生视角 ↗</a>
+      <button type="button" class="side-logout-btn" onclick="logoutTeacher()">退出登录</button>
     </div>
   </aside>
 
@@ -1700,7 +1731,18 @@ function radarSVG(values) {
 }
 
 // 仅提取本页需要的安全共享字段。教学演示状态保存在本地会话，不写回共享数据。
-const roles = { teacher: '陈明远 · 任课教师', dual: '林致远 · 校外双师', admin: '平台管理员' };
+const teacherSession = window.__DAOAN_TEACHER_SESSION__ || null;
+const sessionRoleToInternal = { teacher: 'teacher', mentor: 'dual', admin: 'admin' };
+const roles = { teacher: '陈明远 · 任课教师', dual: '周正衡 · 校外双师', admin: '林致远 · 平台管理员' };
+if (teacherSession) {
+  const mappedRole = sessionRoleToInternal[teacherSession.role] || 'teacher';
+  const roleSuffix = { teacher: '任课教师', dual: '校外双师', admin: '平台管理员' }[mappedRole];
+  roles[mappedRole] = `${teacherSession.name} · ${roleSuffix}（${teacherSession.account}）`;
+}
+function logoutTeacher() {
+  try { localStorage.removeItem('daoan_teacher_session'); } catch (_) {}
+  window.location.replace('teacher-login.html');
+}
 const state = {
   sec: 'classes',
   role: 'teacher',
@@ -1964,7 +2006,7 @@ function setClass(classId) {
   window.scrollTo(0, 0);
   notify('已切换至 ' + currentClass().shortName + '（班级数据严格隔离）。');
 }
-function setRole(role) {
+function setRole(role, opts) {
   if (!Object.hasOwn(roles, role)) return;
   state.role = role;
   state.archive = null;
@@ -1980,7 +2022,9 @@ function setRole(role) {
     dual: '校外双师 · 授权案卷评阅',
     admin: '平台管理员 · 成绩只读治理'
   }[role];
-  openSec(role === 'dual' ? 'eval' : role === 'admin' ? 'admin-tools' : 'classes');
+  if (!(opts && opts.skipNav)) {
+    openSec(role === 'dual' ? 'eval' : role === 'admin' ? 'admin-tools' : 'classes');
+  }
 }
 const views = {
   classes: renderClasses,
@@ -2549,13 +2593,14 @@ function renderAdminOps() {
     tabs('resources', [['standards', '国标典籍'], ['cases', '影神图卷库'], ['logs', '任务与操作留痕']]) + body;
 }
 
-document.querySelectorAll('.role-pill').forEach(b => b.setAttribute('aria-pressed', b.dataset.role === state.role));
-window.addEventListener('hashchange', () => openSec(location.hash.slice(1)));
-const initial = location.hash.slice(1);
-if (initial === 'eval' || initial.startsWith('admin-')) {
-  setRole(initial === 'eval' ? 'dual' : 'admin');
+if (teacherSession) {
+  window.addEventListener('hashchange', () => openSec(location.hash.slice(1)));
+  const initialHash = location.hash.slice(1);
+  const sessionRole = sessionRoleToInternal[teacherSession.role] || 'teacher';
+  const defaultSec = (teacherSession.defaultHash || '#classes').replace(/^#/, '');
+  setRole(sessionRole, { skipNav: true });
+  openSec(initialHash || defaultSec);
 }
-openSec(initial || 'classes');
 </script>
 </body>
 </html>
