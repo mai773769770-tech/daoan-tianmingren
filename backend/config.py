@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
 BACKEND_DIR = Path(__file__).resolve().parent
@@ -130,10 +130,29 @@ class Settings:
     cookie_path: str = "/"
     deepseek_env_base_url: str = "https://api.deepseek.com"
     skip_startup_migrations: bool = False
+    allow_proxy_fake_ip: Optional[bool] = None
+    ai_trust_env: Optional[bool] = None
 
     @property
     def is_production(self) -> bool:
         return self.app_env == "production"
+
+    @property
+    def proxy_fake_ip_allowed(self) -> bool:
+        if self.allow_proxy_fake_ip is not None:
+            return bool(self.allow_proxy_fake_ip)
+        return not self.is_production
+
+    @property
+    def httpx_trust_env(self) -> bool:
+        if self.ai_trust_env is not None:
+            return bool(self.ai_trust_env)
+        if not self.is_production:
+            return True
+        return any(
+            bool(os.environ.get(k, "").strip())
+            for k in ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy")
+        )
 
     @property
     def app_secret_key(self) -> str:
@@ -227,6 +246,22 @@ def get_settings() -> Settings:
     skip_startup_migrations = _env_lookup("SKIP_STARTUP_MIGRATIONS", "false").lower() in ("1", "true", "yes")
     env_base_url = load_env_deepseek_base_url()
 
+    raw_fake_ip = _env_lookup("ALLOW_PROXY_FAKE_IP", "").lower()
+    if raw_fake_ip in ("1", "true", "yes"):
+        allow_proxy_fake_ip: Optional[bool] = True
+    elif raw_fake_ip in ("0", "false", "no"):
+        allow_proxy_fake_ip = False
+    else:
+        allow_proxy_fake_ip = None
+
+    raw_trust_env = _env_lookup("AI_TRUST_ENV", "").lower()
+    if raw_trust_env in ("1", "true", "yes"):
+        ai_trust_env: Optional[bool] = True
+    elif raw_trust_env in ("0", "false", "no"):
+        ai_trust_env = False
+    else:
+        ai_trust_env = None
+
     settings = Settings(
         database_url=db_url,
         app_jwt_secret=jwt_secret,
@@ -255,6 +290,8 @@ def get_settings() -> Settings:
         cookie_path=raw_cookie_path,
         deepseek_env_base_url=env_base_url,
         skip_startup_migrations=skip_startup_migrations,
+        allow_proxy_fake_ip=allow_proxy_fake_ip,
+        ai_trust_env=ai_trust_env,
     )
     validate_settings(settings)
     return settings

@@ -1,12 +1,22 @@
-/* Shared student, teacher and industry rubric workbench (connected to real backend APIs). */
+/* Shared student, teacher and industry rubric workbench (3-layer clarity + auto AI guidance). */
 (function (g) {
   'use strict';
   const C = g.DaoanAssessmentCore, Store = g.DaoanAssessmentStore, S = C.schema;
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const roleNames = { ai: 'AI评分', teacher: '教师评分', industry: '行业评分', self: '自评' };
+  const roleNames = { self: '自评', teacher: '教师评分', industry: '行业评分', ai: 'AI 评分' };
+  const SEAT_ORDER = ['self', 'teacher', 'industry', 'ai'];
+  const VOL_CHARS = '一二三四五六';
   const show = n => n == null ? '待评' : C.round(n).toFixed(1);
   const pct = n => Math.round((n || 0) * 100) + '%';
-  let selectedChapter = 1, selectedSubmission = '', openRole = '', mounted, profileContext = null, selectedProfileStudent = '', selectedEvaluationStudent = '';
+
+  let selectedChapter = 1,
+    selectedSubmission = '',
+    openRole = '',
+    mounted = null,
+    profileContext = null,
+    selectedProfileStudent = '',
+    selectedEvaluationStudent = '',
+    pendingScrollToWorkspace = false;
   const drafts = new Map();
 
   function scopeOf(row) {
@@ -23,45 +33,214 @@
     return `<figure class="as-radar"><svg viewBox="0 0 320 320" role="img" aria-label="四维能力画像，${profile.dimensions.map(d => d.label + show(d.value)).join('，')}">
       ${[.25, .5, .75, 1].map(r => `<polygon points="160,${153 - 112 * r} ${160 + 112 * r},153 160,${153 + 112 * r} ${160 - 112 * r},153" fill="none" stroke="currentColor" opacity=".22"/>`).join('')}
       <path d="M160 41V265M48 153H272" stroke="currentColor" opacity=".2"/>
-      ${profile.dimensions.every(d => d.value != null) ? `<polygon points="${points}" fill="currentColor" fill-opacity=".13" stroke="currentColor" stroke-width="2"/>` : '<text x="160" y="156" text-anchor="middle">证据待齐</text>'}
+      ${profile.dimensions.every(d => d.value != null) ? `<polygon points="${points}" fill="currentColor" fill-opacity=".15" stroke="currentColor" stroke-width="2"/>` : '<text x="160" y="156" text-anchor="middle" opacity=".75">证据待齐</text>'}
       ${profile.dimensions.map((d, i) => { const pos = [[160, 18], [280, 147], [160, 292], [40, 147]][i]; return `<text x="${pos[0]}" y="${pos[1]}" text-anchor="middle">${d.label}<tspan x="${pos[0]}" dy="17">${show(d.value)}</tspan></text>`; }).join('')}</svg>
       <figcaption>服务端权威核算 · 四维结构与游戏修为分别计算</figcaption></figure>`;
   }
   function profileHtml(profile) {
-    return `<section class="as-profile"><div>${radar(profile)}</div><div><h3>四维四方数字画像</h3><p>课程总评 <strong>${show(profile.course)}</strong> · 已评关卡权重 ${profile.coverage}%</p>
-      <p>画像观察指数 <strong>${show(profile.index)}</strong> · 知识25% / 工程30% / 数字25% / 价值20%</p>
-      ${profile.dimensions.map(d => `<details><summary>${d.label} <strong>${show(d.value)}</strong> · 证据覆盖 ${pct(d.coverage)}</summary><p>${d.actors.filter(a => a.applicable).map(a => `${roleNames[a.role]} ${show(a.value)}（${pct(a.coverage)}）`).join('；')}</p><p>映射指标 ${d.actors.filter(a => a.applicable).flatMap(a => a.items).filter((x, i, a) => a.indexOf(x) === i).join('、')}</p></details>`).join('')}
-      <p class="as-note">适用主体缺分时保持待评，不把缺项记零；0分仅代表证实未达成。画像指数不重复计入课程总评。</p>
-      <div class="as-badges">${profile.badges.map(b => `<span>${b.label} · ${b.met === null ? '待核' : b.met ? '已达成' : '继续修习'}</span>`).join('')}</div><p class="as-note">发展性称号不代替自动摘箍条件。</p></div></section>`;
+    return `<section class="as-profile-card">
+      <div class="as-profile">
+        <div class="as-profile-visual">${radar(profile)}</div>
+        <div class="as-profile-body">
+          <div class="as-profile-head">
+            <h3>四维四方数字画像</h3>
+            <span class="as-chip">已评关卡权重 ${profile.coverage}%</span>
+          </div>
+          <div class="as-profile-metrics">
+            <div class="as-metric-cell"><span>课程总评</span><strong class="tabular">${show(profile.course)}</strong></div>
+            <div class="as-metric-cell"><span>画像观察指数</span><strong class="tabular">${show(profile.index)}</strong><small>知识25% · 工程30% · 数字25% · 价值20%</small></div>
+          </div>
+          <div class="as-dim-details">
+            ${profile.dimensions.map(d => `<details><summary><span>${d.label}</span><strong class="tabular">${show(d.value)}</strong><small>证据覆盖 ${pct(d.coverage)}</small></summary><p>${d.actors.filter(a => a.applicable).map(a => `${roleNames[a.role]} ${show(a.value)}（${pct(a.coverage)}）`).join('；')}</p><p class="as-dim-items">映射指标：${d.actors.filter(a => a.applicable).flatMap(a => a.items).filter((x, i, a) => a.indexOf(x) === i).join('、')}</p></details>`).join('')}
+          </div>
+          <div class="as-badges">${profile.badges.map(b => `<span class="as-badge ${b.met ? 'is-met' : ''}">${b.label} · ${b.met === null ? '待核' : b.met ? '已达成' : '继续修习'}</span>`).join('')}</div>
+          <p class="as-note">缺项保持待评，不记零分；0分仅代表证实未达成。画像指数与发展性称号均不代替摘箍条件。</p>
+        </div>
+      </div>
+    </section>`;
   }
+
   function studentContext() {
     const a = g.__DAOAN_AUTH__?.studentSession || {};
-    return { mode: 'student', account: a.account, studentId: g.DAOAN_DATA.student.accountId, studentName: a.name, classId: 'all' };
+    return { mode: 'student', account: a.account, studentId: g.DAOAN_DATA?.student?.accountId || ('stu_' + a.account), studentName: a.name, classId: 'all' };
   }
+
   function draftFor(scope, role, record) {
     const key = Store.key(scope) + ':' + role;
     if (!drafts.has(key)) drafts.set(key, structuredClone(record?.reviews?.[role] || { version: S.version, status: 'draft', items: {}, reflection: '' }));
     return drafts.get(key);
   }
 
+  function matchesStudentFilter(row, filterVal) {
+    if (!filterVal) return true;
+    return [filterVal, 'stu_' + filterVal].includes(row.studentId) || row.studentAccount === filterVal;
+  }
+
+  function chapterChipStatus(chapterId, rows, context, allowedRole) {
+    const chRows = rows.filter(r => r.chapterId === chapterId && (context.mode !== 'teacher' || matchesStudentFilter(r, selectedEvaluationStudent)));
+    if (!chRows.length) return { cls: 'is-none', text: '未呈卷' };
+    const latest = chRows[0];
+    const rec = Store.read(scopeOf(latest));
+    const vals = rec?.computed || C.chapterResult(chapterId, rec);
+    if (vals.total != null) return { cls: 'is-done', text: `${show(vals.total)}分` };
+    if (allowedRole && vals.roles?.[allowedRole]?.value != null) return { cls: 'is-partial', text: '已评·待他方' };
+    if (allowedRole && rec?.reviews?.[allowedRole]?.status === 'draft') return { cls: 'is-draft', text: '草稿中' };
+    return { cls: 'is-wait', text: '待评' };
+  }
+
+  function seatState(role, values, review, aiStatus, record) {
+    const roleVal = values.roles[role];
+    const isDone = roleVal.value != null;
+    const isDraft = !isDone && review?.status === 'draft' && (Object.values(review.items || {}).some(it => it?.score != null || String(it?.evidence || '').trim()) || String(review.reflection || '').trim());
+    let scoreText = isDone ? `${show(roleVal.value)}` : isDraft ? '草稿中' : '待评';
+    let subTag = isDone ? '已完成' : isDraft ? '草稿中' : '待评';
+    let stateCls = isDone ? 'is-done' : isDraft ? 'is-draft' : 'is-pending';
+    if (role === 'ai' && !isDone) {
+      if (record?.aiEvalStatus === 'queued' || record?.aiEvalStatus === 'running') {
+        scoreText = '评价中';
+        subTag = '后台评阅中';
+        stateCls = 'is-draft';
+      } else if (aiStatus && !aiStatus.enabled) {
+        subTag = '服务已暂停';
+      } else if (aiStatus && !aiStatus.configured) {
+        subTag = '未配置 Key';
+      } else if (record?.aiEvalStatus === 'failed') {
+        subTag = '待重评';
+      }
+    }
+    return { isDone, isDraft, scoreText, subTag, stateCls, evaluated: roleVal.evaluated, count: roleVal.count };
+  }
+
+  function buildAiCallout(role, row, record, context, actor, aiStatus) {
+    if (role !== 'ai' || !row) return '';
+    const hasAiReview = !!record?.reviews?.ai && record.reviews.ai.status === 'submitted';
+    const isStaff = context.mode === 'teacher' && ['teacher', 'industry'].includes(actor.role);
+    const isCampusTeacher = context.mode === 'teacher' && actor.role === 'teacher';
+    const configured = !!aiStatus?.configured;
+    const enabled = aiStatus ? aiStatus.enabled !== false : true;
+    const keyStatus = aiStatus?.keyStatus || '';
+
+    // 1. Disabled
+    if (!enabled) {
+      return `<div class="as-ai-callout is-warn" role="status">
+        <div class="as-ai-callout-copy">
+          <strong>平台 DeepSeek 服务已暂停，因此 AI 评分暂为待评</strong>
+          <p>${isCampusTeacher ? '如需启用自动与手动 AI 循证评价，请前往「DeepSeek 配置」开启服务开关。' : isStaff ? '仅校内任课教师可在「DeepSeek 配置」中启用 AI 服务。' : '教师暂未开启平台 DeepSeek 服务，不影响你完成本卷自评与通关。'}</p>
+        </div>
+        ${isCampusTeacher ? '<div class="as-ai-callout-ops"><button type="button" class="as-btn-primary" data-as="goto-ai-settings">前往 DeepSeek 配置 →</button></div>' : ''}
+      </div>`;
+    }
+
+    // 2. Unconfigured
+    if (!configured) {
+      const reasonDetail = keyStatus === 'decrypt_failed_reenter_required'
+        ? '数据库已存 API Key 解密失败，需校内任课教师重新录入并保存。'
+        : keyStatus === 'env_key_url_mismatch'
+          ? '当前网关地址尚未配置对应的 API Key，请先补全配置。'
+          : (isCampusTeacher
+            ? '配置 DeepSeek API Key 后，学生正式呈卷将自动触发后台 AI 循证评价，也可对历史呈卷一键补评。'
+            : isStaff
+              ? '请由校内任课教师在「DeepSeek 配置」中填入 API Key；配置完成后即可一键执行 AI 循证评价。'
+              : '服务端尚未配置 DeepSeek API Key，因此 AI 评分暂为待评，不影响本卷自评与后续通关。');
+      return `<div class="as-ai-callout is-warn" role="status">
+        <div class="as-ai-callout-copy">
+          <strong>尚未配置 DeepSeek API Key，因此 AI 评分暂为待评</strong>
+          <p>${esc(reasonDetail)}</p>
+        </div>
+        ${isCampusTeacher ? '<div class="as-ai-callout-ops"><button type="button" class="as-btn-primary" data-as="goto-ai-settings">前往 DeepSeek 配置 →</button></div>' : ''}
+      </div>`;
+    }
+
+    // 3. Configured, not yet scored
+    if (!hasAiReview) {
+      const st = record?.aiEvalStatus || '';
+      const heading = (st === 'queued' || st === 'running')
+        ? '正在后台执行 DeepSeek 循证评价'
+        : st === 'failed'
+          ? '自动 AI 循证评价未完成，可一键重试'
+          : '本份呈卷尚未生成 AI 循证评分';
+      const detail = record?.aiEvalMessage || (isStaff
+        ? '系统将按服务端过程快照（门槛题与卷四规范阅读由服务端权威核算）调用 DeepSeek 逐项循证评分并实时更新总评。'
+        : '新呈卷会自动触发后台 DeepSeek 循证评价，稍候点击「刷新」即可查看最新得分。');
+
+      if (!isStaff) {
+        return `<div class="as-ai-callout is-info" role="status">
+          <div class="as-ai-callout-copy">
+            <strong>${esc(heading)}</strong>
+            <p>${esc(detail)}</p>
+          </div>
+          <div class="as-ai-callout-ops"><button type="button" class="as-btn-secondary" data-as="refresh-inline">刷新查看</button></div>
+        </div>`;
+      }
+
+      return `<div class="as-ai-callout is-ready">
+        <div class="as-ai-callout-top">
+          <div class="as-ai-callout-copy">
+            <strong>${esc(heading)}</strong>
+            <p>${esc(detail)}</p>
+          </div>
+          <div class="as-ai-callout-ops">
+            <button type="button" class="as-btn-primary" data-as="ai">立即执行 AI 循证评价</button>
+          </div>
+        </div>
+        <details class="as-ai-supplement">
+          <summary>补充可读文字摘录后再评（可选）</summary>
+          <p class="as-note">系统仅发送服务端过程快照与下方文字摘录，不发送二进制附件正文；门槛与卷四规范阅读由服务端权威重算。</p>
+          <textarea data-as="ai-evidence" rows="3" maxlength="20000" placeholder="可选：粘贴学生原件关键页摘录、来源页码或补充事实依据"></textarea>
+        </details>
+        <p class="as-ai-status" data-as="ai-status" role="status"></p>
+      </div>`;
+    }
+
+    // 4. Configured & already evaluated -> compact re-evaluate drawer for staff
+    if (isStaff) {
+      return `<details class="as-ai-reval">
+        <summary>补充阅读摘录并重新执行 AI 循证评价</summary>
+        <div class="as-ai-reval-body">
+          <p class="as-note">重评将保留历史修订记录；门槛与卷四规范阅读始终以服务端权威记录为准。</p>
+          <textarea data-as="ai-evidence" rows="3" maxlength="20000" placeholder="可选：补充来源页码、原件文字摘录或说明"></textarea>
+          <div class="as-ai-reval-ops">
+            <button type="button" class="as-btn-secondary" data-as="ai">重新执行 AI 循证评价</button>
+            <span class="as-ai-status" data-as="ai-status" role="status"></span>
+          </div>
+        </div>
+      </details>`;
+    }
+
+    return '';
+  }
+
   async function mount(host, context = studentContext()) {
     const token = {};
     host.assessmentToken = token;
     mounted = { host, context };
-    host.innerHTML = '<p class="as-note" role="status">正在从服务端同步成果与四方评价记录……</p>';
-    let rows;
-    try { rows = await Store.submissions(context); }
-    catch (err) { host.innerHTML = `<p role="alert">无法读取成果与评价：${esc(err?.message || '请稍后重试')}。</p>`; return; }
+    host.innerHTML = '<p class="as-loading" role="status">正在从服务端同步成果与四方评价记录……</p>';
+
+    const backendMode = Store.hasBackend();
+    const portal = context.mode === 'teacher' ? 'teacher' : 'student';
+    let rows, aiStatus = null;
+    try {
+      const [subRows, aiResp] = await Promise.all([
+        Store.submissions(context),
+        backendMode && g.DaoanApi
+          ? g.DaoanApi.get('/ai/status', { portal }).catch(() => null)
+          : Promise.resolve(null)
+      ]);
+      rows = subRows;
+      aiStatus = aiResp;
+    } catch (err) {
+      host.innerHTML = `<p class="as-error" role="alert">无法读取成果与评价：${esc(err?.message || '请稍后重试')}。</p>`;
+      return;
+    }
     if (!host.isConnected || host.assessmentToken !== token) return;
 
     const redraw = () => mount(host, context);
     const ch = C.chapter(selectedChapter);
-    const candidates = rows.filter(r => r.chapterId === ch.id && (!selectedEvaluationStudent || context.mode !== 'teacher' || [selectedEvaluationStudent, 'stu_' + selectedEvaluationStudent].includes(r.studentId) || r.studentAccount === selectedEvaluationStudent));
+    const candidates = rows.filter(r => r.chapterId === ch.id && (context.mode !== 'teacher' || matchesStudentFilter(r, selectedEvaluationStudent)));
     const row = candidates.find(r => r.submissionId === selectedSubmission) || candidates[0];
     selectedSubmission = row?.submissionId || '';
     const scope = row ? scopeOf(row) : null;
-    const backendMode = Store.hasBackend();
-    const record = scope ? (Store.read(scope) || (backendMode ? { ...scope, version: S.version, reviews: {}, history: [] } : null)) : null;
+    const record = scope ? (Store.read(scope) || (backendMode ? { ...scope, version: S.version, reviews: {}, history: [], aiEvalStatus: row.aiEvalStatus, aiEvalMessage: row.aiEvalMessage } : null)) : null;
     const actor = Store.actor();
     const editable = !!record && (context.mode === 'student' ? actor.role === 'self' : ['teacher', 'industry'].includes(actor.role));
     const allowedRole = context.mode === 'student' ? 'self' : actor.role;
@@ -90,48 +269,248 @@
     const locked = role === 'self' && review?.status === 'submitted';
     const canEdit = editable && allowedRole === role && role !== 'ai' && !locked;
     const draft = scope ? draftFor(scope, role, record) : { items: {} };
-    const policy = S.chapters.map(c => `${c.title}${c.weight}%`).join(' / ');
-    const seatLabel = allowedRole === 'teacher' ? '教师评分' : allowedRole === 'industry' ? '行业评分' : roleNames[allowedRole];
-    const viewingLabel = role === 'teacher' ? '教师评分' : role === 'industry' ? '行业评分' : roleNames[role];
     const roster = context.roster || [];
     const selectedStudent = roster.find(s => [s.no, 'stu_' + s.no].includes(selectedEvaluationStudent));
+    const doneSeats = SEAT_ORDER.filter(r => values.roles[r].value != null).length;
+    const filledCount = rubricItems.filter(i => {
+      const v = (canEdit ? draft.items?.[i.id] : review?.items?.[i.id]) || {};
+      return v.score != null && String(v.evidence || '').trim();
+    }).length;
+
+    // Workspace header copy
+    const wsTitle = role === 'self'
+      ? (context.mode === 'student' ? `你的自评席位（占 ${S.weights.self}%）` : `学生自评席位（占 ${S.weights.self}%）`)
+      : role === 'teacher'
+        ? `教师评价席位（占 ${S.weights.teacher}%）`
+        : role === 'industry'
+          ? `行业评价席位（占 ${S.weights.industry}%）`
+          : `AI 循证评分席位（占 ${S.weights.ai}%）`;
+    const wsDesc = role === 'ai'
+      ? '仅评价过程板块（40 分）；门槛测试与卷四规范阅读由服务端权威核算，缺证保持待评。'
+      : canEdit
+        ? (role === 'self' ? '逐项评分并填写依据；保存草稿可随时续写，正式提交后即锁定。' : '教师与行业导师独立评阅、互不覆盖；留空表示待评，支持提交后修订并留痕。')
+        : locked
+          ? '本卷 15% 自评已正式提交并锁定，仅可查看。'
+          : '当前席位为只读视图，与本人评阅席位互不覆盖。';
+
+    const wsStatusBadge = review?.status === 'submitted'
+      ? `<span class="as-status-pill is-done">已提交${review.at ? ' · ' + esc(new Date(review.at).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })) : ''}${review.model ? ' · ' + esc(review.model) : ''}</span>`
+      : review?.status === 'draft'
+        ? `<span class="as-status-pill is-draft">草稿已存 · ${filledCount}/${rubricItems.length} 项</span>`
+        : canEdit
+          ? `<span class="as-status-pill is-mine">当前可评 · ${filledCount}/${rubricItems.length} 项</span>`
+          : `<span class="as-status-pill is-pending">待评 · 0/${rubricItems.length} 项</span>`;
+
+    const aiCalloutHtml = buildAiCallout(role, row, record, context, actor, aiStatus);
+    const dimMap = Object.fromEntries(S.dimensions.map(d => [d.id, d.label]));
 
     host.innerHTML = `<section class="as-workbench ${context.mode === 'student' ? '' : 'as-light'}" aria-label="六关四方评价工作台">
-      <header class="as-heading"><div><h2>六关评价与数字画像</h2></div><button type="button" data-as="refresh">刷新评价</button></header>
-      ${context.mode === 'teacher' ? `<label class="as-selector as-student-picker">选择学生<select data-as="student"><option value="">全部学生（${roster.length}人）</option>${roster.map(s => `<option value="${esc(s.no)}" ${selectedStudent?.no === s.no ? 'selected' : ''}>${esc(s.name)} · ${esc(s.no)}</option>`).join('')}</select></label>` : ''}
-      <p class="as-seat-label">当前登录席位：<strong>${esc(seatLabel || '只读')}</strong>${context.mode === 'teacher' ? ` · 当前查看：${esc(viewingLabel)}${allowedRole === role ? '（可提交）' : '（只读）'}。教师与行业导师独立评阅、互不覆盖。` : ''}</p>
-      <div class="as-weights">${C.roles.map(r => `<span>${roleNames[r]} <strong>${S.weights[r]}%</strong></span>`).join('')}</div>
-      <p class="as-note">个人独立成果 · 服务端持久归档 · 评价异步进行不影响通关。 <a href="../docs/requirements/assessment-rubric-v3.docx" download>下载评分量表与画像说明</a></p>
-      <nav class="as-chapters" aria-label="评价卷次">${S.chapters.map(c => `<button type="button" data-as-chapter="${c.id}" aria-pressed="${c.id === ch.id}">卷${'一二三四五六'[c.id - 1]} · ${c.title}<small>${c.weight}%</small></button>`).join('')}</nav>
-      <p class="as-flow">${esc(ch.flow)}</p>
-      ${row ? `<label class="as-selector">${context.mode === 'student' ? '个人成果版本' : selectedStudent ? '学生成果版本' : '全部学生成果版本'}<select data-as="submission">${candidates.map(r => `<option value="${esc(r.submissionId)}" ${r.submissionId === row.submissionId ? 'selected' : ''}>${esc(r.studentName)}（${esc(r.studentAccount || '')}）· v${r.version || 1} · ${esc(new Date(r.submittedAt).toLocaleString('zh-CN'))}</option>`).join('')}</select></label>` : `<p class="as-empty">${selectedStudent ? `${esc(selectedStudent.name)} 本卷尚未提交正式成果。请选择其他关卡，或等待该生提交后再评分。` : '本卷暂无已提交的正式成果。请先切换已有提交的关卡，或等待学生呈卷。'}</p>`}
-      ${row && !record && !backendMode ? `<div class="as-empty"><p>该成果尚未按本版量表建立评价，原成果和历史评阅保持原样。</p>${actor.role ? '<button type="button" data-as="create">对该成果启用本版量表</button>' : ''}</div>` : ''}
-      <div class="as-summary"><strong>本卷总评 ${show(values.total)}${values.total == null ? '' : ' · ' + values.level}</strong><span>作品60分按各真人席位归一；过程40分归一为AI主体分。</span></div>
-      <div class="as-role-tabs" aria-label="评价主体">${C.roles.map(r => `<button type="button" data-as-role="${r}" aria-pressed="${r === role}">${roleNames[r]} ${S.weights[r]}%<small>${show(values.roles[r].value)} · ${values.roles[r].evaluated}/${values.roles[r].count}项</small></button>`).join('')}</div>
-      <p class="as-note">${role === 'ai' ? 'AI只评价过程板块。未读取的附件、外部查询与缺失资料不推定达标；门槛按正式原答每题2分。' : canEdit ? '在0至满分范围内逐项评分并写证据和理由，留空表示待评。' : locked ? '自评已正式提交并锁定，仅可查看。' : '本席位只读。教师、行业导师和本人分别保存，互不覆盖。'}</p>
-      <div class="as-table-wrap"><table class="as-table"><thead><tr><th>指标及评分标准</th><th>满分 / 主维度</th><th>评分</th><th>证据与理由</th></tr></thead><tbody>${rubricItems.map(i => {
-        const v = draft.items?.[i.id] || {};
-        return `<tr><th scope="row"><span>${esc(i.title)}</span><p>${esc(i.criterion)}</p><small>取证 ${esc(i.evidence)}</small></th><td>${i.max}<small>${S.dimensions.find(d => d.id === i.dimension).label}</small></td><td>${canEdit ? `<input aria-label="${esc(i.title)}评分" data-score="${i.id}" type="number" min="0" max="${i.max}" step="0.1" placeholder="待评" value="${v.score == null ? '' : C.round(v.score)}">` : `<strong>${v.score == null ? '待评' : C.round(v.score)}</strong>`}</td><td>${canEdit ? `<textarea aria-label="${esc(i.title)}证据与理由" data-evidence="${i.id}" rows="3" placeholder="引用具体记录或作品位置；留空表示待评">${esc(v.evidence || '')}</textarea>` : `<p>${esc(v.evidence || '证据待补')}</p>`}</td></tr>`;
-      }).join('')}</tbody></table></div>
-      ${canEdit ? `<label class="as-reflection">${role === 'self' ? '本人反思与AI使用说明' : '本席位评语'}<textarea data-as="reflection" rows="3" placeholder="说明收获、仍待核实的问题及改进计划">${esc(draft.reflection || '')}</textarea></label><div class="as-actions"><button type="button" data-as="draft">保存草稿</button><button type="button" data-as="submit">${role === 'self' ? '提交并锁定自评' : '提交本人席位评价'}</button></div>` : ''}
-      ${role === 'ai' && editable && context.mode !== 'student' ? `<details class="as-ai"><summary>补充可读证据并请求AI评价</summary><p>系统发送该成果的服务端过程快照与下方补充文字摘录，不发送二进制附件正文；门槛与卷四规范阅读由服务端权威重算并覆盖。</p><textarea data-as="ai-evidence" rows="4" maxlength="20000" placeholder="可选：来源、页码、学生原答或成果文字摘录"></textarea><button type="button" data-as="ai">请求DeepSeek评价过程指标</button><p data-as="ai-status" role="status"></p></details>` : ''}
-      ${review?.at ? `<p class="as-note">${review.status === 'submitted' ? '已提交' : '草稿'} · ${esc(new Date(review.at).toLocaleString('zh-CN'))} · ${esc(review.account)}${review.model ? ' · ' + esc(review.model) : ''} · ${esc(review.version)}</p>` : ''}
-      ${row ? `<details class="as-source"><summary>查看本次评价可用的过程文本与附件清单（${(row.files || []).length}份附件）</summary><p>${(row.files || []).map(f => f.downloadUrl ? `<a href="#" data-as-download="${esc(f.downloadUrl)}" data-as-fname="${esc(f.name || '原附件')}">${esc(f.name || '原附件')}</a>` : esc(f.name || f.filename || '原附件')).join(' / ') || '无单独附件'}。文件名不证明内容达标。</p><pre>${esc(JSON.stringify(Store.plain(row.process), null, 2).slice(0, 60000))}</pre></details>` : ''}
+
+      <!-- 第一层 · 顶部聚焦导航栏（选人/版本 + 六卷切换） -->
+      <div class="as-layer as-nav-layer">
+        <div class="as-toolbar">
+          <div class="as-toolbar-filters">
+            ${context.mode === 'teacher' ? `<label class="as-select-field">
+              <span>学生</span>
+              <select data-as="student">
+                <option value="">全部学生（${roster.length}人）</option>
+                ${roster.map(s => `<option value="${esc(s.no)}" ${selectedStudent?.no === s.no ? 'selected' : ''}>${esc(s.name)} · ${esc(s.no)}</option>`).join('')}
+              </select>
+            </label>` : ''}
+            ${row ? `<label class="as-select-field as-select-wide">
+              <span>成果版本</span>
+              <select data-as="submission">
+                ${candidates.map(r => `<option value="${esc(r.submissionId)}" ${r.submissionId === row.submissionId ? 'selected' : ''}>${context.mode === 'teacher' ? `${esc(r.studentName)}（${esc(r.studentAccount || '')}）· ` : ''}v${r.version || 1} · ${esc(new Date(r.submittedAt).toLocaleString('zh-CN'))}</option>`).join('')}
+              </select>
+            </label>` : `<div class="as-no-sub-pill">${selectedStudent ? `${esc(selectedStudent.name)} 本卷尚未呈卷` : `卷${VOL_CHARS[ch.id - 1]}暂无已呈卷成果`}</div>`}
+          </div>
+          <div class="as-toolbar-actions">
+            <button type="button" class="as-btn-ghost" data-as="refresh">刷新</button>
+            <a class="as-btn-ghost" href="../docs/requirements/assessment-rubric-v3.docx" download>量表说明 ↓</a>
+          </div>
+        </div>
+
+        <nav class="as-chapter-strip" aria-label="六卷切换">
+          ${S.chapters.map(c => {
+            const st = chapterChipStatus(c.id, rows, context, allowedRole);
+            const active = c.id === ch.id;
+            return `<button type="button" class="as-ch-btn ${active ? 'is-active' : ''}" data-as-chapter="${c.id}" aria-pressed="${active}">
+              <span class="as-ch-top"><b>卷${VOL_CHARS[c.id - 1]}</b><small>${c.weight}%</small></span>
+              <span class="as-ch-title">${esc(c.title)}</span>
+              <span class="as-ch-state ${st.cls}">${esc(st.text)}</span>
+            </button>`;
+          }).join('')}
+        </nav>
+      </div>
+
+      ${!row ? `<div class="as-empty-card">
+        <h3>卷${VOL_CHARS[ch.id - 1]} · ${esc(ch.title)} 暂无已提交成果</h3>
+        <p>${selectedStudent ? `${esc(selectedStudent.name)} 本卷尚未正式呈卷，可切换其他卷次或等待呈卷后再评分。` : context.mode === 'student' ? '完成本卷学习并正式呈卷后，即可在此提交你的 15% 自评并查看四方总评。' : '当前卷次尚无学生呈卷记录，请切换上方其他已有呈卷的卷次。'}</p>
+      </div>` : `
+
+      ${!record && !backendMode ? `<div class="as-empty-card"><p>该成果尚未按本版量表建立评价，原成果和历史评阅保持原样。</p>${actor.role ? '<button type="button" class="as-btn-primary" data-as="create">对该成果启用本版量表</button>' : ''}</div>` : ''}
+
+      <!-- 第二层 · 本卷总评与四方进度总览卡 -->
+      <section class="as-layer as-overview-card" aria-label="本卷评价总览">
+        <div class="as-total-box">
+          <div class="as-total-kicker">卷${VOL_CHARS[ch.id - 1]} · ${esc(ch.title)} · 权重 ${ch.weight}%</div>
+          <div class="as-total-main">
+            ${values.total != null
+              ? `<strong class="as-total-num tabular">${show(values.total)}</strong><span class="as-total-unit">分</span><em class="as-level-seal">${esc(values.level)} 级</em>`
+              : `<strong class="as-total-num is-pending">待评</strong><em class="as-progress-seal tabular">${doneSeats} / 4 方已评</em>`}
+          </div>
+          <p class="as-total-sub">作品 60 分（自评/教师/行业归一）+ 过程 40 分（AI 循证）</p>
+        </div>
+
+        <div class="as-seats-grid" role="tablist" aria-label="四方评价席位切换">
+          ${SEAT_ORDER.map(r => {
+            const st = seatState(r, values, record?.reviews?.[r], aiStatus, record);
+            const isMine = r === allowedRole;
+            const isLockedSelf = r === 'self' && record?.reviews?.self?.status === 'submitted';
+            const isSelected = r === role;
+            let roleBadge = '';
+            if (isMine && !isLockedSelf && editable) roleBadge = '<em class="as-seat-tag is-mine">当前可评</em>';
+            else if (isMine && isLockedSelf) roleBadge = '<em class="as-seat-tag is-done">已锁定</em>';
+            else if (st.isDone) roleBadge = '<em class="as-seat-tag is-done">已完成</em>';
+            else if (st.isDraft) roleBadge = '<em class="as-seat-tag is-draft">草稿中</em>';
+            else if (r === 'ai' && aiStatus && (!aiStatus.enabled || !aiStatus.configured)) roleBadge = `<em class="as-seat-tag is-warn">${!aiStatus.enabled ? '已暂停' : '未配置'}</em>`;
+            else roleBadge = '<em class="as-seat-tag is-readonly">只读</em>';
+
+            return `<button type="button" class="as-seat-card ${st.stateCls} ${isSelected ? 'is-selected' : ''} ${isMine ? 'is-mine' : ''}" data-as-role="${r}" role="tab" aria-selected="${isSelected}" aria-pressed="${isSelected}">
+              <span class="as-seat-top">
+                <span class="as-seat-name">${roleNames[r]}</span>
+                <span class="as-seat-weight tabular">${S.weights[r]}%</span>
+              </span>
+              <span class="as-seat-score tabular">${esc(st.scoreText)}${st.isDone ? '<small>分</small>' : ''}</span>
+              <span class="as-seat-foot">
+                <span class="as-seat-count tabular">${st.evaluated}/${st.count} 项</span>
+                ${roleBadge}
+              </span>
+            </button>`;
+          }).join('')}
+        </div>
+      </section>
+
+      <!-- 第三层 · 当前席位逐项评分工作区 -->
+      <section class="as-layer as-workspace-card" id="asWorkspaceCard" aria-label="${esc(wsTitle)}">
+        <header class="as-ws-head">
+          <div class="as-ws-head-copy">
+            <h3>${esc(wsTitle)}</h3>
+            <p>${esc(wsDesc)}</p>
+          </div>
+          <div class="as-ws-head-meta">${wsStatusBadge}</div>
+        </header>
+
+        ${aiCalloutHtml}
+
+        <div class="as-rubric-list">
+          ${rubricItems.map((i, idx) => {
+            const v = (canEdit ? draft.items?.[i.id] : review?.items?.[i.id]) || {};
+            const hasScore = v.score != null;
+            return `<article class="as-rubric-row ${canEdit ? 'is-editable' : 'is-readonly'}">
+              <div class="as-rubric-info">
+                <div class="as-rubric-head">
+                  <span class="as-item-idx tabular">${String(idx + 1).padStart(2, '0')}</span>
+                  <h4 class="as-item-title">${esc(i.title)}</h4>
+                  <span class="as-dim-tag">${esc(dimMap[i.dimension] || i.dimension)}</span>
+                  <span class="as-max-tag tabular">满分 ${i.max} 分</span>
+                </div>
+                <p class="as-item-criterion">${esc(i.criterion)}</p>
+                <p class="as-item-evidence-guide">取证要点：${esc(i.evidence)}</p>
+              </div>
+              <div class="as-rubric-control">
+                ${canEdit ? `
+                  <div class="as-score-input-row">
+                    <label for="asScore_${esc(i.id)}">评分</label>
+                    <div class="as-score-box">
+                      <input id="asScore_${esc(i.id)}" aria-label="${esc(i.title)}评分" data-score="${i.id}" type="number" min="0" max="${i.max}" step="0.1" placeholder="待评" value="${hasScore ? C.round(v.score) : ''}">
+                      <span class="as-score-max tabular">/ ${i.max} 分</span>
+                    </div>
+                  </div>
+                  <textarea class="as-evidence-input" aria-label="${esc(i.title)}证据与理由" data-evidence="${i.id}" rows="2" placeholder="引用作品页码、图表或过程记录作为依据；留空表示待评">${esc(v.evidence || '')}</textarea>
+                ` : `
+                  <div class="as-readonly-card">
+                    <div class="as-readonly-score ${hasScore ? 'is-scored' : 'is-pending'}">
+                      <strong class="tabular">${hasScore ? C.round(v.score).toFixed(1) : '待评'}</strong>
+                      ${hasScore ? `<span class="tabular">/ ${i.max} 分</span>` : ''}
+                    </div>
+                    <p class="as-readonly-evidence ${v.evidence ? '' : 'is-empty'}">${esc(v.evidence || '尚未填写评分依据')}</p>
+                  </div>
+                `}
+              </div>
+            </article>`;
+          }).join('')}
+        </div>
+
+        ${canEdit ? `
+          <label class="as-reflection-box">
+            <span>${role === 'self' ? '本人反思与 AI 使用说明（提交锁定必填）' : '本席位总评语（选填）'}</span>
+            <textarea data-as="reflection" rows="3" placeholder="说明本卷收获、关键依据、仍待核实的问题及改进计划">${esc(draft.reflection || '')}</textarea>
+          </label>
+          <div class="as-action-bar">
+            <div class="as-action-bar-left">
+              <span class="as-progress-hint tabular" data-as="progress-hint">已完成 ${filledCount} / ${rubricItems.length} 项${role === 'self' ? ' · 提交后将锁定自评' : ''}</span>
+              <span class="as-feedback" data-as="feedback" role="status"></span>
+            </div>
+            <div class="as-action-btns">
+              <button type="button" class="as-btn-secondary" data-as="draft">保存草稿</button>
+              <button type="button" class="as-btn-primary" data-as="submit">${role === 'self' ? '提交并锁定自评' : '提交本人席位评价'}</button>
+            </div>
+          </div>
+        ` : `
+          ${review?.reflection ? `<div class="as-readonly-reflection"><span>${role === 'self' ? '学生自评反思' : '本席位总评语'}</span><p>${esc(review.reflection)}</p></div>` : ''}
+          <p class="as-feedback" data-as="feedback" role="status"></p>
+        `}
+      </section>
+
+      <!-- 次级折叠详情：过程文本与附件 + 修订记录 -->
+      <div class="as-drawers">
+        <details class="as-drawer">
+          <summary>查看本次评价的过程文本与附件清单（${(row.files || []).length} 份附件）</summary>
+          <div class="as-drawer-body">
+            <p class="as-note">${(row.files || []).map(f => f.downloadUrl ? `<a href="#" data-as-download="${esc(f.downloadUrl)}" data-as-fname="${esc(f.name || '原附件')}">${esc(f.name || '原附件')}</a>` : esc(f.name || f.filename || '原附件')).join(' / ') || '无单独附件'}（文件名不证明内容达标）。</p>
+            <pre>${esc(JSON.stringify(Store.plain(row.process), null, 2).slice(0, 60000))}</pre>
+          </div>
+        </details>
+        ${record?.history?.length ? `<details class="as-drawer"><summary>历史评价修订记录（${record.history.length} 条）</summary><div class="as-drawer-body">${record.history.map(h => `<p class="as-note">${roleNames[h.role] || h.role} · ${esc(h.at ? new Date(h.at).toLocaleString('zh-CN') : '')} · ${esc(h.status)} · ${esc(h.account || '')}</p>`).join('')}</div></details>` : ''}
+      </div>
+      `}
+
       ${profileHtml(profile)}
-      <p class="as-note">关卡权重 ${policy} · 服务端实时核算与跨端持久化。</p>
-      ${record?.history?.length ? `<details><summary>历史评价修订记录 ${record.history.length} 条</summary>${record.history.map(h => `<p>${roleNames[h.role] || h.role} · ${esc(h.at)} · ${esc(h.status)} · ${esc(h.account || '')}</p>`).join('')}</details>` : ''}
-      <p class="as-feedback" data-as="feedback" role="status"></p>
     </section>`;
 
     const notice = msg => { const el = host.querySelector('[data-as=feedback]'); if (el) el.textContent = msg; };
-    host.querySelector('[data-as=refresh]').onclick = redraw;
+    const updateProgressHint = () => {
+      const hint = host.querySelector('[data-as=progress-hint]');
+      if (!hint) return;
+      const doneNow = rubricItems.filter(i => {
+        const it = draft.items?.[i.id];
+        return it && it.score != null && Number.isFinite(it.score) && String(it.evidence || '').trim();
+      }).length;
+      hint.textContent = `已完成 ${doneNow} / ${rubricItems.length} 项${role === 'self' ? ' · 提交后将锁定自评' : ''}`;
+    };
+
+    host.querySelector('[data-as=refresh]')?.addEventListener('click', redraw);
+    host.querySelector('[data-as=refresh-inline]')?.addEventListener('click', redraw);
+    host.querySelector('[data-as=goto-ai-settings]')?.addEventListener('click', () => {
+      if (typeof g.openSec === 'function') g.openSec('ai-settings');
+    });
     host.querySelector('[data-as=student]')?.addEventListener('change', e => { selectedEvaluationStudent = e.target.value; selectedSubmission = ''; redraw(); });
     host.querySelectorAll('[data-as-chapter]').forEach(b => b.onclick = () => { selectedChapter = Number(b.dataset.asChapter); selectedSubmission = ''; redraw(); });
     host.querySelectorAll('[data-as-role]').forEach(b => b.onclick = () => { openRole = b.dataset.asRole; redraw(); });
     host.querySelector('[data-as=submission]')?.addEventListener('change', e => { selectedSubmission = e.target.value; redraw(); });
     host.querySelector('[data-as=create]')?.addEventListener('click', () => { try { Store.create(scope); redraw(); } catch (e) { notice(e.message); } });
-    host.querySelectorAll('[data-score]').forEach(input => input.oninput = () => { const id = input.dataset.score; draft.items[id] ??= {}; draft.items[id].score = input.value === '' ? null : input.valueAsNumber; });
-    host.querySelectorAll('[data-evidence]').forEach(input => input.oninput = () => { draft.items[input.dataset.evidence] ??= {}; draft.items[input.dataset.evidence].evidence = input.value; });
+    host.querySelectorAll('[data-score]').forEach(input => input.oninput = () => {
+      const id = input.dataset.score;
+      draft.items[id] ??= {};
+      draft.items[id].score = input.value === '' ? null : input.valueAsNumber;
+      updateProgressHint();
+    });
+    host.querySelectorAll('[data-evidence]').forEach(input => input.oninput = () => {
+      draft.items[input.dataset.evidence] ??= {};
+      draft.items[input.dataset.evidence].evidence = input.value;
+      updateProgressHint();
+    });
     host.querySelector('[data-as=reflection]')?.addEventListener('input', e => draft.reflection = e.target.value);
     host.querySelectorAll('[data-as-download]').forEach(link => link.addEventListener('click', async e => {
       e.preventDefault();
@@ -148,6 +527,7 @@
       const submitBtn = host.querySelector('[data-as=submit]');
       if (draftBtn) draftBtn.disabled = true;
       if (submitBtn) submitBtn.disabled = true;
+      notice(status === 'submitted' ? '正在提交并核算……' : '正在保存草稿……');
       try {
         const payload = { ...structuredClone(draft), version: S.version, status };
         await Store.saveAsync(scope, role, payload);
@@ -162,19 +542,81 @@
     host.querySelector('[data-as=draft]')?.addEventListener('click', () => saveSeat('draft'));
     host.querySelector('[data-as=submit]')?.addEventListener('click', () => saveSeat('submitted'));
     host.querySelector('[data-as=ai]')?.addEventListener('click', async e => {
-      const button = e.currentTarget, status = host.querySelector('[data-as=ai-status]');
-      button.disabled = true; status.textContent = '正在按本卷量表核对过程证据……';
+      const button = e.currentTarget;
+      const statusEl = host.querySelector('[data-as=ai-status]');
+      const origLabel = button.textContent;
+      button.disabled = true;
+      button.textContent = '正在调用 DeepSeek 循证评价……';
+      if (statusEl) statusEl.textContent = '正在按本卷量表核对过程证据与服务端权威记录……';
       try {
-        const supplement = host.querySelector('[data-as=ai-evidence]').value;
+        const supplement = host.querySelector('[data-as=ai-evidence]')?.value || '';
         await Store.evaluateAiAsync(scope, row.process, supplement);
         drafts.delete(Store.key(scope) + ':ai');
         redraw();
-      } catch (error) { status.textContent = error.message; button.disabled = false; }
+      } catch (error) {
+        if (statusEl) statusEl.textContent = error.message || 'AI 循证评价失败，请稍后重试。';
+        button.textContent = origLabel;
+        button.disabled = false;
+      }
     });
+
+    if (pendingScrollToWorkspace) {
+      pendingScrollToWorkspace = false;
+      requestAnimationFrame(() => {
+        const target = host.querySelector('#asWorkspaceCard') || host;
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
   }
 
-  function mountStudent(host, id) { selectedChapter = Number(id) || selectedChapter; return mount(host, studentContext()); }
+  function mountStudent(host, id) {
+    if (id) selectedChapter = Number(id) || selectedChapter;
+    return mount(host, studentContext());
+  }
   function mountTeacher(host, context) { return mount(host, { ...context, mode: 'teacher' }); }
+
+  function openSelfEvalTarget(chapterId, submissionId) {
+    selectedChapter = Number(chapterId) || 1;
+    selectedSubmission = submissionId ? String(submissionId) : '';
+    openRole = 'self';
+    pendingScrollToWorkspace = true;
+  }
+
+  function getSelfEvalStatus(chapterId) {
+    const cid = Number(chapterId);
+    const records = Store.all()
+      .filter(r => Number(r.chapterId) === cid)
+      .sort((a, b) => String(b.submittedAt || '').localeCompare(String(a.submittedAt || '')));
+    const latest = records[0];
+    const selfRev = latest?.reviews?.self;
+    return {
+      submitted: !!(selfRev && selfRev.status === 'submitted'),
+      draft: !!(selfRev && selfRev.status === 'draft'),
+      submissionId: latest?.submissionId || ''
+    };
+  }
+
+  function renderSelfEvalReminder(chapterId, opts = {}) {
+    const cid = Number(chapterId) || 1;
+    const status = getSelfEvalStatus(cid);
+    const subId = opts.submissionId || status.submissionId || '';
+    const theme = opts.theme === 'paper' ? 'is-paper' : 'is-dark';
+    const done = !!status.submitted;
+    const btnAttr = opts.buttonAttr
+      ? opts.buttonAttr
+      : `onclick="window.DaoanOpenSelfEval && window.DaoanOpenSelfEval(${cid}, '${esc(subId)}')"`;
+
+    return `<aside class="daoan-self-eval-reminder ${theme} ${done ? 'is-done' : 'is-pending'}" data-self-eval-chapter="${cid}" role="region" aria-label="卷${VOL_CHARS[cid - 1]}自评提醒">
+      <div class="dser-copy">
+        <span class="dser-tag">${done ? '自评已锁定' : '15% 自评待完成'}</span>
+        <strong>${done ? '本卷 15% 自评已完成并锁定' : '本卷已呈卷！还差一步：请完成本卷自评（占总评 15%）'}</strong>
+        <p>${done ? '你的本卷自评已归档锁定，可随时前往查看四方总评与四维数字画像更新。' : '四方评价由 AI 40% · 教师 30% · 行业 15% · 自评 15% 构成；自评可随时完成，不阻塞前往下一卷。'}</p>
+      </div>
+      <div class="dser-ops">
+        <button type="button" class="dser-btn ${done ? 'is-secondary' : 'is-primary'}" ${btnAttr}>${done ? '查看四方评价与画像 →' : '立即前往完成本卷自评 →'}</button>
+      </div>
+    </aside>`;
+  }
 
   function classHtml(context) {
     profileContext = context;
@@ -194,14 +636,42 @@
     if (student) selectedProfileStudent = student.id;
     const completeChapters = student?.profile?.chapters?.filter(c => c.total != null).length || 0;
     const courseDims = overview?.dimensions || [];
-    return `<section class="as-workbench as-light"><header class="as-heading"><div><p class="as-kicker">全课程学生成长记录 · ${esc(S.version)}</p><h2>学生个人四维画像</h2></div><label class="as-selector">选择学生<select data-as="profile-student" onchange="DaoanAssessmentUI.selectProfile(this.value)">${members.map(s => `<option value="${esc(s.id)}" ${s.id === student?.id ? 'selected' : ''}>${esc(s.name)} · ${esc(s.no)}</option>`).join('')}</select></label></header>
-      ${courseDims.length ? `<div class="as-weights">${courseDims.map(d => `<span>课程全体${esc(d.label)} <strong>${d.display == null ? '待评' : d.display.toFixed(1)}</strong>（有效样本 ${d.validSamples}/${d.totalStudents}）</span>`).join('')}</div>` : ''}
-      ${student ? `<section class="as-student-profile"><div class="as-student-profile-head"><div><h3>${esc(student.name)}</h3><p>学号 ${esc(student.no)} · 已呈卷 ${student.submittedCount}/6 关 · 已完整评定 ${completeChapters}/6 关</p></div><button type="button" onclick="DaoanAssessmentUI.openStudentEvaluation()">查看/评分该生成果</button></div>${profileHtml(student.profile)}</section>` : '<p class="as-empty">当前暂无学生名册，请先在「学生账号管理」导入学生名单。</p>'}
-      <p class="as-note">由服务端实时按当前量表版本核算，展示全体选课学生（不按班级切割）。缺项显示「待评」，绝不补零。</p></section>`;
+    return `<section class="as-workbench as-light">
+      <div class="as-layer as-nav-layer">
+        <div class="as-toolbar">
+          <div class="as-toolbar-filters">
+            <label class="as-select-field as-select-wide">
+              <span>选择学生</span>
+              <select data-as="profile-student" onchange="DaoanAssessmentUI.selectProfile(this.value)">${members.map(s => `<option value="${esc(s.id)}" ${s.id === student?.id ? 'selected' : ''}>${esc(s.name)} · ${esc(s.no)}</option>`).join('')}</select>
+            </label>
+          </div>
+          ${student ? `<div class="as-toolbar-actions"><button type="button" class="as-btn-primary" onclick="DaoanAssessmentUI.openStudentEvaluation()">查看/评分该生成果 →</button></div>` : ''}
+        </div>
+        ${courseDims.length ? `<div class="as-course-dims">${courseDims.map(d => `<div class="as-course-dim"><span>全体${esc(d.label)}</span><strong class="tabular">${d.display == null ? '待评' : d.display.toFixed(1)}</strong><small>${d.validSamples}/${d.totalStudents} 有效样本</small></div>`).join('')}</div>` : ''}
+      </div>
+      ${student ? `<section class="as-student-profile">
+        <div class="as-student-profile-head">
+          <div><h3>${esc(student.name)}</h3><p>学号 ${esc(student.no)} · 已呈卷 ${student.submittedCount}/6 关 · 已完整评定 ${completeChapters}/6 关</p></div>
+        </div>
+        ${profileHtml(student.profile)}
+      </section>` : '<p class="as-empty-card">当前暂无学生名册，请先在「学生账号管理」导入学生名单。</p>'}
+      <p class="as-note">由服务端实时按当前量表版本核算，展示全体选课学生（不按班级切割）。缺项显示「待评」，绝不补零。</p>
+    </section>`;
   }
 
   function selectProfile(id) { selectedProfileStudent = id; if (profileContext) g.openSec('analytics'); }
   function openStudentEvaluation() { if (!profileContext) return; selectedChapter = 1; selectedSubmission = ''; openRole = profileContext.role === 'dual' ? 'industry' : 'teacher'; g.openSec('eval', selectedProfileStudent.replace(/^stu_/, '')); }
   function setEvaluationStudent(id = '') { selectedEvaluationStudent = id; }
-  g.DaoanAssessmentUI = { mountStudent, mountTeacher, classHtml, selectProfile, openStudentEvaluation, setEvaluationStudent };
+
+  g.DaoanAssessmentUI = {
+    mountStudent,
+    mountTeacher,
+    classHtml,
+    selectProfile,
+    openStudentEvaluation,
+    setEvaluationStudent,
+    openSelfEvalTarget,
+    getSelfEvalStatus,
+    renderSelfEvalReminder
+  };
 })(window);

@@ -1574,3 +1574,207 @@ def test_r3_p1_dns_validation_bounded_by_total_timeout_and_ch5_download_toast():
 
     excel_js = (ROOT_DIR / "platform-v2" / "ch5-jianwang" / "excel.js").read_text(encoding="utf-8")
     assert "notifyDownloadError" in excel_js and "下载原件失败" in excel_js and "parent?.toast" in excel_js
+
+
+def test_proxy_fake_ip_allow_in_dev_and_reject_in_prod(tmp_path: Path, monkeypatch):
+    """Fake-IP (198.18.0.0/15) allowed for allowlisted hosts in dev or ALLOW_PROXY_FAKE_IP=true, blocked by default in prod; real private IPs always blocked."""
+    # 1. Real dangerous private/loopback/metadata/CGNAT/IPv6-ULA IPs MUST be blocked even when allow_proxy_fake_ip=True
+    for dangerous_ip in (
+        "127.0.0.1",
+        "10.0.0.1",
+        "172.16.0.1",
+        "192.168.1.1",
+        "169.254.169.254",
+        "0.0.0.1",
+        "100.64.0.1",
+        "::1",
+        "fc00::1",
+        "fe80::1",
+    ):
+        with patch("backend.ai_service._resolve_host_ips", return_value=[dangerous_ip]):
+            with pytest.raises(ValueError, match="环回|私网"):
+                validate_upstream_base_url(
+                    "https://api.deepseek.com",
+                    allowed_hosts=["api.deepseek.com"],
+                    check_dns=True,
+                    allow_proxy_fake_ip=True,
+                )
+
+    # 2. Fake-IP 198.18.0.211: allowed for allowlisted host when allow_proxy_fake_ip=True, rejected when False
+    with patch("backend.ai_service._resolve_host_ips", return_value=["198.18.0.211"]):
+        assert (
+            validate_upstream_base_url(
+                "https://api.deepseek.com",
+                allowed_hosts=["api.deepseek.com"],
+                check_dns=True,
+                allow_proxy_fake_ip=True,
+            )
+            == "https://api.deepseek.com"
+        )
+        # Non-allowlisted host still blocked even with Fake-IP allowed
+        with pytest.raises(ValueError, match="允许列表"):
+            validate_upstream_base_url(
+                "https://evil.example.com",
+                allowed_hosts=["api.deepseek.com"],
+                check_dns=True,
+                allow_proxy_fake_ip=True,
+            )
+        # Default production (allow_proxy_fake_ip=False) rejects Fake-IP
+        with pytest.raises(ValueError, match="环回|私网"):
+            validate_upstream_base_url(
+                "https://api.deepseek.com",
+                allowed_hosts=["api.deepseek.com"],
+                check_dns=True,
+                allow_proxy_fake_ip=False,
+            )
+
+    # 3. Settings properties: dev allows Fake-IP & trust_env; prod rejects both by default
+    dev_settings = _make_settings(tmp_path / "dev", app_env="development")
+    assert dev_settings.proxy_fake_ip_allowed is True
+    assert dev_settings.httpx_trust_env is True
+
+    for env_var in ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"):
+        monkeypatch.delenv(env_var, raising=False)
+    prod_settings = _make_settings(
+        tmp_path / "prod",
+        app_env="production",
+        demo_mode=False,
+        auto_seed=False,
+        app_jwt_secret="prod-jwt-secret-9283746510-strong-unique-key-x1",
+        ai_settings_encryption_key="prod-ai-enc-secret-1056473829-strong-unique-y2",
+    )
+    assert prod_settings.proxy_fake_ip_allowed is False
+    assert prod_settings.httpx_trust_env is False
+
+    prod_explicit = _make_settings(
+        tmp_path / "prod2",
+        app_env="production",
+        demo_mode=False,
+        auto_seed=False,
+        allow_proxy_fake_ip=True,
+        app_jwt_secret="prod-jwt-secret-9283746510-strong-unique-key-x1",
+        ai_settings_encryption_key="prod-ai-enc-secret-1056473829-strong-unique-y2",
+    )
+    assert prod_explicit.proxy_fake_ip_allowed is True
+
+    # 4. End-to-end HTTP check: dev app allows saving & testing https://api.deepseek.com when DNS returns 198.18.0.211
+    dev_app = create_app(dev_settings)
+    with TestClient(dev_app) as client:
+        tea = _login_staff(client, "T202601")
+        ht = {"Authorization": f"Bearer {tea['token']}"}
+        with patch("backend.ai_service._resolve_host_ips", return_value=["198.18.0.211"]), \
+                patch("backend.ai_service.call_deepseek_chat_async", new_callable=AsyncMock, return_value=("连通正常", "deepseek-chat", None)):
+            save_r = client.put(
+                "/api/settings/ai",
+                headers=ht,
+                json={"enabled": True, "base_url": "https://api.deepseek.com", "api_key": "sk-fakeip-dev-test-8888"},
+            )
+            assert save_r.status_code == 200, save_r.text
+            test_r = client.post("/api/settings/ai/test", headers=ht, json={})
+            assert test_r.status_code == 200 and test_r.json()["ok"] is True
+
+    # 5. End-to-end HTTP check: prod app rejects 198.18.0.211 by default
+    prod_app = create_app(prod_settings)
+    with TestClient(prod_app) as pclient:
+        with prod_app.state.session_factory() as db:
+            boot = bootstrap_production_admin(db, prod_settings, account="T_PROD", name="生产教师")
+        ptea0 = _login_staff(pclient, "T_PROD", boot["one_time_password"])
+        chg = pclient.post(
+            "/api/auth/change-password",
+            headers={"Authorization": f"Bearer {ptea0['token']}"},
+            json={"old_password": boot["one_time_password"], "new_password": "ProdAdmin#202699"},
+        )
+        assert chg.status_code == 200
+        pht = {"Authorization": f"Bearer {chg.json()['token']}"}
+        with patch("backend.ai_service._resolve_host_ips", return_value=["198.18.0.211"]):
+            bad_prod = pclient.put(
+                "/api/settings/ai",
+                headers=pht,
+                json={"enabled": True, "base_url": "https://api.deepseek.com", "api_key": "sk-prod-test-1234"},
+            )
+            assert bad_prod.status_code == 400
+            assert bad_prod.json()["error"] == "INVALID_URL"
+
+
+def test_submission_auto_triggers_ai_evaluation_and_pending_when_unconfigured(app_ctx):
+    """Student submission auto-triggers background AI evaluation when configured; stays cleanly pending when unconfigured or upstream fails."""
+    app, client, _settings = app_ctx
+    stu = _login_student(client, "2023080412", "陆青川", default_student_password("2023080412"))
+    tea = _login_staff(client, "T202601")
+    hs = {"Authorization": f"Bearer {stu['token']}"}
+    ht = {"Authorization": f"Bearer {tea['token']}"}
+
+    # Authoritative Ch1 gate pass
+    g1 = client.post("/api/progress/chapters/1/gate-submit", headers=hs, json={"answers": _correct_gate_answers(1)})
+    assert g1.status_code == 200 and g1.json()["passed"] is True
+
+    # Case A: Unconfigured (no DB key, no env key) -> 200 submission, aiEvalStatus='unconfigured', no fake AI seat!
+    with patch("backend.ai_service.load_env_deepseek_key", return_value=""):
+        sub_unconf = client.post(
+            "/api/submissions",
+            headers=hs,
+            json={"chapter_id": 1, "process_snapshot": {"notes": {"what": "德国高龄行人风险"}}},
+        )
+        assert sub_unconf.status_code == 200, sub_unconf.text
+        s_unconf = sub_unconf.json()["submission"]
+        assert s_unconf["aiEvalStatus"] == "unconfigured"
+        recs = client.get(f"/api/assessments?submission_id={s_unconf['id']}", headers=hs).json()["records"]
+        assert len(recs) == 1
+        assert "ai" not in recs[0]["reviews"]
+        assert recs[0]["aiEvalStatus"] == "unconfigured"
+
+    # Case B: DeepSeek configured & enabled -> student submission auto-evaluates in background & writes AI seat!
+    schema = engine.load_rubric_schema()
+    ch1_process_items = [i for i in schema["chapters"][0]["items"] if i["block"] == "process"]
+    mock_reply = json.dumps(
+        {
+            "items": {
+                i["id"]: {"score": round(i["max"] * 0.85, 1), "evidence": "基于过程快照与原件实证记录核验。"}
+                for i in ch1_process_items
+            }
+        },
+        ensure_ascii=False,
+    )
+    with patch("backend.ai_service._resolve_host_ips", return_value=["198.18.0.211"]), \
+            patch("backend.ai_service.load_env_deepseek_key", return_value=""), \
+            patch("backend.routers.ai.call_deepseek_chat_async", new_callable=AsyncMock, return_value=(mock_reply, "deepseek-chat", None)) as mock_ai:
+        save_cfg = client.put(
+            "/api/settings/ai",
+            headers=ht,
+            json={"enabled": True, "base_url": "https://api.deepseek.com", "api_key": "sk-auto-eval-test-7777"},
+        )
+        assert save_cfg.status_code == 200
+
+        sub_auto = client.post(
+            "/api/submissions",
+            headers=hs,
+            json={"chapter_id": 1, "process_snapshot": {"notes": {"what": "挪威低死亡率对照"}}},
+        )
+        assert sub_auto.status_code == 200, sub_auto.text
+        s_auto = sub_auto.json()["submission"]
+        assert mock_ai.await_count == 1
+
+        # Verify Assessment table has real AI seat with server-authoritative gate score (c1-07 = 10.0)
+        recs_auto = client.get(f"/api/assessments?submission_id={s_auto['id']}", headers=hs).json()["records"]
+        assert len(recs_auto) == 1
+        rec = recs_auto[0]
+        assert rec["aiEvalStatus"] == "completed"
+        assert "ai" in rec["reviews"]
+        assert rec["reviews"]["ai"]["status"] == "submitted"
+        assert rec["reviews"]["ai"]["model"] == "deepseek-chat"
+        assert rec["reviews"]["ai"]["items"]["c1-07"]["score"] == 10.0
+        assert rec["computed"]["roles"]["ai"]["value"] is not None
+
+        # Case C: Upstream fails during auto-eval -> submission still 200, status='failed', NO fake AI seat!
+        mock_ai.side_effect = RuntimeError("upstream timeout")
+        sub_fail = client.post(
+            "/api/submissions",
+            headers=hs,
+            json={"chapter_id": 1, "process_snapshot": {"notes": {"what": "第三次提交测试容错"}}},
+        )
+        assert sub_fail.status_code == 200
+        s_fail = sub_fail.json()["submission"]
+        recs_fail = client.get(f"/api/assessments?submission_id={s_fail['id']}", headers=hs).json()["records"]
+        assert len(recs_fail) == 1
+        assert recs_fail[0]["aiEvalStatus"] == "failed"
+        assert "ai" not in recs_fail[0]["reviews"]

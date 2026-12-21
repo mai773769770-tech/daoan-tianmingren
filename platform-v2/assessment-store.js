@@ -175,6 +175,8 @@
         submissionId: r.id || r.submissionId,
         version: r.version || 1,
         submittedAt: r.submittedAt,
+        aiEvalStatus: r.aiEvalStatus || null,
+        aiEvalMessage: r.aiEvalMessage || null,
         process: r.process || {},
         files: r.files || []
       })).sort((a, b) => String(b.submittedAt || '').localeCompare(String(a.submittedAt || '')));

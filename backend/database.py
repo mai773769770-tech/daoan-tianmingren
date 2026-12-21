@@ -70,6 +70,8 @@ def _ensure_additive_columns(engine: Engine) -> None:
         ],
         "submissions": [
             ("idempotency_key", "VARCHAR(80)"),
+            ("ai_eval_status", "VARCHAR(32)"),
+            ("ai_eval_message", "VARCHAR(255)"),
         ],
         "reading_records": [
             ("last_heartbeat_at", ts_type),

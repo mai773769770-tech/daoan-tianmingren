@@ -83,6 +83,8 @@ class Submission(Base):
     submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     viewed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     viewed_by: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    ai_eval_status: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    ai_eval_message: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
 
     user: Mapped[User] = relationship("User", foreign_keys=[user_id])
     files: Mapped[List["SubmissionFile"]] = relationship(

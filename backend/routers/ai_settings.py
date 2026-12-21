@@ -97,6 +97,7 @@ async def update_ai_settings(
                 cleaned_url,
                 allowed_hosts=settings.ai_allowed_hosts,
                 check_dns=True,
+                allow_proxy_fake_ip=settings.proxy_fake_ip_allowed,
                 timeout=10.0,
             )
         except ValueError as exc:
@@ -167,6 +168,7 @@ async def test_ai_settings(
             candidate_url,
             allowed_hosts=settings.ai_allowed_hosts,
             check_dns=True,
+            allow_proxy_fake_ip=settings.proxy_fake_ip_allowed,
             timeout=10.0,
         )
     except ValueError as exc:
@@ -218,6 +220,8 @@ async def test_ai_settings(
         safe_url,
         candidate_model,
         allowed_hosts=settings.ai_allowed_hosts,
+        allow_proxy_fake_ip=settings.proxy_fake_ip_allowed,
+        trust_env=settings.httpx_trust_env,
     )
     try:
         db.add(

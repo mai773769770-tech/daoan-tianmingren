@@ -25,6 +25,7 @@ from backend.ai_service import (
     UpstreamQueueFullError,
     build_monkey_system_prompt,
     call_deepseek_chat_async,
+    resolve_ai_config,
     sanitize_history,
 )
 from backend.assessment_engine import (
@@ -244,6 +245,8 @@ async def ai_invoke(
             base_url=cfg.base_url,
             model=cfg.chat_model,
             allowed_hosts=settings.ai_allowed_hosts,
+            allow_proxy_fake_ip=settings.proxy_fake_ip_allowed,
+            trust_env=settings.httpx_trust_env,
         )
     except UpstreamQueueFullError as exc:
         latency_ms = int((time.monotonic() - t0) * 1000)
@@ -285,6 +288,261 @@ async def ai_invoke(
     if usage is not None:
         res_body["usage"] = usage
     return res_body
+
+
+def _prepare_authoritative_eval_context(
+    db: Session,
+    submission: Submission,
+    *,
+    supplement: str = "",
+    rubric_version: Optional[str] = None,
+) -> tuple[Dict[str, Any], Optional[Dict[str, Any]], Dict[str, Any], Dict[str, Any]]:
+    """Assemble authoritative evidence strictly from DB for both manual and auto AI evaluation."""
+    authoritative_process: Dict[str, Any] = dict(submission.process_snapshot or {})
+    server_reading: Optional[Dict[str, Any]] = None
+
+    prog_row = db.scalar(
+        select(ChapterProgress).where(
+            ChapterProgress.user_id == submission.user_id,
+            ChapterProgress.chapter_id == submission.chapter_id,
+        )
+    )
+    if submission.chapter_id in (2, 4, 6):
+        sealed_q = authoritative_process.get("qualification")
+        if not is_authoritative_sealed_gate(sealed_q):
+            if is_authoritative_gate_record(prog_row):
+                authoritative_process["qualification"] = prog_row.gate_data
+            else:
+                authoritative_process.pop("qualification", None)
+    else:
+        sealed_g = authoritative_process.get("gate")
+        if not is_authoritative_sealed_gate(sealed_g):
+            if is_authoritative_gate_record(prog_row):
+                authoritative_process["gate"] = prog_row.gate_data
+            else:
+                authoritative_process.pop("gate", None)
+
+    if submission.chapter_id == 4:
+        # Strictly require an authoritative real server-verified reading snapshot sealed on submission.
+        # Missing records and legacy synthesized empty snapshots stay None (pending) — NEVER mis-scored as 0!
+        sealed_reading = authoritative_process.get("readStandard")
+        if has_authoritative_reading_record(sealed_reading):
+            server_reading = sealed_reading
+            authoritative_process["readStandard"] = server_reading
+        else:
+            server_reading = None
+            authoritative_process["readStandard"] = None
+
+    schema = load_rubric_schema()
+    eval_payload: Dict[str, Any] = {
+        "version": rubric_version or schema["version"],
+        "chapterId": int(submission.chapter_id),
+        "process": authoritative_process,
+        "supplement": str(supplement or "")[:20000],
+    }
+    return authoritative_process, server_reading, eval_payload, schema
+
+
+def _upsert_ai_assessment(
+    db: Session,
+    *,
+    submission: Submission,
+    rubric_ver: str,
+    items: Dict[str, Any],
+    model_used: str,
+    authoritative_process: Dict[str, Any],
+    supplement: str = "",
+    evaluator_user_id: Optional[int] = None,
+) -> Dict[str, Any]:
+    now = utcnow()
+    existing = db.scalar(
+        select(Assessment).where(
+            Assessment.user_id == submission.user_id,
+            Assessment.chapter_id == submission.chapter_id,
+            Assessment.submission_id == submission.id,
+            Assessment.rubric_version == rubric_ver,
+            Assessment.seat == "ai",
+        )
+    )
+    if existing:
+        hist = list(existing.history or [])
+        hist.append(_seat_to_review_dict(existing))
+        existing.history = hist
+        existing.status = "submitted"
+        existing.items = items
+        existing.evaluator_user_id = evaluator_user_id
+        existing.evaluator_account = "deepseek"
+        existing.evaluator_name = "DeepSeek"
+        existing.ai_model = model_used
+        existing.evidence_snapshot = authoritative_process
+        existing.supplement_text = supplement
+        existing.submitted_at = now
+        existing.updated_at = now
+    else:
+        db.add(
+            Assessment(
+                user_id=submission.user_id,
+                chapter_id=submission.chapter_id,
+                submission_id=submission.id,
+                submission_version=submission.version,
+                rubric_version=rubric_ver,
+                seat="ai",
+                status="submitted",
+                items=items,
+                reflection="",
+                evaluator_user_id=evaluator_user_id,
+                evaluator_account="deepseek",
+                evaluator_name="DeepSeek",
+                ai_model=model_used,
+                evidence_snapshot=authoritative_process,
+                supplement_text=supplement,
+                history=[],
+                submitted_at=now,
+            )
+        )
+    submission.ai_eval_status = "completed"
+    submission.ai_eval_message = None
+    db.commit()
+    all_seats = db.scalars(
+        select(Assessment).where(
+            Assessment.submission_id == submission.id,
+            Assessment.rubric_version == rubric_ver,
+        )
+    ).all()
+    return build_submission_assessment_record(submission, all_seats, rubric_ver)
+
+
+async def run_auto_ai_evaluation(
+    submission_id: str,
+    *,
+    session_factory,
+    settings: Settings,
+    ai_cache: AiConfigCache,
+) -> None:
+    """Background task triggered after student submission commits. Never blocks submission or writes fake scores."""
+    t0 = time.monotonic()
+    ch_id: Optional[int] = None
+    student_user: Optional[User] = None
+    try:
+        with session_factory() as db:
+            submission = db.scalar(
+                select(Submission).options(joinedload(Submission.user)).where(Submission.id == submission_id)
+            )
+            if submission is None:
+                return
+            ch_id = int(submission.chapter_id)
+            student_user = submission.user
+            schema = load_rubric_schema()
+            rubric_ver = schema["version"]
+
+            # Avoid duplicate work if AI seat already evaluated
+            existing_ai = db.scalar(
+                select(Assessment).where(
+                    Assessment.submission_id == submission.id,
+                    Assessment.rubric_version == rubric_ver,
+                    Assessment.seat == "ai",
+                )
+            )
+            if existing_ai is not None:
+                submission.ai_eval_status = "completed"
+                submission.ai_eval_message = None
+                db.commit()
+                return
+
+            cfg = resolve_ai_config(db, settings)
+            if not cfg.enabled:
+                submission.ai_eval_status = "disabled"
+                submission.ai_eval_message = "教师已暂停平台 DeepSeek 服务，AI 评分暂为待评。"
+                db.commit()
+                return
+            if not cfg.api_key:
+                submission.ai_eval_status = "unconfigured"
+                submission.ai_eval_message = "尚未配置 DeepSeek API Key，因此 AI 评分暂为待评。"
+                db.commit()
+                return
+
+            authoritative_process, server_reading, eval_payload, _ = _prepare_authoritative_eval_context(
+                db, submission, supplement="", rubric_version=rubric_ver
+            )
+            messages = build_eval_messages(eval_payload, server_reading=server_reading)
+            submission.ai_eval_status = "running"
+            submission.ai_eval_message = "正在执行 DeepSeek 自动循证评价…"
+            db.commit()
+
+            # Snapshot config values before releasing DB session during network I/O
+            api_key = cfg.api_key
+            base_url = cfg.base_url
+            eval_model = cfg.eval_model
+
+        # Perform upstream network call without holding a DB session open
+        reply, model_used, _usage = await call_deepseek_chat_async(
+            api_key,
+            messages,
+            base_url=base_url,
+            model=eval_model,
+            temperature=0.2,
+            max_tokens=1600,
+            timeout=60.0,
+            allowed_hosts=settings.ai_allowed_hosts,
+            allow_proxy_fake_ip=settings.proxy_fake_ip_allowed,
+            trust_env=settings.httpx_trust_env,
+        )
+        items = validate_ai_eval_reply(reply, eval_payload, server_reading=server_reading)
+
+        with session_factory() as db:
+            submission = db.scalar(
+                select(Submission).options(joinedload(Submission.user)).where(Submission.id == submission_id)
+            )
+            if submission is None:
+                return
+            _upsert_ai_assessment(
+                db,
+                submission=submission,
+                rubric_ver=rubric_ver,
+                items=items,
+                model_used=model_used,
+                authoritative_process=authoritative_process,
+                supplement="",
+                evaluator_user_id=None,
+            )
+            _record_audit(
+                db,
+                user=submission.user,
+                action="auto_evaluate",
+                chapter_id=ch_id,
+                status_code=200,
+                provider="deepseek",
+                model=model_used,
+                latency_ms=int((time.monotonic() - t0) * 1000),
+            )
+    except Exception as exc:
+        # Silently preserve pending state without writing fake scores or exposing secrets
+        try:
+            with session_factory() as db:
+                submission = db.scalar(
+                    select(Submission).options(joinedload(Submission.user)).where(Submission.id == submission_id)
+                )
+                if submission is not None and submission.ai_eval_status != "completed":
+                    submission.ai_eval_status = "failed"
+                    if isinstance(exc, UpstreamQueueFullError):
+                        submission.ai_eval_message = "AI 评价并发繁忙，已保留待评，可稍后由教师一键触发。"
+                    elif isinstance(exc, UpstreamHttpError):
+                        submission.ai_eval_message = f"DeepSeek 上游暂不可用（HTTP {exc.code}），已保留待评，可由教师手动触发重试。"
+                    else:
+                        submission.ai_eval_message = "自动 AI 评价暂未完成，已保留待评，可由教师一键触发重试。"
+                    db.commit()
+                    _record_audit(
+                        db,
+                        user=submission.user,
+                        action="auto_evaluate",
+                        chapter_id=ch_id,
+                        status_code=502,
+                        blocked_reason=type(exc).__name__[:64],
+                        provider="deepseek",
+                        latency_ms=int((time.monotonic() - t0) * 1000),
+                    )
+        except Exception:
+            pass
 
 
 @router.post("/evaluate")
@@ -337,50 +595,12 @@ async def ai_evaluate(
     if blocked is not None:
         return blocked
 
-    # Authoritative evidence strictly from DB (NEVER allow client payload to override chapterId or process!)
-    authoritative_process: Dict[str, Any] = dict(submission.process_snapshot or {})
-    server_reading: Optional[Dict[str, Any]] = None
-
-    # Authoritative gate evidence strictly from server-verified submission snapshot or ChapterProgress
-    prog_row = db.scalar(
-        select(ChapterProgress).where(
-            ChapterProgress.user_id == submission.user_id,
-            ChapterProgress.chapter_id == submission.chapter_id,
-        )
+    authoritative_process, server_reading, eval_payload, schema = _prepare_authoritative_eval_context(
+        db,
+        submission,
+        supplement=str(payload.get("supplement") or ""),
+        rubric_version=payload.get("version") or None,
     )
-    if submission.chapter_id in (2, 4, 6):
-        sealed_q = authoritative_process.get("qualification")
-        if not is_authoritative_sealed_gate(sealed_q):
-            if is_authoritative_gate_record(prog_row):
-                authoritative_process["qualification"] = prog_row.gate_data
-            else:
-                authoritative_process.pop("qualification", None)
-    else:
-        sealed_g = authoritative_process.get("gate")
-        if not is_authoritative_sealed_gate(sealed_g):
-            if is_authoritative_gate_record(prog_row):
-                authoritative_process["gate"] = prog_row.gate_data
-            else:
-                authoritative_process.pop("gate", None)
-
-    if submission.chapter_id == 4:
-        # Strictly require an authoritative real server-verified reading snapshot sealed on submission.
-        # Missing records and legacy synthesized empty snapshots stay None (pending) — NEVER mis-scored as 0!
-        sealed_reading = authoritative_process.get("readStandard")
-        if has_authoritative_reading_record(sealed_reading):
-            server_reading = sealed_reading
-            authoritative_process["readStandard"] = server_reading
-        else:
-            server_reading = None
-            authoritative_process["readStandard"] = None
-
-    schema = load_rubric_schema()
-    eval_payload: Dict[str, Any] = {
-        "version": payload.get("version") or schema["version"],
-        "chapterId": int(submission.chapter_id),
-        "process": authoritative_process,
-        "supplement": str(payload.get("supplement") or "")[:20000],
-    }
 
     try:
         messages = build_eval_messages(eval_payload, server_reading=server_reading)
@@ -413,6 +633,8 @@ async def ai_evaluate(
             max_tokens=1600,
             timeout=60.0,
             allowed_hosts=settings.ai_allowed_hosts,
+            allow_proxy_fake_ip=settings.proxy_fake_ip_allowed,
+            trust_env=settings.httpx_trust_env,
         )
         items = validate_ai_eval_reply(reply, eval_payload, server_reading=server_reading)
     except UpstreamQueueFullError as exc:
@@ -438,61 +660,16 @@ async def ai_evaluate(
         )
 
     rubric_ver = schema["version"]
-    now = utcnow()
-    existing = db.scalar(
-        select(Assessment).where(
-            Assessment.user_id == submission.user_id,
-            Assessment.chapter_id == submission.chapter_id,
-            Assessment.submission_id == submission.id,
-            Assessment.rubric_version == rubric_ver,
-            Assessment.seat == "ai",
-        )
+    saved_record = _upsert_ai_assessment(
+        db,
+        submission=submission,
+        rubric_ver=rubric_ver,
+        items=items,
+        model_used=model_used,
+        authoritative_process=authoritative_process,
+        supplement=eval_payload["supplement"],
+        evaluator_user_id=user.id,
     )
-    supplement = eval_payload["supplement"]
-    if existing:
-        hist = list(existing.history or [])
-        hist.append(_seat_to_review_dict(existing))
-        existing.history = hist
-        existing.status = "submitted"
-        existing.items = items
-        existing.evaluator_user_id = user.id
-        existing.evaluator_account = "deepseek"
-        existing.evaluator_name = "DeepSeek"
-        existing.ai_model = model_used
-        existing.evidence_snapshot = authoritative_process
-        existing.supplement_text = supplement
-        existing.submitted_at = now
-        existing.updated_at = now
-    else:
-        db.add(
-            Assessment(
-                user_id=submission.user_id,
-                chapter_id=submission.chapter_id,
-                submission_id=submission.id,
-                submission_version=submission.version,
-                rubric_version=rubric_ver,
-                seat="ai",
-                status="submitted",
-                items=items,
-                reflection="",
-                evaluator_user_id=user.id,
-                evaluator_account="deepseek",
-                evaluator_name="DeepSeek",
-                ai_model=model_used,
-                evidence_snapshot=authoritative_process,
-                supplement_text=supplement,
-                history=[],
-                submitted_at=now,
-            )
-        )
-    db.commit()
-    all_seats = db.scalars(
-        select(Assessment).where(
-            Assessment.submission_id == submission.id,
-            Assessment.rubric_version == rubric_ver,
-        )
-    ).all()
-    saved_record = build_submission_assessment_record(submission, all_seats, rubric_ver)
 
     _record_audit(
         db,

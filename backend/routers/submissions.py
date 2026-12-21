@@ -4,14 +4,17 @@ from __future__ import annotations
 import uuid
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
-from backend.deps import get_current_user, get_db, require_roles
+from backend.ai_service import AiConfigCache, resolve_ai_config
+from backend.config import Settings
+from backend.deps import get_ai_cache, get_app_settings, get_current_user, get_db, require_roles
 from backend.models import ChapterProgress, ReadingRecord, Submission, SubmissionFile, User, utcnow
+from backend.routers.ai import run_auto_ai_evaluation
 from backend.routers.files import _detect_api_prefix, serialize_file
 from backend.routers.progress import (
     CH4_STANDARD_CODE,
@@ -58,6 +61,8 @@ def serialize_submission(sub: Submission, api_prefix: str = "/api") -> Dict[str,
         "files": [serialize_file(f, api_prefix) for f in (sub.files or [])],
         "submittedAt": sub.submitted_at.isoformat() if sub.submitted_at else None,
         "viewedAt": sub.viewed_at.isoformat() if sub.viewed_at else None,
+        "aiEvalStatus": sub.ai_eval_status,
+        "aiEvalMessage": sub.ai_eval_message,
     }
 
 
@@ -65,8 +70,11 @@ def serialize_submission(sub: Submission, api_prefix: str = "/api") -> Dict[str,
 def create_submission(
     body: CreateSubmissionRequest,
     request: Request,
+    background_tasks: BackgroundTasks,
     user: User = Depends(require_roles("student")),
     db: Session = Depends(get_db),
+    settings: Settings = Depends(get_app_settings),
+    ai_cache: AiConfigCache = Depends(get_ai_cache),
 ):
     dedup_file_ids = list(dict.fromkeys([fid.strip() for fid in body.file_ids if str(fid or "").strip()]))
     chapter_title = (body.chapter_title or CHAPTER_TITLES.get(body.chapter_id, "")).strip()[:120]
@@ -223,6 +231,33 @@ def create_submission(
                     )
 
             db.commit()
+
+            # Trigger automatic background AI evidence-based evaluation if DeepSeek is configured & enabled.
+            # NEVER block or fail student submission if AI is unconfigured, disabled, or encounters an error.
+            try:
+                cfg = resolve_ai_config(db, settings)
+                if not cfg.enabled:
+                    sub.ai_eval_status = "disabled"
+                    sub.ai_eval_message = "教师已暂停平台 DeepSeek 服务，AI 评分暂为待评。"
+                    db.commit()
+                elif not cfg.api_key:
+                    sub.ai_eval_status = "unconfigured"
+                    sub.ai_eval_message = "尚未配置 DeepSeek API Key，因此 AI 评分暂为待评。"
+                    db.commit()
+                else:
+                    sub.ai_eval_status = "queued"
+                    sub.ai_eval_message = "已自动提交 DeepSeek 后台循证评价，稍候刷新即可查看。"
+                    db.commit()
+                    background_tasks.add_task(
+                        run_auto_ai_evaluation,
+                        sub.id,
+                        session_factory=request.app.state.session_factory,
+                        settings=settings,
+                        ai_cache=ai_cache,
+                    )
+            except Exception:
+                db.rollback()
+
             loaded = db.scalar(
                 select(Submission)
                 .options(joinedload(Submission.user), joinedload(Submission.files))

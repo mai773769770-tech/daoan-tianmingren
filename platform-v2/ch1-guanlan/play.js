@@ -3781,6 +3781,23 @@ function endStageDetailHtml(stageKey) {
   }
 }
 
+function ch1SelfEvalReminderHtml() {
+  const st = (typeof parent !== 'undefined' && parent?.DaoanAssessmentUI?.getSelfEvalStatus)
+    ? parent.DaoanAssessmentUI.getSelfEvalStatus(1)
+    : { submitted: false, submissionId: s.submissionId || '' };
+  const done = !!st.submitted;
+  return `<aside class="daoan-self-eval-reminder is-paper ${done ? 'is-done' : 'is-pending'}" data-self-eval-chapter="1" role="region" aria-label="卷一自评提醒">
+    <div class="dser-copy">
+      <span class="dser-tag">${done ? '自评已锁定' : '15% 自评待完成'}</span>
+      <strong>${done ? '本卷 15% 自评已完成并锁定' : '本卷已呈卷！还差一步：请完成本卷自评（占总评 15%）'}</strong>
+      <p>${done ? '你的本卷自评已归档锁定，可随时查看四方总评与四维数字画像更新。' : '四方评价由 AI 40% · 教师 30% · 行业 15% · 自评 15% 构成；完成自评不阻塞前往卷二。'}</p>
+    </div>
+    <div class="dser-ops">
+      <button type="button" class="dser-btn ${done ? 'is-secondary' : 'is-primary'}" data-a="openSelfEval">${done ? '查看四方评价与画像 →' : '立即前往完成本卷自评 →'}</button>
+    </div>
+  </aside>`;
+}
+
 function endSummaryTabHtml(c, items, activeKey) {
   const clearedNames = s.cleared.map(id => C(id)?.name).filter(Boolean);
   const clearedTxt = clearedNames.length
@@ -3788,7 +3805,11 @@ function endSummaryTabHtml(c, items, activeKey) {
     : '—';
   const ownFilled = s.id ? proofNoteFilledCount(s.id) : 0;
   const low1 = GLOBAL_43_STATS.lowestRates[0];
+  const selfSt = (typeof parent !== 'undefined' && parent?.DaoanAssessmentUI?.getSelfEvalStatus)
+    ? parent.DaoanAssessmentUI.getSelfEvalStatus(1)
+    : { submitted: false };
   return `<div class="endSummaryPane" id="endSummaryPane">
+    ${ch1SelfEvalReminderHtml()}
     <div class="inkAxisWrap">
       <div class="inkAxisTrack" role="tablist" aria-label="五境水墨印记轴">
         ${items.map((it, idx) => {
@@ -3823,8 +3844,8 @@ function endSummaryTabHtml(c, items, activeKey) {
       </div>
       <div class="endInscItem">
         <span class="endInscLabel">四方评价与正式自评</span>
-        <div class="endInscMain"><strong>呈卷反思已封存</strong><em>待完成 15% 量表自评</em></div>
-        <p class="endInscSub">请前往「修养 → 四方评价与画像」完成正式 15% 量表自评（教师30% · 行业15% · AI40% · 自评15%）</p>
+        <div class="endInscMain"><strong>呈卷反思已封存</strong><em>${selfSt.submitted ? '15% 自评已完成并锁定' : '待完成 15% 量表自评'}</em></div>
+        <p class="endInscSub">${selfSt.submitted ? '本卷 15% 自评已锁定，可随时点击上方按钮查看四方总评与画像。' : '请点击上方「立即前往完成本卷自评」进入「修养 → 四方评价与画像」提交 15% 量表自评。'}</p>
       </div>
     </div>
   </div>`;
@@ -5013,6 +5034,16 @@ document.addEventListener('click', e => {
     if (esb) {
       esb.scrollBy({ top: Math.max(150, Math.round(esb.clientHeight * 0.7)), behavior: s.low ? 'instant' : 'smooth' });
       SFX.play('tap', { freq: 380 });
+    }
+    return;
+  }
+  if (a === 'openSelfEval') {
+    SFX.play('tap', { freq: 520 });
+    const subId = s.submissionId || parent?.DaoanAssessmentUI?.getSelfEvalStatus?.(1)?.submissionId || '';
+    try {
+      window.parent.postMessage({ type: 'daoan:openSelfEval', chapterId: 1, submissionId: subId }, window.location.origin);
+    } catch (_) {
+      parent?.DaoanOpenSelfEval?.(1, subId);
     }
     return;
   }

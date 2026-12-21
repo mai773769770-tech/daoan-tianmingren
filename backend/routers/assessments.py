@@ -88,6 +88,8 @@ def build_submission_assessment_record(
         "chapterId": sub.chapter_id,
         "chapterTitle": sub.chapter_title,
         "submittedAt": sub.submitted_at.isoformat() if sub.submitted_at else None,
+        "aiEvalStatus": sub.ai_eval_status,
+        "aiEvalMessage": sub.ai_eval_message,
         "version": ver,
         "reviews": reviews,
         "history": history,

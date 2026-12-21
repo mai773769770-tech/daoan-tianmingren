@@ -457,6 +457,10 @@ window.JW5Views = ({ state, data, C, esc, btn, field, header, monkey, advance, c
     const chartHtml = chartIds.map(id => chartSVG(id)).filter(Boolean).join('');
     const serial = String(s.seed).slice(-4);
     const stampDate = new Date((submitted ? a.at : s.initialSeal?.at) || Date.now()).toLocaleDateString('zh-CN');
+    const selfSt = submitted && typeof parent !== 'undefined' && parent?.DaoanAssessmentUI?.getSelfEvalStatus
+      ? parent.DaoanAssessmentUI.getSelfEvalStatus(5)
+      : { submitted: false, submissionId: a?.id || '' };
+    const selfDone = !!selfSt.submitted;
 
     return `<article class="final-xuan-paper ${submitted ? 'is-submitted' : ''}" aria-label="卷五定案复盘宣纸全卷">
       <div class="xuan-inner-frame">
@@ -468,6 +472,18 @@ window.JW5Views = ({ state, data, C, esc, btn, field, header, monkey, advance, c
             <em class="xuan-status-chop ${submitted ? 'is-done' : ''}">${submitted ? '已定案' : '核对中'}</em>
           </div>
         </header>
+
+        ${submitted ? `<aside class="daoan-self-eval-reminder is-paper ${selfDone ? 'is-done' : 'is-pending'}" data-self-eval-chapter="5" role="region" aria-label="卷五自评提醒">
+          <div class="dser-copy">
+            <span class="dser-tag">${selfDone ? '自评已锁定' : '15% 自评待完成'}</span>
+            <strong>${selfDone ? '本卷 15% 自评已完成并锁定' : '本卷已呈卷！还差一步：请完成本卷自评（占总评 15%）'}</strong>
+            <p>${selfDone ? '你的本卷自评已归档锁定，可随时查看四方总评与四维数字画像更新。' : '四方评价由 AI 40% · 教师 30% · 行业 15% · 自评 15% 构成；自评可随时完成，不阻塞前往卷六。'}</p>
+          </div>
+          <div class="dser-ops">
+            <button type="button" class="dser-btn ${selfDone ? 'is-secondary' : 'is-primary'}" data-act="openSelfEval">${selfDone ? '查看四方评价与画像 →' : '立即前往完成本卷自评 →'}</button>
+            <button type="button" class="dser-btn is-next" data-act="nextChapter">前往卷六 · 审患护安 →</button>
+          </div>
+        </aside>` : ''}
 
         <section class="xuan-band xuan-compare-band">
           <div class="xuan-col xuan-col-pred">

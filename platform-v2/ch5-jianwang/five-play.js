@@ -749,6 +749,19 @@
       return;
     }
     const a = b.dataset.act;
+    if (a === 'openSelfEval') {
+      const subId = s.submission?.id || parent?.DaoanAssessmentUI?.getSelfEvalStatus?.(5)?.submissionId || '';
+      try {
+        window.parent.postMessage({ type: 'daoan:openSelfEval', chapterId: 5, submissionId: subId }, window.location.origin);
+      } catch (_) {
+        parent?.DaoanOpenSelfEval?.(5, subId);
+      }
+      return;
+    }
+    if (a === 'nextChapter') {
+      parent?.DaoanCh5?.nextChapter?.();
+      return;
+    }
     if (a === 'startDemo') return H.demo.start();
     if (a === 'demo') return H.demo.select(Number(b.dataset.step));
     if (a === 'reset') return H.demo.reset();

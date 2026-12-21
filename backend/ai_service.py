@@ -85,10 +85,33 @@ def _resolve_host_ips(hostname: str, port: int) -> List[str]:
     return ips
 
 
-def _is_forbidden_ip(ip_str: str) -> bool:
+# Proxy Fake-IP range (RFC 2544 benchmarking block commonly used by Clash/Surge/Mihomo Fake-IP)
+_PROXY_FAKE_IP_NETWORK = ipaddress.ip_network("198.18.0.0/15")
+
+# Real dangerous loopback / private / link-local / cloud metadata / CGNAT / ULA ranges (ALWAYS blocked)
+_ALWAYS_FORBIDDEN_NETWORKS = (
+    ipaddress.ip_network("127.0.0.0/8"),
+    ipaddress.ip_network("10.0.0.0/8"),
+    ipaddress.ip_network("172.16.0.0/12"),
+    ipaddress.ip_network("192.168.0.0/16"),
+    ipaddress.ip_network("169.254.0.0/16"),
+    ipaddress.ip_network("0.0.0.0/8"),
+    ipaddress.ip_network("100.64.0.0/10"),
+    ipaddress.ip_network("::1/128"),
+    ipaddress.ip_network("fc00::/7"),
+    ipaddress.ip_network("fe80::/10"),
+)
+
+
+def _is_forbidden_ip(ip_str: str, *, allow_proxy_fake_ip: bool = False) -> bool:
     ip = ipaddress.ip_address(ip_str)
     if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
         ip = ip.ipv4_mapped
+    for net in _ALWAYS_FORBIDDEN_NETWORKS:
+        if ip in net:
+            return True
+    if allow_proxy_fake_ip and isinstance(ip, ipaddress.IPv4Address) and ip in _PROXY_FAKE_IP_NETWORK:
+        return False
     return bool(
         ip.is_private
         or ip.is_loopback
@@ -104,6 +127,7 @@ def validate_upstream_base_url(
     allowed_hosts: Optional[Iterable[str]] = None,
     *,
     check_dns: bool = True,
+    allow_proxy_fake_ip: bool = False,
 ) -> str:
     """Strictly validate an AI upstream Base URL against SSRF and credential exfiltration.
 
@@ -160,7 +184,7 @@ def validate_upstream_base_url(
         if not resolved_ips:
             raise ValueError(f"上游域名 {hostname} 未解析到有效公网地址。")
         for ip_str in resolved_ips:
-            if _is_forbidden_ip(ip_str):
+            if _is_forbidden_ip(ip_str, allow_proxy_fake_ip=allow_proxy_fake_ip):
                 raise ValueError("安全策略拦截：上游域名解析到了环回、私网或保留 IP 地址。")
 
     return cleaned
@@ -190,6 +214,7 @@ async def validate_upstream_base_url_async(
     allowed_hosts: Optional[Iterable[str]] = None,
     *,
     check_dns: bool = True,
+    allow_proxy_fake_ip: bool = False,
     timeout: Optional[float] = None,
 ) -> str:
     """Non-blocking async wrapper around validate_upstream_base_url so DNS lookup never blocks the event loop."""
@@ -198,6 +223,7 @@ async def validate_upstream_base_url_async(
         raw_url,
         allowed_hosts,
         check_dns=check_dns,
+        allow_proxy_fake_ip=allow_proxy_fake_ip,
     )
     if timeout is not None:
         return await asyncio.wait_for(coro, timeout=float(timeout))
@@ -428,9 +454,16 @@ async def call_deepseek_chat_async(
     temperature: float = 0.4,
     timeout: float = 45.0,
     allowed_hosts: Optional[Iterable[str]] = None,
+    allow_proxy_fake_ip: bool = False,
+    trust_env: bool = False,
 ) -> Tuple[str, str, Optional[Dict[str, Any]]]:
     # Fast synchronous URL syntax & allowlist validation before acquiring queue slot
-    validate_upstream_base_url(base_url, allowed_hosts=allowed_hosts, check_dns=False)
+    validate_upstream_base_url(
+        base_url,
+        allowed_hosts=allowed_hosts,
+        check_dns=False,
+        allow_proxy_fake_ip=allow_proxy_fake_ip,
+    )
     payload = {
         "model": model,
         "temperature": temperature,
@@ -454,6 +487,7 @@ async def call_deepseek_chat_async(
             base_url,
             allowed_hosts=allowed_hosts,
             check_dns=True,
+            allow_proxy_fake_ip=allow_proxy_fake_ip,
         )
         url = build_completions_url(safe_base)
         remaining = max(0.05, deadline - time.monotonic())
@@ -461,6 +495,7 @@ async def call_deepseek_chat_async(
             remaining = max(0.05, deadline - time.monotonic())
             async with httpx.AsyncClient(
                 follow_redirects=False,
+                trust_env=trust_env,
                 timeout=httpx.Timeout(
                     connect=min(10.0, remaining),
                     read=remaining,
@@ -511,6 +546,8 @@ async def test_deepseek_connectivity_async(
     model: str,
     *,
     allowed_hosts: Optional[Iterable[str]] = None,
+    allow_proxy_fake_ip: bool = False,
+    trust_env: bool = False,
 ) -> Dict[str, Any]:
     t0 = time.monotonic()
     if not api_key:
@@ -520,6 +557,7 @@ async def test_deepseek_connectivity_async(
             base_url,
             allowed_hosts=allowed_hosts,
             check_dns=True,
+            allow_proxy_fake_ip=allow_proxy_fake_ip,
             timeout=10.0,
         )
     except ValueError as exc:
@@ -536,6 +574,8 @@ async def test_deepseek_connectivity_async(
             temperature=0.0,
             timeout=20.0,
             allowed_hosts=allowed_hosts,
+            allow_proxy_fake_ip=allow_proxy_fake_ip,
+            trust_env=trust_env,
         )
         latency_ms = int((time.monotonic() - t0) * 1000)
         return {

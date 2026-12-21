@@ -3404,7 +3404,7 @@
   }
 </style>
 <link rel="stylesheet" href="chapter-pack.css?v=8eb6fe032592" />
-<link rel="stylesheet" href="assessment.css?v=0a5fe638abcd" />
+<link rel="stylesheet" href="assessment.css?v=20261222-ux3" />
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute;">
@@ -3597,27 +3597,27 @@
 <script src="gate-quiz-bank.js?v=57dc8b275719"></script>
 <script src="monkey-agent.js?v=15e231fa2aee"></script>
 <script src="monkey-dialog.js?v=c2eca2282e3a"></script>
-<script src="ch1-wuzhou.js?v=2ca4bdf276da"></script>
-<script src="ch3-zhixing.js?v=20261221-r2fix"></script>
-<script src="ch5-jianwang.js?v=14&build=20261220-assessment"></script>
+<script src="ch1-wuzhou.js?v=20261222-ux3"></script>
+<script src="ch3-zhixing.js?v=20261222-ux3"></script>
+<script src="ch5-jianwang.js?v=20261222-ux3"></script>
 <script src="yingshentu.js?v=a796b1d5c12c"></script>
 <script src="chapter-pack.js?v=55d363e23d98"></script>
 <script src="submission-store.js?v=20261221-r2fix"></script>
 <script src="assessment-data.js?v=20261221-rubric-v3"></script>
 <script src="assessment-core.js?v=bb2870ef7d7b"></script>
-<script src="assessment-store.js?v=4b3d3a3b44f0"></script>
-<script src="assessment-ui.js?v=20261221-seat-picker-v2"></script>
+<script src="assessment-store.js?v=20261222-ux3"></script>
+<script src="assessment-ui.js?v=20261222-ux3"></script>
 <script src="ritual-scroll.js?v=3c1e0801a497"></script>
 <script src="gate-scroll-view.js?v=88865a4406e4"></script>
 <script src="qualification-data.js?v=08354ab8a853"></script>
 <script src="qualification.js?v=6155a8f5e11f"></script>
 <script src="chapter-meditation.js?v=6c3ed4873363"></script>
-<script src="ch2-shouwang.js?v=8613151fe699"></script>
+<script src="ch2-shouwang.js?v=20261222-ux3"></script>
 <script src="ch4-requirements.js?v=62fa937ffb1a"></script>
-<script src="ch4-bamai.js?v=20261221-r2fix"></script>
+<script src="ch4-bamai.js?v=20261222-ux3"></script>
 <script src="ch6-shenhuan-legacy-data.js?v=cf0f78153e98"></script>
 <script src="ch6-shenhuan-data.js?v=6b737b16c164"></script>
-<script src="ch6-shenhuan.js?v=8a729bc8109c"></script>
+<script src="ch6-shenhuan.js?v=20261222-ux3"></script>
 <script>
 const D = window.DAOAN_DATA;
 const SFX = window.DaoanSFX;
@@ -3807,14 +3807,25 @@ function openView(name, opts) {
     toast('打坐（禁字诀）无 AI 环节 · 封禁中', '打坐静思期间老猴子法器已覆朱砂封缄，不可打开或绕过。');
     return;
   }
+  const leaveProject = !!(opts && opts.leaveProject);
+  if (leaveProject && state.view === 'project') {
+    try {
+      chapterPack?.closeTool?.({ focus: false, audible: false });
+      chapterPack?.setCurtain?.(false, false, false);
+      chapterPack?.setActive?.(false);
+    } catch (_) {}
+    const url = new URL(location.href);
+    url.searchParams.delete('chapter');
+    history.replaceState(null, '', url);
+  }
   if (name === 'home' && state.view === 'project') { const url = new URL(location.href); url.searchParams.delete('chapter'); history.replaceState(null, '', url); }
   // The chapter stays mounted while its real platform module is in the scroll.
-  if (chapterPack && chapterPack.getState().activeTool) {
+  if (!leaveProject && chapterPack && chapterPack.getState().activeTool) {
     if (name === 'home') { chapterPack.closeTool(); return; }
     if (chapterModuleRenderers[name]) { chapterPack.openTool(name); return; }
     chapterPack.closeTool({ focus: false });
   }
-  if (chapterPack && state.view === 'project' && chapterModuleRenderers[name]) {
+  if (!leaveProject && chapterPack && state.view === 'project' && chapterModuleRenderers[name]) {
     chapterPack.openTool(name);
     return;
   }
@@ -5826,6 +5837,23 @@ new MutationObserver(syncChapterPack).observe(document.getElementById('projSubta
   childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'disabled']
 });
 
+window.DaoanOpenSelfEval = function (chapterId, submissionId) {
+  const chNum = Number(chapterId);
+  const validCh = [1, 2, 3, 4, 5, 6].includes(chNum) ? chNum : (state.activeChapterId || 1);
+  window.DaoanAssessmentUI?.openSelfEvalTarget?.(validCh, submissionId || '');
+  state.xiuyangTab = 'eval';
+  state.evalChapterId = validCh;
+  openView('xiuyang', { leaveProject: true });
+};
+
+window.addEventListener('message', event => {
+  if (event.origin !== window.location.origin) return;
+  const data = event.data;
+  if (data && data.type === 'daoan:openSelfEval') {
+    window.DaoanOpenSelfEval(data.chapterId, data.submissionId);
+  }
+});
+
 window.DaoanMonkeyAgent?.subscribe((_snap, evt) => {
   if ((evt === 'message' || evt === 'clear' || evt === 'lock' || evt === 'blocked' || evt === 'status') && isPlatformModuleVisible('faqi')) {
     renderFaqi();
@@ -5861,6 +5889,7 @@ if (window.__DAOAN_AUTH__) {
           state.draftUnsynced = true;
         }
         await DaoanSubmissions.hydrateFromServer(true);
+        try { await DaoanAssessmentStore?.syncServerRecords?.(); } catch (_) {}
       } catch (_) {}
     }
     window.DaoanCh1.syncProgress();

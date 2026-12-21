@@ -1031,6 +1031,10 @@
     const qs = getGateQuestions();
     const owner = host.owner();
     const sub = s.submission || {};
+    const selfSt = (typeof parent !== 'undefined' && parent?.DaoanAssessmentUI?.getSelfEvalStatus)
+      ? parent.DaoanAssessmentUI.getSelfEvalStatus(3)
+      : { submitted: false, submissionId: sub.id || '' };
+    const selfDone = !!selfSt.submitted;
 
     return `<section class="review-stage" aria-label="终 · 回顾长卷">
       <article class="review-scroll">
@@ -1047,11 +1051,22 @@
           <div class="review-seal-stamp" aria-label="已呈卷封存">已呈卷<br>封存</div>
         </header>
 
+        <aside class="daoan-self-eval-reminder is-paper ${selfDone ? 'is-done' : 'is-pending'}" data-self-eval-chapter="3" role="region" aria-label="卷三自评提醒">
+          <div class="dser-copy">
+            <span class="dser-tag">${selfDone ? '自评已锁定' : '15% 自评待完成'}</span>
+            <strong>${selfDone ? '本卷 15% 自评已完成并锁定' : '本卷已呈卷！还差一步：请完成本卷自评（占总评 15%）'}</strong>
+            <p>${selfDone ? '你的本卷自评已归档锁定，可随时查看四方总评与四维数字画像更新。' : '四方评价由 AI 40% · 教师 30% · 行业 15% · 自评 15% 构成；自评可随时完成，不阻塞前往卷四。'}</p>
+          </div>
+          <div class="dser-ops">
+            <button type="button" class="dser-btn ${selfDone ? 'is-secondary' : 'is-primary'}" data-action="openSelfEval">${selfDone ? '查看四方评价与画像 →' : '立即前往完成本卷自评 →'}</button>
+          </div>
+        </aside>
+
         <!-- 四方评价口径条 -->
         <div class="eval-strip" aria-label="四方评价状态">
           <div class="eval-cell is-locked">
             <span>自评（15%）</span>
-            <strong>反思已封存 · 量表自评另填</strong>
+            <strong>${selfDone ? '已完成并锁定' : '待完成 15% 量表自评'}</strong>
           </div>
           <div class="eval-cell">
             <span>教师30% · 行业15%</span>
@@ -1577,6 +1592,17 @@
         window.scrollTo({ top: 0, behavior: 'instant' });
         toast('已云端落印呈卷！反思已封存，正式 15% 量表自评请至修养页提交，卷四「把脉通衢」已即时解锁。');
       })();
+      return;
+    }
+
+    if (action === 'openSelfEval') {
+      sound('playConfirm');
+      const subId = s.submission?.id || parent?.DaoanAssessmentUI?.getSelfEvalStatus?.(3)?.submissionId || '';
+      try {
+        window.parent.postMessage({ type: 'daoan:openSelfEval', chapterId: 3, submissionId: subId }, window.location.origin);
+      } catch (_) {
+        parent?.DaoanOpenSelfEval?.(3, subId);
+      }
       return;
     }
 
