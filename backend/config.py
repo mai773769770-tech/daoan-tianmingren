@@ -1,0 +1,137 @@
+"""Application configuration for Daoan Tianmingren backend."""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Dict, List
+
+ROOT_DIR = Path(__file__).resolve().parents[1]
+BACKEND_DIR = Path(__file__).resolve().parent
+
+
+def _parse_env_file(path: Path) -> Dict[str, str]:
+    values: Dict[str, str] = {}
+    if not path.is_file():
+        return values
+    try:
+        for raw_line in path.read_text(encoding="utf-8").splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#"):
+                continue
+            if line.startswith("export "):
+                line = line[len("export "):].strip()
+            if "=" not in line:
+                continue
+            key, val = line.split("=", 1)
+            key = key.strip()
+            val = val.strip()
+            if len(val) >= 2 and val[0] == val[-1] and val[0] in ("'", '"'):
+                val = val[1:-1].strip()
+            if key:
+                values[key] = val
+    except OSError:
+        pass
+    return values
+
+
+def _env_lookup(key: str, default: str = "") -> str:
+    val = os.environ.get(key)
+    if val is not None and val.strip():
+        return val.strip()
+    for candidate in (
+        ROOT_DIR / ".env.local",
+        ROOT_DIR / ".env",
+        Path("/etc/daoan-api.env"),
+        Path("/etc/daoan-ai.env"),
+    ):
+        parsed = _parse_env_file(candidate)
+        if parsed.get(key):
+            return parsed[key]
+    return default
+
+
+def load_env_deepseek_key() -> str:
+    """Fallback DeepSeek API key from .env.local, /etc/daoan-ai.env, /etc/daoan-api.env, or process env."""
+    for candidate in (
+        ROOT_DIR / ".env.local",
+        Path("/etc/daoan-ai.env"),
+        Path("/etc/daoan-api.env"),
+    ):
+        parsed = _parse_env_file(candidate)
+        if parsed.get("DEEPSEEK_API_KEY"):
+            return parsed["DEEPSEEK_API_KEY"]
+    return os.environ.get("DEEPSEEK_API_KEY", "").strip()
+
+
+@dataclass(frozen=True)
+class Settings:
+    database_url: str
+    app_secret_key: str
+    upload_dir: Path
+    storage_backend: str
+    max_upload_bytes: int
+    cookie_name: str
+    cookie_secure: str  # "auto" | "true" | "false"
+    cookie_samesite: str
+    session_ttl_seconds: int
+    api_prefixes: List[str]
+    serve_static: bool
+    auto_seed: bool
+    deepseek_default_base_url: str
+    deepseek_default_chat_model: str
+    deepseek_default_eval_model: str
+    oss_endpoint: str
+    oss_bucket: str
+    oss_prefix: str
+
+
+def get_settings() -> Settings:
+    default_db = f"sqlite:///{(BACKEND_DIR / 'data' / 'daoan.db').as_posix()}"
+    db_url = _env_lookup("DATABASE_URL", default_db)
+    # Normalize postgres:// to postgresql+psycopg:// for SQLAlchemy 2.x
+    if db_url.startswith("postgres://"):
+        db_url = "postgresql+psycopg://" + db_url[len("postgres://"):]
+    elif db_url.startswith("postgresql://") and "+psycopg" not in db_url:
+        db_url = "postgresql+psycopg://" + db_url[len("postgresql://"):]
+
+    secret = _env_lookup("APP_SECRET_KEY", "daoan-dev-secret-change-in-production-2026")
+    upload_dir = Path(_env_lookup("UPLOAD_DIR", str(BACKEND_DIR / "data" / "uploads")))
+    storage_backend = _env_lookup("STORAGE_BACKEND", "local").lower()
+    max_upload_mb = int(_env_lookup("MAX_UPLOAD_MB", "50") or "50")
+    cookie_secure = _env_lookup("COOKIE_SECURE", "auto").lower()
+    if cookie_secure not in ("auto", "true", "false"):
+        cookie_secure = "auto"
+
+    raw_prefixes = _env_lookup("API_PREFIXES", "/api,/daoan/api")
+    prefixes: List[str] = []
+    for p in raw_prefixes.split(","):
+        cleaned = "/" + p.strip().strip("/")
+        if cleaned != "/" and cleaned not in prefixes:
+            prefixes.append(cleaned)
+    if not prefixes:
+        prefixes = ["/api", "/daoan/api"]
+
+    serve_static = _env_lookup("SERVE_STATIC", "true").lower() not in ("0", "false", "no")
+    auto_seed = _env_lookup("AUTO_SEED", "true").lower() not in ("0", "false", "no")
+
+    return Settings(
+        database_url=db_url,
+        app_secret_key=secret,
+        upload_dir=upload_dir,
+        storage_backend=storage_backend,
+        max_upload_bytes=max_upload_mb * 1024 * 1024,
+        cookie_name=_env_lookup("SESSION_COOKIE_NAME", "daoan_session"),
+        cookie_secure=cookie_secure,
+        cookie_samesite=_env_lookup("COOKIE_SAMESITE", "lax").lower(),
+        session_ttl_seconds=int(_env_lookup("SESSION_TTL_SECONDS", str(7 * 24 * 3600))),
+        api_prefixes=prefixes,
+        serve_static=serve_static,
+        auto_seed=auto_seed,
+        deepseek_default_base_url=_env_lookup("DEEPSEEK_BASE_URL", "https://api.deepseek.com").rstrip("/"),
+        deepseek_default_chat_model=_env_lookup("DEEPSEEK_CHAT_MODEL", "deepseek-chat"),
+        deepseek_default_eval_model=_env_lookup("DEEPSEEK_EVAL_MODEL", "deepseek-chat"),
+        oss_endpoint=_env_lookup("ALIYUN_OSS_ENDPOINT", ""),
+        oss_bucket=_env_lookup("ALIYUN_OSS_BUCKET", ""),
+        oss_prefix=_env_lookup("ALIYUN_OSS_PREFIX", "daoan-uploads/"),
+    )

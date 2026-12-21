@@ -50,8 +50,10 @@
       if (old.submission && JSON.stringify(saved.submission) !== JSON.stringify(old.submission)) return false;
       if (old.initialSeal && JSON.stringify(saved.initialSeal) !== JSON.stringify(old.initialSeal)) return false;
       saved.owner ??= {account:auth()?.studentSession?.account,classId:auth()?.studentSession?.classId||'c1'};
-    const raw = JSON.stringify(saved); localStore.setItem(key(), raw); lastStored = raw;
-      syncProgress(saved); notify(); return true;
+      const raw = JSON.stringify(saved); localStore.setItem(key(), raw); lastStored = raw;
+      syncProgress(saved); notify();
+      if (!isDemo()) g.DaoanSubmissions?.syncLegacyChapter?.(5, saved);
+      return true;
     } catch (_) { return false; }
   }
   function isLocked(s = read()) {

@@ -1,0 +1,412 @@
+"""Four-actor assessment endpoints & server-computed portrait/overview endpoints.
+
+Strict RBAC (no class filtering):
+- self seat: ONLY student owner; once status='submitted', permanently locked
+- teacher seat: ONLY teacher role; preserves history on revision; never overwrites other seats
+- industry seat: ONLY industry role; preserves history on revision; never overwrites other seats
+- ai seat: written exclusively via /api/ai/evaluate
+"""
+from __future__ import annotations
+
+from typing import Any, Dict, List, Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session, joinedload
+
+from backend.assessment_engine import (
+    ROLES,
+    chapter_result,
+    compute_profile,
+    load_rubric_schema,
+    round1,
+    validate_review,
+)
+from backend.deps import get_current_user, get_db, require_roles
+from backend.models import Assessment, Submission, User, utcnow
+
+router = APIRouter(tags=["assessments"])
+
+
+class SeatReviewPayload(BaseModel):
+    version: Optional[str] = None
+    status: str = Field("draft", pattern="^(draft|submitted)$")
+    items: Dict[str, Any] = Field(default_factory=dict)
+    reflection: str = Field("", max_length=10000)
+
+
+def _seat_to_review_dict(row: Assessment) -> Dict[str, Any]:
+    return {
+        "version": row.rubric_version,
+        "status": row.status,
+        "items": row.items or {},
+        "reflection": row.reflection or "",
+        "account": row.evaluator_account or ("deepseek" if row.seat == "ai" else ""),
+        "evaluatorName": row.evaluator_name or ("DeepSeek" if row.seat == "ai" else ""),
+        "model": row.ai_model,
+        "supplement": row.supplement_text or "",
+        "at": (row.submitted_at or row.updated_at or row.created_at).isoformat()
+        if (row.submitted_at or row.updated_at or row.created_at)
+        else None,
+    }
+
+
+def build_submission_assessment_record(
+    sub: Submission,
+    seat_rows: List[Assessment],
+    rubric_version: Optional[str] = None,
+) -> Dict[str, Any]:
+    schema = load_rubric_schema()
+    ver = rubric_version or schema["version"]
+    reviews: Dict[str, Any] = {}
+    history: List[Dict[str, Any]] = []
+    for row in seat_rows:
+        if row.rubric_version != ver:
+            continue
+        reviews[row.seat] = _seat_to_review_dict(row)
+        for h in (row.history or []):
+            history.append({"role": row.seat, **h})
+    history.sort(key=lambda x: str(x.get("at") or ""), reverse=True)
+
+    rec = {
+        "submissionId": sub.id,
+        "submissionVersion": sub.version,
+        "studentAccount": sub.user.account if sub.user else "",
+        "studentId": f"stu_{sub.user.account}" if sub.user else "",
+        "studentName": sub.user.name if sub.user else "",
+        "chapterId": sub.chapter_id,
+        "chapterTitle": sub.chapter_title,
+        "submittedAt": sub.submitted_at.isoformat() if sub.submitted_at else None,
+        "version": ver,
+        "reviews": reviews,
+        "history": history,
+    }
+    rec["computed"] = chapter_result(sub.chapter_id, rec)
+    return rec
+
+
+def _compute_student_profile_from_db(db: Session, student: User) -> Dict[str, Any]:
+    schema = load_rubric_schema()
+    subs = db.scalars(
+        select(Submission)
+        .options(joinedload(Submission.user))
+        .where(Submission.user_id == student.id)
+        .order_by(Submission.submitted_at.desc())
+    ).unique().all()
+
+    latest_by_chapter: Dict[int, Submission] = {}
+    for s in subs:
+        if s.chapter_id not in latest_by_chapter:
+            latest_by_chapter[s.chapter_id] = s
+
+    sub_ids = [s.id for s in latest_by_chapter.values()]
+    assess_by_sub: Dict[str, List[Assessment]] = {}
+    if sub_ids:
+        assess_rows = db.scalars(
+            select(Assessment).where(
+                Assessment.submission_id.in_(sub_ids),
+                Assessment.rubric_version == schema["version"],
+            )
+        ).all()
+        for a in assess_rows:
+            assess_by_sub.setdefault(a.submission_id, []).append(a)
+
+    records = [
+        build_submission_assessment_record(s, assess_by_sub.get(s.id, []), schema["version"])
+        for s in latest_by_chapter.values()
+    ]
+    prof = compute_profile(records)
+    return {
+        "student": {
+            "account": student.account,
+            "studentId": f"stu_{student.account}",
+            "name": student.name,
+        },
+        "submittedChapters": sorted(latest_by_chapter.keys()),
+        "profile": prof,
+        "records": records,
+    }
+
+
+@router.get("/assessments/rubric")
+def get_rubric():
+    return {"ok": True, "rubric": load_rubric_schema()}
+
+
+@router.get("/assessments")
+def list_assessments(
+    student_account: Optional[str] = Query(None),
+    chapter_id: Optional[int] = Query(None, ge=1, le=6),
+    submission_id: Optional[str] = Query(None),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    stmt = (
+        select(Submission)
+        .options(joinedload(Submission.user))
+        .order_by(Submission.submitted_at.desc())
+    )
+    if user.role == "student":
+        stmt = stmt.where(Submission.user_id == user.id)
+    elif student_account:
+        clean = student_account.strip()
+        if clean.lower().startswith("stu_"):
+            clean = clean[4:]
+        target = db.scalar(select(User).where(User.account == clean, User.role == "student"))
+        if not target:
+            return {"ok": True, "records": []}
+        stmt = stmt.where(Submission.user_id == target.id)
+
+    if chapter_id is not None:
+        stmt = stmt.where(Submission.chapter_id == chapter_id)
+    if submission_id:
+        stmt = stmt.where(Submission.id == submission_id)
+
+    subs = db.scalars(stmt).unique().all()
+    if not subs:
+        return {"ok": True, "records": []}
+
+    sub_ids = [s.id for s in subs]
+    schema = load_rubric_schema()
+    assess_rows = db.scalars(
+        select(Assessment).where(
+            Assessment.submission_id.in_(sub_ids),
+            Assessment.rubric_version == schema["version"],
+        )
+    ).all()
+    by_sub: Dict[str, List[Assessment]] = {}
+    for row in assess_rows:
+        by_sub.setdefault(row.submission_id, []).append(row)
+
+    records = [build_submission_assessment_record(s, by_sub.get(s.id, []), schema["version"]) for s in subs]
+    return {"ok": True, "records": records}
+
+
+@router.put("/assessments/{submission_id}/seat/{seat}")
+def save_assessment_seat(
+    submission_id: str,
+    seat: str,
+    body: SeatReviewPayload,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if seat not in ("self", "teacher", "industry"):
+        raise HTTPException(
+            status_code=403,
+            detail={"ok": False, "error": "INVALID_SEAT", "message": "该评价席位不可手动写入（AI 席位仅由循证评价接口写入）。"},
+        )
+
+    sub = db.scalar(
+        select(Submission).options(joinedload(Submission.user)).where(Submission.id == submission_id)
+    )
+    if not sub:
+        raise HTTPException(status_code=404, detail={"ok": False, "error": "NOT_FOUND", "message": "呈卷记录不存在。"})
+
+    # Strict seat isolation RBAC
+    if seat == "self":
+        if user.role != "student" or sub.user_id != user.id:
+            raise HTTPException(
+                status_code=403,
+                detail={"ok": False, "error": "FORBIDDEN", "message": "仅学生本人可提交自评席位。"},
+            )
+    elif seat == "teacher":
+        if user.role != "teacher":
+            raise HTTPException(
+                status_code=403,
+                detail={"ok": False, "error": "FORBIDDEN", "message": "仅校内任课教师可提交或修订教师评价席位。"},
+            )
+    elif seat == "industry":
+        if user.role != "industry":
+            raise HTTPException(
+                status_code=403,
+                detail={"ok": False, "error": "FORBIDDEN", "message": "仅行业导师可提交或修订行业评价席位。"},
+            )
+
+    schema = load_rubric_schema()
+    rubric_ver = body.version or schema["version"]
+    review_obj = {
+        "version": rubric_ver,
+        "status": body.status,
+        "items": body.items,
+        "reflection": body.reflection,
+    }
+    try:
+        validate_review(sub.chapter_id, seat, review_obj)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail={"ok": False, "error": "INVALID_REVIEW", "message": str(exc)},
+        )
+
+    existing = db.scalar(
+        select(Assessment).where(
+            Assessment.user_id == sub.user_id,
+            Assessment.chapter_id == sub.chapter_id,
+            Assessment.submission_id == sub.id,
+            Assessment.rubric_version == rubric_ver,
+            Assessment.seat == seat,
+        )
+    )
+
+    now = utcnow()
+    if existing:
+        if seat == "self" and existing.status == "submitted":
+            raise HTTPException(
+                status_code=409,
+                detail={"ok": False, "error": "SELF_LOCKED", "message": "自评已正式提交并锁定，不可修改。"},
+            )
+        prev_snapshot = _seat_to_review_dict(existing)
+        hist = list(existing.history or [])
+        hist.append(prev_snapshot)
+        existing.history = hist
+        existing.status = body.status
+        existing.items = body.items
+        existing.reflection = body.reflection
+        existing.evaluator_user_id = user.id
+        existing.evaluator_account = user.account
+        existing.evaluator_name = user.name
+        existing.updated_at = now
+        if body.status == "submitted":
+            existing.submitted_at = now
+    else:
+        existing = Assessment(
+            user_id=sub.user_id,
+            chapter_id=sub.chapter_id,
+            submission_id=sub.id,
+            submission_version=sub.version,
+            rubric_version=rubric_ver,
+            seat=seat,
+            status=body.status,
+            items=body.items,
+            reflection=body.reflection,
+            evaluator_user_id=user.id,
+            evaluator_account=user.account,
+            evaluator_name=user.name,
+            history=[],
+            submitted_at=now if body.status == "submitted" else None,
+        )
+        db.add(existing)
+
+    db.commit()
+
+    all_seats = db.scalars(
+        select(Assessment).where(
+            Assessment.submission_id == sub.id,
+            Assessment.rubric_version == rubric_ver,
+        )
+    ).all()
+    record = build_submission_assessment_record(sub, all_seats, rubric_ver)
+    return {"ok": True, "record": record}
+
+
+@router.get("/portraits/me")
+def get_my_portrait(
+    user: User = Depends(require_roles("student")),
+    db: Session = Depends(get_db),
+):
+    data = _compute_student_profile_from_db(db, user)
+    return {"ok": True, **data}
+
+
+@router.get("/portraits/students/{student_account}")
+def get_student_portrait(
+    student_account: str,
+    _staff: User = Depends(require_roles("teacher", "industry")),
+    db: Session = Depends(get_db),
+):
+    clean = student_account.strip()
+    if clean.lower().startswith("stu_"):
+        clean = clean[4:]
+    student = db.scalar(select(User).where(User.account == clean, User.role == "student"))
+    if not student:
+        raise HTTPException(status_code=404, detail={"ok": False, "error": "NOT_FOUND", "message": "未找到该学生。"})
+    data = _compute_student_profile_from_db(db, student)
+    return {"ok": True, **data}
+
+
+@router.get("/portraits/overview")
+def get_course_overview(
+    _staff: User = Depends(require_roles("teacher", "industry")),
+    db: Session = Depends(get_db),
+):
+    """Aggregate overview across ALL students (strictly NO class filtering)."""
+    schema = load_rubric_schema()
+    students = list(
+        db.scalars(select(User).where(User.role == "student").order_by(User.account.asc())).all()
+    )
+    student_summaries = []
+    chapter_submission_counts = {int(c["id"]): 0 for c in schema["chapters"]}
+    chapter_evaluated_counts = {int(c["id"]): 0 for c in schema["chapters"]}
+    dim_values: Dict[str, List[float]] = {d["id"]: [] for d in schema["dimensions"]}
+    course_scores: List[float] = []
+    pending_submissions = 0
+
+    for stu in students:
+        data = _compute_student_profile_from_db(db, stu)
+        prof = data["profile"]
+        for ch_id in data["submittedChapters"]:
+            chapter_submission_counts[ch_id] = chapter_submission_counts.get(ch_id, 0) + 1
+        for ch in prof["chapters"]:
+            if ch["total"] is not None:
+                chapter_evaluated_counts[ch["id"]] = chapter_evaluated_counts.get(ch["id"], 0) + 1
+            elif ch["id"] in data["submittedChapters"]:
+                pending_submissions += 1
+        for d in prof["dimensions"]:
+            if d["value"] is not None:
+                dim_values[d["id"]].append(d["value"])
+        if prof["course"] is not None:
+            course_scores.append(prof["course"])
+
+        student_summaries.append(
+            {
+                "account": stu.account,
+                "studentId": f"stu_{stu.account}",
+                "name": stu.name,
+                "submittedChapters": data["submittedChapters"],
+                "submittedCount": len(data["submittedChapters"]),
+                "evaluatedChapters": sum(1 for c in prof["chapters"] if c["total"] is not None),
+                "courseDisplay": prof["courseDisplay"],
+                "courseLevel": prof["courseLevel"],
+                "indexDisplay": prof["indexDisplay"],
+                "profile": prof,
+            }
+        )
+
+    course_dimensions = []
+    for d in schema["dimensions"]:
+        vals = dim_values[d["id"]]
+        avg = (sum(vals) / len(vals)) if vals else None
+        course_dimensions.append(
+            {
+                "id": d["id"],
+                "label": d["label"],
+                "weight": d["weight"],
+                "average": avg,
+                "display": round1(avg),
+                "validSamples": len(vals),
+                "totalStudents": len(students),
+            }
+        )
+
+    course_avg = (sum(course_scores) / len(course_scores)) if course_scores else None
+    return {
+        "ok": True,
+        "version": schema["version"],
+        "totalStudents": len(students),
+        "pendingSubmissions": pending_submissions,
+        "courseAverage": round1(course_avg),
+        "courseEvaluatedSamples": len(course_scores),
+        "chapterStats": [
+            {
+                "id": c["id"],
+                "title": c["title"],
+                "weight": c["weight"],
+                "submittedCount": chapter_submission_counts[c["id"]],
+                "evaluatedCount": chapter_evaluated_counts[c["id"]],
+            }
+            for c in schema["chapters"]
+        ],
+        "dimensions": course_dimensions,
+        "students": student_summaries,
+    }

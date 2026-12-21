@@ -10,7 +10,7 @@
   try {
     var raw = localStorage.getItem('daoan_teacher_session');
     var parsed = raw ? JSON.parse(raw) : null;
-    if (parsed && parsed.account && parsed.name && ['teacher', 'mentor'].indexOf(parsed.role) !== -1) {
+    if (parsed && parsed.account && parsed.name && ['teacher', 'mentor', 'industry'].indexOf(parsed.role) !== -1) {
       window.__DAOAN_TEACHER_SESSION__ = parsed;
       return;
     }
@@ -1491,7 +1491,16 @@ table .btn-primary {
 .submission-process p { white-space:pre-wrap; overflow-wrap:anywhere; margin:8px 0; color:var(--ink-2); }
 .submission-process h4 { margin:22px 0 10px; color:var(--celadon); }
 #submissionAudio audio { width:100%; margin-top:20px; }
-@media(max-width:1050px){.volumes {grid-template-columns:repeat(3,1fr)}.dim-grid{grid-template-columns:1fr}}
+.form-grid-2 { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; margin-bottom:16px; }
+.form-field { display:flex; flex-direction:column; gap:6px; margin-bottom:14px; }
+.form-field label { font-size:13px; color:var(--ink); font-weight:500; }
+.form-hint { font-size:12px; color:var(--muted); line-height:1.6; }
+.toggle-row { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:14px 16px; background:var(--paper-bg); border:1px solid var(--line); margin-bottom:18px; }
+.toggle-row input[type="checkbox"] { width:18px; height:18px; accent-color:var(--celadon); cursor:pointer; }
+.status-banner { padding:11px 14px; margin-top:14px; font-size:13px; line-height:1.65; border-left:2.5px solid var(--celadon); background:var(--celadon-soft); color:var(--ink); }
+.status-banner.error { border-left-color:var(--cinnabar); background:var(--cinnabar-soft); color:#8f261b; }
+.masked-chip { display:inline-block; padding:2px 8px; background:var(--paper-bg); border:1px solid var(--line-strong); font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12.5px; color:var(--celadon); }
+@media(max-width:1050px){.volumes {grid-template-columns:repeat(3,1fr)}.dim-grid,.form-grid-2{grid-template-columns:1fr}}
 </style>
 <link rel="stylesheet" href="assessment.css?v=0a5fe638abcd" />
 </head>
@@ -1511,14 +1520,18 @@ table .btn-primary {
       <nav class="side-nav" aria-label="教师工作台">
         <div class="nav-group-title">教学工作</div>
         <button class="nav-btn" data-sec="classes" onclick="openSec('classes')"><span>教学总览</span></button>
-        <button class="nav-btn" data-sec="eval" onclick="openSec('eval')"><span>待评与评分</span><span class="nav-badge tabular"></span></button>
+        <button class="nav-btn" data-sec="eval" onclick="openSec('eval')"><span>待评与评分</span><span class="nav-badge tabular" hidden></span></button>
         <button class="nav-btn" data-sec="submissions" onclick="openSec('submissions')"><span>学生成果</span></button>
         <button class="nav-btn" data-sec="analytics" onclick="openSec('analytics')"><span>学生个人画像</span></button>
+
+        <div class="nav-group-title teacher-only-nav" id="adminNavGroup">系统管理</div>
+        <button class="nav-btn teacher-only-nav" data-sec="students" onclick="openSec('students')"><span>学生账号管理</span></button>
+        <button class="nav-btn teacher-only-nav" data-sec="ai-settings" onclick="openSec('ai-settings')"><span>DeepSeek 配置</span></button>
       </nav>
     </div>
 
     <div class="side-foot">
-      <div>仅评阅本人席位</div>
+      <div id="sideRoleNote">仅评阅本人席位</div>
       <a href="student.html?preview=teacher">预览学生视角 ↗</a>
       <button type="button" class="side-logout-btn" onclick="logoutTeacher()">退出登录</button>
     </div>
@@ -1527,91 +1540,145 @@ table .btn-primary {
 
   <div class="workspace">
     <header class="topbar">
+      <div class="ctx-left">
+        <span class="muted" id="topUserCaption">全课程统一视角 · 无班级权限隔离</span>
+      </div>
       <div class="ctx-right">
         <span class="role-pill active" id="roleName">任课教师</span>
       </div>
     </header>
 
     <main class="content">
-
-      <section id="sec-analytics" class="section"></section>
-
-
+      <section id="sec-classes" class="section active"></section>
       <section id="sec-eval" class="section"></section>
       <section id="sec-submissions" class="section"></section>
-
-
-      <section id="sec-classes" class="section active"></section>
+      <section id="sec-analytics" class="section"></section>
+      <section id="sec-students" class="section"></section>
+      <section id="sec-ai-settings" class="section"></section>
     </main>
   </div>
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+<script src="api-client.js?v=20261221-fs1"></script>
 <script src="data.js?v=1181d2110bf2"></script>
-<script src="submission-store.js?v=938b45599096"></script>
+<script src="submission-store.js?v=20261221-fs1"></script>
 <script src="assessment-data.js?v=20261221-rubric-v3"></script>
 <script src="assessment-core.js?v=bb2870ef7d7b"></script>
-<script src="assessment-store.js?v=4b3d3a3b44f0"></script>
-<script src="assessment-ui.js?v=20261221-seat-picker-v2"></script>
+<script src="assessment-store.js?v=20261221-fs1"></script>
+<script src="assessment-ui.js?v=20261221-fs1"></script>
 <script src="qualification-data.js?v=08354ab8a853"></script>
 <script src="qualification.js?v=6155a8f5e11f"></script>
 <script src="ch4-requirements.js?v=62fa937ffb1a"></script>
-<script src="teacher-submissions.js?v=ccf5179ba55e"></script>
+<script src="teacher-submissions.js?v=20261221-fs1"></script>
 <script>
-const D = window.DAOAN_DATA,
-  T = D.teacher;
+const D = window.DAOAN_DATA;
+let teacherSession = window.__DAOAN_TEACHER_SESSION__ || null;
+const sessionRoleToInternal = { teacher: 'teacher', mentor: 'dual', industry: 'dual' };
 
-// 仅提取本页需要的安全共享字段。教学演示状态保存在本地会话，不写回共享数据。
-const teacherSession = window.__DAOAN_TEACHER_SESSION__ || null;
-const sessionRoleToInternal = { teacher: 'teacher', mentor: 'dual' };
-function logoutTeacher() {
+function notify(msg) {
+  const box = document.getElementById('toast');
+  if (!box) return;
+  box.textContent = msg;
+  box.classList.add('show');
+  clearTimeout(window._teacherToastTimer);
+  window._teacherToastTimer = setTimeout(() => box.classList.remove('show'), 3600);
+}
+window.notify = notify;
+
+async function logoutTeacher() {
+  try { await window.DaoanApi.post('/auth/logout', {}, { portal: 'teacher' }); } catch (_) {}
+  window.DaoanApi.clearSession('teacher');
   try { localStorage.removeItem('daoan_teacher_session'); } catch (_) {}
   window.location.replace('teacher-login.html');
 }
+
 const state = {
   sec: 'classes',
   role: 'teacher',
-  classId: 'c1',
+  roster: [],
+  overview: null,
+  aiConfig: null,
+  aiTestResult: null,
+  importResult: null,
+  loadingData: true
 };
 
 const chapters = D.chapters.map((item, i) => ({ ...item, id: i + 1 }));
-const rosters = {
-  c1: Array.from({ length: D.course.studentCount }, (_, i) => {
-    const student = T.students[i];
-    return {
-      name: student?.name ?? `演示学员 ${String(i + 1).padStart(2, '0')}`,
-      no: student?.no ?? `20230805${String(i + 1).padStart(2, '0')}`,
-      done: student ? parseInt(student.progress, 10) : (i < 8 ? 5 : i < 17 ? 4 : i < 32 ? 3 : 2)
-    };
-  })
-};
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const currentRoster = () => rosters[state.classId];
+const isCampusTeacher = () => state.role === 'teacher';
+const currentRoster = () => state.roster;
 const head = (sub, actions = '') => `<div class="sec-head"><div>
-  <h2>${document.querySelector('.nav-btn.active span').textContent}</h2>${sub ? `<div class="sec-sub">${sub}</div>` : ''}</div>${actions}</div>`;
+  <h2>${esc(document.querySelector('.nav-btn.active span')?.textContent || '道安书院工作台')}</h2>${sub ? `<div class="sec-sub">${sub}</div>` : ''}</div>${actions}</div>`;
 const card = (title, body, extra = '') => `<div class="card"><div class="card-title"><span>${title}</span>${extra}</div>${body}</div>`;
 const button = (label, fn, primary = false, disabled = false) => `<button type="button" class="btn-${primary ? 'primary' : 'outline'}" onclick="${fn}" ${disabled ? 'disabled' : ''}>${label}</button>`;
-const pendingCount = () => DaoanAssessmentStore.all().filter(r=>r.classId===state.classId&&r.courseId===D.course.id&&DaoanAssessmentCore.chapterResult(r.chapterId,r).total==null).length;
+const pendingCount = () => state.overview ? Number(state.overview.pendingSubmissions || 0) : 0;
 
 function setRole(role, opts) {
-  if (!['teacher','dual'].includes(role)) return;
+  if (!['teacher', 'dual'].includes(role)) return;
   state.role = role;
-  document.getElementById('roleName').textContent=role==='dual'?'行业导师':'任课教师';
-  document.querySelector('.side-foot>div').textContent = role==='dual'?'行业导师独立评分':'教师独立评分';
+  const label = role === 'dual' ? '行业导师' : '任课教师';
+  document.getElementById('roleName').textContent = teacherSession ? `${teacherSession.name} · ${label}` : label;
+  document.getElementById('sideRoleNote').textContent = role === 'dual' ? '行业导师独立评阅席位' : '校内任课教师席位';
+  document.getElementById('topUserCaption').textContent = role === 'dual'
+    ? '全课程统一视角 · 行业评价席位（15%）'
+    : '全课程统一视角 · 教师评价席位（30%）与课程系统管理';
+  document.querySelectorAll('.teacher-only-nav').forEach(el => {
+    el.style.display = role === 'teacher' ? '' : 'none';
+  });
   if (!(opts && opts.skipNav)) {
     openSec(role === 'dual' ? 'eval' : 'classes');
   }
 }
+
+async function refreshServerData(silent = false) {
+  try {
+    const [stuRes, ovRes] = await Promise.all([
+      window.DaoanApi.get('/students', { portal: 'teacher' }),
+      window.DaoanApi.get('/portraits/overview', { portal: 'teacher' })
+    ]);
+    state.roster = (stuRes.students || []).map(s => ({
+      ...s,
+      no: s.account,
+      done: s.completedCount || 0
+    }));
+    state.overview = ovRes || null;
+    if (isCampusTeacher()) {
+      try {
+        const aiRes = await window.DaoanApi.get('/settings/ai', { portal: 'teacher' });
+        state.aiConfig = aiRes.settings || null;
+      } catch (_) {}
+    }
+    state.loadingData = false;
+    if (!silent) renderAll();
+  } catch (err) {
+    state.loadingData = false;
+    if (err.status === 401) {
+      window.DaoanApi.clearSession('teacher');
+      window.location.replace('teacher-login.html');
+      return;
+    }
+    notify(err.message || '服务端数据加载失败。');
+  }
+}
+
 const views = {
   classes: renderClasses,
   submissions: renderSubmissions,
-  eval: () => head('AI40% · 教师30% · 行业15% · 自评15%，六关逐项循证评价。') + '<div id="assessmentTeacherHost"></div>',
-  analytics: () => head('选择学生查看个人四维画像与评价覆盖情况。') + DaoanAssessmentUI.classHtml({classId:state.classId,roster:currentRoster(),role:state.role})
+  eval: () => head('AI 40% · 教师 30% · 行业 15% · 自评 15%，面向全部学生六关逐项循证评价。') + '<div id="assessmentTeacherHost"></div>',
+  analytics: () => head('选择任意选课学生查看服务端实时核算的四维画像与课程全体覆盖情况。') + DaoanAssessmentUI.classHtml({ roster: currentRoster(), role: state.role, overview: state.overview }),
+  students: renderStudentAdmin,
+  'ai-settings': renderAiSettings
 };
+
 function openSec(sec, studentNo) {
   if (!Object.hasOwn(views, sec)) sec = 'classes';
-  if(sec==='eval')DaoanAssessmentUI.setEvaluationStudent(studentNo||'');
+  if (!isCampusTeacher() && ['students', 'ai-settings'].includes(sec)) {
+    notify('行业导师账号无权访问学生管理或 DeepSeek 配置。');
+    sec = 'eval';
+  }
+  if (sec === 'eval') DaoanAssessmentUI.setEvaluationStudent(studentNo || '');
   state.sec = sec;
   history.replaceState(null, '', '#' + sec);
   document.querySelectorAll('.nav-btn').forEach(b => {
@@ -1625,52 +1692,337 @@ function openSec(sec, studentNo) {
     if (!active) s.replaceChildren();
   });
   renderAll();
+  if (sec === 'submissions') DaoanTeacherSubmissions.refresh();
+  if (sec === 'ai-settings' && isCampusTeacher()) loadAiSettings();
   window.scrollTo(0, 0);
 }
-window.teacherSubmissionContext = () => ({ sec: state.sec, classId: state.classId, role: state.role });
+
+window.teacherSubmissionContext = () => ({ sec: state.sec, role: state.role });
+
 function renderSubmissions() {
-  return head('接收卷二改善对策与音频讲解，以及卷四四诊处方、卷六个人听证与裁决记录。教师查看学生原始记录及已有附件。') +
-    card('个人成果匣 · 卷二 / 卷四 / 卷六', DaoanTeacherSubmissions.render());
+  return head('查看全部学生六关正式呈卷与原文件附件（不按班级隔离）。') +
+    card('全课程学生成果匣 · 卷一至卷六', DaoanTeacherSubmissions.render());
 }
+
 function renderAll() {
-  document.querySelector('.section.active').innerHTML = views[state.sec]() +
-    `<div class="section-foot"><span>道安书院 · V2.1 个人项目教研工作台</span><span>${state.sec === 'submissions' ? '成果保存在当前浏览器 · 刷新后保留' : '本地会话演示 · 刷新后恢复样例'}</span></div>`;
+  const activeEl = document.querySelector('.section.active');
+  if (!activeEl) return;
+  activeEl.innerHTML = views[state.sec]() +
+    `<div class="section-foot"><span>道安书院 · 第一阶段全栈教学工作台</span><span>服务端数据库持久存储 · 全课程统一视角</span></div>`;
   const badge = document.querySelector('.nav-badge');
   const cnt = pendingCount();
-  badge.hidden = !cnt;
-  badge.textContent = cnt + ' 待评';
+  if (badge) {
+    badge.hidden = !cnt;
+    badge.textContent = cnt + ' 待评';
+  }
   if (state.sec === 'eval') {
-    document.querySelector('.section-foot span:last-child').textContent='本地逐项评阅 · 新旧版本分别保存';
-    DaoanAssessmentUI.mountTeacher(document.getElementById('assessmentTeacherHost'),{classId:state.classId,roster:currentRoster()});
+    DaoanAssessmentUI.mountTeacher(document.getElementById('assessmentTeacherHost'), { roster: currentRoster(), role: state.role });
   }
 }
+
 function kpis(items) {
   return `<div class="kpi-row">${items.map(([label, value, note, tone = '']) => `<div class="kpi ${tone}"><div class="kpi-label">${label}</div><div class="kpi-val tabular">${value}</div><div class="kpi-note">${note}</div></div>`).join('')}</div>`;
 }
 
 function renderClasses() {
   const roster = currentRoster();
-  const counts = chapters.map((_, i) => roster.filter(s => s.done > i).length);
-  const focusIdx = 2;
-  return head('', button('查看学生个人画像', "openSec('analytics')")) + kpis([
-    ['学生人数', `${roster.length} 人`, '个人项目', 'jade'],
-    ['六关样例进度', `${counts[focusIdx]} / ${roster.length}`, `${chapters[focusIdx].vol} · ${chapters[focusIdx].title} · 演示样例`],
-    ['待评价成果', `${pendingCount()} 份`, 'AI 40% · 教师 30% · 行业 15% · 自评 15%', 'gold']
-  ]) + `<div class="grid-12">${card('六关进度演示样例', chapters.map((c, i) => `
-    <div class="chapter-row"><span class="chapter-index">${c.vol} · ${c.title}</span>
-    <div class="track"><i style="width:${roster.length ? counts[i] / roster.length * 100 : 0}%"></i></div>
-    <span class="tabular muted">${counts[i]} / ${roster.length} 人</span></div>`).join(''))}
-    ${card('快捷操作', `<p class="narrative">任课教师与行业导师按本人席位独立评价。学生个人画像展示四维结果、已评关卡和待评缺项。</p><div class="actions">${button('开始评分',"openSec('eval')",true)} ${button('查看个人画像',"openSec('analytics')")}</div>`)}</div>`;
+  const ov = state.overview;
+  const chStats = ov?.chapterStats || chapters.map(c => ({ id: c.id, title: c.title, weight: c.weight, submittedCount: 0, evaluatedCount: 0 }));
+  const totalSubs = chStats.reduce((sum, c) => sum + (c.submittedCount || 0), 0);
+  const courseAvg = ov?.courseAverage == null ? '待评' : ov.courseAverage.toFixed(1);
+  return head(
+    '汇总全部选课学生的六关呈卷进度、待评成果与课程整体四维画像（不按班级切割）。',
+    `<div class="actions" style="margin:0;">${button('刷新服务端数据', 'refreshServerData()', false)} ${button('查看学生个人画像', "openSec('analytics')")}</div>`
+  ) + kpis([
+    ['选课学生总数', `${roster.length} 人`, '全体学生统一视图', 'jade'],
+    ['累计正式呈卷', `${totalSubs} 份`, '六关跨端持久归档', ''],
+    ['待完成四方评定', `${pendingCount()} 份`, 'AI 40% · 教师 30% · 行业 15% · 自评 15%', 'gold'],
+    ['课程完整总评均分', `${courseAvg}`, ov ? `完整样本 ${ov.courseEvaluatedSamples} / ${ov.totalStudents} 人` : '读取中', '']
+  ]) + `<div class="grid-12">${card('六关实时呈卷进度', chStats.map((c, i) => `
+    <div class="chapter-row"><span class="chapter-index">卷${'一二三四五六'[i]} · ${esc(c.title)}</span>
+    <div class="track"><i style="width:${roster.length ? (c.submittedCount / roster.length * 100) : 0}%"></i></div>
+    <span class="tabular muted">${c.submittedCount} / ${roster.length} 人</span></div>`).join(''))}
+    ${card('快捷操作', `<p class="narrative">任课教师与行业导师均面向全部学生，各自在本人独立席位评分，互不覆盖。四维画像由服务端实时核算，缺项保持待评。</p>
+      <div class="actions">
+        ${button('进入待评与评分', "openSec('eval')", true)}
+        ${button('查看学生成果', "openSec('submissions')")}
+        ${isCampusTeacher() ? button('管理学生名单', "openSec('students')") : ''}
+        ${isCampusTeacher() ? button('配置 DeepSeek', "openSec('ai-settings')") : ''}
+      </div>`)}</div>`;
 }
 
-if (teacherSession) {
+/* ======== 校内教师专属：学生账号管理（单条添加 / 批量导入 / 一键重置密码） ======== */
+function renderStudentAdmin() {
+  const roster = currentRoster();
+  const imp = state.importResult;
+  return head('仅校内任课教师可见。支持单条添加、批量导入（CSV / 粘贴「学号,姓名」）与一键重置学生密码。', button('刷新名单', 'refreshServerData()')) +
+    `<div class="grid-2">
+      ${card('单条添加学生', `
+        <form onsubmit="handleAddStudent(event)">
+          <div class="form-grid-2">
+            <div class="form-field">
+              <label for="addStuAccount">学号</label>
+              <input id="addStuAccount" class="input-box tabular" placeholder="如 2026090101" required />
+            </div>
+            <div class="form-field">
+              <label for="addStuName">姓名</label>
+              <input id="addStuName" class="input-box" placeholder="学生真实姓名" required />
+            </div>
+          </div>
+          <div class="form-field">
+            <label for="addStuPwd">初始密码（留空自动生成）</label>
+            <input id="addStuPwd" class="input-box tabular" placeholder="留空默认使用学号后 6 位（不足 6 位左侧补 0）" />
+            <span class="form-hint">学生登录时须核验「学号 + 姓名 + 密码」三项一致；首次登录自动提示修改密码。</span>
+          </div>
+          <div class="actions"><button type="submit" class="btn-primary">添加学生账号</button></div>
+        </form>
+      `)}
+      ${card('批量导入学生名单', `
+        <form onsubmit="handleBulkImport(event)">
+          <div class="form-field">
+            <label for="bulkCsvInput">粘贴名单（每行：学号,姓名 或 制表符分隔）或导入 CSV 文件</label>
+            <textarea id="bulkCsvInput" class="textarea-box tabular" rows="4" placeholder="2026090201,林清禾&#10;2026090202,陈景明"></textarea>
+            <span class="form-hint">默认初始密码规则：<strong>学号后 6 位</strong>（不足 6 位在左侧补 0，如 S009 → 00S009）。重复学号自动跳过。</span>
+          </div>
+          <div class="actions">
+            <button type="submit" class="btn-primary">执行批量导入</button>
+            <label class="btn-outline" style="display:inline-flex;align-items:center;cursor:pointer;">读取 CSV 文件<input type="file" accept=".csv,.txt" style="display:none;" onchange="loadCsvIntoTextarea(this.files[0])" /></label>
+          </div>
+        </form>
+        ${imp ? `<div class="status-banner">
+          导入完成：成功新建 <strong>${imp.createdCount}</strong> 人，跳过 <strong>${imp.skippedCount}</strong> 人，格式错误 <strong>${imp.errorCount}</strong> 条。
+          ${imp.created?.length ? `<div style="margin-top:6px;">新建账号初始密码：${imp.created.map(c => `${esc(c.name)}（${esc(c.account)} / <span class="tabular">${esc(c.initialPassword)}</span>）`).join('；')}</div>` : ''}
+        </div>` : ''}
+      `)}
+    </div>` +
+    card(`全部学生名册（共 ${roster.length} 人）`, !roster.length
+      ? '<p class="note">暂无学生账号，请通过上方表单添加或批量导入。</p>'
+      : `<div class="submission-table"><table><thead><tr><th>学号</th><th>姓名</th><th>已呈卷</th><th>密码状态</th><th>操作</th></tr></thead><tbody>${roster.map(s => `
+        <tr>
+          <td class="tabular"><strong>${esc(s.account)}</strong></td>
+          <td>${esc(s.name)}</td>
+          <td class="tabular">${s.completedCount || 0} / 6 卷（${s.submissionCount || 0} 份记录）</td>
+          <td><span class="pill ${s.mustChangePassword ? 'gold' : 'jade'}">${s.mustChangePassword ? '首次待改密' : '正常'}</span></td>
+          <td>
+            <button type="button" class="btn-outline" onclick="handleResetPassword('${esc(s.account)}','${esc(s.name)}')">一键重置密码</button>
+            <button type="button" class="btn-outline" onclick="openSec('eval','${esc(s.account)}')">查看评分</button>
+          </td>
+        </tr>`).join('')}</tbody></table></div>`);
+}
+
+function loadCsvIntoTextarea(file) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const el = document.getElementById('bulkCsvInput');
+    if (el) el.value = String(reader.result || '');
+    notify(`已载入文件 ${file.name}，请点击「执行批量导入」。`);
+  };
+  reader.readAsText(file, 'utf-8');
+}
+
+async function handleAddStudent(e) {
+  e.preventDefault();
+  const account = document.getElementById('addStuAccount')?.value.trim();
+  const name = document.getElementById('addStuName')?.value.trim();
+  const password = document.getElementById('addStuPwd')?.value.trim();
+  if (!account || !name) return notify('请填写学号和姓名。');
+  try {
+    const body = { account, name };
+    if (password) body.password = password;
+    const res = await window.DaoanApi.post('/admin/students', body, { portal: 'teacher' });
+    notify(res.message || `已添加学生 ${name}`);
+    await refreshServerData();
+  } catch (err) {
+    notify(err.message || '添加学生失败。');
+  }
+}
+
+async function handleBulkImport(e) {
+  e.preventDefault();
+  const csv_text = document.getElementById('bulkCsvInput')?.value || '';
+  if (!csv_text.trim()) return notify('请先粘贴或载入学生名单。');
+  try {
+    const res = await window.DaoanApi.post('/admin/students/import', { csv_text }, { portal: 'teacher' });
+    state.importResult = res;
+    notify(`批量导入完成：新建 ${res.createdCount} 人，跳过 ${res.skippedCount} 人。`);
+    await refreshServerData();
+  } catch (err) {
+    notify(err.message || '批量导入失败。');
+  }
+}
+
+async function handleResetPassword(account, name) {
+  try {
+    const res = await window.DaoanApi.post('/admin/students/' + encodeURIComponent(account) + '/reset-password', {}, { portal: 'teacher' });
+    notify(res.message || `已重置 ${name} 的密码为 ${res.resetPassword}`);
+    await refreshServerData();
+  } catch (err) {
+    notify(err.message || '重置密码失败。');
+  }
+}
+
+/* ======== 校内教师专属：DeepSeek 配置设置页 ======== */
+async function loadAiSettings() {
+  try {
+    const res = await window.DaoanApi.get('/settings/ai', { portal: 'teacher' });
+    state.aiConfig = res.settings || null;
+    if (state.sec === 'ai-settings') renderAll();
+  } catch (err) {
+    notify(err.message || '无法读取 DeepSeek 配置。');
+  }
+}
+
+function renderAiSettings() {
+  const cfg = state.aiConfig || {
+    enabled: true,
+    baseUrl: 'https://api.deepseek.com',
+    chatModel: 'deepseek-chat',
+    evalModel: 'deepseek-chat',
+    configured: false,
+    hasDbKey: false,
+    hasEnvFallback: false,
+    keySource: 'none',
+    maskedKey: ''
+  };
+  const sourceLabel = {
+    database: '数据库加密存储（生效中）',
+    env: '服务端环境文件兜底（/etc/daoan-ai.env 或 .env.local）',
+    none: '尚未配置 API Key'
+  }[cfg.keySource] || cfg.keySource;
+  const tst = state.aiTestResult;
+
+  return head('仅校内任课教师可见可改（行业导师与学生严格 403）。API Key 在服务端加密落盘，前端仅展示脱敏打码，保存后即时热刷新。') +
+    card('DeepSeek 服务端代理与模型参数', `
+      <form id="aiSettingsForm" onsubmit="handleSaveAiSettings(event)">
+        <div class="toggle-row">
+          <div>
+            <strong>启用平台 DeepSeek 服务</strong>
+            <div class="form-hint">关闭后将暂停学生端老猴子对话与教师端 AI 循证评价调用，保留离线提示与历史记录。</div>
+          </div>
+          <label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;">
+            <input type="checkbox" id="aiEnabledInput" ${cfg.enabled ? 'checked' : ''} />
+            <span>${cfg.enabled ? '已启用' : '已暂停'}</span>
+          </label>
+        </div>
+
+        <div class="form-field">
+          <label for="aiBaseUrlInput">API Base URL</label>
+          <input id="aiBaseUrlInput" class="input-box tabular" value="${esc(cfg.baseUrl || 'https://api.deepseek.com')}" placeholder="https://api.deepseek.com" required />
+          <span class="form-hint">默认指向官方 <code>https://api.deepseek.com</code>，也可配置兼容 OpenAI Chat Completions 协议的企业网关。</span>
+        </div>
+
+        <div class="form-field">
+          <label for="aiApiKeyInput">API Key（留空保存则保留现有密钥，绝不回传明文）</label>
+          <input id="aiApiKeyInput" type="password" class="input-box tabular" autocomplete="new-password" placeholder="${cfg.maskedKey ? '已配置 ' + esc(cfg.maskedKey) + ' · 留空保持不变，输入新 Key 将加密覆盖' : '请输入 sk-... 密钥'}" />
+          <div class="form-hint" style="margin-top:4px;">
+            当前密钥状态：${cfg.maskedKey ? `<span class="masked-chip">${esc(cfg.maskedKey)}</span>` : '<span class="pill gold">未配置</span>'}
+            · 来源：<strong>${esc(sourceLabel)}</strong>
+            ${cfg.updatedAt ? ` · 最近更新：${esc(new Date(cfg.updatedAt).toLocaleString('zh-CN'))}（${esc(cfg.updatedBy || '')}）` : ''}
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-field">
+            <label for="aiChatModelInput">老猴子对话模型（chat_model）</label>
+            <input id="aiChatModelInput" class="input-box tabular" value="${esc(cfg.chatModel || 'deepseek-chat')}" placeholder="deepseek-chat" required />
+          </div>
+          <div class="form-field">
+            <label for="aiEvalModelInput">循证评价模型（eval_model）</label>
+            <input id="aiEvalModelInput" class="input-box tabular" value="${esc(cfg.evalModel || 'deepseek-chat')}" placeholder="deepseek-chat" required />
+          </div>
+        </div>
+
+        <div class="actions">
+          <button type="submit" id="saveAiBtn" class="btn-primary">保存配置并热刷新</button>
+          <button type="button" id="testAiBtn" class="btn-outline" onclick="handleTestAiSettings()">测试连通</button>
+          ${cfg.hasDbKey ? '<button type="button" class="btn-cinnabar" onclick="handleClearDbKey()">清空数据库 Key（回退环境兜底）</button>' : ''}
+        </div>
+      </form>
+      ${tst ? `<div class="status-banner ${tst.ok ? '' : 'error'}" role="status">${esc(tst.message || (tst.ok ? '连通成功' : '连通失败'))}</div>` : ''}
+    `);
+}
+
+async function handleSaveAiSettings(e) {
+  e.preventDefault();
+  const btn = document.getElementById('saveAiBtn');
+  if (btn) { btn.disabled = true; btn.textContent = '正在加密保存…'; }
+  try {
+    const payload = {
+      enabled: !!document.getElementById('aiEnabledInput')?.checked,
+      base_url: document.getElementById('aiBaseUrlInput')?.value.trim(),
+      api_key: document.getElementById('aiApiKeyInput')?.value.trim() || '',
+      chat_model: document.getElementById('aiChatModelInput')?.value.trim(),
+      eval_model: document.getElementById('aiEvalModelInput')?.value.trim()
+    };
+    const res = await window.DaoanApi.put('/settings/ai', payload, { portal: 'teacher' });
+    state.aiConfig = res.settings || state.aiConfig;
+    state.aiTestResult = null;
+    notify(res.message || 'DeepSeek 配置已保存。');
+    renderAll();
+  } catch (err) {
+    notify(err.message || '保存配置失败。');
+    if (btn) { btn.disabled = false; btn.textContent = '保存配置并热刷新'; }
+  }
+}
+
+async function handleClearDbKey() {
+  try {
+    const res = await window.DaoanApi.put('/settings/ai', { clear_api_key: true }, { portal: 'teacher' });
+    state.aiConfig = res.settings || state.aiConfig;
+    notify('已清空数据库密钥，若服务端存在环境文件将自动回退兜底。');
+    renderAll();
+  } catch (err) {
+    notify(err.message || '操作失败。');
+  }
+}
+
+async function handleTestAiSettings() {
+  const btn = document.getElementById('testAiBtn');
+  if (btn) { btn.disabled = true; btn.textContent = '正在测试连通…'; }
+  try {
+    const payload = {
+      base_url: document.getElementById('aiBaseUrlInput')?.value.trim() || undefined,
+      api_key: document.getElementById('aiApiKeyInput')?.value.trim() || undefined,
+      chat_model: document.getElementById('aiChatModelInput')?.value.trim() || undefined
+    };
+    const res = await window.DaoanApi.post('/settings/ai/test', payload, { portal: 'teacher' });
+    state.aiTestResult = res;
+    notify(res.message || (res.ok ? '连通测试通过' : '连通测试未通过'));
+    renderAll();
+  } catch (err) {
+    state.aiTestResult = { ok: false, message: err.message || '连通测试失败。' };
+    renderAll();
+  }
+}
+
+/* ======== 鉴权自检与启动 ======== */
+(async function bootTeacherPortal() {
+  try {
+    const me = await window.DaoanApi.get('/auth/me', { portal: 'teacher' });
+    if (!me || !me.authenticated || !me.user || !['teacher', 'industry'].includes(me.user.role)) {
+      window.DaoanApi.clearSession('teacher');
+      window.location.replace('teacher-login.html');
+      return;
+    }
+    teacherSession = window.DaoanApi.setSession('teacher', me.user);
+    window.__DAOAN_TEACHER_SESSION__ = teacherSession;
+  } catch (_) {
+    if (!teacherSession) {
+      window.location.replace('teacher-login.html');
+      return;
+    }
+  }
+
   window.addEventListener('hashchange', () => openSec(location.hash.slice(1)));
+  window.addEventListener('daoan:assessment', () => { refreshServerData(true); });
   const initialHash = location.hash.slice(1);
-  const sessionRole = sessionRoleToInternal[teacherSession.role] || 'teacher';
+  const sessionRole = sessionRoleToInternal[teacherSession.backendRole || teacherSession.role] || 'teacher';
   const defaultSec = (teacherSession.defaultHash || '#classes').replace(/^#/, '');
   setRole(sessionRole, { skipNav: true });
+  await refreshServerData(true);
   openSec(initialHash || defaultSec);
-}
+})();
 </script>
 </body>
 </html>

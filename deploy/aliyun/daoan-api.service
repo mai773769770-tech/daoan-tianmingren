@@ -1,0 +1,25 @@
+[Unit]
+Description=Daoan Tianmingren Phase-1 Fullstack FastAPI Service
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=daoan-api
+Group=daoan-api
+WorkingDirectory=/opt/daoan-api
+EnvironmentFile=/etc/daoan-api.env
+EnvironmentFile=-/etc/daoan-ai.env
+ExecStart=/opt/daoan-api/.venv/bin/uvicorn backend.main:app --host 127.0.0.1 --port 8898 --workers 2 --proxy-headers --forwarded-allow-ips=127.0.0.1 --timeout-keep-alive 30
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=20
+MemoryMax=450M
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/data/daoan-uploads /tmp
+
+[Install]
+WantedBy=multi-user.target

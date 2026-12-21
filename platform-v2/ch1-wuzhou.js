@@ -94,6 +94,7 @@
       localStore.setItem(key(), raw);
       lastStored = raw;
       memory = null;
+      global.DaoanSubmissions?.syncLegacyChapter?.(1, saved);
       return true;
     } catch (_) {
       memory = JSON.parse(raw);

@@ -67,6 +67,7 @@
       lastStored = raw;
       memory = null;
       syncProgress(saved);
+      global.DaoanSubmissions?.syncLegacyChapter?.(3, saved);
       return true;
     } catch (_) {
       memory = JSON.parse(raw);

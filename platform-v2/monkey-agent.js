@@ -37,8 +37,8 @@
   };
   const profile=id=>PROFILES[Number(id)]||PROFILES[1];
 
-  const API_INVOKE_URL = '/api/ai/invoke';
-  const API_STATUS_URL = '/api/ai/status';
+  const API_INVOKE_URL = () => global.DaoanApi ? global.DaoanApi.apiUrl('/ai/invoke') : '/api/ai/invoke';
+  const API_STATUS_URL = () => global.DaoanApi ? global.DaoanApi.apiUrl('/ai/status') : '/api/ai/status';
 
   // 多语种道路交通安全原件专业术语词表（纯静态离线环境降级备用）
   const TERM_DICT = [
@@ -565,7 +565,7 @@
       return { ...serviceStatus };
     }
     try {
-      const resp = await global.fetch(API_STATUS_URL, { method: 'GET', cache: 'no-store' });
+      const resp = await global.fetch(API_STATUS_URL(), { method: 'GET', cache: 'no-store', credentials: 'include', headers: global.DaoanApi ? global.DaoanApi.getAuthHeaders('student') : {} });
       if (resp.ok) {
         const data = await resp.json();
         serviceStatus = {
@@ -665,9 +665,10 @@
       let fallback = false;
 
       try {
-        const resp = await global.fetch(API_INVOKE_URL, {
+        const resp = await global.fetch(API_INVOKE_URL(), {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          headers: Object.assign({ 'Content-Type': 'application/json' }, global.DaoanApi ? global.DaoanApi.getAuthHeaders('student') : {}),
           signal: AbortSignal.timeout(55000),
           body: JSON.stringify({
             message: cleanText,

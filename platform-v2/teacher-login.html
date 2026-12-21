@@ -600,11 +600,11 @@
           <div class="seat-list">
             <div class="seat-item teacher">
               <div class="seat-name"><span class="seat-bar" aria-hidden="true"></span>任课教师</div>
-              <div class="seat-desc">查看班级学生提交，独立完成教师席评分与个人画像反馈。</div>
+              <div class="seat-desc">查看全部学生进度与成果，独立完成教师席评分、管理学生名单并配置 DeepSeek 服务。</div>
             </div>
             <div class="seat-item mentor">
               <div class="seat-name"><span class="seat-bar" aria-hidden="true"></span>行业导师</div>
-              <div class="seat-desc">查阅授权班级成果，独立完成行业导师席评分与工程反馈。</div>
+              <div class="seat-desc">查阅全部学生成果与画像，独立完成行业导师席评分与工程反馈。</div>
             </div>
           </div>
         </div>
@@ -713,34 +713,21 @@
     </div>
 
     <footer class="plaque-foot">
-      <span>班级数据按授权严格隔离 · 全程留痕可溯</span>
+      <span>全课程统一视角 · 教师与行业导师席位独立留痕</span>
         <span>AI 40% · 教师 30% · 行业导师 15% · 自评 15%</span>
     </footer>
   </div>
 </main>
 
+<script src="api-client.js?v=20261221-fs1"></script>
 <script>
 (function () {
   'use strict';
 
-  const SESSION_KEY = 'daoan_teacher_session';
   const DEMO_PASSWORD = 'shuyuan2026';
-
-  const TEACHER_ACCOUNTS = {
-    'T202601': {
-      account: 'T202601',
-      name: '陈明远',
-      role: 'teacher',
-      roleLabel: '任课教师',
-      defaultHash: '#classes'
-    },
-    'E202608': {
-      account: 'E202608',
-      name: '周正衡',
-      role: 'mentor',
-      roleLabel: '行业导师',
-      defaultHash: '#eval'
-    },
+  const DEMO_HINTS = {
+    'T202601': { account: 'T202601', name: '陈明远', roleLabel: '任课教师' },
+    'E202608': { account: 'E202608', name: '周正衡', roleLabel: '行业导师' }
   };
 
   const form = document.getElementById('teacherLoginForm');
@@ -757,18 +744,6 @@
   const continueBtn = document.getElementById('continueSessionBtn');
   const submitBtn = document.getElementById('loginSubmitBtn');
 
-  function readExistingSession() {
-    try {
-      const raw = localStorage.getItem(SESSION_KEY);
-      if (!raw) return null;
-      const parsed = JSON.parse(raw);
-      if (parsed && parsed.account && parsed.name && ['teacher', 'mentor'].includes(parsed.role)) {
-        return parsed;
-      }
-    } catch (_) {}
-    return null;
-  }
-
   function showError(msg) {
     errorEl.textContent = msg;
     errorEl.classList.add('show');
@@ -780,14 +755,19 @@
   }
 
   const params = new URLSearchParams(window.location.search);
-  const existing = readExistingSession();
-  if (existing && params.get('force') !== '1') {
-    const roleMap = { teacher: '任课教师', mentor: '行业导师' };
-    existingName.textContent = `${existing.name} · ${roleMap[existing.role] || existing.role}`;
-    existingStrip.classList.add('show');
-    continueBtn.addEventListener('click', () => {
-      window.location.href = 'teacher.html' + (existing.defaultHash || '#classes');
-    });
+  if (params.get('force') !== '1') {
+    window.DaoanApi.get('/auth/me', { portal: 'teacher' }).then((res) => {
+      if (res && res.authenticated && res.user && ['teacher', 'industry'].includes(res.user.role)) {
+        const session = window.DaoanApi.setSession('teacher', res.user);
+        existingName.textContent = `${res.user.name} · ${res.user.roleLabel || (res.user.role === 'industry' ? '行业导师' : '任课教师')}`;
+        existingStrip.classList.add('show');
+        continueBtn.addEventListener('click', () => {
+          window.location.href = 'teacher.html' + (session?.defaultHash || '#classes');
+        });
+      } else {
+        window.DaoanApi.clearSession('teacher');
+      }
+    }).catch(() => {});
   }
 
   togglePwdBtn.addEventListener('click', () => {
@@ -803,12 +783,12 @@
     btn.addEventListener('click', () => {
       clearError();
       const acc = btn.getAttribute('data-account');
-      const matched = TEACHER_ACCOUNTS[acc];
+      const matched = DEMO_HINTS[acc];
       if (!matched) return;
       accountInput.value = matched.account;
       passwordInput.value = DEMO_PASSWORD;
       rememberInput.checked = true;
-      demoHintEl.textContent = `已填入「${matched.roleLabel} · ${matched.name}（${matched.account}）」演示凭证，点击「登录书院工作台」即可进入。`;
+      demoHintEl.textContent = `已填入「${matched.roleLabel} · ${matched.name}（${matched.account}）」测试凭证，点击「登录书院工作台」即可进入。`;
       demoHintEl.classList.add('show');
       submitBtn.focus();
     });
@@ -817,11 +797,11 @@
   accountInput.addEventListener('input', clearError);
   passwordInput.addEventListener('input', clearError);
 
-  form.addEventListener('submit', (e) => {
+  form.addEventListener('submit', async (e) => {
     e.preventDefault();
     clearError();
 
-    const rawAccount = accountInput.value.trim().toUpperCase();
+    const rawAccount = accountInput.value.trim();
     const password = passwordInput.value;
 
     if (!rawAccount) {
@@ -835,33 +815,24 @@
       return;
     }
 
-    const matched = TEACHER_ACCOUNTS[rawAccount];
-    if (!matched || password !== DEMO_PASSWORD) {
-      showError('账号或登录口令有误。请联系课程负责人核对工作台凭证。');
+    submitBtn.disabled = true;
+    submitBtn.textContent = '正在核验身份……';
+    try {
+      const res = await window.DaoanApi.post('/auth/staff/login', {
+        account: rawAccount,
+        password,
+        remember: !!rememberInput.checked
+      }, { portal: 'teacher' });
+      const session = window.DaoanApi.setSession('teacher', res.user, res.token);
+      submitBtn.textContent = '正在进入工作台……';
+      window.location.href = 'teacher.html' + (session?.defaultHash || (res.user.role === 'industry' ? '#eval' : '#classes'));
+    } catch (err) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = '登录书院工作台';
+      showError(err.message || '账号或登录口令有误。请核对工作台凭证。');
       passwordInput.focus();
       passwordInput.select();
-      return;
     }
-
-    const session = {
-      account: matched.account,
-      name: matched.name,
-      role: matched.role,
-      defaultHash: matched.defaultHash,
-      loggedInAt: new Date().toISOString(),
-      remember: !!rememberInput.checked
-    };
-
-    try {
-      localStorage.setItem(SESSION_KEY, JSON.stringify(session));
-    } catch (_) {
-      showError('浏览器本地存储不可用，无法保存登录状态，请检查隐私模式设置。');
-      return;
-    }
-
-    submitBtn.disabled = true;
-    submitBtn.textContent = '正在进入工作台……';
-    window.location.href = 'teacher.html' + matched.defaultHash;
   });
 })();
 </script>

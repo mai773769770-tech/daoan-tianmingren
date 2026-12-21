@@ -27,7 +27,7 @@
   var params = new URLSearchParams(window.location.search);
   var wantTeacherPreview = params.get('preview') === 'teacher';
   var tSession = readJson('daoan_teacher_session');
-  var hasValidTeacher = !!(tSession && tSession.account && tSession.name && ['teacher', 'mentor', 'admin'].indexOf(tSession.role) !== -1);
+  var hasValidTeacher = !!(tSession && tSession.account && tSession.name && ['teacher', 'mentor', 'industry', 'admin'].indexOf(tSession.role) !== -1);
   var sSession = readJson('daoan_student_session');
   var hasValidStudent = !!(sSession && sSession.account && sSession.name);
 
@@ -3587,6 +3587,7 @@
 
 <div class="toast" id="toastBox"></div>
 
+<script src="api-client.js?v=20261221-fs1"></script>
 <script src="data.js?v=1181d2110bf2"></script>
 <script src="ch1-reports-data.js?v=01331ee73d2e"></script>
 <script src="ch1-country-archives-data.js?v=2de340618359"></script>
@@ -3650,9 +3651,11 @@ if (AUTH.mode === 'student' && AUTH.studentSession) {
   }
 }
 
-function logoutStudent() {
+async function logoutStudent() {
   if(window.DaoanReview.active){location.assign('student-login.html');return;}
   playSfx('playNavClick');
+  try { await window.DaoanApi?.post('/auth/logout', {}, { portal: 'student' }); } catch (_) {}
+  window.DaoanApi?.clearSession('student');
   try { localStorage.removeItem('daoan_student_session'); } catch (_) {}
   window.location.replace('student-login.html');
 }
@@ -3775,11 +3778,21 @@ function updateChrome() {
   if (state.noAiActive && state.view === 'faqi') renderFaqi();
 }
 
-function retryDraftSync() {
+async function retryDraftSync() {
   playSfx('playNavClick');
-  state.draftUnsynced = !state.draftUnsynced;
-  toast(state.draftUnsynced ? '草稿未同步' : '草稿已恢复同步',
-        state.draftUnsynced ? '本地作答已安全保留，再次点击顶栏按钮可幂等重试。' : '已同步最新草稿版本。');
+  if (window.DaoanApi && AUTH.mode === 'student' && !window.DaoanReview?.active) {
+    try {
+      await DaoanSubmissions.hydrateFromServer(true);
+      state.draftUnsynced = false;
+      toast('云端状态已同步', '当前账号的六关进度、阅读记录与呈卷状态已与服务端同步。');
+    } catch (_) {
+      state.draftUnsynced = true;
+      toast('同步暂未成功', '本地草稿已安全保留，请检查网络后重试。');
+    }
+  } else {
+    state.draftUnsynced = false;
+    toast('本地状态正常', '当前为演示或预览模式。');
+  }
   updateChrome();
   if (isPlatformModuleVisible('shezhi')) renderShezhi();
 }
@@ -5450,15 +5463,56 @@ function escapeAttr(str) {
     .replace(/>/g, '&gt;');
 }
 
-function saveShezhiIdentity() {
+async function saveShezhiIdentity() {
   playSfx('playConfirm');
   const input = document.getElementById('shezhiMottoInput');
   const nextMotto = (input ? input.value : state.settings.motto).trim() || '以零死亡为尺，以真本事为杖';
   state.settings.motto = nextMotto;
+  if (window.DaoanApi && AUTH.mode === 'student' && !window.DaoanReview?.active) {
+    try {
+      const res = await window.DaoanApi.patch('/auth/profile', { motto: nextMotto }, { portal: 'student' });
+      if (res?.user) window.DaoanApi.setSession('student', res.user);
+    } catch (err) {
+      toast('保存失败', err.message || '无法同步座右铭，请稍后重试。');
+      return;
+    }
+  }
   const d = new Date();
   state.settings.savedAt = `今日 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-  toast('已保存', '个人铭牌与座右铭已更新。');
+  toast('已保存', '个人铭牌与座右铭已同步至服务端。');
   renderShezhi();
+}
+
+async function submitShezhiPasswordChange() {
+  const oldEl = document.getElementById('shezhiOldPwd');
+  const newEl = document.getElementById('shezhiNewPwd');
+  const confirmEl = document.getElementById('shezhiConfirmPwd');
+  const msgEl = document.getElementById('shezhiPwdStatus');
+  if (!oldEl || !newEl || !confirmEl) return;
+  const oldPwd = oldEl.value;
+  const newPwd = newEl.value.trim();
+  const confirmPwd = confirmEl.value.trim();
+  if (!oldPwd || newPwd.length < 6) {
+    if (msgEl) msgEl.textContent = '请填写原密码，且新密码长度至少为 6 位。';
+    playSfx('playSeal');
+    return;
+  }
+  if (newPwd !== confirmPwd) {
+    if (msgEl) msgEl.textContent = '两次输入的新密码不一致。';
+    playSfx('playSeal');
+    return;
+  }
+  try {
+    const res = await window.DaoanApi.post('/auth/change-password', { old_password: oldPwd, new_password: newPwd }, { portal: 'student' });
+    if (res?.user) window.DaoanApi.setSession('student', res.user);
+    oldEl.value = ''; newEl.value = ''; confirmEl.value = '';
+    if (msgEl) msgEl.textContent = '密码已更新，下次登录请使用新密码。';
+    playSfx('playConfirm');
+    toast('密码修改成功', '个人登录密码已安全加密保存。');
+  } catch (err) {
+    if (msgEl) msgEl.textContent = err.message || '修改密码失败，请核对原密码。';
+    playSfx('playSeal');
+  }
 }
 
 function toggleSetting(key, checked) {
@@ -5536,6 +5590,27 @@ function renderShezhi() {
             <button class="brush-gold-cta" style="padding:9px 32px;font-size:18px;" onclick="saveShezhiIdentity()">保存修改</button>
             <span class="shezhi-hint">最近更新：${escapeAttr(state.settings.savedAt)}</span>
           </div>
+          ${AUTH.mode === 'student' && !window.DaoanReview?.active ? `
+          <div class="ink-line" style="margin-top:16px;"></div>
+          <div class="shezhi-kicker" style="margin-top:8px;">账号安全 · 修改登录密码</div>
+          <div class="shezhi-grid-2">
+            <div class="shezhi-field">
+              <div class="shezhi-label-row"><label class="shezhi-label is-editable" for="shezhiOldPwd">当前密码</label></div>
+              <input id="shezhiOldPwd" type="password" class="ink-input shezhi-input-editable" autocomplete="current-password" placeholder="请输入当前密码" />
+            </div>
+            <div class="shezhi-field">
+              <div class="shezhi-label-row"><label class="shezhi-label is-editable" for="shezhiNewPwd">新密码</label><span class="shezhi-hint">至少 6 位</span></div>
+              <input id="shezhiNewPwd" type="password" class="ink-input shezhi-input-editable" autocomplete="new-password" placeholder="请输入新密码" />
+            </div>
+          </div>
+          <div class="shezhi-field">
+            <div class="shezhi-label-row"><label class="shezhi-label is-editable" for="shezhiConfirmPwd">确认新密码</label></div>
+            <input id="shezhiConfirmPwd" type="password" class="ink-input shezhi-input-editable" autocomplete="new-password" placeholder="请再次输入新密码" />
+          </div>
+          <div class="shezhi-actions">
+            <button type="button" class="brush-ink-btn" onclick="submitShezhiPasswordChange()">更新登录密码</button>
+            <span id="shezhiPwdStatus" class="shezhi-hint" role="status"></span>
+          </div>` : ''}
         </div>
       </div>`;
   } else {
@@ -5754,25 +5829,46 @@ window.DaoanMonkeyAgent?.subscribe((_snap, evt) => {
 });
 
 if (window.__DAOAN_AUTH__) {
-  window.DaoanCh1.syncProgress();
-  try {
-    const id = AUTH.mode === 'teacher_preview' ? 'preview:' + AUTH.teacherSession.account : AUTH.studentSession.account;
-    const previous = JSON.parse(localStorage.getItem('daoan.chapter2.submission:' + encodeURIComponent(id)) || 'null');
-    if (previous && (AUTH.mode === 'teacher_preview' || window.DaoanCh1.getState().done)) { getChapter(2).status = 'completed'; getChapter(2).statusLabel = '已呈卷 · 成绩待评'; }
-  } catch (_) {}
-  window.DaoanCh3.syncProgress();
-  window.DaoanCh5.syncProgress();
-  openView('home', { silent: true });
-  DaoanQualification.init().then(() => DaoanCh2.init()).then(() => DaoanCh4.init()).then(() => DaoanCh6.init()).then(() => {
-    window.DaoanReview.mount();
-    if (new URLSearchParams(location.search).get('assessment') === '1') { state.xiuyangTab='eval'; state.evalChapterId=Number(new URLSearchParams(location.search).get('evalChapter'))||1;openView('xiuyang');return; }
-    const requestedChapter = Number(new URLSearchParams(location.search).get('chapter'));
-    if ([1,2,3,4,5,6].includes(requestedChapter)) {
-      const task=window.DaoanReview.active?new URLSearchParams(location.search).get('task'):null;
-      openProject(requestedChapter, task==='receipt'?'soul':task||(requestedChapter===6 ? DaoanCh6.resumeStep() : 'brief'));
-      if(task==='receipt')DaoanCh6.inspectCompletion();
+  (async function bootStudentPortal() {
+    if (AUTH.mode === 'student' && !window.DaoanReview?.active && window.DaoanApi) {
+      try {
+        const me = await window.DaoanApi.get('/auth/me', { portal: 'student' });
+        if (!me || !me.authenticated || !me.user || me.user.role !== 'student') {
+          window.DaoanApi.clearSession('student');
+          window.location.replace('student-login.html');
+          return;
+        }
+        const refreshed = window.DaoanApi.setSession('student', me.user);
+        if (refreshed) {
+          AUTH.studentSession = refreshed;
+          D.student.name = refreshed.name;
+          D.student.studentNo = refreshed.account;
+          D.student.accountId = refreshed.accountId;
+          if (refreshed.motto) state.settings.motto = refreshed.motto;
+        }
+        await DaoanSubmissions.hydrateFromServer(true);
+      } catch (_) {}
     }
-  });
+    window.DaoanCh1.syncProgress();
+    try {
+      const id = AUTH.mode === 'teacher_preview' ? 'preview:' + AUTH.teacherSession.account : AUTH.studentSession.account;
+      const previous = JSON.parse(localStorage.getItem('daoan.chapter2.submission:' + encodeURIComponent(id)) || 'null');
+      if (previous && (AUTH.mode === 'teacher_preview' || window.DaoanCh1.getState().done)) { getChapter(2).status = 'completed'; getChapter(2).statusLabel = '已呈卷 · 成绩待评'; }
+    } catch (_) {}
+    window.DaoanCh3.syncProgress();
+    window.DaoanCh5.syncProgress();
+    openView('home', { silent: true });
+    DaoanQualification.init().then(() => DaoanCh2.init()).then(() => DaoanCh4.init()).then(() => DaoanCh6.init()).then(() => {
+      window.DaoanReview.mount();
+      if (new URLSearchParams(location.search).get('assessment') === '1') { state.xiuyangTab='eval'; state.evalChapterId=Number(new URLSearchParams(location.search).get('evalChapter'))||1;openView('xiuyang');return; }
+      const requestedChapter = Number(new URLSearchParams(location.search).get('chapter'));
+      if ([1,2,3,4,5,6].includes(requestedChapter)) {
+        const task=window.DaoanReview.active?new URLSearchParams(location.search).get('task'):null;
+        openProject(requestedChapter, task==='receipt'?'soul':task||(requestedChapter===6 ? DaoanCh6.resumeStep() : 'brief'));
+        if(task==='receipt')DaoanCh6.inspectCompletion();
+      }
+    });
+  })();
 }
 </script>
 </body>

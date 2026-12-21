@@ -585,6 +585,40 @@
   }
   .demo-hint.show { display: block; }
 
+  /* 首次登录改密面板（同源暗漆鎏金） */
+  .pwd-change-panel {
+    display: none;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .pwd-change-panel.show { display: flex; }
+  .pwd-change-banner {
+    padding: 10px 12px;
+    background: rgba(201, 162, 94, 0.10);
+    border-left: 2.5px solid var(--gold);
+    font-family: var(--sans);
+    font-size: 12.5px;
+    line-height: 1.6;
+    color: var(--ink-2);
+  }
+  .pwd-change-actions {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+  }
+  .pwd-skip-btn {
+    background: none;
+    border: 1px solid rgba(201, 162, 94, 0.3);
+    color: var(--ink-3);
+    height: 44px;
+    padding: 0 16px;
+    font-family: var(--sans);
+    font-size: 12.5px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .pwd-skip-btn:hover { color: var(--gold-bright); border-color: var(--gold); }
+
   @media (max-width: 960px), (max-height: 700px) {
     html, body { overflow-y: auto; }
     .gate-stage {
@@ -654,7 +688,7 @@
         <div class="field">
           <div class="field-label-row">
             <label class="field-label" for="studentAccount">学号</label>
-            <span class="field-sub">用于课程记录</span>
+            <span class="field-sub">须与课程名册一致</span>
           </div>
           <div class="input-wrap">
             <input
@@ -672,10 +706,32 @@
         <div class="field">
           <div class="field-label-row">
             <label class="field-label" for="studentName">姓名</label>
-            <span class="field-sub">用于成果署名</span>
+            <span class="field-sub">三项一致核验</span>
           </div>
           <div class="input-wrap">
             <input id="studentName" name="name" type="text" class="ink-input" autocomplete="name" placeholder="请输入真实姓名" required />
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="field-label-row">
+            <label class="field-label" for="studentPassword">登录密码</label>
+            <span class="field-sub">默认初始密码为学号后 6 位</span>
+          </div>
+          <div class="input-wrap">
+            <input id="studentPassword" name="password" type="password" class="ink-input has-eye" autocomplete="current-password" placeholder="请输入登录密码" required />
+            <button type="button" id="togglePwdBtn" class="eye-btn" aria-label="显示登录密码" aria-pressed="false">
+              <svg id="eyeIconShow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/>
+                <circle cx="12" cy="12" r="3"/>
+              </svg>
+              <svg id="eyeIconHide" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:none;">
+                <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/>
+                <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c6.4 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/>
+                <path d="M6.61 6.61A13.52 13.52 0 0 0 2 12s3.6 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/>
+                <line x1="2" y1="2" x2="22" y2="22"/>
+              </svg>
+            </button>
           </div>
         </div>
 
@@ -691,20 +747,50 @@
         <button type="submit" id="loginSubmitBtn" class="plan-d-submit">启程入卷</button>
       </form>
 
+      <form id="firstPwdForm" class="pwd-change-panel" novalidate>
+        <div class="pwd-change-banner" id="firstPwdHint">
+          检测到当前为首次登录或管理员已重置密码，建议立即设置个人新密码（至少 6 位）。
+        </div>
+        <div class="field">
+          <div class="field-label-row">
+            <label class="field-label" for="newPasswordInput">设置新密码</label>
+            <span class="field-sub">至少 6 位字符</span>
+          </div>
+          <div class="input-wrap">
+            <input id="newPasswordInput" type="password" class="ink-input" autocomplete="new-password" placeholder="请输入新密码（至少 6 位）" required />
+          </div>
+        </div>
+        <div class="field">
+          <div class="field-label-row">
+            <label class="field-label" for="confirmPasswordInput">确认新密码</label>
+            <span class="field-sub">再次输入以确认</span>
+          </div>
+          <div class="input-wrap">
+            <input id="confirmPasswordInput" type="password" class="ink-input" autocomplete="new-password" placeholder="请再次输入新密码" required />
+          </div>
+        </div>
+        <div id="pwdError" class="error-banner" role="alert" aria-live="polite"></div>
+        <div class="pwd-change-actions">
+          <button type="submit" id="saveNewPwdBtn" class="plan-d-submit" style="height:44px;font-size:17px;">保存新密码并入卷</button>
+          <button type="button" id="skipPwdBtn" class="pwd-skip-btn">稍后修改</button>
+        </div>
+      </form>
+
       <p class="policy-note">
-        填写姓名和学号即可进入课程；专业、班级由课程后台统一归属。
+        使用学号、姓名与登录密码三项核验进入课程；首次登录可修改个人密码，忘记密码请联系任课教师一键重置。
       </p>
 
       <div class="demo-zone">
         <a id="interfaceReviewLink" href="student.html?review=1" class="demo-fill-btn" style="display:none;margin-bottom:12px;text-decoration:none">演示检阅 · 自由浏览六关与全部任务 →</a>
         <script>if(["localhost","127.0.0.1","[::1]"].includes(location.hostname))document.getElementById("interfaceReviewLink").style.display='flex';</script>
         <div class="demo-head">
-          <span>原型演示快捷填入</span>
+          <span>测试账号快捷填入</span>
+          <span class="tabular">默认密码：学号后 6 位</span>
         </div>
         <button type="button" id="demoFillBtn" class="demo-fill-btn">
           <span class="demo-fill-main">
             <span class="demo-fill-name">陆青川 · <span class="tabular">2023080412</span></span>
-            <span class="demo-fill-meta">演示账号 · 无需填写专业或班级</span>
+            <span class="demo-fill-meta">测试学生 · 初始密码 080412</span>
           </span>
           <span class="demo-fill-tag">快捷填入</span>
         </button>
@@ -722,48 +808,149 @@
   </div>
 </main>
 
+<script src="api-client.js?v=20261221-fs1"></script>
 <script src="sfx.js?v=3"></script>
 <script>
 (function () {
   'use strict';
   const SESSION_KEY = 'daoan_student_session';
-  const presets = {
-    '2023080412': { name:'陆青川', rank:'猴子猴孙（审计师）' },
-    '2023080403': { name:'沈知微', rank:'天命人（资深审计师）' },
-    '2026090101': { name:'陈思远', rank:'吗喽（见习审计员）' }
+  const form = document.getElementById('studentLoginForm');
+  const firstPwdForm = document.getElementById('firstPwdForm');
+  const accountInput = document.getElementById('studentAccount');
+  const nameInput = document.getElementById('studentName');
+  const passwordInput = document.getElementById('studentPassword');
+  const togglePwdBtn = document.getElementById('togglePwdBtn');
+  const eyeIconShow = document.getElementById('eyeIconShow');
+  const eyeIconHide = document.getElementById('eyeIconHide');
+  const rememberInput = document.getElementById('studentRemember');
+  const errorEl = document.getElementById('loginError');
+  const pwdErrorEl = document.getElementById('pwdError');
+  const demoFillBtn = document.getElementById('demoFillBtn');
+  const demoHintEl = document.getElementById('demoHint');
+  const existingStrip = document.getElementById('existingSessionStrip');
+  const existingName = document.getElementById('existingSessionName');
+  const continueBtn = document.getElementById('continueSessionBtn');
+  const submitBtn = document.getElementById('loginSubmitBtn');
+  const newPwdInput = document.getElementById('newPasswordInput');
+  const confirmPwdInput = document.getElementById('confirmPasswordInput');
+  const saveNewPwdBtn = document.getElementById('saveNewPwdBtn');
+  const skipPwdBtn = document.getElementById('skipPwdBtn');
+  let pendingOldPassword = '';
+
+  const play = (m) => window.DaoanSFX?.[m]?.();
+  const safeNext = () => {
+    const next = (new URLSearchParams(location.search).get('next') || '').trim();
+    return /^student\.html([?#][^\s]*)?$/i.test(next) && !/preview=teacher/i.test(next) ? next : 'student.html';
   };
-  const form=document.getElementById('studentLoginForm');
-  const accountInput=document.getElementById('studentAccount');
-  const nameInput=document.getElementById('studentName');
-  const rememberInput=document.getElementById('studentRemember');
-  const errorEl=document.getElementById('loginError');
-  const demoFillBtn=document.getElementById('demoFillBtn');
-  const demoHintEl=document.getElementById('demoHint');
-  const existingStrip=document.getElementById('existingSessionStrip');
-  const existingName=document.getElementById('existingSessionName');
-  const continueBtn=document.getElementById('continueSessionBtn');
-  const submitBtn=document.getElementById('loginSubmitBtn');
-  const play=(m)=>window.DaoanSFX?.[m]?.();
-  const safeNext=()=>{const next=(new URLSearchParams(location.search).get('next')||'').trim();return /^student\.html([?#][^\s]*)?$/i.test(next)&&! /preview=teacher/i.test(next)?next:'student.html';};
-  const showError=(msg)=>{errorEl.textContent=msg;errorEl.classList.add('show');play('playSeal');};
-  const clearError=()=>{errorEl.textContent='';errorEl.classList.remove('show');};
-  const readSession=()=>{try{const s=JSON.parse(localStorage.getItem(SESSION_KEY)||'null');return s&&s.account&&s.name?s:null;}catch(_){return null;}};
-  const existing=readSession();
-  if(existing){existingName.textContent=`${existing.name}（${existing.account}）`;existingStrip.classList.add('show');continueBtn.onclick=()=>{play('playConfirm');location.href=safeNext();};}
-  demoFillBtn.onclick=()=>{accountInput.value='2023080412';nameInput.value='陆青川';rememberInput.checked=true;demoHintEl.textContent='已填入演示姓名与学号，点击「启程入卷」即可进入。';demoHintEl.classList.add('show');submitBtn.focus();};
-  accountInput.oninput=clearError;nameInput.oninput=clearError;
-  form.onsubmit=(e)=>{
-    e.preventDefault();clearError();
-    const account=accountInput.value.trim().replace(/^stu_/i,'');
-    const name=nameInput.value.trim();
-    if(!name){showError('请输入姓名。');nameInput.focus();return;}
-    if(!account){showError('请输入学号。');accountInput.focus();return;}
-    if(!/^[A-Za-z0-9_-]{4,32}$/.test(account)){showError('学号请填写4至32位字母、数字或短横线。');accountInput.focus();return;}
-    const preset=presets[account]||{};
-    const session={account,accountId:'stu_'+account,name,classId:'c1',className:'课程班级由后台配置',rank:preset.rank||'吗喽（见习审计员）',loggedInAt:new Date().toISOString(),remember:!!rememberInput.checked};
-    try{localStorage.setItem(SESSION_KEY,JSON.stringify(session));}catch(_){showError('浏览器本地存储不可用，无法保存登录状态。');return;}
-    play('playConfirm');submitBtn.disabled=true;submitBtn.textContent='正在入卷……';setTimeout(()=>{location.href=safeNext();},110);
+  const showError = (msg) => { errorEl.textContent = msg; errorEl.classList.add('show'); play('playSeal'); };
+  const clearError = () => { errorEl.textContent = ''; errorEl.classList.remove('show'); };
+  const showPwdError = (msg) => { pwdErrorEl.textContent = msg; pwdErrorEl.classList.add('show'); play('playSeal'); };
+  const clearPwdError = () => { pwdErrorEl.textContent = ''; pwdErrorEl.classList.remove('show'); };
+
+  togglePwdBtn.addEventListener('click', () => {
+    const showing = passwordInput.type === 'text';
+    passwordInput.type = showing ? 'password' : 'text';
+    togglePwdBtn.setAttribute('aria-pressed', String(!showing));
+    togglePwdBtn.setAttribute('aria-label', showing ? '显示登录密码' : '隐藏登录密码');
+    eyeIconShow.style.display = showing ? '' : 'none';
+    eyeIconHide.style.display = showing ? 'none' : '';
+  });
+
+  // Check live backend session for quick continue strip
+  window.DaoanApi.get('/auth/me', { portal: 'student' }).then((res) => {
+    if (res && res.authenticated && res.user && res.user.role === 'student') {
+      window.DaoanApi.setSession('student', res.user);
+      existingName.textContent = `${res.user.name}（${res.user.account}）`;
+      existingStrip.classList.add('show');
+      continueBtn.onclick = () => { play('playConfirm'); location.href = safeNext(); };
+    } else {
+      window.DaoanApi.clearSession('student');
+    }
+  }).catch(() => {});
+
+  demoFillBtn.onclick = () => {
+    clearError();
+    accountInput.value = '2023080412';
+    nameInput.value = '陆青川';
+    passwordInput.value = '080412';
+    rememberInput.checked = true;
+    demoHintEl.textContent = '已填入测试账号（陆青川 · 2023080412 / 080412），点击「启程入卷」登录。';
+    demoHintEl.classList.add('show');
+    submitBtn.focus();
+  };
+
+  accountInput.oninput = clearError;
+  nameInput.oninput = clearError;
+  passwordInput.oninput = clearError;
+  newPwdInput.oninput = clearPwdError;
+  confirmPwdInput.oninput = clearPwdError;
+
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    clearError();
+    const account = accountInput.value.trim().replace(/^stu_/i, '');
+    const name = nameInput.value.trim();
+    const password = passwordInput.value;
+    if (!account) { showError('请输入学号。'); accountInput.focus(); return; }
+    if (!name) { showError('请输入姓名。'); nameInput.focus(); return; }
+    if (!password) { showError('请输入登录密码。'); passwordInput.focus(); return; }
+
+    submitBtn.disabled = true;
+    submitBtn.textContent = '正在核验身份……';
+    try {
+      const res = await window.DaoanApi.post('/auth/student/login', {
+        account,
+        name,
+        password,
+        remember: !!rememberInput.checked
+      }, { portal: 'student' });
+      window.DaoanApi.setSession('student', res.user, res.token);
+      play('playConfirm');
+      if (res.user && res.user.mustChangePassword) {
+        pendingOldPassword = password;
+        existingStrip.classList.remove('show');
+        form.style.display = 'none';
+        firstPwdForm.classList.add('show');
+        newPwdInput.focus();
+        return;
+      }
+      submitBtn.textContent = '正在入卷……';
+      setTimeout(() => { location.href = safeNext(); }, 100);
+    } catch (err) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = '启程入卷';
+      showError(err.message || '学号、姓名或密码不匹配，请核对后重试。');
+    }
+  };
+
+  skipPwdBtn.onclick = () => {
+    play('playConfirm');
+    location.href = safeNext();
+  };
+
+  firstPwdForm.onsubmit = async (e) => {
+    e.preventDefault();
+    clearPwdError();
+    const nextPwd = newPwdInput.value.trim();
+    const confirmPwd = confirmPwdInput.value.trim();
+    if (nextPwd.length < 6) { showPwdError('新密码长度至少为 6 位。'); newPwdInput.focus(); return; }
+    if (nextPwd !== confirmPwd) { showPwdError('两次输入的新密码不一致。'); confirmPwdInput.focus(); return; }
+    saveNewPwdBtn.disabled = true;
+    saveNewPwdBtn.textContent = '正在保存……';
+    try {
+      const res = await window.DaoanApi.post('/auth/change-password', {
+        old_password: pendingOldPassword,
+        new_password: nextPwd
+      }, { portal: 'student' });
+      window.DaoanApi.setSession('student', res.user);
+      play('playConfirm');
+      location.href = safeNext();
+    } catch (err) {
+      saveNewPwdBtn.disabled = false;
+      saveNewPwdBtn.textContent = '保存新密码并入卷';
+      showPwdError(err.message || '修改密码失败，请重试。');
+    }
   };
 })();
 </script></body>
-</html>\r\n
+</html>

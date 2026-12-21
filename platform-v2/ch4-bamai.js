@@ -12,7 +12,27 @@
   const questionData=global.DaoanQualification.questions(4);
   const STANDARD_MIN_MS=5*60*1000;
   const defaults=()=>({step:'brief',variant:0,readGuide:false,readStandard:{pdfVersion:'JTG-B05-2015',startedAt:null,activeSince:null,accumulatedMs:0,completed:false,confirmedAt:null},qualPane:'guide',quiz:{},quizSubmitted:false,qualPassed:false,mode:'look',selectedPin:null,findings:{},findingDrafts:{},history:[],meditationStartedAt:null,meditationAnswers:{hazard:'',evidence:'',limits:''},meditationSealed:false,prescription:{measures:''},site:{location:'',standards:'',survey:'',imageSource:''},images:[],selectedImage:-1,files:[],requirementsVersion:requirements.version,submittedId:null,submittedAt:null,saving:false});
-  let game=defaults(),loaded=false,error='',writeQueue=Promise.resolve(),writeFailed=false,readingTimer=null;
+  let game=defaults(),loaded=false,error='',writeQueue=Promise.resolve(),writeFailed=false,readingTimer=null,lastSyncedReadingMs=0;
+  function syncReadingHeartbeat(force=false){
+    if(!global.DaoanApi||global.DaoanReview?.active||isPreview()||game.submittedId)return;
+    const elapsedMs=readingElapsed();
+    const deltaSec=Math.floor((elapsedMs-lastSyncedReadingMs)/1000);
+    if(!force&&deltaSec<15)return;
+    if(deltaSec<=0&&!force)return;
+    lastSyncedReadingMs=elapsedMs;
+    global.DaoanApi.post('/reading/ch4/heartbeat',{delta_seconds:Math.max(0,deltaSec),client_total_seconds:Math.floor(elapsedMs/1000),standard_code:'JTG-B05-2015'},{portal:'student'}).then(res=>{
+      if(res?.reading){
+        const serverMs=Number(res.reading.accumulatedMs)||0;
+        if(serverMs>(Number(game.readStandard.accumulatedMs)||0)){
+          game.readStandard.accumulatedMs=serverMs;
+          if(game.readStandard.activeSince)game.readStandard.activeSince=Date.now();
+          lastSyncedReadingMs=serverMs;
+        }
+        if(res.reading.completed){game.readStandard.completed=true;game.readStandard.confirmedAt=res.reading.confirmedAt;}
+        store.setServerReadingCh4?.(res.reading);
+      }
+    }).catch(()=>{});
+  }
   const scenarioFor=identity=>{const text=String(identity||'student');let hash=0;for(let i=0;i<text.length;i++)hash=(hash*31+text.charCodeAt(i))>>>0;return hash%variants.length;};
   const isPreview=()=>global.__DAOAN_AUTH__?.mode==='teacher_preview';
   const escAttr=value=>esc(value).replace(/`/g,'&#96;');
@@ -43,6 +63,14 @@
         restoredRead.activeSince=null;
         game={...defaults(),...saved.data,site:{...defaults().site,...saved.data.site},readStandard:restoredRead,images:saved.data.images||[],files:saved.data.files||[],saving:false};
       }
+      const srvRead=store.getServerReadingCh4?.();
+      if(srvRead){
+        const srvMs=Number(srvRead.accumulatedMs)||0;
+        if(srvMs>(Number(game.readStandard.accumulatedMs)||0))game.readStandard.accumulatedMs=srvMs;
+        if(srvRead.completed){game.readStandard.completed=true;game.readStandard.confirmedAt=srvRead.confirmedAt||game.readStandard.confirmedAt;}
+        if(srvRead.startedAt&&!game.readStandard.startedAt)game.readStandard.startedAt=srvRead.startedAt;
+      }
+      lastSyncedReadingMs=Number(game.readStandard.accumulatedMs)||0;
       if(game.step==='submit')game.step='prescription';
       if(game.step==='meditate')game.step='diagnosis';
       return store.list();
@@ -84,6 +112,7 @@
     const ok=readingElapsed()>=STANDARD_MIN_MS;
     const confirm=document.querySelector('[data-ch4-reading-confirm]');if(confirm)confirm.disabled=!ok||game.readStandard.completed;
     syncReadingButton();
+    if(game.readStandard?.activeSince)syncReadingHeartbeat(false);
     if(ok&&!game.readStandard.completed){const hint=document.querySelector('[data-ch4-reading-hint]');if(hint)hint.textContent='已达到最低有效阅读时长，请确认完整阅读后计入2分。';}
   }
   function startReadingClock(){
@@ -93,12 +122,22 @@
   }
   function pauseReadingClock(){
     const r=game.readStandard;if(!r?.activeSince)return;
-    r.accumulatedMs=readingElapsed();r.activeSince=null;remember();refreshReadingClock();
+    r.accumulatedMs=readingElapsed();r.activeSince=null;remember();syncReadingHeartbeat(true);refreshReadingClock();
   }
   function toggleReadingClock(){if(game.readStandard?.activeSince)pauseReadingClock();else startReadingClock();}
-  function confirmStandardReading(){
+  async function confirmStandardReading(){
     const r=game.readStandard;if(readingElapsed()<STANDARD_MIN_MS){global.toast('阅读时长不足','请继续阅读规范，累计有效阅读达到5分钟后再确认。');return;}
-    r.accumulatedMs=readingElapsed();r.activeSince=null;r.completed=true;r.confirmedAt=new Date().toISOString();remember();refreshReadingClock();renderProject();
+    r.accumulatedMs=readingElapsed();r.activeSince=null;
+    if(global.DaoanApi&&!global.DaoanReview?.active&&!isPreview()){
+      try{
+        await global.DaoanApi.post('/reading/ch4/heartbeat',{delta_seconds:Math.max(0,Math.floor((r.accumulatedMs-lastSyncedReadingMs)/1000)),client_total_seconds:Math.floor(r.accumulatedMs/1000),standard_code:'JTG-B05-2015'},{portal:'student'});
+        const conf=await global.DaoanApi.post('/reading/ch4/confirm',{standard_code:'JTG-B05-2015'},{portal:'student'});
+        if(conf?.reading){r.accumulatedMs=Number(conf.reading.accumulatedMs)||r.accumulatedMs;r.completed=true;r.confirmedAt=conf.reading.confirmedAt||new Date().toISOString();store.setServerReadingCh4?.(conf.reading);}
+      }catch(err){global.toast('确认未通过',err.message||'服务端有效阅读时长不足5分钟，请继续阅读。');return;}
+    }else{
+      r.completed=true;r.confirmedAt=new Date().toISOString();
+    }
+    remember();refreshReadingClock();renderProject();
   }
   function readingPanel(){
     const r=game.submittedId?(game.submission?.process?.readStandard||game.readStandard):game.readStandard;
@@ -130,7 +169,7 @@
     if(!game.site.location?.trim())gaps.push('填写重庆主城区信号交叉口的具体位置');
     if(!game.site.standards?.trim())gaps.push('列出参考国家标准');
     if(!game.site.survey?.trim())gaps.push('填写安全隐患、知识点、规范条款与事故诱发机理分析');
-    if(!game.files.some(f=>f.kind==='report'&&f.blob instanceof Blob))gaps.push('上传图文诊断报告（Word/PDF，无字数要求）');
+    if(!game.files.some(f=>f.kind==='report'&&(f.blob instanceof Blob||f.serverId||f.id)))gaps.push('上传图文诊断报告（Word/PDF，无字数要求）');
     if(!game.prescription.measures?.trim())gaps.push('填写整改建议与依据');
     return gaps;
   }
@@ -164,7 +203,7 @@
   function setSite(key,value){if(!editable()||!['location','standards','survey','imageSource'].includes(key))return;game.site[key]=value;remember();}
   function selectImage(i){if(!loaded||game.saving||!Number.isInteger(i)||i< -1||i>=archivedImages().length)return;game.selectedImage=i;renderProject();}
   function removeAsset(i,image){if(!editable())return;const files=image?game.images:game.files;if(!files[i])return;files.splice(i,1);if(image)game.selectedImage=-1;remember();renderProject();}
-  function downloadFile(i){const f=game.submission?.files?.[i];if(!f?.blob)return;const url=URL.createObjectURL(f.blob),a=document.createElement('a');a.href=url;a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+  async function downloadFile(i){const f=game.submission?.files?.[i];if(!f)return;try{const blob=f.blob instanceof Blob?f.blob:(f.downloadUrl&&global.DaoanApi?await global.DaoanApi.fetchBlob(f.downloadUrl,'student'):null);if(!blob)return;const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){global.toast('下载失败',e.message||'请稍后重试');}}
   global.addEventListener('pagehide',()=>urls.forEach(url=>URL.revokeObjectURL(url)));
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')pauseReadingClock();else if(game.step==='qualify'&&!game.submittedId&&game.readStandard?.activeSince)startReadingClock();});
   global.DaoanCh4={STEPS,setSite,selectImage,downloadFile,addImages:list=>addAssets(list,'image'),addReports:list=>addAssets(list,'report'),removeImage:i=>removeAsset(i,true),removeReport:i=>removeAsset(i,false),pause:()=>{},syncSound:()=>{},init,renderProject,getState:()=>game,missing,go,beginStandardReading:startReadingClock,toggleStandardReading:toggleReadingClock,confirmStandardReading,readingElapsed,markGuide(value){if(!editable())return;game.readGuide=!!value;remember();renderProject();},openQuiz(){if(editable()&&game.readGuide){game.qualPane='quiz';remember();renderProject();}},setAnswer(id,value){global.DaoanQualification.choose(4,id,value);},submitQuiz(){return global.DaoanQualification.submit(4);},setText(group,key,value){if(!editable()||group!=='prescription'||key!=='measures')return;game.prescription.measures=value;remember();updateCompletion();},saveDraft(){if(!editable())return;remember();global.toast('四诊草稿已保存','选点、隐患分析、资料与整改处方已按当前账号留档。');},submit,nextChapter(){global.openProject(5,'brief');}};

@@ -13,3 +13,8 @@ node_modules/
 dist-demo/
 __pycache__/
 *.pyc
+backend/.venv/
+backend/data/
+*.db
+*.sqlite3
+.pytest_cache/
