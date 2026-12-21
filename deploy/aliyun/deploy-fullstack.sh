@@ -49,7 +49,18 @@ mkdir -p "${RELEASE_DIR}/platform-v2" "${RELEASE_DIR}/docs/requirements" "${RELE
 rsync -a --exclude '.DS_Store' "${REPO_DIR}/platform-v2/" "${RELEASE_DIR}/platform-v2/"
 cp "${REPO_DIR}/docs/requirements/assessment-rubric-v3.docx" "${RELEASE_DIR}/docs/requirements/" 2>/dev/null || true
 rsync -a --exclude '.DS_Store' "${REPO_DIR}/wukong-ui-refs/" "${RELEASE_DIR}/wukong-ui-refs/"
-cp "${REPO_DIR}/platform-v2/index.html" "${RELEASE_DIR}/index.html"
+cat > "${RELEASE_DIR}/index.html" <<'EOF'
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta http-equiv="refresh" content="0; url=platform-v2/index.html" />
+<title>道安天命人 · 正在前往导航页</title>
+<script>window.location.replace('platform-v2/index.html' + window.location.search + window.location.hash);</script>
+</head>
+<body><p>正在前往 <a href="platform-v2/index.html">道安天命人导航索引</a>……</p></body>
+</html>
+EOF
 chmod -R a+rX "${RELEASE_DIR}"
 
 ln -sfn "${RELEASE_DIR}" "${WEB_BASE}/current-next"

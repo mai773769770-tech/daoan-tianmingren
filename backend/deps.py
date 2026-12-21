@@ -33,16 +33,60 @@ def get_db(request: Request) -> Generator[Session, None, None]:
         db.close()
 
 
-def _extract_token(request: Request, settings: Settings) -> Optional[str]:
+def _portal_cookie_name(settings: Settings, portal: str) -> str:
+    if portal in ("teacher", "staff", "industry"):
+        return f"{settings.cookie_name}_staff"
+    return f"{settings.cookie_name}_student"
+
+
+def _request_portal(request: Request) -> str:
+    raw = (request.headers.get("X-Daoan-Portal") or "").strip().lower()
+    if raw in ("teacher", "staff"):
+        return "staff"
+    if raw == "student":
+        return "student"
+    return ""
+
+
+def _role_matches_portal(role: str, portal: str) -> bool:
+    if portal == "staff":
+        return role in ("teacher", "industry")
+    if portal == "student":
+        return role == "student"
+    return True
+
+
+def _candidate_tokens(request: Request, settings: Settings) -> list[tuple[str, bool]]:
+    """Return ordered list of (token, enforce_portal_role) candidates."""
+    portal = _request_portal(request)
+    candidates: list[tuple[str, bool]] = []
+
     auth_header = request.headers.get("Authorization") or ""
     if auth_header.lower().startswith("bearer "):
         token = auth_header[7:].strip()
         if token:
-            return token
-    cookie_val = request.cookies.get(settings.cookie_name)
-    if cookie_val:
-        return cookie_val.strip()
-    return None
+            candidates.append((token, bool(portal)))
+
+    staff_cookie = (request.cookies.get(_portal_cookie_name(settings, "staff")) or "").strip()
+    student_cookie = (request.cookies.get(_portal_cookie_name(settings, "student")) or "").strip()
+    legacy_cookie = (request.cookies.get(settings.cookie_name) or "").strip()
+
+    if portal == "staff":
+        if staff_cookie:
+            candidates.append((staff_cookie, True))
+        if legacy_cookie:
+            candidates.append((legacy_cookie, True))
+    elif portal == "student":
+        if student_cookie:
+            candidates.append((student_cookie, True))
+        if legacy_cookie:
+            candidates.append((legacy_cookie, True))
+    else:
+        for tok in (legacy_cookie, staff_cookie, student_cookie):
+            if tok:
+                candidates.append((tok, False))
+
+    return candidates
 
 
 def get_optional_user(
@@ -50,16 +94,22 @@ def get_optional_user(
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_app_settings),
 ) -> Optional[User]:
-    token = _extract_token(request, settings)
-    if not token:
-        return None
-    payload = verify_session_token(token, settings.app_secret_key)
-    if not payload or "uid" not in payload:
-        return None
-    user = db.get(User, int(payload["uid"]))
-    if not user or not user.is_active:
-        return None
-    return user
+    portal = _request_portal(request)
+    seen: set[str] = set()
+    for token, enforce_portal in _candidate_tokens(request, settings):
+        if token in seen:
+            continue
+        seen.add(token)
+        payload = verify_session_token(token, settings.app_secret_key)
+        if not payload or "uid" not in payload:
+            continue
+        user = db.get(User, int(payload["uid"]))
+        if not user or not user.is_active:
+            continue
+        if enforce_portal and not _role_matches_portal(user.role, portal):
+            continue
+        return user
+    return None
 
 
 def get_current_user(user: Optional[User] = Depends(get_optional_user)) -> User:
@@ -105,27 +155,45 @@ def set_session_cookie(
     else:
         secure = is_request_https(request)
 
-    response.set_cookie(
-        key=settings.cookie_name,
-        value=token,
-        max_age=ttl if remember else None,
-        httponly=True,
-        secure=secure,
-        samesite=settings.cookie_samesite,
-        path="/",
-    )
+    portal_cookie = _portal_cookie_name(settings, user.role)
+    for cname in (portal_cookie, settings.cookie_name):
+        response.set_cookie(
+            key=cname,
+            value=token,
+            max_age=ttl if remember else None,
+            httponly=True,
+            secure=secure,
+            samesite=settings.cookie_samesite,
+            path="/",
+        )
     return token
 
 
 def clear_session_cookie(response: Response, request: Request, settings: Settings) -> None:
     secure = True if settings.cookie_secure == "true" else (False if settings.cookie_secure == "false" else is_request_https(request))
-    response.delete_cookie(
-        key=settings.cookie_name,
-        path="/",
-        httponly=True,
-        secure=secure,
-        samesite=settings.cookie_samesite,
-    )
+    portal = _request_portal(request)
+    cookie_names: list[str] = []
+    if portal in ("staff", "student"):
+        cookie_names.append(_portal_cookie_name(settings, portal))
+        legacy_val = (request.cookies.get(settings.cookie_name) or "").strip()
+        legacy_payload = verify_session_token(legacy_val, settings.app_secret_key) if legacy_val else None
+        if not legacy_payload or _role_matches_portal(str(legacy_payload.get("role") or ""), portal):
+            cookie_names.append(settings.cookie_name)
+    else:
+        cookie_names = [
+            settings.cookie_name,
+            _portal_cookie_name(settings, "staff"),
+            _portal_cookie_name(settings, "student"),
+        ]
+
+    for cname in cookie_names:
+        response.delete_cookie(
+            key=cname,
+            path="/",
+            httponly=True,
+            secure=secure,
+            samesite=settings.cookie_samesite,
+        )
 
 
 def serialize_user(user: User) -> dict:

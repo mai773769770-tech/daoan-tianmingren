@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -56,10 +57,19 @@ class ProfileUpdateRequest(BaseModel):
 
 
 def _normalize_student_account(raw: str) -> str:
-    acc = raw.strip()
+    acc = unicodedata.normalize("NFKC", str(raw or "")).strip()
     if acc.lower().startswith("stu_"):
         acc = acc[4:]
     return acc
+
+
+def _verify_password_tolerant(password: str, stored_hash: str) -> bool:
+    if verify_password(password, stored_hash):
+        return True
+    stripped = password.strip()
+    if stripped and stripped != password:
+        return verify_password(stripped, stored_hash)
+    return False
 
 
 def _do_student_login(
@@ -80,7 +90,7 @@ def _do_student_login(
             detail={"ok": False, "error": "INVALID_INPUT", "message": "请完整填写学号、姓名与登录密码。"},
         )
     user = db.scalar(select(User).where(User.account == account, User.role == "student"))
-    if not user or not user.is_active or user.name.strip() != name or not verify_password(password, user.password_hash):
+    if not user or not user.is_active or user.name.strip() != name or not _verify_password_tolerant(password, user.password_hash):
         raise HTTPException(
             status_code=401,
             detail={"ok": False, "error": "INVALID_CREDENTIALS", "message": "学号、姓名或密码不匹配，请核对后重试。"},
@@ -98,12 +108,13 @@ def _do_staff_login(
     db: Session,
     settings: Settings,
 ) -> dict:
-    account = account_raw.strip().upper()
+    cleaned = unicodedata.normalize("NFKC", str(account_raw or "")).strip()
+    account = cleaned.upper()
     user = db.scalar(select(User).where(User.account == account, User.role.in_(("teacher", "industry"))))
-    if not user:
+    if not user and cleaned != account:
         # Also allow exact case match in case custom staff account has lowercase
-        user = db.scalar(select(User).where(User.account == account_raw.strip(), User.role.in_(("teacher", "industry"))))
-    if not user or not user.is_active or not verify_password(password, user.password_hash):
+        user = db.scalar(select(User).where(User.account == cleaned, User.role.in_(("teacher", "industry"))))
+    if not user or not user.is_active or not _verify_password_tolerant(password, user.password_hash):
         raise HTTPException(
             status_code=401,
             detail={"ok": False, "error": "INVALID_CREDENTIALS", "message": "账号或登录口令有误，请核对工作台凭证。"},

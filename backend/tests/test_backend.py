@@ -153,9 +153,67 @@ def test_dual_prefix_and_static_security(app_ctx):
     assert client.get("/backend/config.py").status_code == 404
     # Static frontend & PDF Range support
     assert client.get("/platform-v2/student-login.html").status_code == 200
+    assert client.get("/platform-v2/teacher-login.html").status_code == 200
+    # Root and shorthand paths redirect cleanly to /platform-v2/* so relative links & assets never 404
+    r_root = client.get("/", follow_redirects=False)
+    assert r_root.status_code == 302 and r_root.headers["location"] == "/platform-v2/index.html"
+    r_daoan = client.get("/daoan/", follow_redirects=False)
+    assert r_daoan.status_code == 302 and r_daoan.headers["location"] == "/daoan/platform-v2/index.html"
+    r_short = client.get("/teacher-login.html?force=1", follow_redirects=False)
+    assert r_short.status_code == 302 and r_short.headers["location"] == "/platform-v2/teacher-login.html?force=1"
     pdf_resp = client.get("/platform-v2/assets/jtg-b05-2015.pdf", headers={"Range": "bytes=0-1023"})
     assert pdf_resp.status_code == 206
     assert pdf_resp.headers["content-range"].startswith("bytes 0-1023/")
+
+
+def test_staff_login_tolerance_and_cross_portal_cookie_isolation(app_ctx):
+    _app, client, _settings = app_ctx
+
+    # Staff login tolerates lowercase, surrounding spaces, full-width account chars, and trailing space in password
+    for acc, pwd, expected_acc, expected_role in [
+        ("T202601", "shuyuan2026", "T202601", "teacher"),
+        ("t202601", "shuyuan2026", "T202601", "teacher"),
+        ("  t202601  ", " shuyuan2026 ", "T202601", "teacher"),
+        ("Ｔ２０２６０１", "shuyuan2026", "T202601", "teacher"),
+        ("e202608", "shuyuan2026", "E202608", "industry"),
+    ]:
+        r = client.post("/api/auth/staff/login", json={"account": acc, "password": pwd, "remember": True})
+        assert r.status_code == 200, (acc, r.text)
+        assert r.json()["user"]["account"] == expected_acc
+        assert r.json()["user"]["role"] == expected_role
+
+    # Cross-portal cookie isolation: start from fresh client, log in as student first, then teacher
+    client.cookies.clear()
+    stu_login = client.post(
+        "/api/auth/student/login",
+        headers={"X-Daoan-Portal": "student"},
+        json={"account": "2023080412", "name": "陆青川", "password": default_student_password("2023080412")},
+    )
+    assert stu_login.status_code == 200
+
+    # With only student cookie present, teacher portal /auth/me must NOT return student
+    me_tea_before = client.get("/api/auth/me", headers={"X-Daoan-Portal": "teacher"}).json()
+    assert me_tea_before["authenticated"] is False
+
+    # Now log in as teacher in the SAME browser/cookie jar
+    tea_login = client.post(
+        "/api/auth/staff/login",
+        headers={"X-Daoan-Portal": "teacher"},
+        json={"account": "T202601", "password": "shuyuan2026"},
+    )
+    assert tea_login.status_code == 200
+
+    # Both portals stay authenticated via their isolated cookies simultaneously!
+    me_tea = client.get("/api/auth/me", headers={"X-Daoan-Portal": "teacher"}).json()
+    assert me_tea["authenticated"] is True and me_tea["user"]["account"] == "T202601"
+    me_stu = client.get("/api/auth/me", headers={"X-Daoan-Portal": "student"}).json()
+    assert me_stu["authenticated"] is True and me_stu["user"]["account"] == "2023080412"
+
+    # Logging out of student portal must NOT break teacher session cookie
+    assert client.post("/api/auth/logout", headers={"X-Daoan-Portal": "student"}).status_code == 200
+    assert client.get("/api/auth/me", headers={"X-Daoan-Portal": "student"}).json()["authenticated"] is False
+    me_tea_after = client.get("/api/auth/me", headers={"X-Daoan-Portal": "teacher"}).json()
+    assert me_tea_after["authenticated"] is True and me_tea_after["user"]["account"] == "T202601"
 
 
 def test_three_role_auth_cookie_import_and_password_flows(app_ctx):

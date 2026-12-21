@@ -91,17 +91,21 @@ def _serve_static_file(request: Request, rel_path: str) -> Response:
     if _is_blocked_static_path(rel_path):
         return JSONResponse(status_code=404, content={"ok": False, "error": "NOT_FOUND"})
 
-    clean = unquote(rel_path or "").lstrip("/")
-    # Strip optional /daoan/ prefix when testing subpath locally
-    if clean == "daoan":
-        return RedirectResponse(url="/daoan/", status_code=302)
-    if clean.startswith("daoan/"):
-        clean = clean[len("daoan/"):]
+    raw_clean = unquote(rel_path or "").lstrip("/")
+    qs = f"?{request.url.query}" if request.url.query else ""
+    is_daoan_prefix = raw_clean == "daoan" or raw_clean.startswith("daoan/")
+    prefix = "/daoan" if is_daoan_prefix else ""
 
-    if not clean:
-        target = ROOT_DIR / "platform-v2" / "index.html"
-    else:
-        target = ROOT_DIR / clean
+    if raw_clean in ("", "daoan", "daoan/"):
+        return RedirectResponse(url=f"{prefix}/platform-v2/index.html{qs}", status_code=302)
+
+    clean = raw_clean[len("daoan/"):] if raw_clean.startswith("daoan/") else raw_clean
+    if clean in ("platform-v2", "platform-v2/"):
+        return RedirectResponse(url=f"{prefix}/platform-v2/index.html{qs}", status_code=302)
+    if clean in ("index.html", "student-login.html", "teacher-login.html", "student.html", "teacher.html"):
+        return RedirectResponse(url=f"{prefix}/platform-v2/{clean}{qs}", status_code=302)
+
+    target = ROOT_DIR / clean
 
     try:
         resolved = target.resolve()

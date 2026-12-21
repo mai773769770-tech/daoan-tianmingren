@@ -808,7 +808,7 @@
   </div>
 </main>
 
-<script src="api-client.js?v=20261221-fs1"></script>
+<script src="api-client.js?v=20261221-fs2"></script>
 <script src="sfx.js?v=3"></script>
 <script>
 (function () {
@@ -856,8 +856,10 @@
     eyeIconHide.style.display = showing ? 'none' : '';
   });
 
+  let loginSubmitted = false;
   // Check live backend session for quick continue strip
   window.DaoanApi.get('/auth/me', { portal: 'student' }).then((res) => {
+    if (loginSubmitted) return;
     if (res && res.authenticated && res.user && res.user.role === 'student') {
       window.DaoanApi.setSession('student', res.user);
       existingName.textContent = `${res.user.name}（${res.user.account}）`;
@@ -895,6 +897,7 @@
     if (!name) { showError('请输入姓名。'); nameInput.focus(); return; }
     if (!password) { showError('请输入登录密码。'); passwordInput.focus(); return; }
 
+    loginSubmitted = true;
     submitBtn.disabled = true;
     submitBtn.textContent = '正在核验身份……';
     try {
@@ -917,6 +920,7 @@
       submitBtn.textContent = '正在入卷……';
       setTimeout(() => { location.href = safeNext(); }, 100);
     } catch (err) {
+      loginSubmitted = false;
       submitBtn.disabled = false;
       submitBtn.textContent = '启程入卷';
       showError(err.message || '学号、姓名或密码不匹配，请核对后重试。');

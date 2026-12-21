@@ -34,20 +34,45 @@
     return 'student';
   }
 
-  function getToken(portal) {
-    const which = portal || detectPortal();
+  function readStorage(key) {
     try {
-      return localStorage.getItem(which === 'teacher' ? TEACHER_TOKEN_KEY : STUDENT_TOKEN_KEY) || '';
+      const v = localStorage.getItem(key);
+      if (v) return v;
+    } catch (_) {}
+    try {
+      return sessionStorage.getItem(key) || '';
     } catch (_) {
       return '';
     }
+  }
+
+  function writeStorage(key, value) {
+    let wrote = false;
+    try {
+      localStorage.setItem(key, value);
+      wrote = true;
+    } catch (_) {}
+    try {
+      if (!wrote) sessionStorage.setItem(key, value);
+      else sessionStorage.removeItem(key);
+    } catch (_) {}
+  }
+
+  function removeStorage(key) {
+    try { localStorage.removeItem(key); } catch (_) {}
+    try { sessionStorage.removeItem(key); } catch (_) {}
+  }
+
+  function getToken(portal) {
+    const which = portal || detectPortal();
+    return readStorage(which === 'teacher' ? TEACHER_TOKEN_KEY : STUDENT_TOKEN_KEY);
   }
 
   function setSession(portal, user, token) {
     const isTeacher = portal === 'teacher';
     try {
       if (token) {
-        localStorage.setItem(isTeacher ? TEACHER_TOKEN_KEY : STUDENT_TOKEN_KEY, token);
+        writeStorage(isTeacher ? TEACHER_TOKEN_KEY : STUDENT_TOKEN_KEY, token);
       }
       if (user) {
         if (isTeacher) {
@@ -62,7 +87,7 @@
             loggedInAt: new Date().toISOString(),
             remember: true
           };
-          localStorage.setItem(TEACHER_SESSION_KEY, JSON.stringify(session));
+          writeStorage(TEACHER_SESSION_KEY, JSON.stringify(session));
           return session;
         } else {
           const session = {
@@ -78,7 +103,7 @@
             loggedInAt: new Date().toISOString(),
             remember: true
           };
-          localStorage.setItem(STUDENT_SESSION_KEY, JSON.stringify(session));
+          writeStorage(STUDENT_SESSION_KEY, JSON.stringify(session));
           return session;
         }
       }
@@ -88,15 +113,16 @@
 
   function clearSession(portal) {
     const isTeacher = (portal || detectPortal()) === 'teacher';
-    try {
-      localStorage.removeItem(isTeacher ? TEACHER_SESSION_KEY : STUDENT_SESSION_KEY);
-      localStorage.removeItem(isTeacher ? TEACHER_TOKEN_KEY : STUDENT_TOKEN_KEY);
-    } catch (_) {}
+    removeStorage(isTeacher ? TEACHER_SESSION_KEY : STUDENT_SESSION_KEY);
+    removeStorage(isTeacher ? TEACHER_TOKEN_KEY : STUDENT_TOKEN_KEY);
   }
 
   function getAuthHeaders(portal) {
-    const token = getToken(portal);
-    return token ? { Authorization: 'Bearer ' + token } : {};
+    const which = portal || detectPortal();
+    const headers = { 'X-Daoan-Portal': which };
+    const token = getToken(which);
+    if (token) headers.Authorization = 'Bearer ' + token;
+    return headers;
   }
 
   async function request(path, options) {

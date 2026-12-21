@@ -8,7 +8,7 @@
 <script>
 (function () {
   try {
-    var raw = localStorage.getItem('daoan_teacher_session');
+    var raw = localStorage.getItem('daoan_teacher_session') || sessionStorage.getItem('daoan_teacher_session');
     var parsed = raw ? JSON.parse(raw) : null;
     if (parsed && parsed.account && parsed.name && ['teacher', 'mentor', 'industry'].indexOf(parsed.role) !== -1) {
       window.__DAOAN_TEACHER_SESSION__ = parsed;
@@ -1561,7 +1561,7 @@ table .btn-primary {
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="api-client.js?v=20261221-fs1"></script>
+<script src="api-client.js?v=20261221-fs2"></script>
 <script src="data.js?v=1181d2110bf2"></script>
 <script src="submission-store.js?v=20261221-fs1"></script>
 <script src="assessment-data.js?v=20261221-rubric-v3"></script>
