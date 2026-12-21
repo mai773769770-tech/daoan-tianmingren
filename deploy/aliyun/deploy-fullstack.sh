@@ -46,16 +46,21 @@ NGINX_MODIFIED=0
 CANDIDATE_PID=""
 ROLLING_BACK=0
 
+OLD_API_WAS_ENABLED=0
+OLD_API_WAS_ACTIVE=0
 OLD_AI_WAS_ENABLED=0
 OLD_AI_WAS_ACTIVE=0
 OLD_AI_STOPPED=0
 
 PRE_ROOT_CODE=""
 PRE_ROOT_HDR_SIG=""
-PRE_ROOT_SIG=""
+PRE_ROOT_BODY_SIG=""
+PRE_ROOT_LOC=""
+PRE_ROOT_BODY_STATIC=1
 PRE_API_CODE=""
 PRE_API_HDR_SIG=""
-PRE_API_SIG=""
+PRE_API_BODY_SIG=""
+PRE_API_LOC=""
 PRE_API_BODY_STATIC=1
 
 run_as_app_user() {
@@ -107,19 +112,55 @@ url_status_and_sig() {
   tmp_body=$(mktemp)
   tmp_hdr=$(mktemp)
   local code
-  code=$(curl -sS -D "${tmp_hdr}" -o "${tmp_body}" -w '%{http_code}' "${url}" 2>/dev/null || echo "000")
+  code=$(curl -sS -D "${tmp_hdr}" -o "${tmp_body}" -w '%{http_code}' "${url}" 2>/dev/null || true)
+  if [[ -z "${code}" ]]; then
+    code="000"
+  fi
   local sha_cmd="sha256sum"
   if ! command -v sha256sum >/dev/null 2>&1; then
     sha_cmd="shasum -a 256"
   fi
-  local stable_hdrs
-  stable_hdrs=$(grep -iE '^(content-type|location):' "${tmp_hdr}" 2>/dev/null | tr -d '\r' | tr '[:upper:]' '[:lower:]' | sort || true)
+  local location
+  location=$(grep -i '^location:' "${tmp_hdr}" 2>/dev/null | head -n 1 | sed -E 's/^[^:]*:[[:space:]]*//' | tr -d '\r' || true)
+  local ctype
+  ctype=$(grep -i '^content-type:' "${tmp_hdr}" 2>/dev/null | head -n 1 | sed -E 's/^[^:]*:[[:space:]]*//' | tr -d '\r' | tr '[:upper:]' '[:lower:]' || true)
   local hdr_sig
-  hdr_sig=$(printf '%s' "${stable_hdrs}" | ${sha_cmd} | awk '{print $1}')
-  local full_sig
-  full_sig=$({ printf '%s\n---\n' "${stable_hdrs}"; head -c 512 "${tmp_body}"; } | ${sha_cmd} | awk '{print $1}')
+  hdr_sig=$(printf 'content-type:%s\nlocation:%s\n' "${ctype}" "${location}" | ${sha_cmd} | awk '{print $1}')
+  local body_sig
+  body_sig=$(${sha_cmd} "${tmp_body}" | awk '{print $1}')
   rm -f "${tmp_body}" "${tmp_hdr}"
-  echo "${code}|${hdr_sig}|${full_sig}"
+  printf '%s|%s|%s|%s\n' "${code}" "${hdr_sig}" "${body_sig}" "${location}"
+}
+
+verify_socrates_endpoint() {
+  local label="$1"
+  local pre_code="$2"
+  local pre_hdr_sig="$3"
+  local pre_body_sig="$4"
+  local pre_loc="$5"
+  local pre_body_static="$6"
+  local post_code="$7"
+  local post_hdr_sig="$8"
+  local post_body_sig="$9"
+  local post_loc="${10}"
+
+  if [[ "${post_code}" == "000" || "${post_code}" -ge 500 ]]; then
+    fail_and_rollback "Original socrates '${label}' returned HTTP ${post_code}!"
+  fi
+  if [[ -n "${pre_code}" && "${pre_code}" != "000" && "${pre_code}" -lt 500 ]]; then
+    if [[ "${post_code}" != "${pre_code}" ]]; then
+      fail_and_rollback "Original socrates '${label}' status shifted (before=${pre_code}, after=${post_code})!"
+    fi
+    if [[ "${post_loc}" != "${pre_loc}" ]]; then
+      fail_and_rollback "Original socrates '${label}' Location shifted (before='${pre_loc}', after='${post_loc}')!"
+    fi
+    if [[ "${pre_body_static}" -eq 1 && "${post_body_sig}" != "${pre_body_sig}" ]]; then
+      fail_and_rollback "Original socrates '${label}' response fingerprint changed after cutover (before=${pre_body_sig:0:12}, after=${post_body_sig:0:12})!"
+    fi
+    if [[ "${post_hdr_sig}" != "${pre_hdr_sig}" ]]; then
+      fail_and_rollback "Original socrates '${label}' response header fingerprint changed after cutover (before=${pre_hdr_sig:0:12}, after=${post_hdr_sig:0:12})!"
+    fi
+  fi
 }
 
 fail_and_rollback() {
@@ -158,10 +199,13 @@ fail_and_rollback() {
   fi
 
   if [[ "${BACKEND_SWITCHED}" -eq 1 ]]; then
-    if [[ -n "${PREV_BACKEND_TARGET}" && -d "${PREV_BACKEND_TARGET}" ]]; then
+    if [[ "${OLD_API_WAS_ACTIVE}" -eq 1 && "${OLD_AI_WAS_ACTIVE}" -eq 0 && -n "${PREV_BACKEND_TARGET}" && -d "${PREV_BACKEND_TARGET}" ]]; then
       atomic_symlink_swap "${PREV_BACKEND_TARGET}" "${APP_DIR}/current" || true
       if [[ "${SYSTEMD_UNIT_EXISTED}" -eq 1 && -f "${SYSTEMD_UNIT_BACKUP}" ]]; then
         cp "${SYSTEMD_UNIT_BACKUP}" "${SYSTEMD_UNIT_PATH}" || true
+      fi
+      if [[ "${OLD_API_WAS_ENABLED}" -eq 0 ]]; then
+        systemctl disable daoan-api.service || true
       fi
       systemctl daemon-reload || true
       systemctl restart daoan-api.service || true
@@ -184,16 +228,35 @@ fail_and_rollback() {
       fi
     else
       systemctl stop daoan-api.service || true
-      rm -f "${APP_DIR}/current" || true
-      if [[ "${SYSTEMD_UNIT_EXISTED}" -eq 0 ]]; then
-        rm -f "${SYSTEMD_UNIT_PATH}" || true
-        systemctl daemon-reload || true
+      if [[ "${OLD_API_WAS_ENABLED}" -eq 0 ]]; then
+        systemctl disable daoan-api.service || true
       fi
-      echo "[ROLLBACK] Cleaned up first-time daoan-api.service deployment" >&2
+      if [[ -n "${PREV_BACKEND_TARGET}" && -d "${PREV_BACKEND_TARGET}" ]]; then
+        atomic_symlink_swap "${PREV_BACKEND_TARGET}" "${APP_DIR}/current" || true
+        echo "[ROLLBACK] Restored ${APP_DIR}/current -> ${PREV_BACKEND_TARGET} (daoan-api.service stopped)" >&2
+      else
+        rm -f "${APP_DIR}/current" || true
+        echo "[ROLLBACK] Removed ${APP_DIR}/current symlink (daoan-api.service stopped)" >&2
+      fi
+      if [[ "${SYSTEMD_UNIT_EXISTED}" -eq 1 && -f "${SYSTEMD_UNIT_BACKUP}" ]]; then
+        cp "${SYSTEMD_UNIT_BACKUP}" "${SYSTEMD_UNIT_PATH}" || true
+      elif [[ "${SYSTEMD_UNIT_EXISTED}" -eq 0 ]]; then
+        rm -f "${SYSTEMD_UNIT_PATH}" || true
+      fi
+      systemctl daemon-reload || true
+      echo "[ROLLBACK] Stopped daoan-api.service to release port ${PROD_PORT}" >&2
     fi
   fi
 
   if [[ "${OLD_AI_STOPPED}" -eq 1 ]]; then
+    if [[ "${OLD_AI_WAS_ACTIVE}" -eq 1 ]]; then
+      if systemctl is-active --quiet daoan-api.service 2>/dev/null; then
+        systemctl stop daoan-api.service || true
+      fi
+      if [[ "${OLD_API_WAS_ENABLED}" -eq 0 ]] && systemctl is-enabled --quiet daoan-api.service 2>/dev/null; then
+        systemctl disable daoan-api.service || true
+      fi
+    fi
     if [[ "${OLD_AI_WAS_ENABLED}" -eq 1 ]]; then
       systemctl enable daoan-ai.service || true
       echo "[ROLLBACK] Re-enabled legacy daoan-ai.service" >&2
@@ -215,10 +278,25 @@ fail_and_rollback() {
     fi
   fi
 
-  # Re-check original socrates root availability after rollback
-  local post_rb_root
-  post_rb_root=$(curl -s -o /dev/null -w '%{http_code}' "${NGINX_HOST_URL}/" 2>/dev/null || echo "000")
-  echo "[ROLLBACK] Post-rollback original site '/' HTTP=${post_rb_root}" >&2
+  # Re-check original socrates '/' and '/api/' availability & parity after rollback
+  if [[ -n "${PRE_ROOT_CODE}" || -n "${PRE_API_CODE}" ]]; then
+    local rb_root_code rb_root_hdr_sig rb_root_body_sig rb_root_loc
+    local rb_api_code rb_api_hdr_sig rb_api_body_sig rb_api_loc
+    IFS='|' read -r rb_root_code rb_root_hdr_sig rb_root_body_sig rb_root_loc <<< "$(url_status_and_sig "${NGINX_HOST_URL}/")"
+    IFS='|' read -r rb_api_code rb_api_hdr_sig rb_api_body_sig rb_api_loc <<< "$(url_status_and_sig "${NGINX_HOST_URL}/api/")"
+    echo "[ROLLBACK] Post-rollback original site '/': HTTP=${rb_root_code} location='${rb_root_loc}' body=${rb_root_body_sig:0:12}" >&2
+    echo "[ROLLBACK] Post-rollback original site '/api/': HTTP=${rb_api_code} location='${rb_api_loc}' body=${rb_api_body_sig:0:12}" >&2
+    if [[ -n "${PRE_ROOT_CODE}" && "${PRE_ROOT_CODE}" != "000" && "${PRE_ROOT_CODE}" -lt 500 ]]; then
+      if [[ "${rb_root_code}" != "${PRE_ROOT_CODE}" || "${rb_root_loc}" != "${PRE_ROOT_LOC}" || ( "${PRE_ROOT_BODY_STATIC}" -eq 1 && "${rb_root_body_sig}" != "${PRE_ROOT_BODY_SIG}" ) || "${rb_root_hdr_sig}" != "${PRE_ROOT_HDR_SIG}" ]]; then
+        echo "[ROLLBACK][WARN] Post-rollback original site '/' does not match baseline (before=${PRE_ROOT_CODE}/'${PRE_ROOT_LOC}'/${PRE_ROOT_BODY_SIG:0:12}, after=${rb_root_code}/'${rb_root_loc}'/${rb_root_body_sig:0:12})!" >&2
+      fi
+    fi
+    if [[ -n "${PRE_API_CODE}" && "${PRE_API_CODE}" != "000" && "${PRE_API_CODE}" -lt 500 ]]; then
+      if [[ "${rb_api_code}" != "${PRE_API_CODE}" || "${rb_api_loc}" != "${PRE_API_LOC}" || ( "${PRE_API_BODY_STATIC}" -eq 1 && "${rb_api_body_sig}" != "${PRE_API_BODY_SIG}" ) || "${rb_api_hdr_sig}" != "${PRE_API_HDR_SIG}" ]]; then
+        echo "[ROLLBACK][WARN] Post-rollback original site '/api/' does not match baseline (before=${PRE_API_CODE}/'${PRE_API_LOC}'/${PRE_API_BODY_SIG:0:12}, after=${rb_api_code}/'${rb_api_loc}'/${rb_api_body_sig:0:12})!" >&2
+      fi
+    fi
+  fi
 
   rm -f "${NGINX_SNIPPET_BACKUP}" "${SYSTEMD_UNIT_BACKUP}" "${CANDIDATE_LOG}"
   exit 1
@@ -237,19 +315,28 @@ if [[ ! -f "${ENV_FILE}" ]]; then
   fail_and_rollback "${ENV_FILE} not found. Run deploy/aliyun/setup-pg-and-swap.sh first."
 fi
 
-unset APP_ENV
+unset APP_ENV APP_JWT_SECRET AI_SETTINGS_ENCRYPTION_KEY
 set -a
 # shellcheck source=/dev/null
 source "${ENV_FILE}"
-# shellcheck source=/dev/null
-[[ -f "${AI_ENV_FILE}" ]] && source "${AI_ENV_FILE}"
 set +a
 
-if [[ "${APP_ENV:-}" != "production" ]]; then
-  fail_and_rollback "Production deployment requires APP_ENV=production in ${ENV_FILE} (got APP_ENV='${APP_ENV:-<unset>}'). Run setup-pg-and-swap.sh first."
+PRIMARY_APP_ENV="${APP_ENV:-}"
+if [[ "${PRIMARY_APP_ENV}" != "production" ]]; then
+  fail_and_rollback "Production deployment requires APP_ENV=production in ${ENV_FILE} (got APP_ENV='${PRIMARY_APP_ENV:-<unset>}'). Run setup-pg-and-swap.sh first."
 fi
 if [[ -z "${APP_JWT_SECRET:-}" || -z "${AI_SETTINGS_ENCRYPTION_KEY:-}" ]]; then
   fail_and_rollback "APP_JWT_SECRET and AI_SETTINGS_ENCRYPTION_KEY must both be set in ${ENV_FILE}."
+fi
+
+if [[ -f "${AI_ENV_FILE}" ]]; then
+  set -a
+  # shellcheck source=/dev/null
+  source "${AI_ENV_FILE}"
+  set +a
+  if [[ "${APP_ENV:-}" != "production" ]]; then
+    fail_and_rollback "Auxiliary env file ${AI_ENV_FILE} overrode APP_ENV to '${APP_ENV:-<unset>}'; production deployment requires APP_ENV=production."
+  fi
 fi
 
 if [[ ! -f "${NGINX_SITE}" ]]; then
@@ -307,6 +394,12 @@ if [[ -f "${SYSTEMD_UNIT_PATH}" ]]; then
   cp "${SYSTEMD_UNIT_PATH}" "${SYSTEMD_UNIT_BACKUP}"
 fi
 
+if systemctl is-enabled --quiet daoan-api.service 2>/dev/null; then
+  OLD_API_WAS_ENABLED=1
+fi
+if systemctl is-active --quiet daoan-api.service 2>/dev/null; then
+  OLD_API_WAS_ACTIVE=1
+fi
 if systemctl is-enabled --quiet daoan-ai.service 2>/dev/null; then
   OLD_AI_WAS_ENABLED=1
 fi
@@ -314,15 +407,21 @@ if systemctl is-active --quiet daoan-ai.service 2>/dev/null; then
   OLD_AI_WAS_ACTIVE=1
 fi
 
-IFS='|' read -r PRE_ROOT_CODE PRE_ROOT_HDR_SIG PRE_ROOT_SIG <<< "$(url_status_and_sig "${NGINX_HOST_URL}/")"
-IFS='|' read -r PRE_API_CODE PRE_API_HDR_SIG PRE_API_SIG <<< "$(url_status_and_sig "${NGINX_HOST_URL}/api/")"
-IFS='|' read -r _PRE_API_CODE2 _PRE_API_HDR_SIG2 _PRE_API_SIG2 <<< "$(url_status_and_sig "${NGINX_HOST_URL}/api/")"
-if [[ "${PRE_API_SIG}" == "${_PRE_API_SIG2}" ]]; then
+IFS='|' read -r PRE_ROOT_CODE PRE_ROOT_HDR_SIG PRE_ROOT_BODY_SIG PRE_ROOT_LOC <<< "$(url_status_and_sig "${NGINX_HOST_URL}/")"
+IFS='|' read -r _PRE_ROOT_CODE2 _PRE_ROOT_HDR_SIG2 _PRE_ROOT_BODY_SIG2 _PRE_ROOT_LOC2 <<< "$(url_status_and_sig "${NGINX_HOST_URL}/")"
+if [[ "${PRE_ROOT_BODY_SIG}" == "${_PRE_ROOT_BODY_SIG2}" ]]; then
+  PRE_ROOT_BODY_STATIC=1
+else
+  PRE_ROOT_BODY_STATIC=0
+fi
+IFS='|' read -r PRE_API_CODE PRE_API_HDR_SIG PRE_API_BODY_SIG PRE_API_LOC <<< "$(url_status_and_sig "${NGINX_HOST_URL}/api/")"
+IFS='|' read -r _PRE_API_CODE2 _PRE_API_HDR_SIG2 _PRE_API_BODY_SIG2 _PRE_API_LOC2 <<< "$(url_status_and_sig "${NGINX_HOST_URL}/api/")"
+if [[ "${PRE_API_BODY_SIG}" == "${_PRE_API_BODY_SIG2}" ]]; then
   PRE_API_BODY_STATIC=1
 else
   PRE_API_BODY_STATIC=0
 fi
-echo "    Baseline socrates: '/' HTTP=${PRE_ROOT_CODE} (sig=${PRE_ROOT_SIG:0:12}), '/api/' HTTP=${PRE_API_CODE} (sig=${PRE_API_SIG:0:12}, static=${PRE_API_BODY_STATIC})"
+echo "    Baseline socrates: '/' HTTP=${PRE_ROOT_CODE} loc='${PRE_ROOT_LOC}' (body=${PRE_ROOT_BODY_SIG:0:12}, static=${PRE_ROOT_BODY_STATIC}), '/api/' HTTP=${PRE_API_CODE} loc='${PRE_API_LOC}' (body=${PRE_API_BODY_SIG:0:12}, static=${PRE_API_BODY_STATIC})"
 
 echo "==> [3/8] Staging new FastAPI backend into ${BACKEND_RELEASE_DIR} (live untouched)..."
 mkdir -p "${BACKEND_RELEASE_DIR}/backend" "${BACKEND_RELEASE_DIR}/docs" "${BACKEND_RELEASE_DIR}/platform-v2"
@@ -464,30 +563,16 @@ if [[ "${DOT_CODE}" != "403" && "${DOT_CODE}" != "404" ]]; then
 fi
 echo "    /daoan/.env dotfile block verified (HTTP ${DOT_CODE})."
 
-IFS='|' read -r POST_ROOT_CODE POST_ROOT_HDR_SIG POST_ROOT_SIG <<< "$(url_status_and_sig "${NGINX_HOST_URL}/")"
-IFS='|' read -r POST_API_CODE POST_API_HDR_SIG POST_API_SIG <<< "$(url_status_and_sig "${NGINX_HOST_URL}/api/")"
+IFS='|' read -r POST_ROOT_CODE POST_ROOT_HDR_SIG POST_ROOT_BODY_SIG POST_ROOT_LOC <<< "$(url_status_and_sig "${NGINX_HOST_URL}/")"
+IFS='|' read -r POST_API_CODE POST_API_HDR_SIG POST_API_BODY_SIG POST_API_LOC <<< "$(url_status_and_sig "${NGINX_HOST_URL}/api/")"
 
-if [[ "${POST_ROOT_CODE}" == "000" || "${POST_ROOT_CODE}" -ge 500 ]]; then
-  fail_and_rollback "Original socrates '/' returned HTTP ${POST_ROOT_CODE}!"
-fi
-if [[ "${PRE_ROOT_CODE}" == "200" && ( "${POST_ROOT_CODE}" != "200" || "${POST_ROOT_SIG}" != "${PRE_ROOT_SIG}" ) ]]; then
-  fail_and_rollback "Original socrates '/' changed after cutover (before=${PRE_ROOT_CODE}/${PRE_ROOT_SIG:0:12}, after=${POST_ROOT_CODE}/${POST_ROOT_SIG:0:12})!"
-fi
-if [[ "${POST_API_CODE}" == "000" || "${POST_API_CODE}" -ge 500 ]]; then
-  fail_and_rollback "Original socrates '/api/' returned HTTP ${POST_API_CODE}!"
-fi
-if [[ -n "${PRE_API_CODE}" && "${PRE_API_CODE}" != "000" && "${PRE_API_CODE}" -lt 500 ]]; then
-  if [[ "${POST_API_CODE}" != "${PRE_API_CODE}" ]]; then
-    fail_and_rollback "Original socrates '/api/' status shifted (before=${PRE_API_CODE}, after=${POST_API_CODE})!"
-  fi
-  if [[ "${PRE_API_BODY_STATIC}" -eq 1 && "${POST_API_SIG}" != "${PRE_API_SIG}" ]]; then
-    fail_and_rollback "Original socrates '/api/' response fingerprint changed after cutover (before=${PRE_API_SIG:0:12}, after=${POST_API_SIG:0:12})!"
-  fi
-  if [[ "${PRE_API_BODY_STATIC}" -eq 0 && "${POST_API_HDR_SIG}" != "${PRE_API_HDR_SIG}" ]]; then
-    fail_and_rollback "Original socrates '/api/' response header fingerprint changed after cutover (before=${PRE_API_HDR_SIG:0:12}, after=${POST_API_HDR_SIG:0:12})!"
-  fi
-fi
-echo "    Original socrates preserved: '/' -> HTTP ${POST_ROOT_CODE} (sig match), '/api/' -> HTTP ${POST_API_CODE} (fingerprint match)."
+verify_socrates_endpoint "/" \
+  "${PRE_ROOT_CODE}" "${PRE_ROOT_HDR_SIG}" "${PRE_ROOT_BODY_SIG}" "${PRE_ROOT_LOC}" "${PRE_ROOT_BODY_STATIC}" \
+  "${POST_ROOT_CODE}" "${POST_ROOT_HDR_SIG}" "${POST_ROOT_BODY_SIG}" "${POST_ROOT_LOC}"
+verify_socrates_endpoint "/api/" \
+  "${PRE_API_CODE}" "${PRE_API_HDR_SIG}" "${PRE_API_BODY_SIG}" "${PRE_API_LOC}" "${PRE_API_BODY_STATIC}" \
+  "${POST_API_CODE}" "${POST_API_HDR_SIG}" "${POST_API_BODY_SIG}" "${POST_API_LOC}"
+echo "    Original socrates preserved: '/' -> HTTP ${POST_ROOT_CODE} loc='${POST_ROOT_LOC}' (fingerprint match), '/api/' -> HTTP ${POST_API_CODE} loc='${POST_API_LOC}' (fingerprint match)."
 
 # Success: disable rollback trap & prune old releases (keep latest 5)
 trap - ERR
