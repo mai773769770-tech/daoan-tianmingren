@@ -1500,6 +1500,307 @@ table .btn-primary {
 .status-banner { padding:11px 14px; margin-top:14px; font-size:13px; line-height:1.65; border-left:2.5px solid var(--celadon); background:var(--celadon-soft); color:var(--ink); }
 .status-banner.error { border-left-color:var(--cinnabar); background:var(--cinnabar-soft); color:#8f261b; }
 .masked-chip { display:inline-block; padding:2px 8px; background:var(--paper-bg); border:1px solid var(--line-strong); font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12.5px; color:var(--celadon); }
+
+/* ======== 学生账号管理：三段式宣纸素雅层级 + 弹窗 ======== */
+.stu-header-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 20px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line-strong);
+}
+.stu-header-left {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  min-width: 0;
+}
+.stu-header-left h2 {
+  font-family: var(--display-zh);
+  font-weight: 700;
+  font-size: 28px;
+  line-height: 1.3;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+  margin: 0;
+}
+.stu-stat-micro {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 3px 10px;
+  background: var(--paper-card);
+  border: 1px solid var(--line);
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.stu-stat-micro strong {
+  color: var(--celadon);
+  font-weight: 700;
+}
+.stu-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+.stu-roster-card {
+  background: rgba(251, 248, 241, 0.92);
+  border: 1px solid var(--line);
+  border-top: 2px solid var(--celadon);
+  padding: 18px 20px 20px;
+}
+.stu-filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.stu-search-wrap {
+  position: relative;
+  flex: 1 1 240px;
+  max-width: 360px;
+  min-width: 180px;
+}
+.stu-search-input {
+  width: 100%;
+  height: 38px;
+  padding: 6px 32px 6px 12px;
+  background: #fffdf8;
+  border: 1px solid var(--line-strong);
+  color: var(--ink);
+  font-size: 13.5px;
+}
+.stu-search-input:focus {
+  border-color: var(--celadon);
+}
+.stu-search-clear {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1;
+  padding: 4px 6px;
+  cursor: pointer;
+}
+.stu-search-clear:hover { color: var(--ink); }
+.stu-filter-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.stu-filter-tab {
+  min-height: 34px;
+  padding: 5px 12px;
+  font-size: 13px;
+  background: transparent;
+  color: var(--ink-2);
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+.stu-filter-tab:hover {
+  border-color: var(--celadon);
+  color: var(--celadon);
+}
+.stu-filter-tab.active {
+  background: var(--celadon);
+  border-color: var(--celadon);
+  color: #fbf8f1;
+  font-weight: 600;
+}
+.stu-roster-meta {
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.stu-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.stu-roster-table {
+  width: 100%;
+  min-width: 620px;
+  table-layout: auto;
+}
+.stu-roster-table th {
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--ink-2);
+  background: rgba(31, 26, 22, 0.03);
+}
+.stu-roster-table td {
+  padding: 13px 12px;
+  vertical-align: middle;
+}
+.stu-row-ops {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.stu-row-ops .btn-outline,
+.stu-row-ops .btn-primary {
+  min-height: 32px;
+  padding: 4px 11px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+/* 宣纸素雅弹窗 */
+.daoan-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(24, 19, 15, 0.52);
+  backdrop-filter: blur(2px);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.daoan-modal-backdrop.is-open {
+  display: flex;
+}
+.daoan-modal-dialog {
+  width: 100%;
+  max-width: 560px;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  background: var(--paper-card);
+  border: 1px solid var(--line-strong);
+  border-top: 3px solid var(--celadon);
+  box-shadow: 0 20px 48px rgba(18, 14, 10, 0.28);
+  color: var(--ink);
+}
+.daoan-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.daoan-modal-head h3 {
+  font-family: var(--display-zh);
+  font-weight: 700;
+  font-size: 20px;
+  color: var(--ink);
+  margin: 0;
+}
+.daoan-modal-close {
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.daoan-modal-close:hover {
+  border-color: var(--celadon);
+  color: var(--celadon);
+}
+.daoan-modal-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 12px 20px 0;
+  border-bottom: 1px solid var(--line);
+  background: rgba(235, 228, 213, 0.45);
+}
+.daoan-modal-tab {
+  position: relative;
+  border: none;
+  background: transparent;
+  padding: 8px 16px 10px;
+  font-size: 14px;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.daoan-modal-tab.active {
+  color: var(--celadon);
+  font-weight: 700;
+  background: var(--paper-card);
+  border: 1px solid var(--line);
+  border-bottom-color: var(--paper-card);
+  margin-bottom: -1px;
+}
+.daoan-modal-body {
+  padding: 18px 20px 22px;
+}
+.daoan-receipt-box {
+  margin-top: 14px;
+  padding: 14px 16px;
+  background: var(--paper-bg);
+  border: 1px solid rgba(45, 92, 78, 0.35);
+  border-left: 3px solid var(--celadon);
+}
+.daoan-receipt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.daoan-receipt-head strong {
+  color: var(--celadon);
+  font-size: 14px;
+}
+.daoan-receipt-code {
+  display: inline-block;
+  padding: 3px 10px;
+  background: #fffdf8;
+  border: 1px solid var(--line-strong);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+  letter-spacing: 0.04em;
+}
+.daoan-receipt-list {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  max-height: 160px;
+  overflow-y: auto;
+  background: #fffdf8;
+  border: 1px solid var(--line);
+  font-size: 12.5px;
+  line-height: 1.75;
+}
+
+@media (max-width: 640px) {
+  .topbar { padding: 10px 14px; min-height: 56px; }
+  .content { padding: 16px 14px 36px; }
+  .stu-header-left h2 { font-size: 22px; }
+  .stu-roster-card { padding: 14px 12px 16px; }
+  .stu-search-wrap { max-width: none; }
+  .daoan-modal-body { padding: 14px 16px 18px; }
+}
 @media(max-width:1050px){.volumes {grid-template-columns:repeat(3,1fr)}.dim-grid,.form-grid-2{grid-template-columns:1fr}}
 </style>
 <link rel="stylesheet" href="assessment.css?v=20261222-ux3" />
@@ -1561,15 +1862,20 @@ table .btn-primary {
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="api-client.js?v=20261221-p0fix"></script>
+<!-- 宣纸素雅弹窗宿主：添加/批量导入学生 & 重置密码回执 -->
+<div class="daoan-modal-backdrop" id="studentModalBackdrop" aria-hidden="true" onclick="if(event.target===this)closeStudentModal()">
+  <div class="daoan-modal-dialog" id="studentModalDialog" role="dialog" aria-modal="true" aria-labelledby="studentModalTitle"></div>
+</div>
+
+<script src="api-client.js?v=20261222-ai2"></script>
 <script src="data.js?v=1181d2110bf2"></script>
-<script src="submission-store.js?v=20261221-r2fix"></script>
+<script src="submission-store.js?v=20261222-ai2"></script>
 <script src="assessment-data.js?v=20261221-rubric-v3"></script>
 <script src="assessment-core.js?v=bb2870ef7d7b"></script>
 <script src="assessment-store.js?v=20261222-ux3"></script>
-<script src="assessment-ui.js?v=20261222-ux3"></script>
+<script src="assessment-ui.js?v=20261222-ai2"></script>
 <script src="qualification-data.js?v=08354ab8a853"></script>
-<script src="qualification.js?v=6155a8f5e11f"></script>
+<script src="qualification.js?v=20261222-ai2"></script>
 <script src="ch4-requirements.js?v=62fa937ffb1a"></script>
 <script src="teacher-submissions.js?v=20261221-fs1"></script>
 <script>
@@ -1602,6 +1908,11 @@ const state = {
   aiConfig: null,
   aiTestResult: null,
   importResult: null,
+  singleAddResult: null,
+  resetPwdResult: null,
+  studentSearch: '',
+  studentFilter: 'all',
+  studentModal: null, // null | 'single' | 'bulk' | 'reset'
   loadingData: true
 };
 
@@ -1751,64 +2062,321 @@ function renderClasses() {
       </div>`)}</div>`;
 }
 
-/* ======== 校内教师专属：学生账号管理（单条添加 / 批量导入 / 一键重置密码） ======== */
+/* ======== 校内教师专属：学生账号管理（三段式宣纸素雅层级：紧凑操作头 + 名册主工作区 + 弹窗按需新增/导入/回执） ======== */
+function getStudentStats(roster) {
+  const total = roster.length;
+  const submitted = roster.filter(s => (s.completedCount || 0) > 0 || (s.submissionCount || 0) > 0).length;
+  const pendingPwd = roster.filter(s => !!s.mustChangePassword).length;
+  return { total, submitted, pendingPwd };
+}
+
+function getFilteredStudents(roster) {
+  const q = String(state.studentSearch || '').trim().toLowerCase();
+  const mode = state.studentFilter || 'all';
+  return roster.filter(s => {
+    if (mode === 'pending_pwd' && !s.mustChangePassword) return false;
+    if (mode === 'submitted' && !((s.completedCount || 0) > 0 || (s.submissionCount || 0) > 0)) return false;
+    if (q) {
+      const hay = `${s.account || ''} ${s.name || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+function renderStudentRowsHtml(list) {
+  if (!state.roster.length) {
+    return '<tr><td colspan="5" style="text-align:center;padding:34px 16px;color:var(--muted);">暂无学生账号，请点击右上角「+ 添加学生」或「批量导入」建立课程名册。</td></tr>';
+  }
+  if (!list.length) {
+    return '<tr><td colspan="5" style="text-align:center;padding:30px 16px;color:var(--muted);">未匹配到符合筛选条件的学生，请调整学号/姓名关键词或状态筛选。</td></tr>';
+  }
+  return list.map(s => {
+    const chCnt = s.completedCount || 0;
+    const subCnt = s.submissionCount || 0;
+    return `<tr>
+      <td class="tabular"><strong>${esc(s.account)}</strong></td>
+      <td><strong>${esc(s.name)}</strong></td>
+      <td class="tabular">${chCnt > 0 ? `<span class="pill jade">${chCnt} / 6 卷</span> <span class="muted">（${subCnt} 份记录）</span>` : '<span class="muted">0 / 6 卷（尚未呈卷）</span>'}</td>
+      <td><span class="pill ${s.mustChangePassword ? 'gold' : 'jade'}">${s.mustChangePassword ? '待首次改密' : '正常'}</span></td>
+      <td>
+        <div class="stu-row-ops">
+          <button type="button" class="btn-outline" onclick="openSec('eval','${esc(s.account)}')">查看评分</button>
+          <button type="button" class="btn-outline" onclick="handleResetPassword('${esc(s.account)}','${esc(s.name)}')">重置密码</button>
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
 function renderStudentAdmin() {
   const roster = currentRoster();
-  const imp = state.importResult;
-  return head('仅校内任课教师可见。支持单条添加、批量导入（CSV / 粘贴「学号,姓名」）与一键重置学生密码。', button('刷新名单', 'refreshServerData()')) +
-    `<div class="grid-2">
-      ${card('单条添加学生', `
-        <form onsubmit="handleAddStudent(event)">
-          <div class="form-grid-2">
-            <div class="form-field">
-              <label for="addStuAccount">学号</label>
-              <input id="addStuAccount" class="input-box tabular" placeholder="如 2026090101" required />
-            </div>
-            <div class="form-field">
-              <label for="addStuName">姓名</label>
-              <input id="addStuName" class="input-box" placeholder="学生真实姓名" required />
-            </div>
-          </div>
-          <div class="form-field">
-            <label for="addStuPwd">初始密码（留空自动生成）</label>
-            <input id="addStuPwd" class="input-box tabular" placeholder="留空默认使用学号后 6 位（不足 6 位左侧补 0）" />
-            <span class="form-hint">学生登录时须核验「学号 + 姓名 + 密码」三项一致；首次登录自动提示修改密码。</span>
-          </div>
-          <div class="actions"><button type="submit" class="btn-primary">添加学生账号</button></div>
-        </form>
-      `)}
-      ${card('批量导入学生名单', `
-        <form onsubmit="handleBulkImport(event)">
-          <div class="form-field">
-            <label for="bulkCsvInput">粘贴名单（每行：学号,姓名 或 制表符分隔）或导入 CSV 文件</label>
-            <textarea id="bulkCsvInput" class="textarea-box tabular" rows="4" placeholder="2026090201,林清禾&#10;2026090202,陈景明"></textarea>
-            <span class="form-hint">默认初始密码规则：<strong>学号后 6 位</strong>（不足 6 位在左侧补 0，如 S009 → 00S009）。重复学号自动跳过。</span>
-          </div>
-          <div class="actions">
-            <button type="submit" class="btn-primary">执行批量导入</button>
-            <label class="btn-outline" style="display:inline-flex;align-items:center;cursor:pointer;">读取 CSV 文件<input type="file" accept=".csv,.txt" style="display:none;" onchange="loadCsvIntoTextarea(this.files[0])" /></label>
-          </div>
-        </form>
-        ${imp ? `<div class="status-banner">
-          导入完成：成功新建 <strong>${imp.createdCount}</strong> 人，跳过 <strong>${imp.skippedCount}</strong> 人，格式错误 <strong>${imp.errorCount}</strong> 条。
-          ${imp.created?.length ? `<div style="margin-top:6px;">新建账号初始密码：${imp.created.map(c => `${esc(c.name)}（${esc(c.account)} / <span class="tabular">${esc(c.initialPassword)}</span>）`).join('；')}</div>` : ''}
-        </div>` : ''}
-      `)}
-    </div>` +
-    card(`全部学生名册（共 ${roster.length} 人）`, !roster.length
-      ? '<p class="note">暂无学生账号，请通过上方表单添加或批量导入。</p>'
-      : `<div class="submission-table"><table><thead><tr><th>学号</th><th>姓名</th><th>已呈卷</th><th>密码状态</th><th>操作</th></tr></thead><tbody>${roster.map(s => `
-        <tr>
-          <td class="tabular"><strong>${esc(s.account)}</strong></td>
-          <td>${esc(s.name)}</td>
-          <td class="tabular">${s.completedCount || 0} / 6 卷（${s.submissionCount || 0} 份记录）</td>
-          <td><span class="pill ${s.mustChangePassword ? 'gold' : 'jade'}">${s.mustChangePassword ? '首次待改密' : '正常'}</span></td>
-          <td>
-            <button type="button" class="btn-outline" onclick="handleResetPassword('${esc(s.account)}','${esc(s.name)}')">一键重置密码</button>
-            <button type="button" class="btn-outline" onclick="openSec('eval','${esc(s.account)}')">查看评分</button>
-          </td>
-        </tr>`).join('')}</tbody></table></div>`);
+  const stats = getStudentStats(roster);
+  const filtered = getFilteredStudents(roster);
+  const mode = state.studentFilter || 'all';
+  const q = state.studentSearch || '';
+
+  return `<header class="stu-header-bar">
+      <div class="stu-header-left">
+        <h2>学生账号管理</h2>
+        <div class="stu-stat-micro tabular" id="stuStatsMicro" aria-live="polite">
+          <span>共 <strong>${stats.total}</strong> 人</span>
+          <span>·</span>
+          <span>已呈卷 <strong>${stats.submitted}</strong> 人</span>
+          <span>·</span>
+          <span>待首次改密 <strong>${stats.pendingPwd}</strong> 人</span>
+        </div>
+      </div>
+      <div class="stu-header-actions">
+        <button type="button" class="btn-primary" id="btnOpenAddStudent" onclick="openStudentModal('single')">+ 添加学生</button>
+        <button type="button" class="btn-outline" id="btnOpenBulkImport" onclick="openStudentModal('bulk')">批量导入</button>
+        <button type="button" class="btn-outline" id="btnRefreshStudents" onclick="refreshServerData()">刷新</button>
+      </div>
+    </header>
+
+    <section class="stu-roster-card" aria-label="全部学生名册">
+      <div class="stu-filter-bar">
+        <div class="stu-search-wrap">
+          <input id="stuSearchInput" type="search" class="stu-search-input tabular" value="${esc(q)}" placeholder="搜索学号或姓名…" aria-label="按学号或姓名搜索学生" oninput="handleStudentSearchInput(this.value)" />
+          ${q ? '<button type="button" class="stu-search-clear" aria-label="清空搜索" onclick="handleStudentSearchInput(\'\', true)">×</button>' : ''}
+        </div>
+        <div class="stu-filter-tabs" role="tablist" aria-label="学生状态筛选">
+          <button type="button" role="tab" aria-selected="${mode === 'all'}" class="stu-filter-tab ${mode === 'all' ? 'active' : ''}" data-stu-filter="all" onclick="setStudentFilter('all')">全部（${stats.total}）</button>
+          <button type="button" role="tab" aria-selected="${mode === 'pending_pwd'}" class="stu-filter-tab ${mode === 'pending_pwd' ? 'active' : ''}" data-stu-filter="pending_pwd" onclick="setStudentFilter('pending_pwd')">待首次改密（${stats.pendingPwd}）</button>
+          <button type="button" role="tab" aria-selected="${mode === 'submitted'}" class="stu-filter-tab ${mode === 'submitted' ? 'active' : ''}" data-stu-filter="submitted" onclick="setStudentFilter('submitted')">已有呈卷（${stats.submitted}）</button>
+        </div>
+      </div>
+
+      <div class="stu-roster-meta">
+        <span id="stuRosterCountText" class="tabular">当前展示 ${filtered.length} / ${stats.total} 名学生</span>
+        <span>仅校内任课教师可管理账号 · 重置密码将立即失效旧登录会话</span>
+      </div>
+
+      <div class="stu-table-wrap">
+        <table class="stu-roster-table">
+          <thead>
+            <tr>
+              <th style="width:18%;">学号</th>
+              <th style="width:16%;">姓名</th>
+              <th style="width:24%;">已呈卷进度</th>
+              <th style="width:16%;">密码状态</th>
+              <th style="width:26%;">操作</th>
+            </tr>
+          </thead>
+          <tbody id="stuRosterTbody">${renderStudentRowsHtml(filtered)}</tbody>
+        </table>
+      </div>
+    </section>`;
 }
+
+function updateStudentRosterInPlace() {
+  if (state.sec !== 'students') return;
+  const roster = currentRoster();
+  const stats = getStudentStats(roster);
+  const filtered = getFilteredStudents(roster);
+  const tbody = document.getElementById('stuRosterTbody');
+  if (tbody) tbody.innerHTML = renderStudentRowsHtml(filtered);
+  const cntEl = document.getElementById('stuRosterCountText');
+  if (cntEl) cntEl.textContent = `当前展示 ${filtered.length} / ${stats.total} 名学生`;
+  const micro = document.getElementById('stuStatsMicro');
+  if (micro) {
+    micro.innerHTML = `<span>共 <strong>${stats.total}</strong> 人</span><span>·</span><span>已呈卷 <strong>${stats.submitted}</strong> 人</span><span>·</span><span>待首次改密 <strong>${stats.pendingPwd}</strong> 人</span>`;
+  }
+  const tabLabels = {
+    all: `全部（${stats.total}）`,
+    pending_pwd: `待首次改密（${stats.pendingPwd}）`,
+    submitted: `已有呈卷（${stats.submitted}）`
+  };
+  document.querySelectorAll('[data-stu-filter]').forEach(btn => {
+    const key = btn.getAttribute('data-stu-filter');
+    if (tabLabels[key]) btn.textContent = tabLabels[key];
+    const active = key === state.studentFilter;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-selected', String(active));
+  });
+}
+
+function handleStudentSearchInput(val, syncInput = false) {
+  state.studentSearch = String(val || '');
+  if (syncInput) {
+    const inp = document.getElementById('stuSearchInput');
+    if (inp) { inp.value = state.studentSearch; inp.focus(); }
+  }
+  updateStudentRosterInPlace();
+}
+
+function setStudentFilter(mode) {
+  state.studentFilter = ['all', 'pending_pwd', 'submitted'].includes(mode) ? mode : 'all';
+  updateStudentRosterInPlace();
+}
+
+function copyTextToClipboard(text, successMsg = '已复制到剪贴板') {
+  const raw = String(text || '');
+  if (!raw) return;
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+    navigator.clipboard.writeText(raw).then(() => notify(successMsg)).catch(() => fallbackCopy(raw, successMsg));
+  } else {
+    fallbackCopy(raw, successMsg);
+  }
+}
+
+function fallbackCopy(raw, successMsg) {
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = raw;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    ta.remove();
+    notify(successMsg);
+  } catch (_) {
+    notify('自动复制受限，请手动选中口令复制。');
+  }
+}
+
+function openStudentModal(mode) {
+  state.studentModal = mode || 'single';
+  if (mode === 'single') state.singleAddResult = null;
+  if (mode === 'bulk') state.importResult = null;
+  renderStudentModal();
+}
+
+function switchStudentModalTab(tab) {
+  if (!['single', 'bulk'].includes(tab)) return;
+  state.studentModal = tab;
+  renderStudentModal();
+}
+
+function closeStudentModal() {
+  state.studentModal = null;
+  const backdrop = document.getElementById('studentModalBackdrop');
+  if (backdrop) {
+    backdrop.classList.remove('is-open');
+    backdrop.setAttribute('aria-hidden', 'true');
+  }
+}
+
+function renderStudentModal() {
+  const backdrop = document.getElementById('studentModalBackdrop');
+  const dialog = document.getElementById('studentModalDialog');
+  if (!backdrop || !dialog) return;
+  const mode = state.studentModal;
+  if (!mode) {
+    backdrop.classList.remove('is-open');
+    backdrop.setAttribute('aria-hidden', 'true');
+    dialog.innerHTML = '';
+    return;
+  }
+
+  if (mode === 'reset' && state.resetPwdResult) {
+    const r = state.resetPwdResult;
+    const copyPayload = `${r.name}（学号：${r.account}）一次性重置口令：${r.resetPassword}`;
+    dialog.innerHTML = `
+      <div class="daoan-modal-head">
+        <h3 id="studentModalTitle">密码重置回执</h3>
+        <button type="button" class="daoan-modal-close" aria-label="关闭弹窗" onclick="closeStudentModal()">×</button>
+      </div>
+      <div class="daoan-modal-body">
+        <p class="note">已重置 <strong>${esc(r.name)}</strong>（学号 <span class="tabular">${esc(r.account)}</span>）的登录密码，旧登录会话已全部失效，学生下次登录须修改密码。</p>
+        <div class="daoan-receipt-box">
+          <div class="daoan-receipt-head">
+            <strong>一次性新口令</strong>
+            <button type="button" class="btn-outline" id="btnCopyResetPwd" onclick="copyTextToClipboard('${esc(copyPayload)}', '已复制学号与重置口令')">一键复制</button>
+          </div>
+          <div><span class="daoan-receipt-code tabular" id="resetPwdCode">${esc(r.resetPassword)}</span></div>
+        </div>
+        <div class="actions" style="justify-content:flex-end;margin-top:16px;">
+          <button type="button" class="btn-primary" onclick="closeStudentModal()">完成</button>
+        </div>
+      </div>`;
+  } else {
+    const isSingle = mode === 'single';
+    const singleRes = state.singleAddResult;
+    const imp = state.importResult;
+    const bulkCopyText = imp?.created?.length
+      ? imp.created.map(c => `${c.account}\t${c.name}\t${c.initialPassword}`).join('\n')
+      : '';
+    dialog.innerHTML = `
+      <div class="daoan-modal-head">
+        <h3 id="studentModalTitle">${isSingle ? '添加学生账号' : '批量导入学生名单'}</h3>
+        <button type="button" class="daoan-modal-close" aria-label="关闭弹窗" onclick="closeStudentModal()">×</button>
+      </div>
+      <div class="daoan-modal-tabs" role="tablist" aria-label="新增方式切换">
+        <button type="button" role="tab" aria-selected="${isSingle}" class="daoan-modal-tab ${isSingle ? 'active' : ''}" onclick="switchStudentModalTab('single')">单条添加</button>
+        <button type="button" role="tab" aria-selected="${!isSingle}" class="daoan-modal-tab ${!isSingle ? 'active' : ''}" onclick="switchStudentModalTab('bulk')">批量导入</button>
+      </div>
+      <div class="daoan-modal-body">
+        ${isSingle ? `
+          <form id="modalAddStudentForm" onsubmit="handleAddStudent(event)">
+            <div class="form-grid-2">
+              <div class="form-field">
+                <label for="addStuAccount">学号</label>
+                <input id="addStuAccount" class="input-box tabular" placeholder="如 2026090101" required />
+              </div>
+              <div class="form-field">
+                <label for="addStuName">姓名</label>
+                <input id="addStuName" class="input-box" placeholder="学生真实姓名" required />
+              </div>
+            </div>
+            <div class="form-field">
+              <label for="addStuPwd">初始密码（留空自动生成）</label>
+              <input id="addStuPwd" class="input-box tabular" placeholder="留空按系统规则生成一次性初始口令" />
+              <span class="form-hint">学生登录时须核验「学号 + 姓名 + 密码」三项一致；首次登录自动强制修改密码。</span>
+            </div>
+            <div class="actions" style="justify-content:flex-end;">
+              <button type="button" class="btn-outline" onclick="closeStudentModal()">取消</button>
+              <button type="submit" id="btnSubmitAddStudent" class="btn-primary">确认添加学生</button>
+            </div>
+          </form>
+          ${singleRes ? `<div class="daoan-receipt-box" role="status" id="singleAddReceipt">
+            <div class="daoan-receipt-head">
+              <strong>新建账号成功 · ${esc(singleRes.name)}（${esc(singleRes.account)}）</strong>
+              <button type="button" class="btn-outline" onclick="copyTextToClipboard('${esc(singleRes.account + '\\t' + singleRes.name + '\\t' + singleRes.initialPassword)}', '已复制新建账号与初始口令')">一键复制</button>
+            </div>
+            <div class="note">一次性初始密码：<span class="daoan-receipt-code tabular">${esc(singleRes.initialPassword)}</span></div>
+          </div>` : ''}
+        ` : `
+          <form id="modalBulkImportForm" onsubmit="handleBulkImport(event)">
+            <div class="form-field">
+              <label for="bulkCsvInput">粘贴名单（每行：学号,姓名 或 制表符分隔）或导入 CSV 文件</label>
+              <textarea id="bulkCsvInput" class="textarea-box tabular" rows="5" placeholder="2026090201,林清禾&#10;2026090202,陈景明"></textarea>
+              <span class="form-hint">支持逗号、中文逗号、制表符或空格分隔，自动跳过表头与重复学号，新建学生首次登录均须改密。</span>
+            </div>
+            <div class="actions" style="justify-content:space-between;">
+              <label class="btn-outline" style="display:inline-flex;align-items:center;cursor:pointer;">选择 CSV 文件<input type="file" accept=".csv,.txt" style="display:none;" onchange="loadCsvIntoTextarea(this.files[0])" /></label>
+              <div style="display:flex;gap:8px;">
+                <button type="button" class="btn-outline" onclick="closeStudentModal()">取消</button>
+                <button type="submit" id="btnSubmitBulkImport" class="btn-primary">执行批量导入</button>
+              </div>
+            </div>
+          </form>
+          ${imp ? `<div class="daoan-receipt-box" role="status" id="bulkImportReceipt">
+            <div class="daoan-receipt-head">
+              <strong>导入完成：新建 ${imp.createdCount} 人 · 跳过 ${imp.skippedCount} 人 · 错误 ${imp.errorCount} 条</strong>
+              ${bulkCopyText ? `<button type="button" class="btn-outline" id="btnCopyBulkPwd">一键复制全部口令</button>` : ''}
+            </div>
+            ${imp.created?.length ? `<div class="daoan-receipt-list tabular">${imp.created.map(c => `<div>${esc(c.account)} · ${esc(c.name)} · 初始口令：<strong>${esc(c.initialPassword)}</strong></div>`).join('')}</div>` : ''}
+            ${imp.errors?.length ? `<div class="form-hint" style="margin-top:6px;color:var(--cinnabar);">格式异常：${imp.errors.slice(0, 5).map(e => `第${esc(e.line)}行（${esc(e.reason)}）`).join('；')}</div>` : ''}
+          </div>` : ''}
+        `}
+      </div>`;
+    if (!isSingle && bulkCopyText) {
+      const copyBtn = document.getElementById('btnCopyBulkPwd');
+      if (copyBtn) copyBtn.onclick = () => copyTextToClipboard(bulkCopyText, `已复制 ${imp.created.length} 条账号与初始口令`);
+    }
+  }
+
+  backdrop.classList.add('is-open');
+  backdrop.setAttribute('aria-hidden', 'false');
+}
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && state.studentModal) {
+    closeStudentModal();
+  }
+});
 
 function loadCsvIntoTextarea(file) {
   if (!file) return;
@@ -1827,14 +2395,24 @@ async function handleAddStudent(e) {
   const name = document.getElementById('addStuName')?.value.trim();
   const password = document.getElementById('addStuPwd')?.value.trim();
   if (!account || !name) return notify('请填写学号和姓名。');
+  const btn = document.getElementById('btnSubmitAddStudent');
+  if (btn) { btn.disabled = true; btn.textContent = '正在添加…'; }
   try {
     const body = { account, name };
     if (password) body.password = password;
     const res = await window.DaoanApi.post('/admin/students', body, { portal: 'teacher' });
+    state.singleAddResult = {
+      account: res.student?.account || account,
+      name: res.student?.name || name,
+      initialPassword: res.initialPassword || res.oneTimePassword || ''
+    };
     notify(res.message || `已添加学生 ${name}`);
-    await refreshServerData();
+    await refreshServerData(true);
+    updateStudentRosterInPlace();
+    renderStudentModal();
   } catch (err) {
     notify(err.message || '添加学生失败。');
+    if (btn) { btn.disabled = false; btn.textContent = '确认添加学生'; }
   }
 }
 
@@ -1842,21 +2420,33 @@ async function handleBulkImport(e) {
   e.preventDefault();
   const csv_text = document.getElementById('bulkCsvInput')?.value || '';
   if (!csv_text.trim()) return notify('请先粘贴或载入学生名单。');
+  const btn = document.getElementById('btnSubmitBulkImport');
+  if (btn) { btn.disabled = true; btn.textContent = '正在导入…'; }
   try {
     const res = await window.DaoanApi.post('/admin/students/import', { csv_text }, { portal: 'teacher' });
     state.importResult = res;
     notify(`批量导入完成：新建 ${res.createdCount} 人，跳过 ${res.skippedCount} 人。`);
-    await refreshServerData();
+    await refreshServerData(true);
+    updateStudentRosterInPlace();
+    renderStudentModal();
   } catch (err) {
     notify(err.message || '批量导入失败。');
+    if (btn) { btn.disabled = false; btn.textContent = '执行批量导入'; }
   }
 }
 
 async function handleResetPassword(account, name) {
   try {
     const res = await window.DaoanApi.post('/admin/students/' + encodeURIComponent(account) + '/reset-password', {}, { portal: 'teacher' });
-    notify(res.message || `已重置 ${name} 的密码为 ${res.resetPassword}`);
-    await refreshServerData();
+    state.resetPwdResult = {
+      account: res.account || account,
+      name: res.name || name,
+      resetPassword: res.resetPassword || res.oneTimePassword || ''
+    };
+    notify(`已重置 ${name} 的登录密码`);
+    await refreshServerData(true);
+    updateStudentRosterInPlace();
+    openStudentModal('reset');
   } catch (err) {
     notify(err.message || '重置密码失败。');
   }

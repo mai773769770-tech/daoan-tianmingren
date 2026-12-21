@@ -195,7 +195,17 @@
     }
   })();
 
+  function gateIsStaleLocal() {
+    if (!isStudentBackend()) return false;
+    if (s.gate?.gateAuthoritySource === 'server_gate_submit_v2') return false;
+    if (parent.DaoanSubmissions?.hasServerAuthoritativeGate?.(3)) return false;
+    return !!(s.gate?.staleLocalGate || (s.gate?.passed && !s.gate?.serverVerified));
+  }
+
   function gatePassed() {
+    if (isStudentBackend() && s.gate?.staleLocalGate && s.gate?.gateAuthoritySource !== 'server_gate_submit_v2') {
+      return false;
+    }
     return !!s.gate.passed;
   }
 
@@ -539,12 +549,17 @@
     let wrongIndices = [];
     let lastScore = 0;
     let passed = false;
+    const bankVersion = parent.DAOAN_GATE_QUIZ_BANK?.schemaVersion || window.DAOAN_GATE_QUIZ_BANK?.schemaVersion || '2026-12-16-gate-quiz-v1';
     if (isStudentBackend()) {
       try {
-        const res = await parent.DaoanApi.submitGate(3, s.gate.answers);
+        const res = await parent.DaoanApi.submitGate(3, s.gate.answers, bankVersion);
         wrongIndices = Array.isArray(res.wrongIndices) ? res.wrongIndices : [];
         lastScore = typeof res.correctCount === 'number' ? res.correctCount : (qs.length - wrongIndices.length);
         passed = !!(res.gatePassed || res.passed);
+        s.gate.serverVerified = true;
+        s.gate.gateAuthoritySource = res.progress?.gateAuthoritySource || 'server_gate_submit_v2';
+        s.gate.gateGradedAt = res.progress?.gateGradedAt || new Date().toISOString();
+        s.gate.staleLocalGate = false;
       } catch (err) {
         sound('playSeal');
         toast(err?.message || '资质门槛核验失败，请检查网络后重试。');
@@ -785,7 +800,10 @@
           <button type="button" id="gateOpenMonkeyBtn" class="gsSecondaryBtn" data-action="openMonkeyFromGate">先唤醒老猴子聊聊</button>
         </div>
       `;
-      return window.DaoanRitual.gateScroll({
+      const staleWarn = gateIsStaleLocal()
+      ? `<div role="alert" style="margin:0 auto 12px;max-width:980px;padding:11px 16px;border:1px solid rgba(212,168,79,.6);background:rgba(142,108,58,.18);color:#f5e7cb;font-size:13px;line-height:1.65;">检测到本地旧版门槛记录尚未在服务端核验计分，请重新完成本卷 5 题门槛（占 10 分）以确保 AI 评分完整（已上传文件与反思草稿均保留）。</div>`
+      : '';
+    return staleWarn + window.DaoanRitual.gateScroll({
         content: passInner,
         passed: true,
         unfurl: shouldUnfurl,
@@ -797,7 +815,10 @@
     }
 
     if (!qs.length) {
-      return window.DaoanRitual.gateScroll({
+      const staleWarn = gateIsStaleLocal()
+      ? `<div role="alert" style="margin:0 auto 12px;max-width:980px;padding:11px 16px;border:1px solid rgba(212,168,79,.6);background:rgba(142,108,58,.18);color:#f5e7cb;font-size:13px;line-height:1.65;">检测到本地旧版门槛记录尚未在服务端核验计分，请重新完成本卷 5 题门槛（占 10 分）以确保 AI 评分完整（已上传文件与反思草稿均保留）。</div>`
+      : '';
+    return staleWarn + window.DaoanRitual.gateScroll({
         content: '<h2 class="gsHeading gate-heading">题库加载失败</h2><p class="gsUnlockSub">未读取到关卡三题库，请刷新页面重试。</p>',
         stageClass: 'gate-stage',
         cardClass: 'gate-card',
@@ -901,7 +922,10 @@
       ` : ''}
     `;
 
-    return window.DaoanRitual.gateScroll({
+    const staleWarn = gateIsStaleLocal()
+      ? `<div role="alert" style="margin:0 auto 12px;max-width:980px;padding:11px 16px;border:1px solid rgba(212,168,79,.6);background:rgba(142,108,58,.18);color:#f5e7cb;font-size:13px;line-height:1.65;">检测到本地旧版门槛记录尚未在服务端核验计分，请重新完成本卷 5 题门槛（占 10 分）以确保 AI 评分完整（已上传文件与反思草稿均保留）。</div>`
+      : '';
+    return staleWarn + window.DaoanRitual.gateScroll({
       content: quizInner,
       passed: false,
       unfurl: shouldUnfurl,
@@ -960,6 +984,7 @@
 
     return `<section class="upload-stage" aria-label="二 · 思维导图呈卷">
       <!-- ① 顶部通栏：作业要求区 -->
+      ${!locked && gateIsStaleLocal() ? `<div role="alert" style="margin:0 0 14px;padding:11px 16px;border:1px solid rgba(168,50,38,.45);background:rgba(168,50,38,.1);color:#f6e9d5;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:13px;"><span>检测到本地旧版门槛记录尚未在服务端核验计分，请重新完成本卷 5 题门槛（占 10 分）以确保 AI 评分完整（已上传文件与反思草稿均完整保留）。</span><button type="button" class="mini-btn is-gold" data-action="goGate">去补测 5 题门槛 →</button></div>` : ''}
       <article class="task-banner-paper" aria-label="项目三作业要求与考核要点">
         <div class="task-banner-top">
           <div class="task-banner-title-group">

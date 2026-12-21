@@ -254,11 +254,13 @@
     return resp.blob();
   }
 
-  async function submitGate(chapterId, answers) {
+  async function submitGate(chapterId, answers, bankVersion) {
+    const body = { answers: answers || {} };
+    if (bankVersion) body.bankVersion = String(bankVersion);
     return request('/progress/chapters/' + Number(chapterId) + '/gate-submit', {
       method: 'POST',
       portal: 'student',
-      body: { answers: answers || {} }
+      body
     });
   }
 

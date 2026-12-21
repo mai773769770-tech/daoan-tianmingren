@@ -38,7 +38,8 @@ window.JW5Views = ({ state, data, C, esc, btn, field, header, monkey, advance, c
   function gate({ questions = [], idx = 0, reviewOpen = false, scrollFresh = false, returnStep = null, returnLabel = '' } = {}) {
     const s = state();
     const g = C.ensureGate(s);
-    const passed = C.isGatePassed(s);
+    const isStale = !!(g.staleLocalGate && g.gateAuthoritySource !== 'server_gate_submit_v2');
+    const passed = !isStale && C.isGatePassed(s);
     const answers = g.answers || {};
     const wrongSet = new Set(g.wrongIndices || []);
 
@@ -573,8 +574,13 @@ window.JW5Views = ({ state, data, C, esc, btn, field, header, monkey, advance, c
     const isolated = C.isolatedLinks(s).length;
     const oldCharts = Object.keys(s.charts).filter(id => !C.chartUsable(s, id)).length;
 
+    const staleGateWarn = (s.gate?.staleLocalGate && s.gate?.gateAuthoritySource !== 'server_gate_submit_v2')
+      ? `<aside class="draft-warning" role="alert">检测到本地旧版门槛记录尚未在服务端核验计分，请重新完成本卷 5 题门槛（占 10 分）以确保 AI 评分完整（已做的验卷、图证与草稿均保留）。${btn('去补测 5 题门槛 →', 'repairStep', '', 'data-step="0"')}</aside>`
+      : '';
+
     return `<div class="stage-shell finale-scroll">
       ${s.torn ? '' : header('撕封条 · 定案复盘')}
+      ${staleGateWarn}
       ${repairPanel()}
       ${isolated || oldCharts ? `<aside class="draft-warning">旧线 ${isolated} 条、失格绘卷 ${oldCharts} 张已隔离，不阻定案。${btn('回白板复核', 'repairStep', '', 'data-step="3"')}</aside>` : ''}
       ${s.torn ? finalPaper(false) : `<section class="seal-stage">

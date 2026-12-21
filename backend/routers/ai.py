@@ -30,12 +30,20 @@ from backend.ai_service import (
 )
 from backend.assessment_engine import (
     build_eval_messages,
+    compute_deterministic_items,
     has_authoritative_reading_record,
+    items_for,
     load_rubric_schema,
     validate_ai_eval_reply,
 )
 from backend.config import Settings
-from backend.deps import get_ai_cache, get_app_settings, get_current_user, get_db, require_roles
+from backend.deps import get_ai_cache, get_app_settings, get_current_user, get_db, get_storage, require_roles
+from backend.evidence_builder import (
+    build_ch5_chart_meta_notes,
+    build_structured_evidence,
+    summarize_platform_ai_audit,
+)
+from backend.file_extractor import extract_submission_files
 from backend.models import AiAuditLog, Assessment, ChapterProgress, ReadingRecord, Submission, User, utcnow
 from backend.routers.assessments import _seat_to_review_dict, build_submission_assessment_record
 from backend.routers.progress import (
@@ -44,6 +52,7 @@ from backend.routers.progress import (
     is_authoritative_gate_record,
     is_authoritative_sealed_gate,
 )
+from backend.storage import StorageBackend
 
 router = APIRouter(prefix="/ai", tags=["ai"])
 
@@ -294,12 +303,14 @@ def _prepare_authoritative_eval_context(
     db: Session,
     submission: Submission,
     *,
+    storage: Optional[StorageBackend] = None,
     supplement: str = "",
     rubric_version: Optional[str] = None,
-) -> tuple[Dict[str, Any], Optional[Dict[str, Any]], Dict[str, Any], Dict[str, Any]]:
-    """Assemble authoritative evidence strictly from DB for both manual and auto AI evaluation."""
+) -> Dict[str, Any]:
+    """Assemble authoritative evidence strictly from DB & storage for both manual and auto AI evaluation."""
     authoritative_process: Dict[str, Any] = dict(submission.process_snapshot or {})
     server_reading: Optional[Dict[str, Any]] = None
+    gate_source = "sealed"
 
     prog_row = db.scalar(
         select(ChapterProgress).where(
@@ -309,18 +320,30 @@ def _prepare_authoritative_eval_context(
     )
     if submission.chapter_id in (2, 4, 6):
         sealed_q = authoritative_process.get("qualification")
-        if not is_authoritative_sealed_gate(sealed_q):
-            if is_authoritative_gate_record(prog_row):
-                authoritative_process["qualification"] = prog_row.gate_data
-            else:
-                authoritative_process.pop("qualification", None)
+        if is_authoritative_sealed_gate(sealed_q):
+            authoritative_process["qualPassed"] = bool(sealed_q.get("passed"))
+            gate_source = "sealed"
+        elif is_authoritative_gate_record(prog_row) and prog_row is not None:
+            authoritative_process["qualification"] = dict(prog_row.gate_data or {})
+            authoritative_process["qualPassed"] = bool(prog_row.gate_passed)
+            gate_source = "remedial_progress"
+        else:
+            authoritative_process.pop("qualification", None)
+            authoritative_process["qualPassed"] = False
+            gate_source = "missing"
     else:
         sealed_g = authoritative_process.get("gate")
-        if not is_authoritative_sealed_gate(sealed_g):
-            if is_authoritative_gate_record(prog_row):
-                authoritative_process["gate"] = prog_row.gate_data
-            else:
-                authoritative_process.pop("gate", None)
+        if is_authoritative_sealed_gate(sealed_g):
+            authoritative_process["gatePassed"] = bool(sealed_g.get("passed"))
+            gate_source = "sealed"
+        elif is_authoritative_gate_record(prog_row) and prog_row is not None:
+            authoritative_process["gate"] = dict(prog_row.gate_data or {})
+            authoritative_process["gatePassed"] = bool(prog_row.gate_passed)
+            gate_source = "remedial_progress"
+        else:
+            authoritative_process.pop("gate", None)
+            authoritative_process["gatePassed"] = False
+            gate_source = "missing"
 
     if submission.chapter_id == 4:
         # Strictly require an authoritative real server-verified reading snapshot sealed on submission.
@@ -333,6 +356,41 @@ def _prepare_authoritative_eval_context(
             server_reading = None
             authoritative_process["readStandard"] = None
 
+    # 1. Aggregate server ai_audit_logs platform invocation stats (up to submission time)
+    ai_audit_summary = summarize_platform_ai_audit(
+        db,
+        user_id=submission.user_id,
+        chapter_id=int(submission.chapter_id),
+        until_dt=submission.submitted_at,
+    )
+
+    # 2. Safely extract readable text/structure from bound submission_files
+    chart_notes = build_ch5_chart_meta_notes(authoritative_process) if int(submission.chapter_id) == 5 else {}
+    attachment_summaries = extract_submission_files(
+        list(submission.files or []),
+        storage,
+        meta_notes_by_file_id=chart_notes,
+    )
+
+    # 3. Build clean, Chinese-labeled structured evidence package (replaces raw messy snapshot dump)
+    structured_evidence = build_structured_evidence(
+        int(submission.chapter_id),
+        authoritative_process,
+        server_progress=prog_row,
+        server_reading=server_reading,
+        ai_audit_summary=ai_audit_summary,
+        attachment_summaries=attachment_summaries,
+        submitted_at=submission.submitted_at,
+    )
+
+    # 4. Compute deterministic items (6-chapter gate + Ch4 reading) independently BEFORE calling LLM
+    deterministic_items = compute_deterministic_items(
+        int(submission.chapter_id),
+        authoritative_process,
+        server_reading=server_reading,
+        gate_source=gate_source,
+    )
+
     schema = load_rubric_schema()
     eval_payload: Dict[str, Any] = {
         "version": rubric_version or schema["version"],
@@ -340,7 +398,59 @@ def _prepare_authoritative_eval_context(
         "process": authoritative_process,
         "supplement": str(supplement or "")[:20000],
     }
-    return authoritative_process, server_reading, eval_payload, schema
+
+    # Compact sanitized evidence snapshot to persist on Assessment row (bounded preview, no raw secrets)
+    sanitized_attachments = [
+        {
+            "fileId": a.get("fileId"),
+            "name": a.get("name"),
+            "kind": a.get("kind"),
+            "ext": a.get("ext"),
+            "sizeBytes": a.get("sizeBytes"),
+            "extractStatus": a.get("extractStatus"),
+            "statusLabel": a.get("statusLabel"),
+            "previewText": str(a.get("previewText") or "")[:1200],
+            "truncated": bool(a.get("truncated")),
+        }
+        for a in attachment_summaries
+    ]
+    evidence_snapshot_record = {
+        "evidenceBuilderVersion": "v2-structured",
+        "gateSource": gate_source,
+        "platformAiAudit": ai_audit_summary,
+        "attachmentSummaries": sanitized_attachments,
+        "structuredEvidence": structured_evidence,
+    }
+    return {
+        "authoritative_process": authoritative_process,
+        "server_reading": server_reading,
+        "gate_source": gate_source,
+        "ai_audit_summary": ai_audit_summary,
+        "attachment_summaries": attachment_summaries,
+        "structured_evidence": structured_evidence,
+        "deterministic_items": deterministic_items,
+        "evidence_snapshot_record": evidence_snapshot_record,
+        "eval_payload": eval_payload,
+        "schema": schema,
+    }
+
+
+def _build_deterministic_only_items(
+    chapter_id: int,
+    deterministic_items: Dict[str, Dict[str, Any]],
+) -> Dict[str, Dict[str, Any]]:
+    """Build full AI seat item map preserving server-computed deterministic scores when LLM fails."""
+    out: Dict[str, Dict[str, Any]] = {}
+    for spec in items_for(chapter_id, "ai"):
+        iid = spec["id"]
+        if iid in deterministic_items:
+            out[iid] = deterministic_items[iid]
+        else:
+            out[iid] = {
+                "score": None,
+                "evidence": "AI 模型本次暂未返回有效评阅，本项暂待重评（服务端核验项已独立保留）。",
+            }
+    return out
 
 
 def _upsert_ai_assessment(
@@ -353,6 +463,8 @@ def _upsert_ai_assessment(
     authoritative_process: Dict[str, Any],
     supplement: str = "",
     evaluator_user_id: Optional[int] = None,
+    ai_eval_status: str = "completed",
+    ai_eval_message: Optional[str] = None,
 ) -> Dict[str, Any]:
     now = utcnow()
     existing = db.scalar(
@@ -400,8 +512,8 @@ def _upsert_ai_assessment(
                 submitted_at=now,
             )
         )
-    submission.ai_eval_status = "completed"
-    submission.ai_eval_message = None
+    submission.ai_eval_status = ai_eval_status
+    submission.ai_eval_message = ai_eval_message
     db.commit()
     all_seats = db.scalars(
         select(Assessment).where(
@@ -412,30 +524,81 @@ def _upsert_ai_assessment(
     return build_submission_assessment_record(submission, all_seats, rubric_ver)
 
 
+def _persist_deterministic_fallback_if_needed(
+    db: Session,
+    *,
+    submission: Submission,
+    rubric_ver: str,
+    deterministic_items: Dict[str, Dict[str, Any]],
+    evidence_snapshot: Dict[str, Any],
+    supplement: str,
+    evaluator_user_id: Optional[int],
+    status_message: str,
+) -> Optional[Dict[str, Any]]:
+    """Save deterministic gate/reading scores when LLM fails so stable scores are never lost."""
+    has_scored_det = any(v.get("score") is not None for v in deterministic_items.values())
+    if not has_scored_det:
+        return None
+    existing = db.scalar(
+        select(Assessment).where(
+            Assessment.user_id == submission.user_id,
+            Assessment.chapter_id == submission.chapter_id,
+            Assessment.submission_id == submission.id,
+            Assessment.rubric_version == rubric_ver,
+            Assessment.seat == "ai",
+        )
+    )
+    if existing is not None:
+        # Never overwrite an existing richer AI seat (e.g., during a failed manual re-eval)
+        existing_scored = sum(
+            1 for v in (existing.items or {}).values() if isinstance(v, dict) and v.get("score") is not None
+        )
+        det_scored = sum(1 for v in deterministic_items.values() if v.get("score") is not None)
+        if existing_scored >= det_scored:
+            return None
+    fallback_items = _build_deterministic_only_items(int(submission.chapter_id), deterministic_items)
+    return _upsert_ai_assessment(
+        db,
+        submission=submission,
+        rubric_ver=rubric_ver,
+        items=fallback_items,
+        model_used="server-deterministic",
+        authoritative_process=evidence_snapshot,
+        supplement=supplement,
+        evaluator_user_id=evaluator_user_id,
+        ai_eval_status="failed",
+        ai_eval_message=status_message,
+    )
+
+
 async def run_auto_ai_evaluation(
     submission_id: str,
     *,
     session_factory,
     settings: Settings,
     ai_cache: AiConfigCache,
+    storage: Optional[StorageBackend] = None,
 ) -> None:
     """Background task triggered after student submission commits. Never blocks submission or writes fake scores."""
     t0 = time.monotonic()
     ch_id: Optional[int] = None
-    student_user: Optional[User] = None
+    rubric_ver = load_rubric_schema()["version"]
+    deterministic_items: Dict[str, Dict[str, Any]] = {}
+    evidence_snapshot_record: Dict[str, Any] = {}
     try:
         with session_factory() as db:
             submission = db.scalar(
-                select(Submission).options(joinedload(Submission.user)).where(Submission.id == submission_id)
+                select(Submission)
+                .options(joinedload(Submission.user), joinedload(Submission.files))
+                .where(Submission.id == submission_id)
             )
             if submission is None:
                 return
             ch_id = int(submission.chapter_id)
-            student_user = submission.user
             schema = load_rubric_schema()
             rubric_ver = schema["version"]
 
-            # Avoid duplicate work if AI seat already evaluated
+            # Avoid duplicate work if AI seat already completely evaluated
             existing_ai = db.scalar(
                 select(Assessment).where(
                     Assessment.submission_id == submission.id,
@@ -443,10 +606,7 @@ async def run_auto_ai_evaluation(
                     Assessment.seat == "ai",
                 )
             )
-            if existing_ai is not None:
-                submission.ai_eval_status = "completed"
-                submission.ai_eval_message = None
-                db.commit()
+            if existing_ai is not None and submission.ai_eval_status == "completed":
                 return
 
             cfg = resolve_ai_config(db, settings)
@@ -461,10 +621,21 @@ async def run_auto_ai_evaluation(
                 db.commit()
                 return
 
-            authoritative_process, server_reading, eval_payload, _ = _prepare_authoritative_eval_context(
-                db, submission, supplement="", rubric_version=rubric_ver
+            ctx = _prepare_authoritative_eval_context(
+                db, submission, storage=storage, supplement="", rubric_version=rubric_ver
             )
-            messages = build_eval_messages(eval_payload, server_reading=server_reading)
+            server_reading = ctx["server_reading"]
+            gate_source = ctx["gate_source"]
+            eval_payload = ctx["eval_payload"]
+            structured_evidence = ctx["structured_evidence"]
+            deterministic_items = ctx["deterministic_items"]
+            evidence_snapshot_record = ctx["evidence_snapshot_record"]
+
+            messages = build_eval_messages(
+                eval_payload,
+                server_reading=server_reading,
+                structured_evidence=structured_evidence,
+            )
             submission.ai_eval_status = "running"
             submission.ai_eval_message = "正在执行 DeepSeek 自动循证评价…"
             db.commit()
@@ -487,7 +658,12 @@ async def run_auto_ai_evaluation(
             allow_proxy_fake_ip=settings.proxy_fake_ip_allowed,
             trust_env=settings.httpx_trust_env,
         )
-        items = validate_ai_eval_reply(reply, eval_payload, server_reading=server_reading)
+        items = validate_ai_eval_reply(
+            reply,
+            eval_payload,
+            server_reading=server_reading,
+            gate_source=gate_source,
+        )
 
         with session_factory() as db:
             submission = db.scalar(
@@ -501,7 +677,7 @@ async def run_auto_ai_evaluation(
                 rubric_ver=rubric_ver,
                 items=items,
                 model_used=model_used,
-                authoritative_process=authoritative_process,
+                authoritative_process=evidence_snapshot_record,
                 supplement="",
                 evaluator_user_id=None,
             )
@@ -516,21 +692,34 @@ async def run_auto_ai_evaluation(
                 latency_ms=int((time.monotonic() - t0) * 1000),
             )
     except Exception as exc:
-        # Silently preserve pending state without writing fake scores or exposing secrets
+        # Preserve deterministic gate/reading scores without writing fake LLM scores or exposing secrets
         try:
             with session_factory() as db:
                 submission = db.scalar(
                     select(Submission).options(joinedload(Submission.user)).where(Submission.id == submission_id)
                 )
                 if submission is not None and submission.ai_eval_status != "completed":
-                    submission.ai_eval_status = "failed"
                     if isinstance(exc, UpstreamQueueFullError):
-                        submission.ai_eval_message = "AI 评价并发繁忙，已保留待评，可稍后由教师一键触发。"
+                        fail_msg = "AI 评价并发繁忙，已保留服务端核验分，可稍后一键重试补全其余项。"
                     elif isinstance(exc, UpstreamHttpError):
-                        submission.ai_eval_message = f"DeepSeek 上游暂不可用（HTTP {exc.code}），已保留待评，可由教师手动触发重试。"
+                        fail_msg = f"DeepSeek 上游暂不可用（HTTP {exc.code}），已保留服务端核验分，可由教师手动触发重试。"
                     else:
-                        submission.ai_eval_message = "自动 AI 评价暂未完成，已保留待评，可由教师一键触发重试。"
-                    db.commit()
+                        fail_msg = "自动 AI 评价暂未完成，已保留服务端核验分（若有），可由教师一键触发重试。"
+
+                    saved_det = _persist_deterministic_fallback_if_needed(
+                        db,
+                        submission=submission,
+                        rubric_ver=rubric_ver,
+                        deterministic_items=deterministic_items,
+                        evidence_snapshot=evidence_snapshot_record,
+                        supplement="",
+                        evaluator_user_id=None,
+                        status_message=fail_msg,
+                    )
+                    if saved_det is None:
+                        submission.ai_eval_status = "failed"
+                        submission.ai_eval_message = fail_msg
+                        db.commit()
                     _record_audit(
                         db,
                         user=submission.user,
@@ -552,6 +741,7 @@ async def ai_evaluate(
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_app_settings),
     ai_cache: AiConfigCache = Depends(get_ai_cache),
+    storage: StorageBackend = Depends(get_storage),
 ):
     t0 = time.monotonic()
     try:
@@ -569,7 +759,9 @@ async def ai_evaluate(
         )
 
     submission = db.scalar(
-        select(Submission).options(joinedload(Submission.user)).where(Submission.id == submission_id)
+        select(Submission)
+        .options(joinedload(Submission.user), joinedload(Submission.files))
+        .where(Submission.id == submission_id)
     )
     if not submission:
         return JSONResponse(status_code=404, content={"ok": False, "error": "NOT_FOUND", "message": "呈卷记录不存在。"})
@@ -595,15 +787,28 @@ async def ai_evaluate(
     if blocked is not None:
         return blocked
 
-    authoritative_process, server_reading, eval_payload, schema = _prepare_authoritative_eval_context(
+    ctx = _prepare_authoritative_eval_context(
         db,
         submission,
+        storage=storage,
         supplement=str(payload.get("supplement") or ""),
         rubric_version=payload.get("version") or None,
     )
+    server_reading = ctx["server_reading"]
+    gate_source = ctx["gate_source"]
+    eval_payload = ctx["eval_payload"]
+    structured_evidence = ctx["structured_evidence"]
+    deterministic_items = ctx["deterministic_items"]
+    evidence_snapshot_record = ctx["evidence_snapshot_record"]
+    schema = ctx["schema"]
+    rubric_ver = schema["version"]
 
     try:
-        messages = build_eval_messages(eval_payload, server_reading=server_reading)
+        messages = build_eval_messages(
+            eval_payload,
+            server_reading=server_reading,
+            structured_evidence=structured_evidence,
+        )
     except (ValueError, TypeError, KeyError) as exc:
         return JSONResponse(
             status_code=400,
@@ -636,37 +841,90 @@ async def ai_evaluate(
             allow_proxy_fake_ip=settings.proxy_fake_ip_allowed,
             trust_env=settings.httpx_trust_env,
         )
-        items = validate_ai_eval_reply(reply, eval_payload, server_reading=server_reading)
+        items = validate_ai_eval_reply(
+            reply,
+            eval_payload,
+            server_reading=server_reading,
+            gate_source=gate_source,
+        )
     except UpstreamQueueFullError as exc:
         _record_audit(db, user=user, action="evaluate", chapter_id=ch_id, status_code=503, blocked_reason="QUEUE_FULL", provider="deepseek", model=cfg.eval_model, latency_ms=int((time.monotonic() - t0) * 1000))
         return JSONResponse(status_code=503, content={"ok": False, "error": "AI_BUSY", "message": str(exc)})
     except UpstreamHttpError as exc:
         _record_audit(db, user=user, action="evaluate", chapter_id=ch_id, status_code=502, provider="deepseek", model=cfg.eval_model, latency_ms=int((time.monotonic() - t0) * 1000))
+        fallback_rec = _persist_deterministic_fallback_if_needed(
+            db,
+            submission=submission,
+            rubric_ver=rubric_ver,
+            deterministic_items=deterministic_items,
+            evidence_snapshot=evidence_snapshot_record,
+            supplement=eval_payload["supplement"],
+            evaluator_user_id=user.id,
+            status_message=f"DeepSeek 评价服务暂不可用（HTTP {exc.code}），已先保留服务端核验得分，请稍后重试。",
+        )
         return JSONResponse(
             status_code=502,
-            content={"ok": False, "error": "UPSTREAM_HTTP_ERROR", "status": exc.code, "message": "DeepSeek 评价服务暂不可用，原评分保持不变。"},
+            content={
+                "ok": False,
+                "error": "UPSTREAM_HTTP_ERROR",
+                "status": exc.code,
+                "deterministicItems": deterministic_items,
+                "record": fallback_rec,
+                "message": "DeepSeek 评价服务暂不可用，服务端确定性得分已保留，请稍后重试。",
+            },
         )
     except (ValueError, TypeError, KeyError):
         _record_audit(db, user=user, action="evaluate", chapter_id=ch_id, status_code=502, provider="deepseek", model=cfg.eval_model, latency_ms=int((time.monotonic() - t0) * 1000))
+        fallback_rec = _persist_deterministic_fallback_if_needed(
+            db,
+            submission=submission,
+            rubric_ver=rubric_ver,
+            deterministic_items=deterministic_items,
+            evidence_snapshot=evidence_snapshot_record,
+            supplement=eval_payload["supplement"],
+            evaluator_user_id=user.id,
+            status_message="AI 模型返回结果未通过校验，已先保留服务端核验得分（门槛/规范阅读），请重试。",
+        )
         return JSONResponse(
             status_code=502,
-            content={"ok": False, "error": "INVALID_AI_SCORES", "message": "AI 结果未通过逐项证据或分值校验，未保存，请重试。"},
+            content={
+                "ok": False,
+                "error": "INVALID_AI_SCORES",
+                "deterministicItems": deterministic_items,
+                "record": fallback_rec,
+                "message": "AI 结果未通过逐项证据或分值校验，服务端确定性得分已保留，请重试。",
+            },
         )
     except Exception:
         _record_audit(db, user=user, action="evaluate", chapter_id=ch_id, status_code=502, provider="deepseek", model=cfg.eval_model, latency_ms=int((time.monotonic() - t0) * 1000))
+        fallback_rec = _persist_deterministic_fallback_if_needed(
+            db,
+            submission=submission,
+            rubric_ver=rubric_ver,
+            deterministic_items=deterministic_items,
+            evidence_snapshot=evidence_snapshot_record,
+            supplement=eval_payload["supplement"],
+            evaluator_user_id=user.id,
+            status_message="DeepSeek 评价连接异常，已先保留服务端核验得分，请稍后重试。",
+        )
         return JSONResponse(
             status_code=502,
-            content={"ok": False, "error": "UPSTREAM_ERROR", "message": "DeepSeek 评价连接异常，保持待评。"},
+            content={
+                "ok": False,
+                "error": "UPSTREAM_ERROR",
+                "deterministicItems": deterministic_items,
+                "record": fallback_rec,
+                "message": "DeepSeek 评价连接异常，服务端确定性得分已保留，请稍后重试。",
+            },
         )
 
-    rubric_ver = schema["version"]
     saved_record = _upsert_ai_assessment(
         db,
         submission=submission,
         rubric_ver=rubric_ver,
         items=items,
         model_used=model_used,
-        authoritative_process=authoritative_process,
+        authoritative_process=evidence_snapshot_record,
         supplement=eval_payload["supplement"],
         evaluator_user_id=user.id,
     )
@@ -688,4 +946,6 @@ async def ai_evaluate(
         "items": items,
         "version": rubric_ver,
         "record": saved_record,
+        "attachmentSummaries": evidence_snapshot_record["attachmentSummaries"],
+        "platformAiAudit": evidence_snapshot_record["platformAiAudit"],
     }

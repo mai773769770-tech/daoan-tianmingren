@@ -236,7 +236,17 @@ function ensureGateState() {
 }
 
 function gatePassed() {
+  if (isStudentBackend() && s.gate?.staleLocalGate && s.gate?.gateAuthoritySource !== 'server_gate_submit_v2') {
+    return false;
+  }
   return !!s.gate?.passed;
+}
+
+function gateIsStaleLocal() {
+  if (!isStudentBackend()) return false;
+  if (s.gate?.gateAuthoritySource === 'server_gate_submit_v2') return false;
+  if (parent.DaoanSubmissions?.hasServerAuthoritativeGate?.(1)) return false;
+  return !!(s.gate?.staleLocalGate || (s.gate?.passed && !s.gate?.serverVerified));
 }
 
 function gateAttempted() {
@@ -936,12 +946,17 @@ async function submitGateQuiz() {
   let wrongIndices = [];
   let passed = false;
   let lastScore = 0;
+  const bankVersion = parent.DAOAN_GATE_QUIZ_BANK?.schemaVersion || window.DAOAN_GATE_QUIZ_BANK?.schemaVersion || '2026-12-16-gate-quiz-v1';
   if (isStudentBackend()) {
     try {
-      const res = await parent.DaoanApi.submitGate(1, g.answers);
+      const res = await parent.DaoanApi.submitGate(1, g.answers, bankVersion);
       wrongIndices = Array.isArray(res.wrongIndices) ? res.wrongIndices : [];
       lastScore = typeof res.correctCount === 'number' ? res.correctCount : (qs.length - wrongIndices.length);
       passed = !!(res.gatePassed || res.passed);
+      g.serverVerified = true;
+      g.gateAuthoritySource = res.progress?.gateAuthoritySource || 'server_gate_submit_v2';
+      g.gateGradedAt = res.progress?.gateGradedAt || new Date().toISOString();
+      g.staleLocalGate = false;
     } catch (err) {
       SFX.play('stoneDull');
       toast(err?.message || '资质门槛核验失败，请检查网络后重试。');
@@ -987,7 +1002,10 @@ async function submitGateQuiz() {
 
 function gateView() {
   const returnScene=getGateReturnScene();
-  return window.DaoanGateScrollView.render({
+  const staleBanner = gateIsStaleLocal()
+    ? `<div role="alert" style="margin:0 auto 12px;max-width:980px;padding:11px 16px;border:1px solid rgba(212,168,79,.6);background:rgba(142,108,58,.18);color:#f5e7cb;font-size:13px;line-height:1.65;">检测到本地旧版门槛记录尚未在服务端核验计分，请重新完成本卷 5 题门槛（占 10 分）以确保 AI 评分完整（你已写的译云笔记、打坐原答与草稿均完整保留）。</div>`
+    : '';
+  return staleBanner + window.DaoanGateScrollView.render({
     questions:getCh1GateQuestions(), passed:gatePassed(), gate:ensureGateState(), index:gateIdx,
     returnScene, returnLabel:returnScene?getSceneLabel(returnScene):'', hasTask:!!s.id,
     attempted:gateAttempted(), bypassed:gateBypassed(), unfurl:gateScrollFresh&&!s.low,
@@ -3552,6 +3570,7 @@ async function executeFinalSeal() {
       const candidate = JSON.parse(JSON.stringify(s));
       candidate.done = sealTs;
       candidate.owner = ownerMeta;
+      candidate.aiDeclaration = s.aiDeclaration || { mode: 'independent', label: '本次独立完成（未使用 AI）' };
       const res = await parent.DaoanSubmissions.submitLegacyChapter(1, {
         chapterTitle: '卷一 · 五洲观澜',
         processSnapshot: candidate,
@@ -3707,6 +3726,13 @@ function reportView() {
                 <textarea id="analysisEditor" class="reportSummaryTextarea" data-note="analysis" rows="3" placeholder="可在此提炼核心发现与国内外对比结论（如已上传完整 Word/PDF 专题报告，此栏选填）…" ${locked ? 'readonly' : ''}>${clean(analysisText)}</textarea>
               </div>
             </details>
+
+            <div class="reportAiDeclBar" role="radiogroup" aria-label="AI 使用情况说明" style="margin-top:12px;padding:10px 14px;border:1px solid rgba(142,108,58,.32);background:rgba(244,239,227,.72);color:#2b221a;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;font-size:12.5px;">
+              <strong style="color:#6c4e1c;">AI 使用情况（选填·默认已选）：</strong>
+              <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;"><input type="radio" name="ch1AiDecl" value="independent" data-a="setAiDecl-independent" ${(s.aiDeclaration?.mode || 'independent') !== 'ai_assisted' ? 'checked' : ''} ${locked ? 'disabled' : ''}>本次独立完成（未使用 AI）</label>
+              <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;"><input type="radio" name="ch1AiDecl" value="ai_assisted" data-a="setAiDecl-ai_assisted" ${s.aiDeclaration?.mode === 'ai_assisted' ? 'checked' : ''} ${locked ? 'disabled' : ''}>借助平台老猴子 / 外部 AI 辅助并已核查</label>
+            </div>
+            ${!locked && gateIsStaleLocal() ? `<div role="alert" style="margin-top:10px;padding:10px 14px;border:1px solid rgba(168,50,38,.4);background:rgba(168,50,38,.08);color:#7c2017;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:12.5px;"><span>检测到本地旧版门槛记录尚未在服务端核验计分，请重新完成本卷 5 题门槛（占 10 分）以确保 AI 评分完整（已写笔记与草稿均保留）。</span><button type="button" class="reportExportBtn" data-a="goGateFix">去补测 5 题门槛 →</button></div>` : ''}
           ` : reportTraceHtml()}
         </div>
         <div class="scrollFade bottom" aria-hidden="true"></div>
@@ -5313,6 +5339,22 @@ document.addEventListener('click', e => {
   if (a === 'report') {
     SFX.play('scrollUnroll');
     jump('report');
+    return;
+  }
+  if (a === 'goGateFix') {
+    const g = ensureGateState();
+    g.returnScene = s.scene;
+    SFX.play('scrollUnroll');
+    jump('gate', null);
+    return;
+  }
+  if (a === 'setAiDecl' && (key === 'independent' || key === 'ai_assisted')) {
+    if (!s.done) {
+      s.aiDeclaration = key === 'ai_assisted'
+        ? { mode: 'ai_assisted', label: '借助平台老猴子 / 外部 AI 辅助并已核查' }
+        : { mode: 'independent', label: '本次独立完成（未使用 AI）' };
+      save('更新 AI 使用声明');
+    }
     return;
   }
   if (a === 'closeDrawer') {

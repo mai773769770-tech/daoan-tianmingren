@@ -19,6 +19,7 @@ from backend.routers.files import _detect_api_prefix, serialize_file
 from backend.routers.progress import (
     CH4_STANDARD_CODE,
     GATE_AUTHORITY_SOURCE,
+    _iso_utc,
     _serialize_reading,
     is_authoritative_gate_record,
 )
@@ -59,8 +60,8 @@ def serialize_submission(sub: Submission, api_prefix: str = "/api") -> Dict[str,
         "submissionKind": sub.submission_kind,
         "process": sub.process_snapshot or {},
         "files": [serialize_file(f, api_prefix) for f in (sub.files or [])],
-        "submittedAt": sub.submitted_at.isoformat() if sub.submitted_at else None,
-        "viewedAt": sub.viewed_at.isoformat() if sub.viewed_at else None,
+        "submittedAt": _iso_utc(sub.submitted_at),
+        "viewedAt": _iso_utc(sub.viewed_at),
         "aiEvalStatus": sub.ai_eval_status,
         "aiEvalMessage": sub.ai_eval_message,
     }
@@ -134,7 +135,7 @@ def create_submission(
                         "serverScore": prog.gate_score,
                         "serverVerified": True,
                         "gateAuthoritySource": GATE_AUTHORITY_SOURCE,
-                        "gateGradedAt": prog.gate_graded_at.isoformat(),
+                        "gateGradedAt": _iso_utc(prog.gate_graded_at),
                     }
                     process_data["qualPassed"] = bool(prog.gate_passed)
                 else:
@@ -149,7 +150,7 @@ def create_submission(
                         "serverScore": prog.gate_score,
                         "serverVerified": True,
                         "gateAuthoritySource": GATE_AUTHORITY_SOURCE,
-                        "gateGradedAt": prog.gate_graded_at.isoformat(),
+                        "gateGradedAt": _iso_utc(prog.gate_graded_at),
                     }
                     process_data["gatePassed"] = bool(prog.gate_passed)
                 else:
@@ -254,6 +255,7 @@ def create_submission(
                         session_factory=request.app.state.session_factory,
                         settings=settings,
                         ai_cache=ai_cache,
+                        storage=request.app.state.storage,
                     )
             except Exception:
                 db.rollback()
@@ -353,4 +355,4 @@ def mark_submission_viewed(
         sub.viewed_by = staff.id
         db.commit()
         db.refresh(sub)
-    return {"ok": True, "viewedAt": sub.viewed_at.isoformat() if sub.viewed_at else None}
+    return {"ok": True, "viewedAt": _iso_utc(sub.viewed_at)}

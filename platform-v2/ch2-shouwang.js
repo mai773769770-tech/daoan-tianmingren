@@ -207,7 +207,7 @@
   function receipt() {
     const review=game.submittedId?`<details class="ch2-review"><summary>呈卷回顾 · 我的原答与参考解析</summary>${cards.map(c=>`<article class="ch2-clue"><h3>${c.id} · ${c.title}</h3>${note('我的原答：'+esc(choices.find(([id])=>id===game.decisions[c.id])?.[1]||'未记录'))}${note('参考分类：'+esc(choices.find(([id])=>id===c.answer)[1])+'。'+esc(c.explanation))}</article>`).join('')}</details>`:'';
     const selfReminder=global.DaoanAssessmentUI?.renderSelfEvalReminder?.(2,{theme:'dark',submissionId:game.submittedId})||'';
-    return `<div class="ch2-receipt ch2-complete"><span class="ch2-stamp" style="color:#c8765b;border-color:#c8765b">已呈卷</span><h2>兼听则明，守望归途</h2><p class="ch2-status">成果已上传 · 教师可查看</p>${note(esc(game.submittedAt?new Date(game.submittedAt).toLocaleString('zh-CN'):''))}${note('你的线索辨析、五方拼图、独立判断、三维分析和改善对策已随附件封存。无需等待 AI 评价。')}${selfReminder}<div class="ch2-actions">${btn('启程卷三',"nextChapter()",true)}</div>${review}<details class="ch2-review"><summary>门槛测试回顾</summary>${global.DaoanQualification.review(global.DaoanQualification.snapshot(2))}</details>${scopeNote()}</div>`;
+    return `<div class="ch2-receipt ch2-complete"><span class="ch2-stamp" style="color:#c8765b;border-color:#c8765b">已呈卷</span><h2>兼听则明，守望归途</h2><p class="ch2-status">成果已上传 · 教师与 AI 循证评价同步启用</p>${note(esc(game.submittedAt?new Date(game.submittedAt).toLocaleString('zh-CN'):''))}${note('你的线索辨析、五方拼图、独立判断、三维分析和改善对策已随附件封存，系统将自动进行 AI 过程循证评价。')}${selfReminder}<div class="ch2-actions">${btn('启程卷三',"nextChapter()",true)}</div>${review}<details class="ch2-review"><summary>门槛测试回顾</summary>${global.DaoanQualification.review(global.DaoanQualification.snapshot(2))}</details>${scopeNote()}</div>`;
   }
   function brief() {
     return `<div class="ch2-split"><div><div class="ch2-kicker">第二回 · 守望归途 / 兼听拼图</div><h2>归途未尽，兼听见明</h2>${note('“道安天命人，一起三方卷入的真实交通事故摆在眼前。老猴子只给你事故信息的碎片，真相要你兼听判断。”')}<div class="ch2-route">${STEPS.slice(1).map(([id,label],i)=>`<button onclick="DaoanCh2.go('${id}')"><b>0${i+1}</b>${label.slice(4)}</button>`).join('')}</div>${note('个人独立取证，不等待组员。查清已知，标明未知，再为人、车、路、管提出改善对策。')}<div class="ch2-actions">${btn(game.accepted?'重回取证案台':'领取守护令 · 展开线索','accept()',true)}</div></div><article class="ch2-paper"><span class="ch2-stamp">事故通报</span><h3>扬州 · 南通西路</h3><p>2026 年 11 月 25 日 8 时许，早高峰接送学时段。李某某（男，60 岁）驾驶小车送孙子上学，因操作不当先撞电动车，随后又碰到行人。</p><p>3 人受伤，其中 1 人重伤抢救无效死亡，另 2 人生命体征平稳。已排除酒驾毒驾，驾驶员被依法控制，责任仍在调查。</p><p>城区通勤道路，人车混行，非机动车与步行人员交汇频繁。</p><p><small>来源：课程需求说明书对事故通报的转述，未附原始通报链接。后续补充卡片中的模拟陈述均明确标注。</small></p></article></div>`;
@@ -259,7 +259,7 @@
       await store.submit({id,...store.identity(),studentName:global.D.student.name,studentNo:global.D.student.studentNo,chapterTitle:'卷二 · 守望归途',submittedAt,files:game.files,process,assessmentMode:'teacher-view-only',viewedAt:null});
       game.submittedId=id; game.submittedAt=submittedAt; game.saving=false; progress(); remember();
       global.state.submittedSnapshots.unshift({ver:'卷二上传回执',time:submittedAt,chapter:'卷二',status:'已上传 · 教师可查看'});
-      say('兼听则明，守望归途','成果与过程已保存，教师可查看；本关不触发 AI 评价。');
+      say('兼听则明，守望归途','成果与过程已保存至云端，系统将自动触发 AI 过程循证评价，教师与行业导师均可查阅。');
     } catch { game.saving=false; say('上传未完成','浏览器存储失败，文件与草稿仍保留在当前页面，请检查存储空间后重试。'); }
     renderProject();
   }

@@ -667,15 +667,20 @@
     }
     gateLastSubmittedAnswers = { ...g.answers };
     let res;
+    const bankVersion = parent.DAOAN_GATE_QUIZ_BANK?.schemaVersion || window.DAOAN_GATE_QUIZ_BANK?.schemaVersion || '2026-12-16-gate-quiz-v1';
     if (isStudentBackend()) {
       try {
-        const srv = await parent.DaoanApi.submitGate(5, g.answers);
+        const srv = await parent.DaoanApi.submitGate(5, g.answers, bankVersion);
         res = C.evaluateGate(s, qs);
         res.passed = !!(srv.gatePassed || srv.passed);
         res.wrongIndices = Array.isArray(srv.wrongIndices) ? srv.wrongIndices : res.wrongIndices;
         g.passed = res.passed;
         if (res.passed) g.bypassed = false;
         g.wrongIndices = res.wrongIndices;
+        g.serverVerified = true;
+        g.gateAuthoritySource = srv.progress?.gateAuthoritySource || 'server_gate_submit_v2';
+        g.gateGradedAt = srv.progress?.gateGradedAt || new Date().toISOString();
+        g.staleLocalGate = false;
         C.ensureGate(s);
       } catch (err) {
         toast(err?.message || '资质门槛核验失败，请检查网络后重试。');

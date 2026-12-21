@@ -10,7 +10,17 @@
   const questions=id=>data.chapters[id].questions;
   const score=(id,answers)=>questions(id).filter(q=>answers[q.id]===q.answer).length;
   const complete=(id,answers)=>questions(id).every(q=>Number.isInteger(answers[q.id])&&answers[q.id]>=0&&answers[q.id]<q.options.length);
-  const passed=id=>loaded&&records[id]?.version===data.version&&records[id].attempts.some(a=>complete(id,a.answers)&&score(id,a.answers)>=3);
+  const isStudentBackend=()=>!!(global.DaoanApi&&global.__DAOAN_AUTH__?.mode==='student'&&!global.DaoanReview?.active);
+  const isStaleLocal=id=>!!(loaded&&isStudentBackend()&&records[id]?.staleLocalGate&&records[id]?.gateAuthoritySource!=='server_gate_submit_v2');
+  const passed=id=>{
+    if(!loaded||records[id]?.version!==data.version)return false;
+    if(isStudentBackend()){
+      if(records[id]?.gateAuthoritySource==='server_gate_submit_v2')return !!records[id]?.passed;
+      if(store?.hasServerAuthoritativeGate?.(id))return !!(store.getServerChapterProgress?.(id)?.gatePassed);
+      if(records[id]?.staleLocalGate)return false;
+    }
+    return records[id].attempts.some(a=>complete(id,a.answers)&&score(id,a.answers)>=3);
+  };
   const sync=id=>{if(!ids.includes(id))return;const ch=global.getChapter?.(id);if(ch){ch.noQualRequired=false;ch.qualPassed=!!passed(id);}};
   const snapshot=id=>structuredClone({...records[id],source:data.source,sourceSha256:data.sha256,questions:questions(id),passed:!!passed(id)});
   async function init(){
@@ -60,24 +70,34 @@
     if(last&&!ok)html=html.replace('重新呈验 · 核验资质','重新作答');
     if(r.busy||r.error)html=html.replace(/<button /g,'<button disabled ');
     else if(last&&!ok)html=html.replace(/(<button [^>]*data-qualification-action="gatePick-[^"]+"[^>]*)(>)/g,'$1 disabled$2');
-    return `<section class="qualification" data-qualification="${id}" aria-label="本关门槛资质测试">${html}</section>`;
+    const staleBanner=isStaleLocal(id)
+      ? `<div class="qual-stale-banner" role="alert" style="margin:0 0 14px;padding:12px 16px;border:1px solid rgba(212,168,79,.55);background:rgba(142,108,58,.14);color:#f3e5c8;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;"><span>检测到本地旧版门槛记录尚未在服务端核验计分，请重新完成本卷 5 题门槛（占 10 分）以确保 AI 评分完整（已写的笔记与草稿均完整保留）。</span><button type="button" class="brush-gold-cta" data-qualification-action="retry" data-qualification-id="${id}">立即重新作答 5 题 →</button></div>`
+      : '';
+    return `<section class="qualification" data-qualification="${id}" aria-label="本关门槛资质测试">${staleBanner}${html}</section>`;
   }
   async function submit(id){
     const r=records[id];
     if(!loaded||r.busy||r.error||passed(id)||r.attempts.at(-1)&&!r.retrying||!complete(id,r.answers))return;
     let attemptScore=score(id,r.answers);
     let attemptPassed=attemptScore>=3;
+    let serverMeta={};
     r.busy=true;refresh(id);
     try{
-      if(!inspecting(id)&&global.DaoanApi&&global.__DAOAN_AUTH__?.mode==='student'&&!global.DaoanReview?.active){
-        const res=await global.DaoanApi.submitGate(id,r.answers);
+      if(!inspecting(id)&&isStudentBackend()){
+        const res=await global.DaoanApi.submitGate(id,r.answers,data.version);
         if(res&&typeof res.correctCount==='number'){
           attemptScore=res.correctCount;
           attemptPassed=!!res.gatePassed||!!res.passed;
+          serverMeta={
+            serverVerified:true,
+            gateAuthoritySource:res.progress?.gateAuthoritySource||'server_gate_submit_v2',
+            gateGradedAt:res.progress?.gateGradedAt||new Date().toISOString(),
+            staleLocalGate:false
+          };
         }
       }
       const attempt={answers:structuredClone(r.answers),score:attemptScore,submittedAt:new Date().toISOString()};
-      const next={...structuredClone(r),busy:false,passed:attemptPassed,attempts:[...r.attempts,attempt],retrying:false};
+      const next={...structuredClone(r),...serverMeta,busy:false,passed:attemptPassed,attempts:[...r.attempts,attempt],retrying:false};
       if(!inspecting(id))await (queues[id]||Promise.resolve()).catch(()=>{});
       if(!inspecting(id))await store.putDraft(next,'qualification-'+id);
       records[id]=next;view(id).unfurl=true;global.playSfx?.('playSeal');
@@ -89,7 +109,7 @@
     const attempt=value.attempts?.at(-1);
     return `<h4>门槛资质测试 · ${attempt?.score??0}/5 · ${value.passed?'已通过':'未通过'}</h4>${value.questions.map(q=>`<article><p>${esc(q.title)}</p><p>学生原答：${esc(q.options[attempt?.answers?.[q.id]]||'未作答')}</p><p>参考答案：${'ABCD'[q.answer]}. ${esc(q.options[q.answer])}</p><p>解析：${esc(q.why)}</p></article>`).join('')}`;
   }
-  global.DaoanQualification={init,passed,sync,snapshot,questions,render,review,guard,enter,
+  global.DaoanQualification={init,passed,isStaleLocal,sync,snapshot,questions,render,review,guard,enter,
     choose(id,key,value){const r=records[id];if(!loaded||r.error||r.busy||passed(id)||r.attempts.length&&!r.retrying||!questions(id).some(q=>q.id===key&&Number.isInteger(value)&&value>=0&&value<q.options.length))return;r.answers[key]=value;remember(id).catch(()=>global.toast('答案草稿未保存','请检查浏览器存储后重试。'));refresh(id);},
     retry(id){const r=records[id];if(!loaded||r.busy||r.error||passed(id))return;r.answers={};r.retrying=true;view(id).index=0;view(id).unfurl=true;remember(id).catch(()=>{});refresh(id);},
     submit,

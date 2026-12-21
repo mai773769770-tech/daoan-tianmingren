@@ -100,6 +100,11 @@
         scoreText = '评价中';
         subTag = '后台评阅中';
         stateCls = 'is-draft';
+      } else if (review?.status === 'submitted' && roleVal.evaluated > 0 && roleVal.evaluated < roleVal.count) {
+        const missingCnt = roleVal.count - roleVal.evaluated;
+        scoreText = `已评 ${roleVal.evaluated}/${roleVal.count} 项`;
+        subTag = `${missingCnt} 项待补`;
+        stateCls = 'is-draft';
       } else if (aiStatus && !aiStatus.enabled) {
         subTag = '服务已暂停';
       } else if (aiStatus && !aiStatus.configured) {
@@ -185,19 +190,58 @@
         </div>
         <details class="as-ai-supplement">
           <summary>补充可读文字摘录后再评（可选）</summary>
-          <p class="as-note">系统仅发送服务端过程快照与下方文字摘录，不发送二进制附件正文；门槛与卷四规范阅读由服务端权威重算。</p>
+          <p class="as-note">系统自动提取已绑定文档/PPT/导图正文，并结合服务端过程快照与下方文字摘录循证评阅；门槛与卷四规范阅读由服务端权威核算。</p>
           <textarea data-as="ai-evidence" rows="3" maxlength="20000" placeholder="可选：粘贴学生原件关键页摘录、来源页码或补充事实依据"></textarea>
         </details>
         <p class="as-ai-status" data-as="ai-status" role="status"></p>
       </div>`;
     }
 
-    // 4. Configured & already evaluated -> compact re-evaluate drawer for staff
+    // 4. Configured & already evaluated -> check whether partial (some items still null) or fully scored
+    const chItems = C.itemsFor(row.chapterId, 'ai');
+    const scoredCnt = chItems.filter(it => {
+      const v = record.reviews.ai?.items?.[it.id];
+      return v && v.score != null && String(v.evidence || '').trim();
+    }).length;
+    const missingCnt = Math.max(0, chItems.length - scoredCnt);
+
+    if (missingCnt > 0) {
+      const partialHead = `AI 已评 ${scoredCnt}/${chItems.length} 项 · ${missingCnt} 项待补`;
+      const partialMsg = record?.aiEvalMessage || '部分指标因缺少服务端门槛原答、阅读记录或上次模型异常暂为待补；补齐证据或点击右侧按钮可一键重评。';
+      if (!isStaff) {
+        return `<div class="as-ai-callout is-info" role="status">
+          <div class="as-ai-callout-copy">
+            <strong>${esc(partialHead)}</strong>
+            <p>${esc(partialMsg)}</p>
+          </div>
+          <div class="as-ai-callout-ops"><button type="button" class="as-btn-secondary" data-as="refresh-inline">刷新查看</button></div>
+        </div>`;
+      }
+      return `<div class="as-ai-callout is-ready">
+        <div class="as-ai-callout-top">
+          <div class="as-ai-callout-copy">
+            <strong>${esc(partialHead)}</strong>
+            <p>${esc(partialMsg)}</p>
+          </div>
+          <div class="as-ai-callout-ops">
+            <button type="button" class="as-btn-primary" data-as="ai">一键重新执行 AI 循证评价</button>
+          </div>
+        </div>
+        <details class="as-ai-supplement">
+          <summary>补充可读文字摘录后再重评（可选）</summary>
+          <p class="as-note">重评将保留历史修订记录；已提取的附件正文、服务端门槛与卷四规范阅读自动合流。</p>
+          <textarea data-as="ai-evidence" rows="3" maxlength="20000" placeholder="可选：补充来源页码、原件文字摘录或说明"></textarea>
+        </details>
+        <p class="as-ai-status" data-as="ai-status" role="status"></p>
+      </div>`;
+    }
+
+    // 5. Configured & all AI items scored -> compact re-evaluate drawer for staff
     if (isStaff) {
       return `<details class="as-ai-reval">
         <summary>补充阅读摘录并重新执行 AI 循证评价</summary>
         <div class="as-ai-reval-body">
-          <p class="as-note">重评将保留历史修订记录；门槛与卷四规范阅读始终以服务端权威记录为准。</p>
+          <p class="as-note">重评将保留历史修订记录；已提取的附件正文、服务端门槛与卷四规范阅读始终以权威记录为准。</p>
           <textarea data-as="ai-evidence" rows="3" maxlength="20000" placeholder="可选：补充来源页码、原件文字摘录或说明"></textarea>
           <div class="as-ai-reval-ops">
             <button type="button" class="as-btn-secondary" data-as="ai">重新执行 AI 循证评价</button>
@@ -293,13 +337,17 @@
           ? '本卷 15% 自评已正式提交并锁定，仅可查看。'
           : '当前席位为只读视图，与本人评阅席位互不覆盖。';
 
-    const wsStatusBadge = review?.status === 'submitted'
-      ? `<span class="as-status-pill is-done">已提交${review.at ? ' · ' + esc(new Date(review.at).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })) : ''}${review.model ? ' · ' + esc(review.model) : ''}</span>`
-      : review?.status === 'draft'
-        ? `<span class="as-status-pill is-draft">草稿已存 · ${filledCount}/${rubricItems.length} 项</span>`
-        : canEdit
-          ? `<span class="as-status-pill is-mine">当前可评 · ${filledCount}/${rubricItems.length} 项</span>`
-          : `<span class="as-status-pill is-pending">待评 · 0/${rubricItems.length} 项</span>`;
+    const roleVal = values.roles[role];
+    const isAiPartial = role === 'ai' && review?.status === 'submitted' && roleVal.evaluated > 0 && roleVal.evaluated < roleVal.count;
+    const wsStatusBadge = isAiPartial
+      ? `<span class="as-status-pill is-draft">已评 ${roleVal.evaluated}/${roleVal.count} 项 · ${roleVal.count - roleVal.evaluated} 项待补${review.model ? ' · ' + esc(review.model) : ''}</span>`
+      : review?.status === 'submitted'
+        ? `<span class="as-status-pill is-done">已提交${review.at ? ' · ' + esc(new Date(review.at).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })) : ''}${review.model ? ' · ' + esc(review.model) : ''}</span>`
+        : review?.status === 'draft'
+          ? `<span class="as-status-pill is-draft">草稿已存 · ${filledCount}/${rubricItems.length} 项</span>`
+          : canEdit
+            ? `<span class="as-status-pill is-mine">当前可评 · ${filledCount}/${rubricItems.length} 项</span>`
+            : `<span class="as-status-pill is-pending">待评 · 0/${rubricItems.length} 项</span>`;
 
     const aiCalloutHtml = buildAiCallout(role, row, record, context, actor, aiStatus);
     const dimMap = Object.fromEntries(S.dimensions.map(d => [d.id, d.label]));
@@ -372,7 +420,7 @@
             if (isMine && !isLockedSelf && editable) roleBadge = '<em class="as-seat-tag is-mine">当前可评</em>';
             else if (isMine && isLockedSelf) roleBadge = '<em class="as-seat-tag is-done">已锁定</em>';
             else if (st.isDone) roleBadge = '<em class="as-seat-tag is-done">已完成</em>';
-            else if (st.isDraft) roleBadge = '<em class="as-seat-tag is-draft">草稿中</em>';
+            else if (st.isDraft || (r === 'ai' && st.stateCls === 'is-draft' && st.subTag)) roleBadge = `<em class="as-seat-tag is-draft">${esc(st.subTag)}</em>`;
             else if (r === 'ai' && aiStatus && (!aiStatus.enabled || !aiStatus.configured)) roleBadge = `<em class="as-seat-tag is-warn">${!aiStatus.enabled ? '已暂停' : '未配置'}</em>`;
             else roleBadge = '<em class="as-seat-tag is-readonly">只读</em>';
 

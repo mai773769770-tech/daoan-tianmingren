@@ -25,6 +25,7 @@ from backend.assessment_engine import (
     validate_review,
 )
 from backend.deps import get_current_user, get_db, require_roles
+from backend.evidence_builder import iso_utc
 from backend.models import Assessment, Submission, User, utcnow
 
 router = APIRouter(tags=["assessments"])
@@ -56,9 +57,7 @@ def _seat_to_review_dict(row: Assessment) -> Dict[str, Any]:
         "evaluatorName": row.evaluator_name or ("DeepSeek" if row.seat == "ai" else ""),
         "model": row.ai_model,
         "supplement": row.supplement_text or "",
-        "at": (row.submitted_at or row.updated_at or row.created_at).isoformat()
-        if (row.submitted_at or row.updated_at or row.created_at)
-        else None,
+        "at": iso_utc(row.submitted_at or row.updated_at or row.created_at),
     }
 
 
@@ -87,7 +86,7 @@ def build_submission_assessment_record(
         "studentName": sub.user.name if sub.user else "",
         "chapterId": sub.chapter_id,
         "chapterTitle": sub.chapter_title,
-        "submittedAt": sub.submitted_at.isoformat() if sub.submitted_at else None,
+        "submittedAt": iso_utc(sub.submitted_at),
         "aiEvalStatus": sub.ai_eval_status,
         "aiEvalMessage": sub.ai_eval_message,
         "version": ver,

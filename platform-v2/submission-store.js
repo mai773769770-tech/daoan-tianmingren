@@ -182,15 +182,31 @@
     return /^image\/(png|jpeg|jpg|webp|gif)/i.test(String(mime || '')) || ['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(String(ext || '').toLowerCase());
   }
 
+  function hasServerAuthoritativeGate(chapterId) {
+    const entry = serverChapters[String(chapterId)];
+    return !!(entry && entry.gateAuthoritySource === 'server_gate_submit_v2' && entry.gateGradedAt);
+  }
+
+  function getServerChapterProgress(chapterId) {
+    return serverChapters[String(chapterId)] || null;
+  }
+
   function reconstructLegacySnapshot(chId, serverEntry, latestSub) {
     const base = (serverEntry?.snapshot && typeof serverEntry.snapshot === 'object' && Object.keys(serverEntry.snapshot).length > 0)
       ? structuredClone(serverEntry.snapshot)
       : (latestSub?.process && typeof latestSub.process === 'object' ? structuredClone(latestSub.process) : {});
 
-    // Always apply server-authoritative gatePassed onto legacy gate object
-    if (serverEntry?.gatePassed) {
-      base.gate = Object.assign({}, base.gate || {}, serverEntry.gateData || {}, { passed: true, bypassed: false });
-      base.gatePassed = true;
+    // Always apply server-authoritative gate state onto legacy gate object
+    if (serverEntry?.gateAuthoritySource === 'server_gate_submit_v2') {
+      base.gate = Object.assign({}, base.gate || {}, serverEntry.gateData || {}, {
+        passed: !!serverEntry.gatePassed,
+        bypassed: false,
+        serverVerified: true,
+        gateAuthoritySource: serverEntry.gateAuthoritySource,
+        gateGradedAt: serverEntry.gateGradedAt,
+        staleLocalGate: false
+      });
+      base.gatePassed = !!serverEntry.gatePassed;
       base.gateBypassed = false;
     }
 
@@ -334,6 +350,29 @@
               localStorage.setItem(k, JSON.stringify(hydrated));
             } else {
               const localObj = JSON.parse(localRaw);
+              const serverHasAuthGate = !!(entry && entry.gateAuthoritySource === 'server_gate_submit_v2');
+              const localClaimsPassed = !!(localObj?.gate?.passed || localObj?.gatePassed);
+              // Never allow stale unverified local gate.passed=true to masquerade as server-verified in backend mode
+              if (!serverHasAuthGate && localClaimsPassed) {
+                localObj.gate = Object.assign({}, localObj.gate || {}, {
+                  passed: false,
+                  serverVerified: false,
+                  staleLocalGate: true
+                });
+                localObj.gatePassed = false;
+                localStorage.setItem(k, JSON.stringify(localObj));
+              } else if (serverHasAuthGate && entry.gatePassed && !localObj?.gate?.serverVerified) {
+                localObj.gate = Object.assign({}, localObj.gate || {}, entry.gateData || {}, {
+                  passed: true,
+                  bypassed: false,
+                  serverVerified: true,
+                  gateAuthoritySource: entry.gateAuthoritySource,
+                  gateGradedAt: entry.gateGradedAt,
+                  staleLocalGate: false
+                });
+                localObj.gatePassed = true;
+                localStorage.setItem(k, JSON.stringify(localObj));
+              }
               const serverHasSealed = (chId === 1 && !!hydrated.done) || ((chId === 3 || chId === 5) && !!hydrated.submission);
               const localHasSealed = (chId === 1 && !!localObj.done) || ((chId === 3 || chId === 5) && !!localObj.submission);
               if (serverHasSealed && !localHasSealed) {
@@ -472,13 +511,24 @@
         const ch = qMatch[1];
         const entry = serverChapters[ch];
         const gateData = entry?.gateData;
-        if (gateData && Object.keys(gateData).length > 0) {
-          const localAttempts = localRow?.data?.attempts?.length || 0;
-          const serverAttempts = gateData.attempts?.length || 0;
-          if (!localRow || serverAttempts >= localAttempts || entry.gatePassed) {
-            const mergedGate = structuredClone(gateData);
-            if (entry.gatePassed) mergedGate.passed = true;
-            return { id: draftId(chapterKey), data: mergedGate };
+        const serverHasAuthGate = !!(entry && entry.gateAuthoritySource === 'server_gate_submit_v2' && gateData && Object.keys(gateData).length > 0);
+        if (serverHasAuthGate) {
+          const mergedGate = structuredClone(gateData);
+          mergedGate.passed = !!entry.gatePassed;
+          mergedGate.serverVerified = true;
+          mergedGate.gateAuthoritySource = entry.gateAuthoritySource;
+          mergedGate.gateGradedAt = entry.gateGradedAt;
+          mergedGate.staleLocalGate = false;
+          return { id: draftId(chapterKey), data: mergedGate };
+        }
+        if (localRow?.data) {
+          const localClone = structuredClone(localRow.data);
+          const localHadPass = !!(localClone.passed || (Array.isArray(localClone.attempts) && localClone.attempts.length > 0));
+          if (localHadPass && localClone.gateAuthoritySource !== 'server_gate_submit_v2') {
+            localClone.passed = false;
+            localClone.serverVerified = false;
+            localClone.staleLocalGate = true;
+            return { id: draftId(chapterKey), data: localClone };
           }
         }
       } else if ([2, 4, 6].includes(Number(chapterKey))) {
@@ -684,6 +734,8 @@
     identity,
     draftId,
     hydrateFromServer,
+    hasServerAuthoritativeGate,
+    getServerChapterProgress,
     flushPendingSyncs,
     hasPendingSyncs: () => pendingPayloads.size > 0,
     getServerReadingCh4: () => serverReadingCh4,

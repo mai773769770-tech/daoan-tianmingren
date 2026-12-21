@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -82,7 +82,10 @@ class ProgressUpdateRequest(BaseModel):
 
 
 class GateSubmitRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
     answers: Dict[str, Any] = Field(default_factory=dict)
+    bank_version: Optional[str] = Field(None, alias="bankVersion", max_length=64)
 
 
 class MeditationActionRequest(BaseModel):
@@ -109,6 +112,16 @@ def _as_utc(dt: Optional[datetime]) -> Optional[datetime]:
     return dt.astimezone(timezone.utc)
 
 
+def _iso_utc(dt: Optional[datetime]) -> Optional[str]:
+    u = _as_utc(dt)
+    return u.isoformat() if u is not None else None
+
+
+def _epoch_ms_utc(dt: Optional[datetime]) -> Optional[int]:
+    u = _as_utc(dt)
+    return int(u.timestamp() * 1000) if u is not None else None
+
+
 def _serialize_progress(row: ChapterProgress) -> Dict[str, Any]:
     authoritative_gate = is_authoritative_gate_record(row)
     return {
@@ -116,14 +129,14 @@ def _serialize_progress(row: ChapterProgress) -> Dict[str, Any]:
         "gatePassed": bool(row.gate_passed) if authoritative_gate else False,
         "gateScore": row.gate_score if authoritative_gate else None,
         "gateAuthoritySource": row.gate_authority_source if authoritative_gate else None,
-        "gateGradedAt": row.gate_graded_at.isoformat() if (authoritative_gate and row.gate_graded_at) else None,
+        "gateGradedAt": _iso_utc(row.gate_graded_at) if authoritative_gate else None,
         "meditationActive": bool(row.meditation_active),
-        "meditationStartedAt": row.meditation_started_at.isoformat() if row.meditation_started_at else None,
-        "meditationSealedAt": row.meditation_sealed_at.isoformat() if row.meditation_sealed_at else None,
+        "meditationStartedAt": _iso_utc(row.meditation_started_at),
+        "meditationSealedAt": _iso_utc(row.meditation_sealed_at),
         "gateData": (row.gate_data or {}) if authoritative_gate else {},
         "meditationData": row.meditation_data or {},
         "snapshot": row.snapshot or {},
-        "updatedAt": row.updated_at.isoformat() if row.updated_at else None,
+        "updatedAt": _iso_utc(row.updated_at),
     }
 
 
@@ -152,10 +165,10 @@ def _serialize_reading(row: Optional[ReadingRecord], standard_code: str = CH4_ST
         "accumulatedMs": int(row.accumulated_seconds or 0) * 1000,
         "minSeconds": CH4_MIN_SECONDS,
         "completed": bool(row.completed),
-        "startedAt": row.started_at.isoformat() if row.started_at else None,
-        "lastHeartbeatAt": row.last_heartbeat_at.isoformat() if row.last_heartbeat_at else None,
-        "confirmedAt": row.confirmed_at.isoformat() if row.confirmed_at else None,
-        "updatedAt": row.updated_at.isoformat() if row.updated_at else None,
+        "startedAt": _iso_utc(row.started_at),
+        "lastHeartbeatAt": _iso_utc(row.last_heartbeat_at),
+        "confirmedAt": _iso_utc(row.confirmed_at),
+        "updatedAt": _iso_utc(row.updated_at),
         "recorded": True,
         "serverVerified": True,
     }
@@ -305,15 +318,13 @@ def upsert_chapter_progress(
                 # Strip ALL authoritative meditation flags; preserve only non-authoritative draft notes if any
                 existing_med = dict(row.meditation_data or {})
                 for k, v in body.meditation_data.items():
-                    if k not in _AUTHORITATIVE_MEDITATION_KEYS:
+                    if k not in _AUTHORITATIVE_MEDITATION_KEYS and k not in ("sealedNotes", "startedAt", "sealedAt", "serverElapsedSeconds"):
                         existing_med[k] = v
                 existing_med["noAiActive"] = bool(row.meditation_active)
-                existing_med["started"] = (
-                    int(row.meditation_started_at.timestamp() * 1000) if row.meditation_started_at else None
-                )
-                existing_med["sealed"] = (
-                    int(row.meditation_sealed_at.timestamp() * 1000) if row.meditation_sealed_at else None
-                )
+                existing_med["started"] = _epoch_ms_utc(row.meditation_started_at)
+                existing_med["sealed"] = _epoch_ms_utc(row.meditation_sealed_at)
+                existing_med["startedAt"] = _iso_utc(row.meditation_started_at)
+                existing_med["sealedAt"] = _iso_utc(row.meditation_sealed_at)
                 row.meditation_data = existing_med
             if body.snapshot is not None:
                 row.snapshot = _sanitize_client_snapshot(body.snapshot, row)
@@ -341,9 +352,10 @@ def submit_chapter_gate(
     if chapter_id not in range(1, 7):
         raise HTTPException(status_code=400, detail={"ok": False, "error": "INVALID_CHAPTER", "message": "无效卷次。"})
     try:
-        graded = score_gate_submission(chapter_id, body.answers)
+        graded = score_gate_submission(chapter_id, body.answers, bank_version=body.bank_version)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail={"ok": False, "error": "INVALID_GATE_ANSWERS", "message": str(exc)})
+        err_code = "GATE_VERSION_MISMATCH" if "题库版本不一致" in str(exc) else "INVALID_GATE_ANSWERS"
+        raise HTTPException(status_code=400, detail={"ok": False, "error": err_code, "message": str(exc)})
 
     row = _get_or_create_progress(db, user.id, chapter_id)
     now = utcnow()
@@ -383,7 +395,7 @@ def submit_chapter_gate(
             "lastScore": graded["correctCount"],
             "wrongIndices": graded["wrongIndices"],
             "passed": bool(prev_passed or graded["passed"]),
-            "passedAt": existing_gate.get("passedAt") or (int(now.timestamp() * 1000) if graded["passed"] else None),
+            "passedAt": existing_gate.get("passedAt") or (_epoch_ms_utc(now) if graded["passed"] else None),
             "bypassed": False,
             "serverVerified": True,
             "gateAuthoritySource": GATE_AUTHORITY_SOURCE,
@@ -426,11 +438,13 @@ def start_chapter_meditation(
     row = _get_or_create_progress(db, user.id, chapter_id)
     now = utcnow()
     if row.meditation_sealed_at is None:
-        started_at = row.meditation_started_at or now
+        started_at = _as_utc(row.meditation_started_at) or now
         med = dict(row.meditation_data or {})
         med["noAiActive"] = True
-        med["started"] = int(started_at.timestamp() * 1000)
+        med["started"] = _epoch_ms_utc(started_at)
+        med["startedAt"] = _iso_utc(started_at)
         med["sealed"] = None
+        med["sealedAt"] = None
         db.execute(
             update(ChapterProgress)
             .where(
@@ -474,15 +488,22 @@ def complete_chapter_meditation(
             },
         )
     now = utcnow()
-    started_at = row.meditation_started_at or now
+    started_at = _as_utc(row.meditation_started_at) or now
+    server_elapsed = max(0, int((now - started_at).total_seconds()))
     med = dict(row.meditation_data or {})
     med["noAiActive"] = False
-    med["started"] = int(started_at.timestamp() * 1000)
-    med["sealed"] = int(now.timestamp() * 1000)
+    med["started"] = _epoch_ms_utc(started_at)
+    med["startedAt"] = _iso_utc(started_at)
+    med["sealed"] = _epoch_ms_utc(now)
+    med["sealedAt"] = _iso_utc(now)
+    med["serverElapsedSeconds"] = server_elapsed
     if body and body.notes is not None:
         med["notes"] = body.notes
+        med["sealedNotes"] = dict(body.notes)
     if body and body.elapsed_seconds is not None:
         med["elapsedSeconds"] = int(body.elapsed_seconds)
+    else:
+        med["elapsedSeconds"] = server_elapsed
 
     res = db.execute(
         update(ChapterProgress)
