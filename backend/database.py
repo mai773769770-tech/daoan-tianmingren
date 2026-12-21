@@ -1,10 +1,10 @@
-"""Database engine and session factory (PostgreSQL primary, SQLite fallback for local/CI tests)."""
+"""Database engine, session factory, and idempotent additive migrations."""
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Generator
+from typing import Dict, Generator, List, Tuple
 
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -48,9 +48,45 @@ def create_session_factory(engine: Engine):
     return sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
 
 
+def _ensure_additive_columns(engine: Engine) -> None:
+    """Idempotently add columns introduced after initial schema creation (SQLite & PostgreSQL)."""
+    is_pg = engine.dialect.name == "postgresql"
+    ts_type = "TIMESTAMPTZ" if is_pg else "TIMESTAMP"
+    bool_false = "BOOLEAN NOT NULL DEFAULT FALSE" if is_pg else "BOOLEAN NOT NULL DEFAULT 0"
+
+    additions: Dict[str, List[Tuple[str, str]]] = {
+        "users": [
+            ("token_version", "INTEGER NOT NULL DEFAULT 1"),
+        ],
+        "chapter_progress": [
+            ("gate_passed", bool_false),
+            ("gate_score", "INTEGER"),
+            ("meditation_active", bool_false),
+            ("meditation_started_at", ts_type),
+            ("meditation_sealed_at", ts_type),
+        ],
+        "reading_records": [
+            ("last_heartbeat_at", ts_type),
+            ("last_heartbeat_id", "VARCHAR(64)"),
+        ],
+    }
+
+    insp = inspect(engine)
+    existing_tables = set(insp.get_table_names())
+    with engine.begin() as conn:
+        for table_name, cols in additions.items():
+            if table_name not in existing_tables:
+                continue
+            present = {c["name"] for c in insp.get_columns(table_name)}
+            for col_name, col_ddl in cols:
+                if col_name not in present:
+                    conn.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {col_name} {col_ddl}"))
+
+
 def init_db(engine: Engine) -> None:
-    """Idempotently create all database tables."""
+    """Idempotently create all database tables and apply additive column migrations."""
     Base.metadata.create_all(bind=engine)
+    _ensure_additive_columns(engine)
 
 
 def session_dependency(session_factory):

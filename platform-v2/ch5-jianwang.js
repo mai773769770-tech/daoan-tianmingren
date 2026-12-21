@@ -4,6 +4,7 @@
   const BUILD = 'v=16&build=20261220-assessment';
   let frame, latest, lastStored, conflict = false, demoId = '', demoStep = 1, demoEntryChecked = false, demoReturnLegacy = false, demoReturnArchive = false, pendingStep = null, prevGatePassed = null, prevNoAi = null;
   const subscribers = new Set();
+  const safeUuid = () => g.DaoanApi?.uuid ? g.DaoanApi.uuid() : (Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10));
   const auth = () => g.__DAOAN_AUTH__;
   const preview = () => auth()?.mode === 'teacher_preview';
   const isDemo = () => g.DaoanReview?.active || preview() && !!demoId;
@@ -156,7 +157,7 @@
         demoReturnLegacy = legacy();
         demoReturnArchive = firstArchive();
         if (demoReturnLegacy || demoReturnArchive) { const freshUrl = new URL(location.href); freshUrl.searchParams.delete('legacy'); freshUrl.searchParams.delete('archive'); history.replaceState(null, '', freshUrl); }
-        demoId = crypto.randomUUID();
+        demoId = safeUuid();
       }
     }
     document.body.classList.add('has-jianwang-stage');
@@ -196,7 +197,7 @@
     if (!preview()) return false;
     demoReturnLegacy = legacy();
     demoReturnArchive = firstArchive();
-    demoId = crypto.randomUUID(); demoStep = 1;
+    demoId = safeUuid(); demoStep = 1;
     const url = new URL(location.href); url.searchParams.delete('legacy'); url.searchParams.delete('archive'); url.searchParams.set('demo', 'panel'); history.replaceState(null, '', url);
     reloadDemo(); return true;
   }

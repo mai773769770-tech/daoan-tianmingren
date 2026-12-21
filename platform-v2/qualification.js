@@ -65,15 +65,23 @@
   async function submit(id){
     const r=records[id];
     if(!loaded||r.busy||r.error||passed(id)||r.attempts.at(-1)&&!r.retrying||!complete(id,r.answers))return;
-    const attempt={answers:structuredClone(r.answers),score:score(id,r.answers),submittedAt:new Date().toISOString()};
+    let attemptScore=score(id,r.answers);
+    let attemptPassed=attemptScore>=3;
     r.busy=true;refresh(id);
-    // Do not open AI until the pass is durably saved.
-    const next={...structuredClone(r),busy:false,passed:attempt.score>=3,attempts:[...r.attempts,attempt],retrying:false};
     try{
+      if(!inspecting(id)&&global.DaoanApi&&global.__DAOAN_AUTH__?.mode==='student'&&!global.DaoanReview?.active){
+        const res=await global.DaoanApi.submitGate(id,r.answers);
+        if(res&&typeof res.correctCount==='number'){
+          attemptScore=res.correctCount;
+          attemptPassed=!!res.gatePassed||!!res.passed;
+        }
+      }
+      const attempt={answers:structuredClone(r.answers),score:attemptScore,submittedAt:new Date().toISOString()};
+      const next={...structuredClone(r),busy:false,passed:attemptPassed,attempts:[...r.attempts,attempt],retrying:false};
       if(!inspecting(id))await (queues[id]||Promise.resolve()).catch(()=>{});
       if(!inspecting(id))await store.putDraft(next,'qualification-'+id);
       records[id]=next;view(id).unfurl=true;global.playSfx?.('playSeal');
-    }catch{r.busy=false;global.toast('测试结果未保存','本次答案仍保留，请检查浏览器存储后再次提交。');}
+    }catch(err){r.busy=false;global.toast('测试结果未保存',err?.message||'本次答案仍保留，请检查网络连接或浏览器存储后再次提交。');}
     refresh(id);
   }
   function review(value){

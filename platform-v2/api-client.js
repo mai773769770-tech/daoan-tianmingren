@@ -7,6 +7,33 @@
   const TEACHER_SESSION_KEY = 'daoan_teacher_session';
   const TEACHER_TOKEN_KEY = 'daoan_teacher_token';
 
+  /**
+   * Standard RFC 4122 UUID v4 generator safe in non-secure HTTP contexts
+   * (where crypto.randomUUID is undefined on public IP HTTP).
+   */
+  function uuid() {
+    try {
+      if (global.crypto && typeof global.crypto.randomUUID === 'function') {
+        return global.crypto.randomUUID();
+      }
+    } catch (_) {}
+    try {
+      if (global.crypto && typeof global.crypto.getRandomValues === 'function') {
+        const bytes = new Uint8Array(16);
+        global.crypto.getRandomValues(bytes);
+        bytes[6] = (bytes[6] & 0x0f) | 0x40;
+        bytes[8] = (bytes[8] & 0x3f) | 0x80;
+        const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+        return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+      }
+    } catch (_) {}
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+      const r = (Math.random() * 16) | 0;
+      const v = c === 'x' ? r : (r & 0x3) | 0x8;
+      return v.toString(16);
+    });
+  }
+
   function detectApiBase() {
     try {
       const p = String(global.location?.pathname || '/');
@@ -36,24 +63,38 @@
 
   function readStorage(key) {
     try {
-      const v = localStorage.getItem(key);
-      if (v) return v;
+      const s = sessionStorage.getItem(key);
+      if (s) return s;
     } catch (_) {}
     try {
-      return sessionStorage.getItem(key) || '';
+      return localStorage.getItem(key) || '';
     } catch (_) {
       return '';
     }
   }
 
-  function writeStorage(key, value) {
-    let wrote = false;
+  function isSessionOnlyStorage(key) {
+    try {
+      return !!sessionStorage.getItem(key) && !localStorage.getItem(key);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function writeStorage(key, value, remember) {
+    const useSession = remember === false;
+    if (useSession) {
+      try { sessionStorage.setItem(key, value); } catch (_) {}
+      try { localStorage.removeItem(key); } catch (_) {}
+      return;
+    }
+    let wroteLocal = false;
     try {
       localStorage.setItem(key, value);
-      wrote = true;
+      wroteLocal = true;
     } catch (_) {}
     try {
-      if (!wrote) sessionStorage.setItem(key, value);
+      if (!wroteLocal) sessionStorage.setItem(key, value);
       else sessionStorage.removeItem(key);
     } catch (_) {}
   }
@@ -68,11 +109,16 @@
     return readStorage(which === 'teacher' ? TEACHER_TOKEN_KEY : STUDENT_TOKEN_KEY);
   }
 
-  function setSession(portal, user, token) {
+  function setSession(portal, user, token, remember) {
     const isTeacher = portal === 'teacher';
+    const sessionKey = isTeacher ? TEACHER_SESSION_KEY : STUDENT_SESSION_KEY;
+    const tokenKey = isTeacher ? TEACHER_TOKEN_KEY : STUDENT_TOKEN_KEY;
+    const effectiveRemember = remember === undefined
+      ? !isSessionOnlyStorage(sessionKey)
+      : !!remember;
     try {
       if (token) {
-        writeStorage(isTeacher ? TEACHER_TOKEN_KEY : STUDENT_TOKEN_KEY, token);
+        writeStorage(tokenKey, token, effectiveRemember);
       }
       if (user) {
         if (isTeacher) {
@@ -83,11 +129,12 @@
             role: portalRole,
             backendRole: user.role,
             roleLabel: user.roleLabel || (user.role === 'industry' ? '行业导师' : '任课教师'),
+            mustChangePassword: !!user.mustChangePassword,
             defaultHash: user.role === 'industry' ? '#eval' : '#classes',
             loggedInAt: new Date().toISOString(),
-            remember: true
+            remember: effectiveRemember
           };
-          writeStorage(TEACHER_SESSION_KEY, JSON.stringify(session));
+          writeStorage(sessionKey, JSON.stringify(session), effectiveRemember);
           return session;
         } else {
           const session = {
@@ -101,9 +148,9 @@
             className: '道路交通安全工程 · 全体选课学生',
             rank: '猴子猴孙（审计师）',
             loggedInAt: new Date().toISOString(),
-            remember: true
+            remember: effectiveRemember
           };
-          writeStorage(STUDENT_SESSION_KEY, JSON.stringify(session));
+          writeStorage(sessionKey, JSON.stringify(session), effectiveRemember);
           return session;
         }
       }
@@ -123,6 +170,21 @@
     const token = getToken(which);
     if (token) headers.Authorization = 'Bearer ' + token;
     return headers;
+  }
+
+  let pwdRedirecting = false;
+  function maybeRedirectPasswordChange(portal) {
+    if (pwdRedirecting) return;
+    try {
+      const p = String(global.location?.pathname || '');
+      if (/login\.html$/i.test(p)) return;
+      pwdRedirecting = true;
+      if (portal === 'teacher') {
+        global.location.replace('teacher-login.html?pwd_required=1');
+      } else {
+        global.location.replace('student-login.html?pwd_required=1');
+      }
+    } catch (_) {}
   }
 
   async function request(path, options) {
@@ -153,9 +215,13 @@
       data = text ? { message: text } : {};
     }
     if (!resp.ok || (data && data.ok === false)) {
+      const code = data && data.error ? data.error : 'HTTP_' + resp.status;
+      if (resp.status === 403 && code === 'PASSWORD_CHANGE_REQUIRED') {
+        maybeRedirectPasswordChange(portal);
+      }
       const err = new Error((data && (data.message || data.detail)) || ('请求失败（HTTP ' + resp.status + '）'));
       err.status = resp.status;
-      err.code = data && data.error ? data.error : 'HTTP_' + resp.status;
+      err.code = code;
       err.data = data;
       throw err;
     }
@@ -188,7 +254,41 @@
     return resp.blob();
   }
 
+  async function submitGate(chapterId, answers) {
+    return request('/progress/chapters/' + Number(chapterId) + '/gate-submit', {
+      method: 'POST',
+      portal: 'student',
+      body: { answers: answers || {} }
+    });
+  }
+
+  async function startMeditation(chapterId) {
+    return request('/progress/chapters/' + Number(chapterId) + '/meditation/start', {
+      method: 'POST',
+      portal: 'student',
+      body: {}
+    });
+  }
+
+  async function completeMeditation(chapterId, payload) {
+    return request('/progress/chapters/' + Number(chapterId) + '/meditation/complete', {
+      method: 'POST',
+      portal: 'student',
+      body: payload || {}
+    });
+  }
+
+  async function fetchAuthConfig() {
+    try {
+      const res = await request('/auth/config', { method: 'GET' });
+      return res || { ok: true, demoMode: false, appEnv: 'production' };
+    } catch (_) {
+      return { ok: false, demoMode: false, appEnv: 'unknown' };
+    }
+  }
+
   global.DaoanApi = {
+    uuid,
     detectApiBase,
     apiUrl,
     detectPortal,
@@ -199,6 +299,10 @@
     request,
     uploadFile,
     fetchBlob,
+    submitGate,
+    startMeditation,
+    completeMeditation,
+    fetchAuthConfig,
     get: (path, opts) => request(path, Object.assign({}, opts, { method: 'GET' })),
     post: (path, body, opts) => request(path, Object.assign({}, opts, { method: 'POST', body })),
     put: (path, body, opts) => request(path, Object.assign({}, opts, { method: 'PUT', body })),

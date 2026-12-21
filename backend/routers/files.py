@@ -1,26 +1,36 @@
-"""File upload and role-authenticated download endpoints (50MB max, LocalDiskStorage / OSS-ready)."""
+"""Streaming file upload & role-authenticated XSS-safe download endpoints (50MB max)."""
 from __future__ import annotations
 
-import mimetypes
 import uuid
-from typing import Dict
+from typing import AsyncIterator, Dict
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy.orm import Session
 
 from backend.config import Settings
 from backend.deps import get_app_settings, get_current_user, get_db, get_storage, require_roles
 from backend.models import SubmissionFile, User
-from backend.storage import LocalDiskStorage, StorageBackend, validate_upload_extension
+from backend.storage import (
+    CANONICAL_MIME_BY_EXT,
+    InvalidMagicError,
+    LocalDiskStorage,
+    SAFE_INLINE_IMAGE_MIMES,
+    StorageBackend,
+    UploadTooLargeError,
+    validate_upload_extension,
+)
 
 router = APIRouter(prefix="/files", tags=["files"])
+
+STREAM_CHUNK_BYTES = 128 * 1024  # 128 KiB chunks -> constant <1MB memory footprint on 2c2g
 
 
 def serialize_file(f: SubmissionFile, api_prefix: str = "/api") -> Dict:
     return {
         "id": f.id,
+        "serverId": f.id,
         "submissionId": f.submission_id,
         "chapterId": f.chapter_id,
         "kind": f.kind,
@@ -43,6 +53,14 @@ def _detect_api_prefix(request: Request) -> str:
     return "/api"
 
 
+async def _iter_upload_chunks(upload: UploadFile) -> AsyncIterator[bytes]:
+    while True:
+        chunk = await upload.read(STREAM_CHUNK_BYTES)
+        if not chunk:
+            break
+        yield chunk
+
+
 @router.post("/upload")
 async def upload_file(
     request: Request,
@@ -60,31 +78,38 @@ async def upload_file(
     if not original_name:
         raise HTTPException(status_code=400, detail={"ok": False, "error": "EMPTY_FILENAME", "message": "文件名不能为空。"})
     try:
-        validate_upload_extension(original_name)
+        ext = validate_upload_extension(original_name)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail={"ok": False, "error": "INVALID_FILE_TYPE", "message": str(exc)})
 
-    chunks = []
-    total = 0
-    limit = settings.max_upload_bytes
-    while True:
-        chunk = await file.read(1024 * 1024)
-        if not chunk:
-            break
-        total += len(chunk)
-        if total > limit:
-            raise HTTPException(
-                status_code=413,
-                detail={"ok": False, "error": "FILE_TOO_LARGE", "message": f"单个文件不能超过 {limit // (1024 * 1024)} MB。"},
-            )
-        chunks.append(chunk)
+    try:
+        stored = await storage.put_stream(
+            _iter_upload_chunks(file),
+            original_name,
+            namespace=f"ch{chapter_id}",
+            max_bytes=settings.max_upload_bytes,
+            ext=ext,
+        )
+    except UploadTooLargeError as exc:
+        raise HTTPException(
+            status_code=413,
+            detail={"ok": False, "error": "FILE_TOO_LARGE", "message": str(exc)},
+        )
+    except InvalidMagicError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail={"ok": False, "error": "INVALID_FILE_CONTENT", "message": str(exc)},
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail={"ok": False, "error": "EMPTY_FILE", "message": str(exc)},
+        )
+    finally:
+        await file.close()
 
-    if total == 0:
-        raise HTTPException(status_code=400, detail={"ok": False, "error": "EMPTY_FILE", "message": "不能上传空文件。"})
-
-    raw_bytes = b"".join(chunks)
-    stored = storage.put_file(raw_bytes, original_name, namespace=f"ch{chapter_id}")
-    mime_type = (file.content_type or mimetypes.guess_type(original_name)[0] or "application/octet-stream").split(";")[0]
+    # Derive canonical safe MIME type from verified extension rather than trusting client Content-Type
+    mime_type = CANONICAL_MIME_BY_EXT.get(ext, "application/octet-stream").split(";")[0]
 
     rec = SubmissionFile(
         id="file_" + uuid.uuid4().hex[:20],
@@ -109,6 +134,7 @@ async def upload_file(
 @router.get("/{file_id}/download")
 def download_file(
     file_id: str,
+    download: bool = Query(False),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
     storage: StorageBackend = Depends(get_storage),
@@ -117,7 +143,6 @@ def download_file(
     if not rec:
         raise HTTPException(status_code=404, detail={"ok": False, "error": "NOT_FOUND", "message": "附件不存在。"})
 
-    # Authorization: students may only download their own files; teacher & industry may download all students' files
     if user.role == "student" and rec.user_id != user.id:
         raise HTTPException(
             status_code=403,
@@ -128,10 +153,16 @@ def download_file(
         raise HTTPException(status_code=404, detail={"ok": False, "error": "FILE_MISSING", "message": "存储文件已丢失。"})
 
     encoded_name = quote(rec.original_name)
-    disposition = f"inline; filename*=UTF-8''{encoded_name}" if rec.mime_type.startswith(("image/", "audio/", "application/pdf")) else f"attachment; filename*=UTF-8''{encoded_name}"
+    is_safe_raster = rec.mime_type in SAFE_INLINE_IMAGE_MIMES
+    if is_safe_raster and not download:
+        disposition = f"inline; filename*=UTF-8''{encoded_name}"
+    else:
+        disposition = f"attachment; filename*=UTF-8''{encoded_name}"
+
     headers = {
         "Content-Disposition": disposition,
         "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; sandbox",
         "Cache-Control": "private, max-age=300",
     }
 

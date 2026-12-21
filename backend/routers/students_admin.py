@@ -1,7 +1,8 @@
 """Student roster & account management endpoints.
 
 - NO class-based filtering anywhere: teachers and industry mentors see ALL students.
-- Student management (add, bulk import, reset password) is strictly teacher-only (403 for student & industry).
+- Student management (add, bulk import, reset password, toggle active) is strictly teacher-only (403 for student & industry).
+- Password resets and account deactivation atomically increment user.token_version to revoke all old sessions.
 """
 from __future__ import annotations
 
@@ -11,7 +12,7 @@ import re
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -22,26 +23,62 @@ from backend.security import default_student_password, hash_password
 router = APIRouter(tags=["students"])
 
 ACCOUNT_RE = re.compile(r"^[A-Za-z0-9_-]{3,40}$")
+MAX_BULK_IMPORT_ROWS = 500
+MAX_NAME_LEN = 100
 
 
 class CreateStudentRequest(BaseModel):
     account: str = Field(..., min_length=3, max_length=40)
-    name: str = Field(..., min_length=1, max_length=100)
-    password: Optional[str] = Field(None, min_length=6, max_length=128)
+    name: str = Field(..., min_length=1, max_length=MAX_NAME_LEN)
+    password: Optional[str] = Field(None, max_length=128)
+
+    @field_validator("name")
+    @classmethod
+    def _clean_name(cls, v: str) -> str:
+        s = (v or "").strip()
+        if not s:
+            raise ValueError("姓名不能为空。")
+        if len(s) > MAX_NAME_LEN:
+            raise ValueError(f"姓名长度不能超过 {MAX_NAME_LEN} 个字符。")
+        return s
+
+    @field_validator("password")
+    @classmethod
+    def _clean_pwd(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        s = v.strip()
+        if len(s) < 6:
+            raise ValueError("密码去除首尾空格后长度至少为 6 位。")
+        return s
 
 
 class ImportRow(BaseModel):
-    account: str
-    name: str
+    account: str = Field(..., max_length=64)
+    name: str = Field(..., max_length=200)
 
 
 class BulkImportRequest(BaseModel):
-    csv_text: Optional[str] = None
-    rows: Optional[List[ImportRow]] = None
+    csv_text: Optional[str] = Field(None, max_length=200_000)
+    rows: Optional[List[ImportRow]] = Field(None, max_length=MAX_BULK_IMPORT_ROWS + 1)
 
 
 class ResetPasswordRequest(BaseModel):
-    new_password: Optional[str] = Field(None, min_length=6, max_length=128)
+    new_password: Optional[str] = Field(None, max_length=128)
+
+    @field_validator("new_password")
+    @classmethod
+    def _clean_pwd(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        s = v.strip()
+        if len(s) < 6:
+            raise ValueError("新密码去除首尾空格后长度至少为 6 位。")
+        return s
+
+
+class SetActiveRequest(BaseModel):
+    is_active: bool
 
 
 def _student_summary_list(db: Session) -> List[Dict[str, Any]]:
@@ -105,7 +142,7 @@ def admin_list_students(
 ):
     return {
         "ok": True,
-        "passwordRule": "默认初始密码为学号后6位（不足6位在左侧补0），学生首次登录将提示修改密码。",
+        "passwordRule": "默认初始密码为学号后6位（不足6位在左侧补0），学生首次登录将强制要求修改密码。",
         "students": _student_summary_list(db),
     }
 
@@ -125,10 +162,10 @@ def admin_create_student(
             status_code=400,
             detail={"ok": False, "error": "INVALID_ACCOUNT", "message": "学号需为 3~40 位字母、数字、下划线或短横线。"},
         )
-    if not name:
+    if not name or len(name) > MAX_NAME_LEN:
         raise HTTPException(
             status_code=400,
-            detail={"ok": False, "error": "INVALID_NAME", "message": "姓名不能为空。"},
+            detail={"ok": False, "error": "INVALID_NAME", "message": f"姓名需为 1~{MAX_NAME_LEN} 个字符。"},
         )
     existing = db.scalar(select(User).where(User.account == account))
     if existing:
@@ -145,6 +182,7 @@ def admin_create_student(
         password_hash=hash_password(initial_pwd),
         must_change_password=True,
         is_active=True,
+        token_version=1,
     )
     db.add(user)
     db.commit()
@@ -162,12 +200,10 @@ def _parse_import_lines(csv_text: str) -> List[Dict[str, str]]:
     if not text:
         return []
     rows: List[Dict[str, str]] = []
-    # Support comma, Chinese comma, tab, or whitespace separation
     for line_no, raw_line in enumerate(text.splitlines(), start=1):
         line = raw_line.strip()
         if not line or line.startswith("#"):
             continue
-        # Detect header line
         if line_no == 1 and ("学号" in line or "account" in line.lower()):
             continue
         normalized = line.replace("，", ",").replace("\t", ",")
@@ -206,6 +242,15 @@ def admin_import_students(
             status_code=400,
             detail={"ok": False, "error": "EMPTY_IMPORT", "message": "未识别到有效的学生名单行。"},
         )
+    if len(candidates) > MAX_BULK_IMPORT_ROWS:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "ok": False,
+                "error": "TOO_MANY_ROWS",
+                "message": f"单次批量导入最多支持 {MAX_BULK_IMPORT_ROWS} 行（当前 {len(candidates)} 行），请分批导入。",
+            },
+        )
 
     created: List[Dict[str, Any]] = []
     skipped: List[Dict[str, str]] = []
@@ -223,6 +268,9 @@ def admin_import_students(
             continue
         if not ACCOUNT_RE.match(account):
             errors.append({"line": line, "account": account, "reason": "学号格式无效（需3~40位字母数字）"})
+            continue
+        if len(name) > MAX_NAME_LEN:
+            errors.append({"line": line, "account": account, "reason": f"姓名超过 {MAX_NAME_LEN} 字符上限"})
             continue
         if account in seen_accounts:
             skipped.append({"account": account, "name": name, "reason": "本次名单内重复"})
@@ -242,6 +290,7 @@ def admin_import_students(
             password_hash=hash_password(initial_pwd),
             must_change_password=True,
             is_active=True,
+            token_version=1,
         )
         db.add(user)
         created.append({"account": account, "name": name, "initialPassword": initial_pwd})
@@ -278,6 +327,8 @@ def admin_reset_student_password(
     new_pwd = body.new_password.strip() if (body and body.new_password) else default_student_password(clean_acc)
     student.password_hash = hash_password(new_pwd)
     student.must_change_password = True
+    # Atomically revoke all prior sessions for this student
+    student.token_version = int(student.token_version or 1) + 1
     student.updated_at = utcnow()
     db.commit()
     return {
@@ -286,5 +337,29 @@ def admin_reset_student_password(
         "name": student.name,
         "resetPassword": new_pwd,
         "mustChangePassword": True,
-        "message": f"已将 {student.name}（{student.account}）密码重置为 {new_pwd}，下次登录将提示改密。",
+        "message": f"已将 {student.name}（{student.account}）密码重置为 {new_pwd}，旧登录会话已全部失效，下次登录须改密。",
     }
+
+
+@router.patch("/admin/students/{account}/active")
+def admin_set_student_active(
+    account: str,
+    body: SetActiveRequest,
+    _teacher: User = Depends(require_roles("teacher")),
+    db: Session = Depends(get_db),
+):
+    clean_acc = account.strip()
+    if clean_acc.lower().startswith("stu_"):
+        clean_acc = clean_acc[4:]
+    student = db.scalar(select(User).where(User.account == clean_acc, User.role == "student"))
+    if not student:
+        raise HTTPException(
+            status_code=404,
+            detail={"ok": False, "error": "NOT_FOUND", "message": f"未找到学生账号 {clean_acc}。"},
+        )
+    student.is_active = bool(body.is_active)
+    if not student.is_active:
+        student.token_version = int(student.token_version or 1) + 1
+    student.updated_at = utcnow()
+    db.commit()
+    return {"ok": True, "student": serialize_user(student)}

@@ -1561,9 +1561,9 @@ table .btn-primary {
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="api-client.js?v=20261221-fs2"></script>
+<script src="api-client.js?v=20261221-p0fix"></script>
 <script src="data.js?v=1181d2110bf2"></script>
-<script src="submission-store.js?v=20261221-fs1"></script>
+<script src="submission-store.js?v=20261221-p0fix"></script>
 <script src="assessment-data.js?v=20261221-rubric-v3"></script>
 <script src="assessment-core.js?v=bb2870ef7d7b"></script>
 <script src="assessment-store.js?v=20261221-fs1"></script>
@@ -1590,7 +1590,7 @@ window.notify = notify;
 async function logoutTeacher() {
   try { await window.DaoanApi.post('/auth/logout', {}, { portal: 'teacher' }); } catch (_) {}
   window.DaoanApi.clearSession('teacher');
-  try { localStorage.removeItem('daoan_teacher_session'); } catch (_) {}
+  try { localStorage.removeItem('daoan_teacher_session'); sessionStorage.removeItem('daoan_teacher_session'); } catch (_) {}
   window.location.replace('teacher-login.html');
 }
 
@@ -2003,6 +2003,11 @@ async function handleTestAiSettings() {
     if (!me || !me.authenticated || !me.user || !['teacher', 'industry'].includes(me.user.role)) {
       window.DaoanApi.clearSession('teacher');
       window.location.replace('teacher-login.html');
+      return;
+    }
+    if (me.user.mustChangePassword) {
+      window.DaoanApi.setSession('teacher', me.user);
+      window.location.replace('teacher-login.html?pwd_required=1');
       return;
     }
     teacherSession = window.DaoanApi.setSession('teacher', me.user);

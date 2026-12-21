@@ -1,4 +1,4 @@
-"""FastAPI shared dependencies: DB session, auth cookies/Bearer token, RBAC."""
+"""FastAPI shared dependencies: DB session, portal-scoped cookies/Bearer token, token_version, forced pwd change, RBAC."""
 from __future__ import annotations
 
 from typing import Callable, Generator, Optional
@@ -57,32 +57,29 @@ def _role_matches_portal(role: str, portal: str) -> bool:
 
 
 def _candidate_tokens(request: Request, settings: Settings) -> list[tuple[str, bool]]:
-    """Return ordered list of (token, enforce_portal_role) candidates."""
-    portal = _request_portal(request)
-    candidates: list[tuple[str, bool]] = []
+    """Return ordered list of (token, enforce_portal_role) candidates (strictly portal-scoped).
 
+    When an explicit `Authorization: Bearer <token>` header is supplied, it is authoritative
+    and never falls back to cookies (prevents revoked Bearer tokens from silently using another cookie).
+    """
+    portal = _request_portal(request)
     auth_header = request.headers.get("Authorization") or ""
     if auth_header.lower().startswith("bearer "):
         token = auth_header[7:].strip()
-        if token:
-            candidates.append((token, bool(portal)))
+        return [(token, bool(portal))] if token else []
 
+    candidates: list[tuple[str, bool]] = []
     staff_cookie = (request.cookies.get(_portal_cookie_name(settings, "staff")) or "").strip()
     student_cookie = (request.cookies.get(_portal_cookie_name(settings, "student")) or "").strip()
-    legacy_cookie = (request.cookies.get(settings.cookie_name) or "").strip()
 
     if portal == "staff":
         if staff_cookie:
             candidates.append((staff_cookie, True))
-        if legacy_cookie:
-            candidates.append((legacy_cookie, True))
     elif portal == "student":
         if student_cookie:
             candidates.append((student_cookie, True))
-        if legacy_cookie:
-            candidates.append((legacy_cookie, True))
     else:
-        for tok in (legacy_cookie, staff_cookie, student_cookie):
+        for tok in (staff_cookie, student_cookie):
             if tok:
                 candidates.append((tok, False))
 
@@ -100,11 +97,15 @@ def get_optional_user(
         if token in seen:
             continue
         seen.add(token)
-        payload = verify_session_token(token, settings.app_secret_key)
+        payload = verify_session_token(token, settings.app_jwt_secret)
         if not payload or "uid" not in payload:
             continue
         user = db.get(User, int(payload["uid"]))
         if not user or not user.is_active:
+            continue
+        # Enforce token_version match so password changes/resets/disables revoke all prior sessions immediately
+        token_tv = payload.get("tv")
+        if token_tv is None or int(token_tv) != int(user.token_version or 1):
             continue
         if enforce_portal and not _role_matches_portal(user.role, portal):
             continue
@@ -112,9 +113,27 @@ def get_optional_user(
     return None
 
 
-def get_current_user(user: Optional[User] = Depends(get_optional_user)) -> User:
+def get_current_user_allow_pwd_change(user: Optional[User] = Depends(get_optional_user)) -> User:
+    """Authenticate active user while still allowing password-change/logout endpoints."""
     if user is None:
-        raise HTTPException(status_code=401, detail={"ok": False, "error": "UNAUTHORIZED", "message": "请先登录账号。"})
+        raise HTTPException(
+            status_code=401,
+            detail={"ok": False, "error": "UNAUTHORIZED", "message": "请先登录账号。"},
+        )
+    return user
+
+
+def get_current_user(user: User = Depends(get_current_user_allow_pwd_change)) -> User:
+    """Authenticate active user AND enforce server-side mandatory first-login/reset password change."""
+    if user.must_change_password:
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "ok": False,
+                "error": "PASSWORD_CHANGE_REQUIRED",
+                "message": "首次登录或密码已重置，请先修改密码后再继续使用平台。",
+            },
+        )
     return user
 
 
@@ -144,8 +163,13 @@ def set_session_cookie(
 ) -> str:
     ttl = settings.session_ttl_seconds if remember else 12 * 3600
     token = sign_session_token(
-        {"uid": user.id, "account": user.account, "role": user.role},
-        settings.app_secret_key,
+        {
+            "uid": user.id,
+            "account": user.account,
+            "role": user.role,
+            "tv": int(user.token_version or 1),
+        },
+        settings.app_jwt_secret,
         ttl_seconds=ttl,
     )
     if settings.cookie_secure == "true":
@@ -156,15 +180,23 @@ def set_session_cookie(
         secure = is_request_https(request)
 
     portal_cookie = _portal_cookie_name(settings, user.role)
-    for cname in (portal_cookie, settings.cookie_name):
-        response.set_cookie(
-            key=cname,
-            value=token,
-            max_age=ttl if remember else None,
+    response.set_cookie(
+        key=portal_cookie,
+        value=token,
+        max_age=ttl if remember else None,
+        httponly=True,
+        secure=secure,
+        samesite=settings.cookie_samesite,
+        path="/",
+    )
+    # Clean up any legacy shared cookie if present
+    if settings.cookie_name in request.cookies:
+        response.delete_cookie(
+            key=settings.cookie_name,
+            path="/",
             httponly=True,
             secure=secure,
             samesite=settings.cookie_samesite,
-            path="/",
         )
     return token
 
@@ -175,9 +207,7 @@ def clear_session_cookie(response: Response, request: Request, settings: Setting
     cookie_names: list[str] = []
     if portal in ("staff", "student"):
         cookie_names.append(_portal_cookie_name(settings, portal))
-        legacy_val = (request.cookies.get(settings.cookie_name) or "").strip()
-        legacy_payload = verify_session_token(legacy_val, settings.app_secret_key) if legacy_val else None
-        if not legacy_payload or _role_matches_portal(str(legacy_payload.get("role") or ""), portal):
+        if settings.cookie_name in request.cookies:
             cookie_names.append(settings.cookie_name)
     else:
         cookie_names = [

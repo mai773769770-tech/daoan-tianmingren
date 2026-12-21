@@ -20,7 +20,7 @@
 (function () {
   function readJson(key) {
     try {
-      var raw = localStorage.getItem(key);
+      var raw = localStorage.getItem(key) || sessionStorage.getItem(key);
       return raw ? JSON.parse(raw) : null;
     } catch (_) { return null; }
   }
@@ -3587,7 +3587,7 @@
 
 <div class="toast" id="toastBox"></div>
 
-<script src="api-client.js?v=20261221-fs2"></script>
+<script src="api-client.js?v=20261221-p0fix"></script>
 <script src="data.js?v=1181d2110bf2"></script>
 <script src="ch1-reports-data.js?v=01331ee73d2e"></script>
 <script src="ch1-country-archives-data.js?v=2de340618359"></script>
@@ -3602,7 +3602,7 @@
 <script src="ch5-jianwang.js?v=14&build=20261220-assessment"></script>
 <script src="yingshentu.js?v=a796b1d5c12c"></script>
 <script src="chapter-pack.js?v=55d363e23d98"></script>
-<script src="submission-store.js?v=938b45599096"></script>
+<script src="submission-store.js?v=20261221-p0fix"></script>
 <script src="assessment-data.js?v=20261221-rubric-v3"></script>
 <script src="assessment-core.js?v=bb2870ef7d7b"></script>
 <script src="assessment-store.js?v=4b3d3a3b44f0"></script>
@@ -3656,7 +3656,7 @@ async function logoutStudent() {
   playSfx('playNavClick');
   try { await window.DaoanApi?.post('/auth/logout', {}, { portal: 'student' }); } catch (_) {}
   window.DaoanApi?.clearSession('student');
-  try { localStorage.removeItem('daoan_student_session'); } catch (_) {}
+  try { localStorage.removeItem('daoan_student_session'); sessionStorage.removeItem('daoan_student_session'); } catch (_) {}
   window.location.replace('student-login.html');
 }
 function playSfx(method, ...args) {
@@ -3782,12 +3782,16 @@ async function retryDraftSync() {
   playSfx('playNavClick');
   if (window.DaoanApi && AUTH.mode === 'student' && !window.DaoanReview?.active) {
     try {
+      // First push any locally queued unsynced drafts to server, then pull authoritative server state
+      const pushed = await DaoanSubmissions.flushPendingSyncs();
       await DaoanSubmissions.hydrateFromServer(true);
       state.draftUnsynced = false;
-      toast('云端状态已同步', '当前账号的六关进度、阅读记录与呈卷状态已与服务端同步。');
-    } catch (_) {
+      toast('云端状态已同步', pushed?.flushed
+        ? `已将本地 ${pushed.flushed} 卷待同步草稿写回云端，并完成全卷校验。`
+        : '当前账号的六关进度、阅读记录与呈卷状态已与服务端同步。');
+    } catch (err) {
       state.draftUnsynced = true;
-      toast('同步暂未成功', '本地草稿已安全保留，请检查网络后重试。');
+      toast('同步未完成', err?.message || '本地草稿已安全保留，请检查网络后重试。');
     }
   } else {
     state.draftUnsynced = false;
@@ -5838,6 +5842,11 @@ if (window.__DAOAN_AUTH__) {
           window.location.replace('student-login.html');
           return;
         }
+        if (me.user.mustChangePassword) {
+          window.DaoanApi.setSession('student', me.user);
+          window.location.replace('student-login.html?pwd_required=1');
+          return;
+        }
         const refreshed = window.DaoanApi.setSession('student', me.user);
         if (refreshed) {
           AUTH.studentSession = refreshed;
@@ -5845,6 +5854,11 @@ if (window.__DAOAN_AUTH__) {
           D.student.studentNo = refreshed.account;
           D.student.accountId = refreshed.accountId;
           if (refreshed.motto) state.settings.motto = refreshed.motto;
+        }
+        try {
+          await DaoanSubmissions.flushPendingSyncs();
+        } catch (_) {
+          state.draftUnsynced = true;
         }
         await DaoanSubmissions.hydrateFromServer(true);
       } catch (_) {}

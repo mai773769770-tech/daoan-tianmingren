@@ -1,7 +1,9 @@
-"""Idempotent database initialization & seed script for Daoan Tianmingren."""
+"""Idempotent database initialization, dev/demo seeding, and production one-time admin bootstrap."""
 from __future__ import annotations
 
-from sqlalchemy import select
+import argparse
+import secrets
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from backend.config import Settings, get_settings
@@ -14,7 +16,7 @@ DEFAULT_STAFF = [
     ("E202608", "周正衡", "industry", "shuyuan2026"),
 ]
 
-# Demo students; newly imported or password-reset students always get must_change_password=True.
+# Demo students (ONLY seeded in development/demo mode, NEVER in production)
 DEFAULT_STUDENTS = [
     ("2023080412", "陆青川", False),
     ("2023080403", "沈知微", True),
@@ -25,10 +27,30 @@ DEFAULT_STUDENTS = [
 ]
 
 
-def seed_defaults(db: Session, settings: Settings) -> dict:
-    """Idempotently ensure default staff, demo students, and singleton AI settings row exist."""
-    created_users = 0
+def ensure_ai_setting_row(db: Session, settings: Settings) -> None:
+    ai_row = db.get(AiSetting, 1)
+    if not ai_row:
+        db.add(
+            AiSetting(
+                id=1,
+                enabled=True,
+                base_url=settings.deepseek_default_base_url,
+                encrypted_api_key=None,
+                chat_model=settings.deepseek_default_chat_model,
+                eval_model=settings.deepseek_default_eval_model,
+            )
+        )
+        db.commit()
 
+
+def seed_defaults(db: Session, settings: Settings) -> dict:
+    """Ensure singleton AI settings row exists; seed demo accounts ONLY outside production."""
+    ensure_ai_setting_row(db, settings)
+
+    if settings.is_production or not settings.demo_mode:
+        return {"created_users": 0, "skipped_demo_seed": True}
+
+    created_users = 0
     for account, name, role, raw_pwd in DEFAULT_STAFF:
         existing = db.scalar(select(User).where(User.account == account))
         if not existing:
@@ -40,6 +62,7 @@ def seed_defaults(db: Session, settings: Settings) -> dict:
                     password_hash=hash_password(raw_pwd),
                     must_change_password=False,
                     is_active=True,
+                    token_version=1,
                 )
             )
             created_users += 1
@@ -55,35 +78,95 @@ def seed_defaults(db: Session, settings: Settings) -> dict:
                     password_hash=hash_password(default_student_password(account)),
                     must_change_password=must_change,
                     is_active=True,
+                    token_version=1,
                 )
             )
             created_users += 1
 
-    ai_row = db.get(AiSetting, 1)
-    if not ai_row:
-        db.add(
-            AiSetting(
-                id=1,
-                enabled=True,
-                base_url=settings.deepseek_default_base_url,
-                encrypted_api_key=None,
-                chat_model=settings.deepseek_default_chat_model,
-                eval_model=settings.deepseek_default_eval_model,
-            )
-        )
-
     db.commit()
-    return {"created_users": created_users}
+    return {"created_users": created_users, "skipped_demo_seed": False}
+
+
+def bootstrap_production_admin(
+    db: Session,
+    settings: Settings,
+    *,
+    account: str = "TADMIN01",
+    name: str = "课程管理员",
+    role: str = "teacher",
+) -> dict:
+    """One-time production bootstrap: creates initial staff account with high-entropy password ONLY when no staff exist."""
+    ensure_ai_setting_row(db, settings)
+    staff_count = db.scalar(
+        select(func.count(User.id)).where(User.role.in_(("teacher", "industry")))
+    ) or 0
+    if int(staff_count) > 0:
+        return {
+            "created": False,
+            "reason": "staff_already_exists",
+            "existing_staff_count": int(staff_count),
+        }
+
+    clean_account = account.strip().upper()
+    clean_name = name.strip() or "课程管理员"
+    clean_role = role if role in ("teacher", "industry") else "teacher"
+    one_time_password = secrets.token_urlsafe(15)
+
+    user = User(
+        account=clean_account,
+        name=clean_name,
+        role=clean_role,
+        password_hash=hash_password(one_time_password),
+        must_change_password=True,
+        is_active=True,
+        token_version=1,
+    )
+    db.add(user)
+    db.commit()
+    return {
+        "created": True,
+        "account": clean_account,
+        "name": clean_name,
+        "role": clean_role,
+        "one_time_password": one_time_password,
+        "must_change_password": True,
+    }
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Daoan Tianmingren DB init/migration/seed tool")
+    parser.add_argument("--migrate-only", action="store_true", help="Only run schema creation/migration and AI settings init")
+    parser.add_argument("--bootstrap-admin", action="store_true", help="Create initial production teacher with random one-time password if no staff exist")
+    parser.add_argument("--account", default="TADMIN01", help="Initial admin account for --bootstrap-admin")
+    parser.add_argument("--name", default="课程管理员", help="Initial admin display name for --bootstrap-admin")
+    args = parser.parse_args()
+
     settings = get_settings()
     engine = create_db_engine(settings)
     init_db(engine)
     SessionLocal = create_session_factory(engine)
     with SessionLocal() as db:
+        if args.bootstrap_admin:
+            res = bootstrap_production_admin(db, settings, account=args.account, name=args.name)
+            if res["created"]:
+                print(
+                    f"[bootstrap-admin] Created initial teacher account={res['account']} name={res['name']} "
+                    f"one_time_password={res['one_time_password']} (must_change_password=True; store securely & change immediately)"
+                )
+            else:
+                print(
+                    f"[bootstrap-admin] Skipped: {res['existing_staff_count']} staff account(s) already exist."
+                )
+            return
+        if args.migrate_only:
+            ensure_ai_setting_row(db, settings)
+            print(f"[migrate] Schema migrated ({settings.database_url.split('://')[0]}, env={settings.app_env}).")
+            return
         result = seed_defaults(db, settings)
-    print(f"[seed] Database initialized ({settings.database_url.split('://')[0]}), created_users={result['created_users']}")
+        print(
+            f"[seed] Database initialized ({settings.database_url.split('://')[0]}, env={settings.app_env}), "
+            f"created_users={result['created_users']}, skipped_demo_seed={result['skipped_demo_seed']}"
+        )
 
 
 if __name__ == "__main__":

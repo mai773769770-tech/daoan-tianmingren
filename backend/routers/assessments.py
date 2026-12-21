@@ -11,8 +11,9 @@ from __future__ import annotations
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
 from backend.assessment_engine import (
@@ -29,10 +30,19 @@ from backend.models import Assessment, Submission, User, utcnow
 router = APIRouter(tags=["assessments"])
 
 
+class SeatItemEntry(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    score: Optional[float] = Field(None, ge=0, le=100)
+    evidence: str = Field("", max_length=2000)
+
+
 class SeatReviewPayload(BaseModel):
-    version: Optional[str] = None
+    model_config = ConfigDict(extra="forbid")
+
+    version: Optional[str] = Field(None, max_length=64)
     status: str = Field("draft", pattern="^(draft|submitted)$")
-    items: Dict[str, Any] = Field(default_factory=dict)
+    items: Dict[str, SeatItemEntry] = Field(default_factory=dict)
     reflection: str = Field("", max_length=10000)
 
 
@@ -203,7 +213,6 @@ def save_assessment_seat(
     if not sub:
         raise HTTPException(status_code=404, detail={"ok": False, "error": "NOT_FOUND", "message": "呈卷记录不存在。"})
 
-    # Strict seat isolation RBAC
     if seat == "self":
         if user.role != "student" or sub.user_id != user.id:
             raise HTTPException(
@@ -225,10 +234,11 @@ def save_assessment_seat(
 
     schema = load_rubric_schema()
     rubric_ver = body.version or schema["version"]
+    items_dict = {k: {"score": v.score, "evidence": v.evidence.strip()} for k, v in body.items.items()}
     review_obj = {
         "version": rubric_ver,
         "status": body.status,
-        "items": body.items,
+        "items": items_dict,
         "reflection": body.reflection,
     }
     try:
@@ -261,7 +271,7 @@ def save_assessment_seat(
         hist.append(prev_snapshot)
         existing.history = hist
         existing.status = body.status
-        existing.items = body.items
+        existing.items = items_dict
         existing.reflection = body.reflection
         existing.evaluator_user_id = user.id
         existing.evaluator_account = user.account
@@ -278,7 +288,7 @@ def save_assessment_seat(
             rubric_version=rubric_ver,
             seat=seat,
             status=body.status,
-            items=body.items,
+            items=items_dict,
             reflection=body.reflection,
             evaluator_user_id=user.id,
             evaluator_account=user.account,
@@ -288,7 +298,14 @@ def save_assessment_seat(
         )
         db.add(existing)
 
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail={"ok": False, "error": "ASSESSMENT_CONFLICT", "message": "评分并发写入冲突，请刷新后重试。"},
+        )
 
     all_seats = db.scalars(
         select(Assessment).where(

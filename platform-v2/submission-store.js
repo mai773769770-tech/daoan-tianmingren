@@ -1,4 +1,4 @@
-/* Backend-synced coursework storage with IndexedDB local cache & Review-mode isolation. */
+/* Backend-synced coursework storage with per-chapter field merge, persistent retry queue, real file upload, & full cloud recovery. */
 (function (global) {
   'use strict';
   const DB_NAME = 'daoan-coursework-v1';
@@ -12,10 +12,12 @@
   // Server hydrated caches (in-memory for active session)
   let serverChapters = {};
   let serverReadingCh4 = null;
+  let serverSubmissions = [];
   let hydratedAccount = '';
   let hydratePromise = null;
   const syncTimers = new Map();
-  const submittedMarkers = new Set();
+  // Per-chapter field-level merge queue: Map<chapterNum, { gate_data?, meditation_data?, snapshot? }>
+  const pendingPayloads = new Map();
 
   function useBackend() {
     if (!global.DaoanApi) return false;
@@ -32,15 +34,66 @@
     return useBackend() && !!global.__DAOAN_TEACHER_SESSION__?.account;
   }
 
+  function pendingQueueKey() {
+    const acc = global.__DAOAN_AUTH__?.studentSession?.account;
+    return acc ? 'daoan_pending_sync_v2:' + encodeURIComponent(acc) : '';
+  }
+
+  function loadPersistedPendingQueue() {
+    const k = pendingQueueKey();
+    if (!k) return;
+    try {
+      const raw = localStorage.getItem(k);
+      if (!raw) return;
+      const obj = JSON.parse(raw);
+      if (!obj || typeof obj !== 'object') return;
+      for (const [chKey, payload] of Object.entries(obj)) {
+        const ch = Number(chKey);
+        if ([1, 2, 3, 4, 5, 6].includes(ch) && payload && typeof payload === 'object') {
+          const prev = pendingPayloads.get(ch) || {};
+          pendingPayloads.set(ch, Object.assign({}, payload, prev));
+        }
+      }
+      if (pendingPayloads.size > 0 && global.state) {
+        global.state.draftUnsynced = true;
+      }
+    } catch (_) {}
+  }
+
+  function savePersistedPendingQueue() {
+    const k = pendingQueueKey();
+    if (!k) return;
+    try {
+      if (pendingPayloads.size === 0) {
+        localStorage.removeItem(k);
+      } else {
+        const obj = {};
+        for (const [ch, payload] of pendingPayloads.entries()) {
+          obj[String(ch)] = payload;
+        }
+        localStorage.setItem(k, JSON.stringify(obj));
+      }
+    } catch (_) {}
+  }
+
+  /**
+   * Clean non-JSON blobs while strictly preserving submission/file metadata (serverId, downloadUrl, name, size, ext, etc.).
+   * Large inline data: URIs are stripped only when oversized so cloud snapshots stay lightweight and recoverable via serverId/downloadUrl.
+   */
   function stripNonJson(value, depth = 0) {
-    if (depth > 8) return undefined;
-    if (value instanceof Blob) return { name: value.name || 'file', size: value.size || 0, type: value.type || '', pendingUpload: true };
-    if (typeof value === 'string') return value.startsWith('data:') && value.length > 4096 ? '[inline-data-omitted]' : value;
+    if (depth > 9) return undefined;
+    if (value instanceof Blob) {
+      return { name: value.name || 'file', size: value.size || 0, type: value.type || '', pendingUpload: true };
+    }
+    if (typeof value === 'string') {
+      if (value.startsWith('data:') && value.length > 4096) return '';
+      return value;
+    }
     if (Array.isArray(value)) return value.slice(0, 120).map(v => stripNonJson(v, depth + 1));
     if (value && typeof value === 'object') {
       const out = {};
       for (const [k, v] of Object.entries(value)) {
-        if (k === 'blob' || k === 'submission' || k === 'saving') continue;
+        if (k === 'blob' || k === 'saving') continue;
         const cleaned = stripNonJson(v, depth + 1);
         if (cleaned !== undefined) out[k] = cleaned;
       }
@@ -97,58 +150,277 @@
     return '';
   }
 
+  function extFromName(name) {
+    const m = String(name || '').match(/\.([a-zA-Z0-9]+)$/);
+    return m ? m[1].toLowerCase() : '';
+  }
+
+  function isImageMimeOrExt(mime, ext) {
+    return /^image\/(png|jpeg|jpg|webp|gif)/i.test(String(mime || '')) || ['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(String(ext || '').toLowerCase());
+  }
+
+  function reconstructLegacySnapshot(chId, serverEntry, latestSub) {
+    const base = (serverEntry?.snapshot && typeof serverEntry.snapshot === 'object' && Object.keys(serverEntry.snapshot).length > 0)
+      ? structuredClone(serverEntry.snapshot)
+      : (latestSub?.process && typeof latestSub.process === 'object' ? structuredClone(latestSub.process) : {});
+
+    // Always apply server-authoritative gatePassed onto legacy gate object
+    if (serverEntry?.gatePassed) {
+      base.gate = Object.assign({}, base.gate || {}, serverEntry.gateData || {}, { passed: true, bypassed: false });
+      base.gatePassed = true;
+      base.gateBypassed = false;
+    }
+
+    if (!latestSub) {
+      return Object.keys(base).length > 0 ? base : null;
+    }
+
+    const subFiles = Array.isArray(latestSub.files) ? latestSub.files : [];
+    const subTs = latestSub.submittedAt ? new Date(latestSub.submittedAt).getTime() : Date.now();
+
+    if (chId === 1) {
+      base.done = base.done || subTs;
+      base.submissionId = latestSub.id;
+      if (subFiles.length > 0) {
+        const f = subFiles[0];
+        base.file = {
+          serverId: f.id,
+          id: f.id,
+          name: f.name,
+          size: f.size,
+          ext: extFromName(f.name).toUpperCase() || 'FILE',
+          mimeType: f.mimeType || f.type || '',
+          downloadUrl: f.downloadUrl,
+          sha256: f.sha256 || '',
+          uploadedAt: f.createdAt ? new Date(f.createdAt).getTime() : subTs
+        };
+      }
+      return base;
+    }
+
+    if (chId === 3) {
+      base.schemaVersion = 6;
+      const existingById = new Map((Array.isArray(base.files) ? base.files : []).map(f => [f.serverId || f.id, f]));
+      if (subFiles.length > 0) {
+        base.files = subFiles.map(f => {
+          const prev = existingById.get(f.id) || {};
+          const ext = extFromName(f.name);
+          return {
+            id: f.id,
+            serverId: f.id,
+            name: f.name,
+            size: f.size,
+            ext,
+            mime: f.mimeType || f.type || prev.mime || '',
+            isImage: isImageMimeOrExt(f.mimeType || f.type, ext),
+            dataUrl: prev.dataUrl || '',
+            downloadUrl: f.downloadUrl,
+            sha256: f.sha256 || '',
+            uploadedAt: prev.uploadedAt || (f.createdAt ? new Date(f.createdAt).toLocaleString('zh-CN') : '')
+          };
+        });
+      }
+      base.submission = Object.assign({}, base.submission || {}, {
+        id: latestSub.id,
+        version: latestSub.version || 1,
+        ts: base.submission?.ts || subTs,
+        at: base.submission?.at || (latestSub.submittedAt ? new Date(latestSub.submittedAt).toLocaleString('zh-CN') : ''),
+        fileCount: (base.files || subFiles).length,
+        fileNames: (base.files || subFiles).map(f => f.name)
+      });
+      if (!base.scene || base.scene === 'intro') base.scene = 'end';
+      return base;
+    }
+
+    if (chId === 5) {
+      base.schemaVersion = base.schemaVersion || 5;
+      base.charts = base.charts && typeof base.charts === 'object' ? base.charts : {};
+      // Reattach server files into charts & submission.charts
+      for (const f of subFiles) {
+        const m = /^chart_(\d{2})$/.exec(String(f.kind || ''));
+        let tableId = m ? m[1] : '';
+        if (!tableId) {
+          for (const [tid, chObj] of Object.entries(base.charts)) {
+            if (chObj && (chObj.serverId === f.id || chObj.filename === f.name)) {
+              tableId = tid;
+              break;
+            }
+          }
+        }
+        if (tableId) {
+          const prev = base.charts[tableId] || {};
+          base.charts[tableId] = Object.assign({}, prev, {
+            kind: 'excel',
+            source: tableId,
+            serverId: f.id,
+            downloadUrl: f.downloadUrl,
+            sha256: f.sha256 || '',
+            filename: f.name,
+            size: f.size,
+            title: prev.title || f.name
+          });
+        }
+      }
+      const subObj = Object.assign({}, base.submission || {}, latestSub.process?.submission || {});
+      subObj.id = latestSub.id;
+      subObj.version = latestSub.version || 1;
+      subObj.at = subObj.at || subTs;
+      subObj.charts = Object.assign({}, subObj.charts || {}, base.charts);
+      subObj.files = subFiles;
+      base.submission = subObj;
+      base.step = 5;
+      return base;
+    }
+
+    return Object.keys(base).length > 0 ? base : null;
+  }
+
   async function hydrateFromServer(force = false) {
-    if (!isStudentAuthed()) return { chapters: {}, readingCh4: null };
+    if (!isStudentAuthed()) return { chapters: {}, readingCh4: null, submissions: [] };
     const acc = global.__DAOAN_AUTH__.studentSession.account;
+    loadPersistedPendingQueue();
     if (!force && hydratedAccount === acc && hydratePromise) return hydratePromise;
     hydratedAccount = acc;
     hydratePromise = (async () => {
-      try {
-        const res = await global.DaoanApi.get('/progress', { portal: 'student' });
-        serverChapters = res.chapters || {};
-        serverReadingCh4 = res.readingCh4 || null;
-        // Hydrate ch1 / ch3 / ch5 localStorage if server has data and local is empty
-        for (const chId of [1, 3, 5]) {
-          const entry = serverChapters[String(chId)];
-          const snap = entry?.snapshot;
-          const k = legacyStorageKey(chId, acc);
-          if (k && snap && typeof snap === 'object' && Object.keys(snap).length > 0) {
-            try {
-              const localRaw = localStorage.getItem(k);
-              if (!localRaw) {
-                localStorage.setItem(k, JSON.stringify(snap));
-              } else {
-                const localObj = JSON.parse(localRaw);
-                // If server has submission/done and local doesn't, server wins
-                if ((snap.done && !localObj.done) || (snap.submission && !localObj.submission)) {
-                  localStorage.setItem(k, JSON.stringify(snap));
+      const [progRes, subRes] = await Promise.all([
+        global.DaoanApi.get('/progress', { portal: 'student' }),
+        global.DaoanApi.get('/submissions', { portal: 'student' })
+      ]);
+      serverChapters = progRes.chapters || {};
+      serverReadingCh4 = progRes.readingCh4 || null;
+      serverSubmissions = subRes.submissions || [];
+
+      // Group latest submission per chapter
+      const latestSubByCh = {};
+      for (const sub of serverSubmissions) {
+        const cid = Number(sub.chapterId);
+        if (!latestSubByCh[cid]) latestSubByCh[cid] = sub;
+      }
+
+      // Hydrate ch1 / ch3 / ch5 localStorage from server progress + formal submissions
+      for (const chId of [1, 3, 5]) {
+        const entry = serverChapters[String(chId)];
+        const latestSub = latestSubByCh[chId] || null;
+        const hydrated = reconstructLegacySnapshot(chId, entry, latestSub);
+        const k = legacyStorageKey(chId, acc);
+        if (k && hydrated && Object.keys(hydrated).length > 0) {
+          try {
+            const localRaw = localStorage.getItem(k);
+            if (!localRaw) {
+              localStorage.setItem(k, JSON.stringify(hydrated));
+            } else {
+              const localObj = JSON.parse(localRaw);
+              const serverHasSealed = (chId === 1 && !!hydrated.done) || ((chId === 3 || chId === 5) && !!hydrated.submission);
+              const localHasSealed = (chId === 1 && !!localObj.done) || ((chId === 3 || chId === 5) && !!localObj.submission);
+              if (serverHasSealed && !localHasSealed) {
+                localStorage.setItem(k, JSON.stringify(hydrated));
+              } else if (serverHasSealed && localHasSealed) {
+                // Ensure server file metadata (downloadUrl / serverId) is always attached
+                if (chId === 1 && hydrated.file?.serverId && !localObj.file?.serverId) {
+                  localObj.file = Object.assign({}, localObj.file || {}, hydrated.file);
+                  localStorage.setItem(k, JSON.stringify(localObj));
+                } else if (chId === 3 && Array.isArray(hydrated.files) && hydrated.files.length > 0 && (!Array.isArray(localObj.files) || localObj.files.some(f => !f.serverId))) {
+                  localObj.files = hydrated.files;
+                  localObj.submission = Object.assign({}, localObj.submission || {}, hydrated.submission);
+                  localStorage.setItem(k, JSON.stringify(localObj));
+                } else if (chId === 5 && hydrated.charts) {
+                  localObj.charts = Object.assign({}, hydrated.charts, localObj.charts || {});
+                  for (const [tid, hc] of Object.entries(hydrated.charts)) {
+                    if (hc?.serverId && localObj.charts[tid] && !localObj.charts[tid].serverId) {
+                      localObj.charts[tid] = Object.assign({}, localObj.charts[tid], hc);
+                    }
+                  }
+                  localStorage.setItem(k, JSON.stringify(localObj));
                 }
               }
-            } catch (_) {}
-          }
+            }
+          } catch (_) {}
         }
-        return { chapters: serverChapters, readingCh4: serverReadingCh4 };
-      } catch (_) {
-        return { chapters: serverChapters, readingCh4: serverReadingCh4 };
       }
+      return { chapters: serverChapters, readingCh4: serverReadingCh4, submissions: serverSubmissions };
     })();
-    return hydratePromise;
+    try {
+      return await hydratePromise;
+    } catch (err) {
+      hydratePromise = null;
+      throw err;
+    }
   }
 
-  function scheduleServerProgressSave(chapterId, payload) {
+  async function pushChapterPayload(ch, payload) {
+    const res = await global.DaoanApi.put('/progress/' + ch, payload, { portal: 'student' });
+    if (res?.progress) {
+      serverChapters[String(ch)] = res.progress;
+    }
+    return res;
+  }
+
+  function scheduleServerProgressSave(chapterId, partialPayload) {
     if (!isStudentAuthed() || ![1, 2, 3, 4, 5, 6].includes(Number(chapterId))) return;
     const ch = Number(chapterId);
+    // Field-level merge so gate_data, meditation_data, and snapshot NEVER clobber each other!
+    const merged = Object.assign({}, pendingPayloads.get(ch) || {});
+    if (partialPayload.gate_data !== undefined) merged.gate_data = partialPayload.gate_data;
+    if (partialPayload.meditation_data !== undefined) merged.meditation_data = partialPayload.meditation_data;
+    if (partialPayload.snapshot !== undefined) merged.snapshot = partialPayload.snapshot;
+    pendingPayloads.set(ch, merged);
+    savePersistedPendingQueue();
+
     const prev = syncTimers.get(ch);
     if (prev) clearTimeout(prev);
     syncTimers.set(ch, setTimeout(async () => {
       syncTimers.delete(ch);
+      const toSend = pendingPayloads.get(ch);
+      if (!toSend) return;
       try {
-        if (global.state) global.state.draftUnsynced = false;
-        await global.DaoanApi.put('/progress/' + ch, payload, { portal: 'student' });
+        await pushChapterPayload(ch, toSend);
+        // Only remove if no newer write replaced it mid-flight
+        if (pendingPayloads.get(ch) === toSend) {
+          pendingPayloads.delete(ch);
+          savePersistedPendingQueue();
+        }
+        if (global.state && pendingPayloads.size === 0) {
+          global.state.draftUnsynced = false;
+          global.updateChrome?.();
+        }
       } catch (_) {
-        if (global.state) global.state.draftUnsynced = true;
+        if (global.state) {
+          global.state.draftUnsynced = true;
+          global.updateChrome?.();
+        }
       }
-    }, 450));
+    }, 350));
+  }
+
+  async function flushPendingSyncs() {
+    if (!isStudentAuthed()) return { flushed: 0 };
+    loadPersistedPendingQueue();
+    let flushed = 0;
+    const failures = [];
+    for (const [ch, timer] of [...syncTimers.entries()]) {
+      clearTimeout(timer);
+      syncTimers.delete(ch);
+    }
+    for (const [ch, payload] of [...pendingPayloads.entries()]) {
+      try {
+        await pushChapterPayload(ch, payload);
+        if (pendingPayloads.get(ch) === payload) {
+          pendingPayloads.delete(ch);
+        }
+        flushed += 1;
+      } catch (err) {
+        failures.push({ chapterId: ch, error: err?.message || '同步失败' });
+      }
+    }
+    savePersistedPendingQueue();
+    if (failures.length > 0) {
+      if (global.state) global.state.draftUnsynced = true;
+      const err = new Error(`第 ${failures.map(f => f.chapterId).join('、')} 卷草稿推送失败：${failures[0].error}`);
+      err.failures = failures;
+      throw err;
+    }
+    if (global.state) global.state.draftUnsynced = false;
+    return { flushed };
   }
 
   async function getDraft(chapterKey = 2) {
@@ -161,16 +433,19 @@
     } catch (_) {}
 
     if (isStudentAuthed()) {
-      await hydrateFromServer();
+      try { await hydrateFromServer(); } catch (_) {}
       const qMatch = /^qualification-(\d)$/.exec(String(chapterKey));
       if (qMatch) {
         const ch = qMatch[1];
-        const gateData = serverChapters[ch]?.gateData;
+        const entry = serverChapters[ch];
+        const gateData = entry?.gateData;
         if (gateData && Object.keys(gateData).length > 0) {
           const localAttempts = localRow?.data?.attempts?.length || 0;
           const serverAttempts = gateData.attempts?.length || 0;
-          if (!localRow || serverAttempts >= localAttempts) {
-            return { id: draftId(chapterKey), data: structuredClone(gateData) };
+          if (!localRow || serverAttempts >= localAttempts || entry.gatePassed) {
+            const mergedGate = structuredClone(gateData);
+            if (entry.gatePassed) mergedGate.passed = true;
+            return { id: draftId(chapterKey), data: mergedGate };
           }
         }
       } else if ([2, 4, 6].includes(Number(chapterKey))) {
@@ -228,26 +503,61 @@
     }
     serverChapters[String(ch)] = Object.assign({}, serverChapters[String(ch)], { gateData, meditationData: medData, snapshot: cleanSnap });
     scheduleServerProgressSave(ch, { gate_data: gateData, meditation_data: medData, snapshot: cleanSnap });
+  }
 
-    // Auto-submit to backend submissions table when formal completion timestamp appears
-    const stamp = ch === 1 ? saved.done : (saved.submission?.ts || saved.submission?.at);
-    const marker = `${ch}:${stamp}`;
-    if (stamp && !submittedMarkers.has(marker)) {
-      submittedMarkers.add(marker);
-      const titles = { 1: '卷一 · 五洲观澜', 3: '卷三 · 智行合一', 5: '卷五 · 鉴往知来' };
-      global.DaoanApi.post('/submissions', {
-        chapter_id: ch,
-        chapter_title: titles[ch],
-        submission_kind: 'chapter-work',
-        process_snapshot: cleanSnap,
-        file_ids: []
-      }, { portal: 'student' }).then(() => {
-        if (channel) channel.postMessage('submitted');
-        changed();
-      }).catch(() => {
-        submittedMarkers.delete(marker);
-      });
+  /**
+   * Authoritative formal submission for Chapters 1, 3, 5:
+   * - Uploads any raw Blob/File attachments via POST /api/files/upload
+   * - Awaits POST /api/submissions with real file_ids
+   * - Throws on failure (NEVER fakes sealed state!)
+   */
+  async function submitLegacyChapter(chapterId, options = {}) {
+    const ch = Number(chapterId);
+    if (global.DaoanReview?.active) return { ok: true, localOnly: true, submission: null };
+    if (global.__DAOAN_AUTH__?.mode === 'teacher_preview') {
+      throw new Error('教师备课预览不能提交学生成果');
     }
+    if (!isStudentAuthed()) {
+      return { ok: true, localOnly: true, submission: null };
+    }
+
+    const titles = { 1: '卷一 · 五洲观澜', 3: '卷三 · 智行合一', 5: '卷五 · 鉴往知来' };
+    const fileIds = Array.isArray(options.fileIds) ? [...options.fileIds].filter(Boolean) : [];
+    const rawFiles = Array.isArray(options.rawFiles) ? options.rawFiles : [];
+
+    for (const rf of rawFiles) {
+      if (rf?.serverId) {
+        if (!fileIds.includes(rf.serverId)) fileIds.push(rf.serverId);
+      } else if (rf?.blob instanceof Blob) {
+        const fileObj = rf.blob instanceof File
+          ? rf.blob
+          : new File([rf.blob], rf.name || 'attachment.bin', { type: rf.type || 'application/octet-stream' });
+        const meta = await global.DaoanApi.uploadFile(fileObj, ch, rf.kind || 'attachment');
+        if (!fileIds.includes(meta.id)) fileIds.push(meta.id);
+      }
+    }
+
+    const cleanSnap = stripNonJson(options.processSnapshot || {});
+    const res = await global.DaoanApi.post('/submissions', {
+      chapter_id: ch,
+      chapter_title: options.chapterTitle || titles[ch] || `卷${ch}`,
+      submission_kind: options.submissionKind || 'chapter-work',
+      process_snapshot: cleanSnap,
+      file_ids: fileIds
+    }, { portal: 'student' });
+
+    const sub = res.submission;
+    // Also immediately sync final chapter progress snapshot
+    try {
+      await pushChapterPayload(ch, { snapshot: cleanSnap });
+      pendingPayloads.delete(ch);
+      savePersistedPendingQueue();
+    } catch (_) {}
+
+    serverSubmissions = [sub, ...serverSubmissions.filter(x => x.id !== sub.id)];
+    if (channel) channel.postMessage('submitted');
+    changed();
+    return { ok: true, submission: sub };
   }
 
   async function submit(record) {
@@ -284,12 +594,12 @@
       record.version = sub.version;
       record.submittedAt = sub.submittedAt;
       record.files = sub.files || uploadedFiles;
+      serverSubmissions = [sub, ...serverSubmissions.filter(x => x.id !== sub.id)];
       if (channel) channel.postMessage('submitted');
       changed();
       return sub;
     }
 
-    // Pure offline fallback (only if no API client)
     if (!processOnly && !rawFiles.every(f => f.blob instanceof Blob)) throw new Error('请选择实际成果文件');
     await transaction('submissions', 'readwrite', store => store.add(record));
     if (channel) channel.postMessage('submitted');
@@ -335,9 +645,12 @@
     identity,
     draftId,
     hydrateFromServer,
+    flushPendingSyncs,
+    hasPendingSyncs: () => pendingPayloads.size > 0,
     getServerReadingCh4: () => serverReadingCh4,
     setServerReadingCh4: r => { serverReadingCh4 = r; },
     syncLegacyChapter,
+    submitLegacyChapter,
     submit,
     markViewed,
     getDraft,

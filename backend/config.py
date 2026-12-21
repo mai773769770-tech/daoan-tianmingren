@@ -2,12 +2,28 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
 BACKEND_DIR = Path(__file__).resolve().parent
+
+DEV_DEFAULT_JWT_SECRET = "daoan-dev-jwt-secret-local-only-2026"
+DEV_DEFAULT_AI_ENC_KEY = "daoan-dev-ai-enc-key-local-only-2026"
+
+FORBIDDEN_SECRET_PATTERNS = (
+    "change-me",
+    "change_me",
+    "changeme",
+    "dev-secret",
+    "dev_secret",
+    "daoan-dev-",
+    "example",
+    "placeholder",
+    "shuyuan2026",
+    "default-secret",
+)
 
 
 def _parse_env_file(path: Path) -> Dict[str, str]:
@@ -64,10 +80,24 @@ def load_env_deepseek_key() -> str:
     return os.environ.get("DEEPSEEK_API_KEY", "").strip()
 
 
+def _is_weak_or_placeholder_secret(value: str) -> bool:
+    raw = str(value or "").strip()
+    if len(raw) < 32:
+        return True
+    lowered = raw.lower()
+    for pat in FORBIDDEN_SECRET_PATTERNS:
+        if pat in lowered:
+            return True
+    if len(set(raw)) < 8:
+        return True
+    return False
+
+
 @dataclass(frozen=True)
 class Settings:
     database_url: str
-    app_secret_key: str
+    app_jwt_secret: str
+    ai_settings_encryption_key: str
     upload_dir: Path
     storage_backend: str
     max_upload_bytes: int
@@ -84,18 +114,62 @@ class Settings:
     oss_endpoint: str
     oss_bucket: str
     oss_prefix: str
+    app_env: str = "development"  # "development" | "demo" | "production"
+    demo_mode: bool = True
+    ai_allowed_hosts: List[str] = field(default_factory=lambda: ["api.deepseek.com"])
+    login_rate_limit_max: int = 20
+    login_rate_limit_window_seconds: int = 300
+
+    @property
+    def is_production(self) -> bool:
+        return self.app_env == "production"
+
+    @property
+    def app_secret_key(self) -> str:
+        """Backward-compatible alias for JWT signing secret."""
+        return self.app_jwt_secret
+
+
+def validate_settings(settings: Settings) -> None:
+    """Enforce strict secret separation & strength in production mode."""
+    if not settings.is_production:
+        return
+    if _is_weak_or_placeholder_secret(settings.app_jwt_secret):
+        raise RuntimeError(
+            "Production startup blocked: APP_JWT_SECRET must be set to a strong random value "
+            "(>= 32 chars, no placeholder/default values)."
+        )
+    if _is_weak_or_placeholder_secret(settings.ai_settings_encryption_key):
+        raise RuntimeError(
+            "Production startup blocked: AI_SETTINGS_ENCRYPTION_KEY must be set to a strong random value "
+            "(>= 32 chars, no placeholder/default values)."
+        )
+    if settings.app_jwt_secret == settings.ai_settings_encryption_key:
+        raise RuntimeError(
+            "Production startup blocked: APP_JWT_SECRET and AI_SETTINGS_ENCRYPTION_KEY must be distinct secrets."
+        )
 
 
 def get_settings() -> Settings:
+    app_env = _env_lookup("APP_ENV", "development").lower()
+    if app_env not in ("development", "demo", "production"):
+        app_env = "development"
+    is_prod = app_env == "production"
+
     default_db = f"sqlite:///{(BACKEND_DIR / 'data' / 'daoan.db').as_posix()}"
     db_url = _env_lookup("DATABASE_URL", default_db)
-    # Normalize postgres:// to postgresql+psycopg:// for SQLAlchemy 2.x
     if db_url.startswith("postgres://"):
         db_url = "postgresql+psycopg://" + db_url[len("postgres://"):]
     elif db_url.startswith("postgresql://") and "+psycopg" not in db_url:
         db_url = "postgresql+psycopg://" + db_url[len("postgresql://"):]
 
-    secret = _env_lookup("APP_SECRET_KEY", "daoan-dev-secret-change-in-production-2026")
+    if is_prod:
+        jwt_secret = _env_lookup("APP_JWT_SECRET", "")
+        ai_enc_key = _env_lookup("AI_SETTINGS_ENCRYPTION_KEY", "")
+    else:
+        jwt_secret = _env_lookup("APP_JWT_SECRET", "") or _env_lookup("APP_SECRET_KEY", DEV_DEFAULT_JWT_SECRET)
+        ai_enc_key = _env_lookup("AI_SETTINGS_ENCRYPTION_KEY", DEV_DEFAULT_AI_ENC_KEY)
+
     upload_dir = Path(_env_lookup("UPLOAD_DIR", str(BACKEND_DIR / "data" / "uploads")))
     storage_backend = _env_lookup("STORAGE_BACKEND", "local").lower()
     max_upload_mb = int(_env_lookup("MAX_UPLOAD_MB", "50") or "50")
@@ -113,11 +187,30 @@ def get_settings() -> Settings:
         prefixes = ["/api", "/daoan/api"]
 
     serve_static = _env_lookup("SERVE_STATIC", "true").lower() not in ("0", "false", "no")
-    auto_seed = _env_lookup("AUTO_SEED", "true").lower() not in ("0", "false", "no")
+    default_auto_seed = "false" if is_prod else "true"
+    auto_seed = _env_lookup("AUTO_SEED", default_auto_seed).lower() not in ("0", "false", "no")
 
-    return Settings(
+    if is_prod:
+        demo_mode = False
+    else:
+        demo_mode = _env_lookup("DEMO_MODE", "true").lower() not in ("0", "false", "no")
+
+    raw_hosts = _env_lookup("AI_ALLOWED_HOSTS", "api.deepseek.com")
+    allowed_hosts: List[str] = []
+    for h in raw_hosts.split(","):
+        cleaned = h.strip().lower().rstrip(".")
+        if cleaned and cleaned not in allowed_hosts:
+            allowed_hosts.append(cleaned)
+    if not allowed_hosts:
+        allowed_hosts = ["api.deepseek.com"]
+
+    rate_max = int(_env_lookup("LOGIN_RATE_LIMIT_MAX", "20") or "20")
+    rate_window = int(_env_lookup("LOGIN_RATE_LIMIT_WINDOW_SECONDS", "300") or "300")
+
+    settings = Settings(
         database_url=db_url,
-        app_secret_key=secret,
+        app_jwt_secret=jwt_secret,
+        ai_settings_encryption_key=ai_enc_key,
         upload_dir=upload_dir,
         storage_backend=storage_backend,
         max_upload_bytes=max_upload_mb * 1024 * 1024,
@@ -134,4 +227,11 @@ def get_settings() -> Settings:
         oss_endpoint=_env_lookup("ALIYUN_OSS_ENDPOINT", ""),
         oss_bucket=_env_lookup("ALIYUN_OSS_BUCKET", ""),
         oss_prefix=_env_lookup("ALIYUN_OSS_PREFIX", "daoan-uploads/"),
+        app_env=app_env,
+        demo_mode=demo_mode,
+        ai_allowed_hosts=allowed_hosts,
+        login_rate_limit_max=max(1, rate_max),
+        login_rate_limit_window_seconds=max(10, rate_window),
     )
+    validate_settings(settings)
+    return settings

@@ -252,7 +252,7 @@
     if(game.thinking&&!game.thoughtDone) { say('请先封存首判','独立判断完成后才能提交。'); return; }
     game.saving=true; renderProject();
     const submittedAt=new Date().toISOString();
-    const id='ch2-'+crypto.randomUUID();
+    const id='ch2-'+(global.DaoanApi?.uuid ? global.DaoanApi.uuid() : (Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10)));
     const process=structuredClone({ qualification:global.DaoanQualification.snapshot(2), decisions:game.decisions, attempts:game.attempts, assignments:game.assignments, chain:game.chain, judgment:game.judgment, rationale:game.rationale, boundary:game.boundary, meditationStartedAt:game.meditationStartedAt, meditationSealedAt:game.meditationSealedAt, meditationElapsedSeconds:game.meditationElapsedSeconds, matrix:game.matrix, personAnalysis:Object.fromEntries([0,1,2].map(i=>[i,analysisForPerson(i)])), strategyInAttachments:true, thoughtDone:game.thoughtDone });
     try {
       await store.submit({id,...store.identity(),studentName:global.D.student.name,studentNo:global.D.student.studentNo,chapterTitle:'卷二 · 守望归途',submittedAt,files:game.files,process,assessmentMode:'teacher-view-only',viewedAt:null});
@@ -267,10 +267,13 @@
     owner:()=>({name:global.D.student.name,className:global.D.course.className}),
     persist(saved){
       if(game.thoughtDone||game.submittedId)return true;
+      const wasThinking=!!game.thinking;
       game.meditationStartedAt=saved.started;game.judgment=saved.notes.what||'';game.rationale=saved.notes.why||'';
       const sealed=saved.sealed&&saved.started&&game.judgment.trim()&&game.rationale.trim();
       game.thoughtDone=!!sealed;game.thinking=!!saved.started&&!sealed;
       if(sealed){game.meditationSealedAt=saved.sealed;game.meditationElapsedSeconds=saved.elapsedSeconds;}
+      if(!wasThinking&&game.thinking&&global.DaoanApi&&global.__DAOAN_AUTH__?.mode==='student'&&!global.DaoanReview?.active){global.DaoanApi.startMeditation(2).catch(()=>{});}
+      if(sealed&&global.DaoanApi&&global.__DAOAN_AUTH__?.mode==='student'&&!global.DaoanReview?.active){global.DaoanApi.completeMeditation(2,{notes:{what:game.judgment,why:game.rationale},elapsed_seconds:game.meditationElapsedSeconds}).catch(()=>{});}
       try{if(game.thinking)localStore.setItem(lockKey(),'locked');else localStore.removeItem(lockKey());}catch{lockMirrorFailed=true;}
       progress();syncLock();remember();global.updateChrome();return true;
     },
@@ -290,8 +293,8 @@
     bindEvidence(i,id,on){const ids=new Set(game.assignments[i]||[]);on?ids.add(id):ids.delete(id);game.assignments[i]=[...ids];remember();renderProject();if(on){const piece=document.querySelector(`.ch2-piece[data-role="${i}"]`);piece?.classList.add('just-linked');global.playSfx('playSeal');}},
     setField(group,key,value){if(game.submittedId||(group==='root'&&game.thoughtDone))return;if(group==='root')game[key]=value;else {game[group]??={};game[group][key]=value;}if(group==='personAnalysis'){const badge=document.querySelector(`[data-analysis-person="${key}"]`);if(badge)badge.textContent=' · '+(value.trim()?'已填写':'待填写');}remember();},
     selectPerson(i){game.person=i;remember();renderProject();},
-    startThinking(){if(global.state.noAiActive&&global.state.noAiMode!=='ch2_meditate'){say('另一静思尚未完成','请先完成当前无 AI 环节。');return;}game.thinking=true;game.meditationStartedAt??=Date.now();try{localStore.setItem(lockKey(),'locked');}catch{lockMirrorFailed=true;}syncLock();remember();renderProject();},
-    finishThinking(){if(!game.judgment.trim()||!game.rationale.trim()){say('请留下完整的独立判断','填写初步判断与判断依据；不要求特定责任答案。');return;}game.thoughtDone=true;game.thinking=false;game.meditationSealedAt=Date.now();game.meditationElapsedSeconds=Math.max(0,Math.floor((Date.now()-(game.meditationStartedAt||Date.now()))/1000));try{localStore.removeItem(lockKey());}catch{lockMirrorFailed=true;}progress();syncLock();remember();renderProject();},
+    startThinking(){if(global.state.noAiActive&&global.state.noAiMode!=='ch2_meditate'){say('另一静思尚未完成','请先完成当前无 AI 环节。');return;}game.thinking=true;game.meditationStartedAt??=Date.now();if(global.DaoanApi&&global.__DAOAN_AUTH__?.mode==='student'&&!global.DaoanReview?.active){global.DaoanApi.startMeditation(2).catch(()=>{});}try{localStore.setItem(lockKey(),'locked');}catch{lockMirrorFailed=true;}syncLock();remember();renderProject();},
+    finishThinking(){if(!game.judgment.trim()||!game.rationale.trim()){say('请留下完整的独立判断','填写初步判断与判断依据；不要求特定责任答案。');return;}game.thoughtDone=true;game.thinking=false;game.meditationSealedAt=Date.now();game.meditationElapsedSeconds=Math.max(0,Math.floor((Date.now()-(game.meditationStartedAt||Date.now()))/1000));if(global.DaoanApi&&global.__DAOAN_AUTH__?.mode==='student'&&!global.DaoanReview?.active){global.DaoanApi.completeMeditation(2,{notes:{what:game.judgment,why:game.rationale},elapsed_seconds:game.meditationElapsedSeconds}).catch(()=>{});}try{localStore.removeItem(lockKey());}catch{lockMirrorFailed=true;}progress();syncLock();remember();renderProject();},
     removeFile(i){if(game.saving||game.submittedId)return;game.files.splice(i,1);remember();renderProject();},
     nextChapter(){global.openProject(3,'brief');},
     renderReceipt:receipt

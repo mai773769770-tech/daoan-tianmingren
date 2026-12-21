@@ -687,11 +687,44 @@
         <button type="submit" id="loginSubmitBtn" class="btn-celadon">登录书院工作台</button>
       </form>
 
+      <form id="staffFirstPwdForm" class="login-form" style="display:none;" novalidate>
+        <div class="error-banner show" style="background:var(--celadon-soft);border-left-color:var(--celadon);color:var(--ink-2);">
+          当前账号为首次初始化或已重置口令，请先设置新的强口令（至少 6 位）后进入工作台。
+        </div>
+        <div class="field" id="staffOldPwdWrap" style="display:none;">
+          <div class="field-label-row">
+            <label class="field-label" for="staffOldPwdInput">当前口令</label>
+          </div>
+          <div class="input-wrap">
+            <input id="staffOldPwdInput" type="password" class="paper-input" autocomplete="current-password" placeholder="请输入当前登录口令" />
+          </div>
+        </div>
+        <div class="field">
+          <div class="field-label-row">
+            <label class="field-label" for="staffNewPwdInput">设置新口令</label>
+            <span class="field-sub">至少 6 位字符</span>
+          </div>
+          <div class="input-wrap">
+            <input id="staffNewPwdInput" type="password" class="paper-input" autocomplete="new-password" placeholder="请输入新口令" required />
+          </div>
+        </div>
+        <div class="field">
+          <div class="field-label-row">
+            <label class="field-label" for="staffConfirmPwdInput">确认新口令</label>
+          </div>
+          <div class="input-wrap">
+            <input id="staffConfirmPwdInput" type="password" class="paper-input" autocomplete="new-password" placeholder="请再次输入新口令" required />
+          </div>
+        </div>
+        <div id="staffPwdError" class="error-banner" role="alert" aria-live="polite"></div>
+        <button type="submit" id="saveStaffPwdBtn" class="btn-celadon">保存新口令并进入工作台</button>
+      </form>
+
       <p class="policy-note">
         教学工作台独立入口，按教务配置识别任课教师或行业导师权限。
       </p>
 
-      <div class="demo-zone">
+      <div id="demoZone" class="demo-zone" style="display:none;">
         <div class="demo-head">
           <span>原型演示快捷填入</span>
           <span class="tabular">口令：shuyuan2026</span>
@@ -719,7 +752,7 @@
   </div>
 </main>
 
-<script src="api-client.js?v=20261221-fs2"></script>
+<script src="api-client.js?v=20261221-p0fix"></script>
 <script>
 (function () {
   'use strict';
@@ -754,6 +787,42 @@
     errorEl.classList.remove('show');
   }
 
+  const demoZoneEl = document.getElementById('demoZone');
+  const staffPwdForm = document.getElementById('staffFirstPwdForm');
+  const staffOldPwdWrap = document.getElementById('staffOldPwdWrap');
+  const staffOldPwdInput = document.getElementById('staffOldPwdInput');
+  const staffNewPwdInput = document.getElementById('staffNewPwdInput');
+  const staffConfirmPwdInput = document.getElementById('staffConfirmPwdInput');
+  const staffPwdErrorEl = document.getElementById('staffPwdError');
+  const saveStaffPwdBtn = document.getElementById('saveStaffPwdBtn');
+  let pendingOldPwd = '';
+  let pendingRemember = true;
+
+  function showStaffPwdError(msg) {
+    staffPwdErrorEl.textContent = msg;
+    staffPwdErrorEl.classList.add('show');
+  }
+  function clearStaffPwdError() {
+    staffPwdErrorEl.textContent = '';
+    staffPwdErrorEl.classList.remove('show');
+  }
+  function enterStaffPwdChange(oldPwd) {
+    pendingOldPwd = oldPwd || '';
+    existingStrip.classList.remove('show');
+    form.style.display = 'none';
+    if (demoZoneEl) demoZoneEl.style.display = 'none';
+    staffPwdForm.style.display = 'flex';
+    staffOldPwdWrap.style.display = pendingOldPwd ? 'none' : '';
+    (pendingOldPwd ? staffNewPwdInput : staffOldPwdInput).focus();
+  }
+
+  // Only reveal demo quick-fill when backend confirms demoMode=true (always hidden in production)
+  window.DaoanApi.fetchAuthConfig().then((cfg) => {
+    if (cfg && cfg.demoMode === true && demoZoneEl) {
+      demoZoneEl.style.display = '';
+    }
+  }).catch(() => {});
+
   let loginSubmitted = false;
   const params = new URLSearchParams(window.location.search);
   if (params.get('force') !== '1') {
@@ -761,6 +830,10 @@
       if (loginSubmitted) return;
       if (res && res.authenticated && res.user && ['teacher', 'industry'].includes(res.user.role)) {
         const session = window.DaoanApi.setSession('teacher', res.user);
+        if (res.user.mustChangePassword) {
+          enterStaffPwdChange('');
+          return;
+        }
         existingName.textContent = `${res.user.name} · ${res.user.roleLabel || (res.user.role === 'industry' ? '行业导师' : '任课教师')}`;
         existingStrip.classList.add('show');
         continueBtn.onclick = () => {
@@ -818,15 +891,20 @@
     }
 
     loginSubmitted = true;
+    pendingRemember = !!rememberInput.checked;
     submitBtn.disabled = true;
     submitBtn.textContent = '正在核验身份……';
     try {
       const res = await window.DaoanApi.post('/auth/staff/login', {
         account: rawAccount,
         password,
-        remember: !!rememberInput.checked
+        remember: pendingRemember
       }, { portal: 'teacher' });
-      const session = window.DaoanApi.setSession('teacher', res.user, res.token);
+      const session = window.DaoanApi.setSession('teacher', res.user, res.token, pendingRemember);
+      if (res.user && res.user.mustChangePassword) {
+        enterStaffPwdChange(password);
+        return;
+      }
       submitBtn.textContent = '正在进入工作台……';
       window.location.href = 'teacher.html' + (session?.defaultHash || (res.user.role === 'industry' ? '#eval' : '#classes'));
     } catch (err) {
@@ -836,6 +914,31 @@
       showError(err.message || '账号或登录口令有误。请核对工作台凭证。');
       passwordInput.focus();
       passwordInput.select();
+    }
+  });
+
+  staffPwdForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    clearStaffPwdError();
+    const oldPwd = pendingOldPwd || staffOldPwdInput.value;
+    const nextPwd = staffNewPwdInput.value.trim();
+    const confirmPwd = staffConfirmPwdInput.value.trim();
+    if (!oldPwd) { showStaffPwdError('请输入当前登录口令。'); staffOldPwdInput.focus(); return; }
+    if (nextPwd.length < 6) { showStaffPwdError('新口令长度至少为 6 位。'); staffNewPwdInput.focus(); return; }
+    if (nextPwd !== confirmPwd) { showStaffPwdError('两次输入的新口令不一致。'); staffConfirmPwdInput.focus(); return; }
+    saveStaffPwdBtn.disabled = true;
+    saveStaffPwdBtn.textContent = '正在保存……';
+    try {
+      const res = await window.DaoanApi.post('/auth/change-password', {
+        old_password: oldPwd,
+        new_password: nextPwd
+      }, { portal: 'teacher' });
+      const session = window.DaoanApi.setSession('teacher', res.user, res.token, pendingRemember);
+      window.location.href = 'teacher.html' + (session?.defaultHash || '#classes');
+    } catch (err) {
+      saveStaffPwdBtn.disabled = false;
+      saveStaffPwdBtn.textContent = '保存新口令并进入工作台';
+      showStaffPwdError(err.message || '修改口令失败，请重试。');
     }
   });
 })();

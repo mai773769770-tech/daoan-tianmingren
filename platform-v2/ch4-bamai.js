@@ -13,21 +13,20 @@
   const STANDARD_MIN_MS=5*60*1000;
   const defaults=()=>({step:'brief',variant:0,readGuide:false,readStandard:{pdfVersion:'JTG-B05-2015',startedAt:null,activeSince:null,accumulatedMs:0,completed:false,confirmedAt:null},qualPane:'guide',quiz:{},quizSubmitted:false,qualPassed:false,mode:'look',selectedPin:null,findings:{},findingDrafts:{},history:[],meditationStartedAt:null,meditationAnswers:{hazard:'',evidence:'',limits:''},meditationSealed:false,prescription:{measures:''},site:{location:'',standards:'',survey:'',imageSource:''},images:[],selectedImage:-1,files:[],requirementsVersion:requirements.version,submittedId:null,submittedAt:null,saving:false});
   let game=defaults(),loaded=false,error='',writeQueue=Promise.resolve(),writeFailed=false,readingTimer=null,lastSyncedReadingMs=0;
+  const safeUuid=()=>global.DaoanApi?.uuid ? global.DaoanApi.uuid() : (Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10));
   function syncReadingHeartbeat(force=false){
     if(!global.DaoanApi||global.DaoanReview?.active||isPreview()||game.submittedId)return;
     const elapsedMs=readingElapsed();
-    const deltaSec=Math.floor((elapsedMs-lastSyncedReadingMs)/1000);
+    const deltaSec=Math.max(0,Math.floor((elapsedMs-lastSyncedReadingMs)/1000));
     if(!force&&deltaSec<15)return;
     if(deltaSec<=0&&!force)return;
     lastSyncedReadingMs=elapsedMs;
-    global.DaoanApi.post('/reading/ch4/heartbeat',{delta_seconds:Math.max(0,deltaSec),client_total_seconds:Math.floor(elapsedMs/1000),standard_code:'JTG-B05-2015'},{portal:'student'}).then(res=>{
+    global.DaoanApi.post('/reading/ch4/heartbeat',{delta_seconds:Math.min(30,deltaSec),client_total_seconds:Math.floor(elapsedMs/1000),heartbeat_id:safeUuid(),standard_code:'JTG-B05-2015'},{portal:'student'}).then(res=>{
       if(res?.reading){
         const serverMs=Number(res.reading.accumulatedMs)||0;
-        if(serverMs>(Number(game.readStandard.accumulatedMs)||0)){
-          game.readStandard.accumulatedMs=serverMs;
-          if(game.readStandard.activeSince)game.readStandard.activeSince=Date.now();
-          lastSyncedReadingMs=serverMs;
-        }
+        game.readStandard.accumulatedMs=serverMs;
+        if(game.readStandard.activeSince)game.readStandard.activeSince=Date.now();
+        lastSyncedReadingMs=serverMs;
         if(res.reading.completed){game.readStandard.completed=true;game.readStandard.confirmedAt=res.reading.confirmedAt;}
         store.setServerReadingCh4?.(res.reading);
       }
@@ -118,6 +117,8 @@
   function startReadingClock(){
     if(game.submittedId||game.readStandard.completed)return;
     const r=game.readStandard;r.startedAt??=new Date().toISOString();r.activeSince??=Date.now();remember();
+    // Anchor reading session timestamp on server immediately
+    syncReadingHeartbeat(true);
     if(!readingTimer)readingTimer=setInterval(refreshReadingClock,1000);refreshReadingClock();
   }
   function pauseReadingClock(){
@@ -130,7 +131,7 @@
     r.accumulatedMs=readingElapsed();r.activeSince=null;
     if(global.DaoanApi&&!global.DaoanReview?.active&&!isPreview()){
       try{
-        await global.DaoanApi.post('/reading/ch4/heartbeat',{delta_seconds:Math.max(0,Math.floor((r.accumulatedMs-lastSyncedReadingMs)/1000)),client_total_seconds:Math.floor(r.accumulatedMs/1000),standard_code:'JTG-B05-2015'},{portal:'student'});
+        await global.DaoanApi.post('/reading/ch4/heartbeat',{delta_seconds:Math.min(30,Math.max(0,Math.floor((r.accumulatedMs-lastSyncedReadingMs)/1000))),client_total_seconds:Math.floor(r.accumulatedMs/1000),heartbeat_id:safeUuid(),standard_code:'JTG-B05-2015'},{portal:'student'});
         const conf=await global.DaoanApi.post('/reading/ch4/confirm',{standard_code:'JTG-B05-2015'},{portal:'student'});
         if(conf?.reading){r.accumulatedMs=Number(conf.reading.accumulatedMs)||r.accumulatedMs;r.completed=true;r.confirmedAt=conf.reading.confirmedAt||new Date().toISOString();store.setServerReadingCh4?.(conf.reading);}
       }catch(err){global.toast('确认未通过',err.message||'服务端有效阅读时长不足5分钟，请继续阅读。');return;}
@@ -185,7 +186,7 @@
 
   function renderProject(){syncProgress();document.getElementById('projMuralBg').style.backgroundImage=`url('${ch().scrollImg}')`;document.getElementById('projVolSeal').textContent='卷四';document.getElementById('projTitle').textContent='把脉通衢 · 四诊台';document.getElementById('projMeta').textContent=`${global.D.course.className} · ${global.D.student.name} · ${archivedSite().location||'重庆主城区信号交叉口待选点'} · ${game.submittedId?'诊单已提交':game.qualPassed?'四诊处方进行中':'规范前测待核验'}`;if(global.state.projTab==='submit')global.state.projTab='prescription';if(global.state.projTab==='meditate')global.state.projTab='diagnosis';if(game.submittedId&&!['qualify','diagnosis'].includes(global.state.projTab))game.step='prescription';else if(STEPS.some(s=>s[0]===global.state.projTab))game.step=global.state.projTab;if(!global.DaoanReview?.active&&!game.submittedId&&!['brief','qualify'].includes(game.step)&&!global.DaoanQualification.passed(4))game.step='qualify';document.getElementById('projSubtabs').innerHTML=STEPS.map(([id,label])=>`<button type="button" class="sub-btn ${id===game.step?'active':''}" data-sub="${id}" onclick="DaoanCh4.go('${id}')">${label}</button>`).join('');const renderer={brief,qualify,diagnosis:modePanel,prescription};const body=document.getElementById('projBody');body.innerHTML=`<div class="ch4-stage ch4-stage--${game.step}">${!loaded?note('正在展开卷四图纸…'):error?note(esc(error)):renderer[game.step]()}</div>`;global.updateChrome();}
 
-  async function submit(){if(!editable())return;if(missing().length){global.toast('处方尚未保存',missing().join('；'));return;}const allFindings=structuredClone(game.findings);const submittedAt=new Date().toISOString();game.saving=true;renderProject();try{const identity=store.identity(4),record={id:'ch4-'+crypto.randomUUID(),...identity,studentName:global.D.student.name,studentNo:global.D.student.studentNo,chapterTitle:'卷四 · 把脉通衢',submittedAt,files:structuredClone([...game.files,...game.images]),submissionKind:'chapter-process',process:{diagnosisMode:'integrated-analysis',requirementsVersion:requirements.version,requirementsSource:requirements.source,site:structuredClone(game.site),images:structuredClone(game.images),qualification:global.DaoanQualification.snapshot(4),variant:{title:game.site.location,focus:'本人选点 · 信号交叉口七方面安全诊断'},readGuide:game.readGuide,readStandard:structuredClone(game.readStandard),qualPassed:game.qualPassed,quiz:game.quiz,quizSubmitted:game.quizSubmitted,findings:allFindings,history:game.history,prescription:{measures:game.prescription.measures}},assessmentMode:'teacher-review',viewedAt:null};await writeQueue;await store.submit(record);game.submittedId=record.id;game.submittedAt=submittedAt;game.submission=record;game.saving=false;syncProgress();remember();global.state.submittedSnapshots.unshift({ver:'卷四整改处方',time:submittedAt,chapter:'卷四',status:'已提交 · 教师可查看'});global.toast('处方已开，通路无恙','诊单与处方已保存，下一关已解锁。');}catch{game.saving=false;global.toast('卷宗尚未封存','浏览器存储失败；诊单和处方保留在当前页面，请检查后重试。');}renderProject();}
+  async function submit(){if(!editable())return;if(missing().length){global.toast('处方尚未保存',missing().join('；'));return;}const allFindings=structuredClone(game.findings);const submittedAt=new Date().toISOString();game.saving=true;renderProject();try{const identity=store.identity(4),record={id:'ch4-'+safeUuid(),...identity,studentName:global.D.student.name,studentNo:global.D.student.studentNo,chapterTitle:'卷四 · 把脉通衢',submittedAt,files:structuredClone([...game.files,...game.images]),submissionKind:'chapter-process',process:{diagnosisMode:'integrated-analysis',requirementsVersion:requirements.version,requirementsSource:requirements.source,site:structuredClone(game.site),images:structuredClone(game.images),qualification:global.DaoanQualification.snapshot(4),variant:{title:game.site.location,focus:'本人选点 · 信号交叉口七方面安全诊断'},readGuide:game.readGuide,readStandard:structuredClone(game.readStandard),qualPassed:game.qualPassed,quiz:game.quiz,quizSubmitted:game.quizSubmitted,findings:allFindings,history:game.history,prescription:{measures:game.prescription.measures}},assessmentMode:'teacher-review',viewedAt:null};await writeQueue;await store.submit(record);game.submittedId=record.id;game.submittedAt=submittedAt;game.submission=record;game.saving=false;syncProgress();remember();global.state.submittedSnapshots.unshift({ver:'卷四整改处方',time:submittedAt,chapter:'卷四',status:'已提交 · 教师可查看'});global.toast('处方已开，通路无恙','诊单与处方已保存，下一关已解锁。');}catch{game.saving=false;global.toast('卷宗尚未封存','浏览器存储失败；诊单和处方保留在当前页面，请检查后重试。');}renderProject();}
 
   async function addAssets(list,kind){
     if(!editable())return;

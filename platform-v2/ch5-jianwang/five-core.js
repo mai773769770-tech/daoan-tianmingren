@@ -74,7 +74,7 @@
   }
   const source=node=>String(node).replace(/^chart:/,'');
   function chart(){return {ok:false,error:'请在本地Excel完成绘图后上传。'};}
-  function chartUsable(s,id){const c=s.charts[id];return !!(qualified(s,id)&&c?.image&&c.kind==='excel');}
+  function chartUsable(s,id){const c=s.charts[id];return !!(qualified(s,id)&&c&&c.kind==='excel'&&(c.image||c.serverId||c.downloadUrl));}
   function relation(s,a,b,clue=s.clue||'collision'){
     const x=source(a),y=source(b),question=D.clues.find(c=>c.id===clue);
     if(!question)return {ok:false,error:'请先选一条案情。'};

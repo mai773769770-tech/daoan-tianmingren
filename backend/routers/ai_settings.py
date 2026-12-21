@@ -7,7 +7,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from backend.ai_service import AiConfigCache, test_deepseek_connectivity
+from backend.ai_service import (
+    AiConfigCache,
+    test_deepseek_connectivity_async,
+    validate_upstream_base_url,
+)
 from backend.config import Settings
 from backend.deps import get_ai_cache, get_app_settings, get_db, require_roles
 from backend.models import AiAuditLog, AiSetting, User, utcnow
@@ -84,13 +88,35 @@ def update_ai_settings(
         row.enabled = bool(body.enabled)
 
     if body.base_url is not None:
-        cleaned_url = body.base_url.strip().rstrip("/")
-        if cleaned_url and not cleaned_url.startswith(("http://", "https://")):
+        cleaned_url = body.base_url.strip().rstrip("/") or settings.deepseek_default_base_url
+        try:
+            safe_url = validate_upstream_base_url(
+                cleaned_url,
+                allowed_hosts=settings.ai_allowed_hosts,
+                check_dns=True,
+            )
+        except ValueError as exc:
             raise HTTPException(
                 status_code=400,
-                detail={"ok": False, "error": "INVALID_URL", "message": "API Base URL 必须以 https:// 或 http:// 开头。"},
+                detail={"ok": False, "error": "INVALID_URL", "message": str(exc)},
             )
-        row.base_url = cleaned_url or settings.deepseek_default_base_url
+        # If changing base_url without providing a new api_key and not clearing key, refuse silently forwarding old DB key to new host
+        old_url = (row.base_url or settings.deepseek_default_base_url).strip().rstrip("/")
+        if (
+            safe_url != old_url
+            and row.encrypted_api_key
+            and not body.clear_api_key
+            and not (body.api_key and body.api_key.strip())
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail={
+                    "ok": False,
+                    "error": "KEY_REQUIRED_FOR_NEW_URL",
+                    "message": "更换 API Base URL 时必须同时提供新 API Key 或勾选清空原密钥，禁止将旧密钥发送至新地址。",
+                },
+            )
+        row.base_url = safe_url
 
     if body.chat_model is not None:
         row.chat_model = body.chat_model.strip() or settings.deepseek_default_chat_model
@@ -101,22 +127,22 @@ def update_ai_settings(
     if body.clear_api_key:
         row.encrypted_api_key = None
     elif body.api_key is not None and body.api_key.strip():
-        row.encrypted_api_key = encrypt_secret(body.api_key.strip(), settings.app_secret_key)
-    # Empty api_key string preserves existing encrypted_api_key without overwriting
+        row.encrypted_api_key = encrypt_secret(body.api_key.strip(), settings.ai_settings_encryption_key)
+    # Empty api_key string preserves existing encrypted_api_key when base_url is unchanged
 
     row.updated_by_id = teacher.id
     row.updated_by_account = teacher.account
     row.updated_at = utcnow()
     db.commit()
 
-    # Hot-refresh runtime cache immediately
+    # Hot-refresh local worker cache immediately (other workers pick up updated_at on next request)
     ai_cache.invalidate()
     cfg = ai_cache.get(db, settings)
     return {**_format_settings_response(cfg), "message": "DeepSeek 配置已加密保存并即时生效。"}
 
 
 @router.post("/test")
-def test_ai_settings(
+async def test_ai_settings(
     body: Optional[TestAiSettingsRequest] = None,
     teacher: User = Depends(require_roles("teacher")),
     db: Session = Depends(get_db),
@@ -124,11 +150,42 @@ def test_ai_settings(
     ai_cache: AiConfigCache = Depends(get_ai_cache),
 ):
     cfg = ai_cache.get(db, settings)
-    candidate_key = (body.api_key.strip() if (body and body.api_key and body.api_key.strip()) else cfg.api_key)
-    candidate_url = (body.base_url.strip().rstrip("/") if (body and body.base_url and body.base_url.strip()) else cfg.base_url)
+    provided_url = (body.base_url.strip().rstrip("/") if (body and body.base_url and body.base_url.strip()) else "")
+    provided_key = (body.api_key.strip() if (body and body.api_key and body.api_key.strip()) else "")
+    candidate_url = provided_url or cfg.base_url
     candidate_model = (body.chat_model.strip() if (body and body.chat_model and body.chat_model.strip()) else cfg.chat_model)
 
-    result = test_deepseek_connectivity(candidate_key, candidate_url, candidate_model)
+    # Validate outbound URL (SSRF / HTTPS / allowlist / DNS)
+    try:
+        safe_url = validate_upstream_base_url(
+            candidate_url,
+            allowed_hosts=settings.ai_allowed_hosts,
+            check_dns=True,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail={"ok": False, "error": "INVALID_URL", "message": str(exc)},
+        )
+
+    # Critical P0-3 guard: NEVER reuse stored API key to probe a different URL!
+    if provided_url and safe_url != cfg.base_url.rstrip("/") and not provided_key:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "ok": False,
+                "error": "KEY_REQUIRED_FOR_NEW_URL",
+                "message": "测试新的 API Base URL 时必须显式提供对应的新 API Key，禁止复用库中旧密钥向新地址发起请求。",
+            },
+        )
+
+    candidate_key = provided_key or cfg.api_key
+    result = await test_deepseek_connectivity_async(
+        candidate_key,
+        safe_url,
+        candidate_model,
+        allowed_hosts=settings.ai_allowed_hosts,
+    )
     try:
         db.add(
             AiAuditLog(

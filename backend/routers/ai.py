@@ -1,15 +1,17 @@
 """DeepSeek AI proxy endpoints: /ai/status, /ai/invoke, /ai/evaluate.
 
-- Enforces 403 hard lock for meditation (noAiActive) and qualification gate (gateLocked),
-  both from request flags AND from server-side chapter_progress meditation lock when authenticated.
-- Never exposes any API key in responses or logs.
-- Persists AI evaluation seat into assessments table when submissionId is supplied.
-- Never writes simulated/fake scores on upstream failure.
+Security & pedagogical invariants:
+- BOTH /ai/invoke and /ai/evaluate require authenticated sessions (401 for anonymous).
+- Unified server-side boundary guard enforces meditation (NO_AI_LOCKED) and qualification gate (GATE_LOCKED)
+  using authoritative server chapter_progress columns; client flags may only tighten, never loosen.
+- /ai/evaluate is strictly staff-only (teacher / industry), bound to an existing DB submission_id,
+  and reads authoritative chapter_id, process_snapshot, and Ch4 reading records directly from DB.
+- Async httpx upstream client never blocks FastAPI/uvicorn event loop.
+- Never exposes API keys in responses or logs; never writes fake scores on upstream failure.
 """
 from __future__ import annotations
 
 import time
-import urllib.error
 from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, Request
@@ -19,8 +21,9 @@ from sqlalchemy.orm import Session, joinedload
 
 from backend.ai_service import (
     AiConfigCache,
+    UpstreamHttpError,
     build_monkey_system_prompt,
-    call_deepseek_chat,
+    call_deepseek_chat_async,
     sanitize_history,
 )
 from backend.assessment_engine import (
@@ -29,7 +32,7 @@ from backend.assessment_engine import (
     validate_ai_eval_reply,
 )
 from backend.config import Settings
-from backend.deps import get_ai_cache, get_app_settings, get_db, get_optional_user
+from backend.deps import get_ai_cache, get_app_settings, get_current_user, get_db, require_roles
 from backend.models import AiAuditLog, Assessment, ChapterProgress, ReadingRecord, Submission, User, utcnow
 from backend.routers.assessments import _seat_to_review_dict, build_submission_assessment_record
 from backend.routers.progress import CH4_STANDARD_CODE, _serialize_reading
@@ -42,17 +45,6 @@ def _is_truthy_flag(val: Any) -> bool:
         return True
     if isinstance(val, str) and val.strip().lower() == "true":
         return True
-    return False
-
-
-def _has_server_meditation_lock(db: Session, user: Optional[User]) -> bool:
-    if user is None or user.role != "student":
-        return False
-    rows = db.scalars(select(ChapterProgress).where(ChapterProgress.user_id == user.id)).all()
-    for row in rows:
-        med = row.meditation_data or {}
-        if med.get("noAiActive") is True or (med.get("started") and not med.get("sealed")):
-            return True
     return False
 
 
@@ -90,6 +82,72 @@ def _record_audit(
         db.rollback()
 
 
+def _enforce_ai_boundaries(
+    db: Session,
+    *,
+    user: User,
+    chapter_id: Optional[int],
+    payload: Dict[str, Any],
+    action: str,
+) -> Optional[JSONResponse]:
+    """Unified server-authoritative guard for meditation & gate locks.
+
+    Client-supplied flags (noAiActive, gateLocked) can only tighten protection;
+    for students, server-side ChapterProgress.meditation_active and ChapterProgress.gate_passed
+    are strictly enforced regardless of client payload.
+    """
+    # 1. Client-side tightening: meditation lock
+    if _is_truthy_flag(payload.get("noAiActive")):
+        _record_audit(db, user=user, action=action, chapter_id=chapter_id, status_code=403, blocked_reason="NO_AI_LOCKED")
+        return JSONResponse(
+            status_code=403,
+            content={"ok": False, "error": "NO_AI_LOCKED", "message": "打坐禁字诀生效中，法器暂封。"},
+        )
+
+    # 2. Server-side meditation lock for students across ALL chapters
+    if user.role == "student":
+        rows = db.scalars(select(ChapterProgress).where(ChapterProgress.user_id == user.id)).all()
+        for row in rows:
+            med = row.meditation_data or {}
+            if row.meditation_active or med.get("noAiActive") is True or (med.get("started") and not med.get("sealed")):
+                _record_audit(db, user=user, action=action, chapter_id=chapter_id, status_code=403, blocked_reason="NO_AI_LOCKED")
+                return JSONResponse(
+                    status_code=403,
+                    content={"ok": False, "error": "NO_AI_LOCKED", "message": "打坐禁字诀生效中，服务端已封缄老猴子法器。"},
+                )
+
+    # 3. Client-side tightening: gate lock
+    if _is_truthy_flag(payload.get("gateLocked")):
+        _record_audit(db, user=user, action=action, chapter_id=chapter_id, status_code=403, blocked_reason="GATE_LOCKED")
+        return JSONResponse(
+            status_code=403,
+            content={"ok": False, "error": "GATE_LOCKED", "message": "资质门槛未通过，老猴子法器尚未启封。"},
+        )
+
+    # 4. Server-side qualification gate enforcement for students on /ai/invoke
+    if user.role == "student" and action == "invoke":
+        if chapter_id is None or chapter_id not in range(1, 7):
+            _record_audit(db, user=user, action=action, chapter_id=chapter_id, status_code=403, blocked_reason="GATE_LOCKED")
+            return JSONResponse(
+                status_code=403,
+                content={"ok": False, "error": "GATE_LOCKED", "message": "请先在对应关卡通过 5 题资质门槛核验后启封老猴子法器。"},
+            )
+        prog = db.scalar(
+            select(ChapterProgress).where(
+                ChapterProgress.user_id == user.id,
+                ChapterProgress.chapter_id == chapter_id,
+            )
+        )
+        if prog is None or not prog.gate_passed:
+            _record_audit(db, user=user, action=action, chapter_id=chapter_id, status_code=403, blocked_reason="GATE_LOCKED")
+            return JSONResponse(
+                status_code=403,
+                content={"ok": False, "error": "GATE_LOCKED", "message": f"服务端核验：尚未通过卷{chapter_id}资质门槛（≥3/5题），老猴子法器处于铜锁状态。"},
+            )
+
+    return None
+
+
 @router.get("/status")
 def ai_status(
     db: Session = Depends(get_db),
@@ -111,7 +169,7 @@ def ai_status(
 @router.post("/invoke")
 async def ai_invoke(
     request: Request,
-    user: Optional[User] = Depends(get_optional_user),
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_app_settings),
     ai_cache: AiConfigCache = Depends(get_ai_cache),
@@ -129,24 +187,14 @@ async def ai_invoke(
     try:
         if ctx.get("chapterId") is not None:
             ch_id = int(ctx.get("chapterId"))
+        elif payload.get("chapterId") is not None:
+            ch_id = int(payload.get("chapterId"))
     except (TypeError, ValueError):
         ch_id = None
 
-    # 1. Server-side hard lock: Meditation / No-AI mode -> HTTP 403
-    if _is_truthy_flag(payload.get("noAiActive")) or _has_server_meditation_lock(db, user):
-        _record_audit(db, user=user, action="invoke", chapter_id=ch_id, status_code=403, blocked_reason="NO_AI_LOCKED")
-        return JSONResponse(
-            status_code=403,
-            content={"ok": False, "error": "NO_AI_LOCKED", "message": "打坐禁字诀生效中，法器暂封。"},
-        )
-
-    # 2. Server-side hard lock: Qualification gate -> HTTP 403
-    if _is_truthy_flag(payload.get("gateLocked")):
-        _record_audit(db, user=user, action="invoke", chapter_id=ch_id, status_code=403, blocked_reason="GATE_LOCKED")
-        return JSONResponse(
-            status_code=403,
-            content={"ok": False, "error": "GATE_LOCKED", "message": "资质门槛未通过，老猴子法器尚未启封。"},
-        )
+    blocked = _enforce_ai_boundaries(db, user=user, chapter_id=ch_id, payload=payload, action="invoke")
+    if blocked is not None:
+        return blocked
 
     user_msg = str(payload.get("message") or "").strip()
     if not user_msg:
@@ -176,13 +224,14 @@ async def ai_invoke(
     messages = [{"role": "system", "content": system_prompt}, *history, {"role": "user", "content": user_msg}]
 
     try:
-        reply, model_used, usage = call_deepseek_chat(
+        reply, model_used, usage = await call_deepseek_chat_async(
             cfg.api_key,
             messages,
             base_url=cfg.base_url,
             model=cfg.chat_model,
+            allowed_hosts=settings.ai_allowed_hosts,
         )
-    except urllib.error.HTTPError as exc:
+    except UpstreamHttpError as exc:
         latency_ms = int((time.monotonic() - t0) * 1000)
         _record_audit(db, user=user, action="invoke", chapter_id=ch_id, status_code=502, provider="deepseek", model=cfg.chat_model, latency_ms=latency_ms, prompt_preview=user_msg)
         msg = {
@@ -223,7 +272,7 @@ async def ai_invoke(
 @router.post("/evaluate")
 async def ai_evaluate(
     request: Request,
-    user: Optional[User] = Depends(get_optional_user),
+    user: User = Depends(require_roles("teacher", "industry")),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_app_settings),
     ai_cache: AiConfigCache = Depends(get_ai_cache),
@@ -236,34 +285,63 @@ async def ai_evaluate(
     if not isinstance(payload, dict):
         return JSONResponse(status_code=400, content={"ok": False, "error": "INVALID_EVALUATION", "message": "评价请求必须为对象。"})
 
-    if _is_truthy_flag(payload.get("noAiActive")) or _is_truthy_flag(payload.get("gateLocked")):
-        _record_audit(db, user=user, action="evaluate", chapter_id=payload.get("chapterId") if isinstance(payload.get("chapterId"), int) else None, status_code=403, blocked_reason="NO_AI_LOCKED")
+    submission_id = str(payload.get("submissionId") or "").strip()
+    if not submission_id:
         return JSONResponse(
-            status_code=403,
-            content={"ok": False, "error": "NO_AI_LOCKED", "message": "独立环节或门槛封禁中，不调用AI。"},
+            status_code=400,
+            content={"ok": False, "error": "MISSING_SUBMISSION_ID", "message": "正式 AI 循证评价必须绑定已存在的呈卷记录 submissionId。"},
         )
 
-    submission_id = str(payload.get("submissionId") or "").strip() or None
-    submission: Optional[Submission] = None
+    submission = db.scalar(
+        select(Submission).options(joinedload(Submission.user)).where(Submission.id == submission_id)
+    )
+    if not submission:
+        return JSONResponse(status_code=404, content={"ok": False, "error": "NOT_FOUND", "message": "呈卷记录不存在。"})
+
+    # Reject if client tries to specify a different chapterId than the DB submission
+    if payload.get("chapterId") is not None:
+        try:
+            if int(payload.get("chapterId")) != int(submission.chapter_id):
+                return JSONResponse(
+                    status_code=400,
+                    content={"ok": False, "error": "CHAPTER_MISMATCH", "message": "请求卷次与数据库呈卷记录不一致。"},
+                )
+        except (TypeError, ValueError):
+            return JSONResponse(status_code=400, content={"ok": False, "error": "INVALID_CHAPTER", "message": "无效卷次。"})
+
+    blocked = _enforce_ai_boundaries(
+        db,
+        user=user,
+        chapter_id=submission.chapter_id,
+        payload=payload,
+        action="evaluate",
+    )
+    if blocked is not None:
+        return blocked
+
+    # Authoritative evidence strictly from DB (NEVER allow client payload to override chapterId or process!)
+    authoritative_process: Dict[str, Any] = dict(submission.process_snapshot or {})
     server_reading: Optional[Dict[str, Any]] = None
 
-    if submission_id:
-        # When persisting to DB, enforce staff (teacher/industry) authorization
-        if user is None:
-            return JSONResponse(status_code=401, content={"ok": False, "error": "UNAUTHORIZED", "message": "请先以教师或行业导师身份登录。"})
-        if user.role not in ("teacher", "industry"):
-            return JSONResponse(status_code=403, content={"ok": False, "error": "FORBIDDEN", "message": "仅教师或行业导师可发起 AI 循证评价并写入成绩。"})
-        submission = db.scalar(
-            select(Submission).options(joinedload(Submission.user)).where(Submission.id == submission_id)
+    # Enrich with server-verified gate_data if present in ChapterProgress and missing in submission snapshot
+    prog_row = db.scalar(
+        select(ChapterProgress).where(
+            ChapterProgress.user_id == submission.user_id,
+            ChapterProgress.chapter_id == submission.chapter_id,
         )
-        if not submission:
-            return JSONResponse(status_code=404, content={"ok": False, "error": "NOT_FOUND", "message": "呈卷记录不存在。"})
-        # Use authoritative process snapshot from DB if client omitted process
-        if not payload.get("process"):
-            payload["process"] = submission.process_snapshot or {}
-        if payload.get("chapterId") is None:
-            payload["chapterId"] = submission.chapter_id
-        if submission.chapter_id == 4:
+    )
+    if prog_row and prog_row.gate_data:
+        if submission.chapter_id in (2, 4, 6) and not authoritative_process.get("qualification"):
+            authoritative_process["qualification"] = prog_row.gate_data
+        elif submission.chapter_id in (1, 3, 5) and not authoritative_process.get("gate"):
+            authoritative_process["gate"] = prog_row.gate_data
+
+    if submission.chapter_id == 4:
+        # Prefer authoritative server reading sealed onto submission at submit time; fallback to live ReadingRecord
+        sealed_reading = authoritative_process.get("readStandard")
+        if isinstance(sealed_reading, dict) and sealed_reading.get("serverVerified") is True:
+            server_reading = sealed_reading
+        else:
             r_row = db.scalar(
                 select(ReadingRecord).where(
                     ReadingRecord.user_id == submission.user_id,
@@ -271,11 +349,20 @@ async def ai_evaluate(
                     ReadingRecord.standard_code == CH4_STANDARD_CODE,
                 )
             )
-            if r_row is not None:
-                server_reading = _serialize_reading(r_row)
+            server_reading = _serialize_reading(r_row) if r_row is not None else None
+        if server_reading is not None:
+            authoritative_process["readStandard"] = server_reading
+
+    schema = load_rubric_schema()
+    eval_payload: Dict[str, Any] = {
+        "version": payload.get("version") or schema["version"],
+        "chapterId": int(submission.chapter_id),
+        "process": authoritative_process,
+        "supplement": str(payload.get("supplement") or "")[:20000],
+    }
 
     try:
-        messages = build_eval_messages(payload, server_reading=server_reading)
+        messages = build_eval_messages(eval_payload, server_reading=server_reading)
     except (ValueError, TypeError, KeyError) as exc:
         return JSONResponse(
             status_code=400,
@@ -288,19 +375,20 @@ async def ai_evaluate(
     if not cfg.api_key:
         return JSONResponse(status_code=503, content={"ok": False, "error": "NOT_CONFIGURED", "message": "服务端 DeepSeek 未配置，AI 评价保持待评。"})
 
-    ch_id = int(payload["chapterId"])
+    ch_id = int(submission.chapter_id)
     try:
-        reply, model_used, _usage = call_deepseek_chat(
+        reply, model_used, _usage = await call_deepseek_chat_async(
             cfg.api_key,
             messages,
             base_url=cfg.base_url,
             model=cfg.eval_model,
             temperature=0.2,
             max_tokens=1600,
-            timeout=60,
+            timeout=60.0,
+            allowed_hosts=settings.ai_allowed_hosts,
         )
-        items = validate_ai_eval_reply(reply, payload, server_reading=server_reading)
-    except urllib.error.HTTPError as exc:
+        items = validate_ai_eval_reply(reply, eval_payload, server_reading=server_reading)
+    except UpstreamHttpError as exc:
         _record_audit(db, user=user, action="evaluate", chapter_id=ch_id, status_code=502, provider="deepseek", model=cfg.eval_model, latency_ms=int((time.monotonic() - t0) * 1000))
         return JSONResponse(
             status_code=502,
@@ -319,64 +407,62 @@ async def ai_evaluate(
             content={"ok": False, "error": "UPSTREAM_ERROR", "message": "DeepSeek 评价连接异常，保持待评。"},
         )
 
-    rubric_ver = load_rubric_schema()["version"]
-    saved_record = None
-    if submission is not None:
-        now = utcnow()
-        existing = db.scalar(
-            select(Assessment).where(
-                Assessment.user_id == submission.user_id,
-                Assessment.chapter_id == submission.chapter_id,
-                Assessment.submission_id == submission.id,
-                Assessment.rubric_version == rubric_ver,
-                Assessment.seat == "ai",
+    rubric_ver = schema["version"]
+    now = utcnow()
+    existing = db.scalar(
+        select(Assessment).where(
+            Assessment.user_id == submission.user_id,
+            Assessment.chapter_id == submission.chapter_id,
+            Assessment.submission_id == submission.id,
+            Assessment.rubric_version == rubric_ver,
+            Assessment.seat == "ai",
+        )
+    )
+    supplement = eval_payload["supplement"]
+    if existing:
+        hist = list(existing.history or [])
+        hist.append(_seat_to_review_dict(existing))
+        existing.history = hist
+        existing.status = "submitted"
+        existing.items = items
+        existing.evaluator_user_id = user.id
+        existing.evaluator_account = "deepseek"
+        existing.evaluator_name = "DeepSeek"
+        existing.ai_model = model_used
+        existing.evidence_snapshot = authoritative_process
+        existing.supplement_text = supplement
+        existing.submitted_at = now
+        existing.updated_at = now
+    else:
+        db.add(
+            Assessment(
+                user_id=submission.user_id,
+                chapter_id=submission.chapter_id,
+                submission_id=submission.id,
+                submission_version=submission.version,
+                rubric_version=rubric_ver,
+                seat="ai",
+                status="submitted",
+                items=items,
+                reflection="",
+                evaluator_user_id=user.id,
+                evaluator_account="deepseek",
+                evaluator_name="DeepSeek",
+                ai_model=model_used,
+                evidence_snapshot=authoritative_process,
+                supplement_text=supplement,
+                history=[],
+                submitted_at=now,
             )
         )
-        supplement = str(payload.get("supplement") or "")[:20000]
-        if existing:
-            hist = list(existing.history or [])
-            hist.append(_seat_to_review_dict(existing))
-            existing.history = hist
-            existing.status = "submitted"
-            existing.items = items
-            existing.evaluator_user_id = user.id if user else None
-            existing.evaluator_account = "deepseek"
-            existing.evaluator_name = "DeepSeek"
-            existing.ai_model = model_used
-            existing.evidence_snapshot = payload.get("process")
-            existing.supplement_text = supplement
-            existing.submitted_at = now
-            existing.updated_at = now
-        else:
-            db.add(
-                Assessment(
-                    user_id=submission.user_id,
-                    chapter_id=submission.chapter_id,
-                    submission_id=submission.id,
-                    submission_version=submission.version,
-                    rubric_version=rubric_ver,
-                    seat="ai",
-                    status="submitted",
-                    items=items,
-                    reflection="",
-                    evaluator_user_id=user.id if user else None,
-                    evaluator_account="deepseek",
-                    evaluator_name="DeepSeek",
-                    ai_model=model_used,
-                    evidence_snapshot=payload.get("process"),
-                    supplement_text=supplement,
-                    history=[],
-                    submitted_at=now,
-                )
-            )
-        db.commit()
-        all_seats = db.scalars(
-            select(Assessment).where(
-                Assessment.submission_id == submission.id,
-                Assessment.rubric_version == rubric_ver,
-            )
-        ).all()
-        saved_record = build_submission_assessment_record(submission, all_seats, rubric_ver)
+    db.commit()
+    all_seats = db.scalars(
+        select(Assessment).where(
+            Assessment.submission_id == submission.id,
+            Assessment.rubric_version == rubric_ver,
+        )
+    ).all()
+    saved_record = build_submission_assessment_record(submission, all_seats, rubric_ver)
 
     _record_audit(
         db,
@@ -388,13 +474,11 @@ async def ai_evaluate(
         model=model_used,
         latency_ms=int((time.monotonic() - t0) * 1000),
     )
-    resp: Dict[str, Any] = {
+    return {
         "ok": True,
         "provider": "deepseek",
         "model": model_used,
         "items": items,
         "version": rubric_ver,
+        "record": saved_record,
     }
-    if saved_record is not None:
-        resp["record"] = saved_record
-    return resp

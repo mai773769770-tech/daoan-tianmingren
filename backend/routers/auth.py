@@ -1,12 +1,15 @@
-"""Authentication & profile endpoints (separate student and staff login flows)."""
+"""Authentication, rate limiting, & profile endpoints (separate student and staff login flows)."""
 from __future__ import annotations
 
 import re
+import threading
+import time
 import unicodedata
-from typing import Optional
+from collections import deque
+from typing import Deque, Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -15,6 +18,7 @@ from backend.deps import (
     clear_session_cookie,
     get_app_settings,
     get_current_user,
+    get_current_user_allow_pwd_change,
     get_db,
     get_optional_user,
     serialize_user,
@@ -24,6 +28,60 @@ from backend.models import User, utcnow
 from backend.security import hash_password, verify_password
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+class LoginRateLimiter:
+    """Thread-safe in-memory sliding-window rate limiter keyed by (ip, account)."""
+
+    def __init__(self, max_attempts: int = 20, window_seconds: int = 300) -> None:
+        self.max_attempts = max(1, int(max_attempts))
+        self.window_seconds = max(10, int(window_seconds))
+        self._lock = threading.Lock()
+        self._buckets: Dict[str, Deque[float]] = {}
+
+    def _prune(self, dq: Deque[float], now: float) -> None:
+        cutoff = now - self.window_seconds
+        while dq and dq[0] <= cutoff:
+            dq.popleft()
+
+    def check_and_record(self, ip: str, account: str) -> None:
+        now = time.monotonic()
+        ip_key = f"ip:{ip}"
+        acc_key = f"acc:{ip}:{account.lower()}"
+        with self._lock:
+            for key, limit in ((acc_key, self.max_attempts), (ip_key, self.max_attempts * 3)):
+                dq = self._buckets.setdefault(key, deque())
+                self._prune(dq, now)
+                if len(dq) >= limit:
+                    raise HTTPException(
+                        status_code=429,
+                        detail={
+                            "ok": False,
+                            "error": "TOO_MANY_REQUESTS",
+                            "message": "登录尝试过于频繁，请稍后再试。",
+                        },
+                    )
+            for key in (acc_key, ip_key):
+                self._buckets[key].append(now)
+            # Prevent unbounded memory growth
+            if len(self._buckets) > 4096:
+                for k in list(self._buckets.keys())[:1024]:
+                    if not self._buckets[k] or (now - self._buckets[k][-1]) > self.window_seconds:
+                        self._buckets.pop(k, None)
+
+    def clear_success(self, ip: str, account: str) -> None:
+        acc_key = f"acc:{ip}:{account.lower()}"
+        with self._lock:
+            self._buckets.pop(acc_key, None)
+
+
+def _client_ip(request: Request) -> str:
+    xff = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
+    if xff:
+        return xff[:64]
+    if request.client and request.client.host:
+        return str(request.client.host)[:64]
+    return "unknown"
 
 
 class StudentLoginRequest(BaseModel):
@@ -50,6 +108,14 @@ class UnifiedLoginRequest(BaseModel):
 class ChangePasswordRequest(BaseModel):
     old_password: str = Field(..., min_length=1, max_length=128)
     new_password: str = Field(..., min_length=6, max_length=128)
+
+    @field_validator("new_password")
+    @classmethod
+    def _validate_new_pwd(cls, v: str) -> str:
+        stripped = (v or "").strip()
+        if len(stripped) < 6:
+            raise ValueError("新密码去除首尾空格后长度至少为 6 位。")
+        return stripped
 
 
 class ProfileUpdateRequest(BaseModel):
@@ -89,12 +155,18 @@ def _do_student_login(
             status_code=400,
             detail={"ok": False, "error": "INVALID_INPUT", "message": "请完整填写学号、姓名与登录密码。"},
         )
+
+    limiter: LoginRateLimiter = request.app.state.login_rate_limiter
+    ip = _client_ip(request)
+    limiter.check_and_record(ip, account)
+
     user = db.scalar(select(User).where(User.account == account, User.role == "student"))
     if not user or not user.is_active or user.name.strip() != name or not _verify_password_tolerant(password, user.password_hash):
         raise HTTPException(
             status_code=401,
             detail={"ok": False, "error": "INVALID_CREDENTIALS", "message": "学号、姓名或密码不匹配，请核对后重试。"},
         )
+    limiter.clear_success(ip, account)
     token = set_session_cookie(response, request, settings, user, remember=remember)
     return {"ok": True, "user": serialize_user(user), "token": token}
 
@@ -110,17 +182,37 @@ def _do_staff_login(
 ) -> dict:
     cleaned = unicodedata.normalize("NFKC", str(account_raw or "")).strip()
     account = cleaned.upper()
+    if not account or not password:
+        raise HTTPException(
+            status_code=400,
+            detail={"ok": False, "error": "INVALID_INPUT", "message": "请完整填写账号与登录口令。"},
+        )
+
+    limiter: LoginRateLimiter = request.app.state.login_rate_limiter
+    ip = _client_ip(request)
+    limiter.check_and_record(ip, account)
+
     user = db.scalar(select(User).where(User.account == account, User.role.in_(("teacher", "industry"))))
     if not user and cleaned != account:
-        # Also allow exact case match in case custom staff account has lowercase
         user = db.scalar(select(User).where(User.account == cleaned, User.role.in_(("teacher", "industry"))))
     if not user or not user.is_active or not _verify_password_tolerant(password, user.password_hash):
         raise HTTPException(
             status_code=401,
             detail={"ok": False, "error": "INVALID_CREDENTIALS", "message": "账号或登录口令有误，请核对工作台凭证。"},
         )
+    limiter.clear_success(ip, account)
     token = set_session_cookie(response, request, settings, user, remember=remember)
     return {"ok": True, "user": serialize_user(user), "token": token}
+
+
+@router.get("/config")
+def auth_config(settings: Settings = Depends(get_app_settings)):
+    """Public auth UI config so production frontends hide demo quick-fill buttons."""
+    return {
+        "ok": True,
+        "demoMode": settings.demo_mode,
+        "appEnv": settings.app_env,
+    }
 
 
 @router.post("/student/login")
@@ -179,10 +271,13 @@ def me(user: Optional[User] = Depends(get_optional_user)):
 @router.post("/change-password")
 def change_password(
     body: ChangePasswordRequest,
-    user: User = Depends(get_current_user),
+    request: Request,
+    response: Response,
+    user: User = Depends(get_current_user_allow_pwd_change),
     db: Session = Depends(get_db),
+    settings: Settings = Depends(get_app_settings),
 ):
-    if not verify_password(body.old_password, user.password_hash):
+    if not _verify_password_tolerant(body.old_password, user.password_hash):
         raise HTTPException(
             status_code=400,
             detail={"ok": False, "error": "WRONG_PASSWORD", "message": "原密码不正确。"},
@@ -193,16 +288,26 @@ def change_password(
             status_code=400,
             detail={"ok": False, "error": "WEAK_PASSWORD", "message": "新密码长度至少为 6 位。"},
         )
-    if new_pwd == body.old_password:
+    if new_pwd == body.old_password.strip():
         raise HTTPException(
             status_code=400,
             detail={"ok": False, "error": "SAME_PASSWORD", "message": "新密码不能与原密码相同。"},
         )
     user.password_hash = hash_password(new_pwd)
     user.must_change_password = False
+    # Atomically bump token_version so ALL previous cookies & Bearer tokens immediately become 401
+    user.token_version = int(user.token_version or 1) + 1
     user.updated_at = utcnow()
     db.commit()
-    return {"ok": True, "user": serialize_user(user), "message": "密码修改成功。"}
+    db.refresh(user)
+
+    new_token = set_session_cookie(response, request, settings, user, remember=True)
+    return {
+        "ok": True,
+        "user": serialize_user(user),
+        "token": new_token,
+        "message": "密码修改成功，旧登录会话已全部失效。",
+    }
 
 
 @router.patch("/profile")

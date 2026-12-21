@@ -219,9 +219,13 @@
     owner:()=>({name:global.D.student.name,className:global.D.course.className}),
     persist(saved){
       if(!writable()||game.meditation.sealed)return true;
+      const wasActive=!!(game.meditation.started&&!game.meditation.sealed);
       const candidate={v:3,scene:'sit',started:saved.started,sealed:saved.sealed,elapsedSeconds:saved.elapsedSeconds,notes:structuredClone(saved.notes),skip:false};
       if(candidate.sealed&&(!candidate.started||['what','why','reason'].some(k=>!candidate.notes[k]?.trim())))candidate.sealed=null;
-      game.meditation=candidate;syncProgress();remember();global.updateChrome();return true;
+      game.meditation=candidate;
+      if(!wasActive&&candidate.started&&!candidate.sealed&&global.DaoanApi&&global.__DAOAN_AUTH__?.mode==='student'&&!global.DaoanReview?.active){global.DaoanApi.startMeditation(6).catch(()=>{});}
+      if(candidate.sealed&&global.DaoanApi&&global.__DAOAN_AUTH__?.mode==='student'&&!global.DaoanReview?.active){global.DaoanApi.completeMeditation(6,{notes:candidate.notes,elapsed_seconds:candidate.elapsedSeconds}).catch(()=>{});}
+      syncProgress();remember();global.updateChrome();return true;
     },
     receive(){syncProgress();global.updateChrome();},
     next(){if(game.meditation.sealed)go('evidence');}
@@ -241,7 +245,7 @@
     if(!writable()||preview()||inspecting||!canOpen('soul')||!game.solemn.completed||!game.soul.trim()||!allQuestionsReady())return;
     saving=true;updateButtons();
     const process=structuredClone(game);delete process.submission;delete process.submittedId;delete process.submittedAt;delete process.previousDrafts;process.materialSnapshot=structuredClone(pack);process.qualification=global.DaoanQualification.snapshot(6);
-    const record={id:'ch6-'+crypto.randomUUID(),...store.identity(6),studentName:global.D.student.name,studentNo:global.D.student.studentNo,chapterTitle:'卷六 · 审患护安',submittedAt:new Date().toISOString(),files:[],submissionKind:'chapter-process',process,packageVersion:pack.version,assessmentMode:'teacher-review',viewedAt:null};
+    const record={id:'ch6-'+(global.DaoanApi?.uuid?global.DaoanApi.uuid():(Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10))),...store.identity(6),studentName:global.D.student.name,studentNo:global.D.student.studentNo,chapterTitle:'卷六 · 审患护安',submittedAt:new Date().toISOString(),files:[],submissionKind:'chapter-process',process,packageVersion:pack.version,assessmentMode:'teacher-review',viewedAt:null};
     try{await queue.catch(()=>{});await store.submit(record);game.submittedId=record.id;game.submittedAt=record.submittedAt;game.submission=record;saving=false;syncProgress();remember();renderProject();global.toast('个人裁决已封存','本关已完成，可查看回顾与摘箍进度。');}
     catch{saving=false;updateButtons();global.toast('裁决尚未封存','记录仍保留在本页，请检查浏览器存储后重试。');}
   }
@@ -254,7 +258,7 @@
     setEvidence(id,value){if(!writable()||!canOpen('evidence'))return;game.evidence[id]??={cards:[],note:''};game.evidence[id].note=value;delete game.evidence[id].savedAt;remember();},
     setChainAnswer(id,value){if(!writable()||!questionAllowed(id))return;game.chainAnswers??={};game.chainAnswers[id]=value;remember();updateButtons();},
     saveEvidence(id){if(!writable()||!canOpen('evidence'))return;const value=game.evidence[id];if(!value?.cards.length){global.toast('取证记录待补','选择至少一份材料后再封存本卷。');return;}value.savedAt=new Date().toISOString();event('evidence-saved',{packet:id,...structuredClone(value)});remember();renderProject();global.playSfx('playSeal');},
-    saveCitation(){if(!writable()||!canOpen('standards')||!answersReady(['p3','e1','e3']))return;game.citations.push({id:'external-'+crypto.randomUUID(),title:'学习通国标查询 · 本人确认',source:'外部学习通国标查询智能体',version:'规范版本由学生在外部核对',number:'条号与原文由学生在外部核对',text:'学生确认已在外部学习通完成查询，本平台仅记录学习进度，不读取或核实外部操作与答复。',query:'',studyMode:'external-xuexitong',selfReported:true,isPlaceholder:true,savedAt:new Date().toISOString()});event('external-study-confirmed','本人确认在外部学习通使用国标查询智能体');syncProgress();remember();renderProject();},
+    saveCitation(){if(!writable()||!canOpen('standards')||!answersReady(['p3','e1','e3']))return;game.citations.push({id:'external-'+(global.DaoanApi?.uuid?global.DaoanApi.uuid():(Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10))),title:'学习通国标查询 · 本人确认',source:'外部学习通国标查询智能体',version:'规范版本由学生在外部核对',number:'条号与原文由学生在外部核对',text:'学生确认已在外部学习通完成查询，本平台仅记录学习进度，不读取或核实外部操作与答复。',query:'',studyMode:'external-xuexitong',selfReported:true,isPlaceholder:true,savedAt:new Date().toISOString()});event('external-study-confirmed','本人确认在外部学习通使用国标查询智能体');syncProgress();remember();renderProject();},
     selectRound(i){if((!writable()&&!game.submittedId)||!canOpen('hearing')||!pack.rounds[i])return;if(!game.submittedId)game.hearingDrafts[game.hearingIndex]=structuredClone(game.hearingDraft);game.hearingIndex=i;game.hearingDraft=structuredClone(game.hearingDrafts[i]||{claim:'',evidence:'',clause:''});remember();renderProject();},
     setHearing(key,v){if(!writable()||!canOpen('hearing')||!['claim','evidence','clause'].includes(key))return;game.hearingDraft[key]=v;remember();},
     saveHearing(){if(!writable()||!canOpen('hearing'))return;const r=pack.rounds[game.hearingIndex],qid={design:'e2',public:'m4'}[r.id],answer=game.chainAnswers?.[qid]?.trim();if(!answer)return;if(game.hearings.some(h=>h.id===r.id))return;game.hearings.push({...r,claim:answer,evidence:Object.values(game.evidence).flatMap(e=>e.cards||[]).join(' / '),clause:game.citations.map(c=>c.id).join(' / '),savedAt:new Date().toISOString()});event('hearing-saved',r.id);remember();renderProject();},

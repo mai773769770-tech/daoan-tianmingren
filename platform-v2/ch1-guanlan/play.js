@@ -165,6 +165,23 @@ let scaleTrendIdx = -1;
 let rankMode = 'rate'; // 'rate' | 'count' | 'trend10y'
 let rankRegion = 'all';
 let uploading = false;
+let submittingSeal = false;
+function isStudentBackend() {
+  return !!(parent.DaoanApi && parent.__DAOAN_AUTH__?.mode === 'student' && !REVIEW_MODE && !MEDITATION_PROFILE);
+}
+function dataUrlToBlob(dataUrl) {
+  const parts = String(dataUrl || '').split(',');
+  if (parts.length < 2) return null;
+  const mimeMatch = parts[0].match(/data:([^;]+)/);
+  const mime = mimeMatch ? mimeMatch[1] : 'application/octet-stream';
+  if (parts[0].includes(';base64')) {
+    const bin = atob(parts[1]);
+    const arr = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return new Blob([arr], { type: mime });
+  }
+  return new Blob([decodeURIComponent(parts[1])], { type: mime });
+}
 let chimePlayed = false;
 let jinSealFresh = false;
 let jinSealTimer = null;
@@ -496,7 +513,7 @@ function save(event) {
   if (event) s.log.push([new Date().toISOString(), event]);
   const stored = STAGE_HOST.persist(s);
   $('#saved').textContent = stored
-    ? (s.done ? '本机已封存 · 自评已锁' : '本机已存档')
+    ? (s.done ? '云端与本机已封存 · 呈卷反思已锁' : '本机已存档')
     : '未能存档 · 请导出卷宗';
   if (window.GuanlanStage) publishChapter();
 }
@@ -904,7 +921,7 @@ function homeView() {
 }
 
 /* ========== 01b. 序·资质门槛（5 题唤醒老猴子法器 · 双路径放行 · 随时补考 · 零剧透） ========== */
-function submitGateQuiz() {
+async function submitGateQuiz() {
   const qs = getCh1GateQuestions();
   if (!qs.length) return;
   const g = ensureGateState();
@@ -916,19 +933,36 @@ function submitGateQuiz() {
     redraw('gateJump-' + unanswered);
     return;
   }
-  const wrongIndices = [];
-  qs.forEach((q, i) => {
-    if (g.answers[i] !== q.answer) wrongIndices.push(i);
-  });
+  let wrongIndices = [];
+  let passed = false;
+  let lastScore = 0;
+  if (isStudentBackend()) {
+    try {
+      const res = await parent.DaoanApi.submitGate(1, g.answers);
+      wrongIndices = Array.isArray(res.wrongIndices) ? res.wrongIndices : [];
+      lastScore = typeof res.correctCount === 'number' ? res.correctCount : (qs.length - wrongIndices.length);
+      passed = !!(res.gatePassed || res.passed);
+    } catch (err) {
+      SFX.play('stoneDull');
+      toast(err?.message || '资质门槛核验失败，请检查网络后重试。');
+      return;
+    }
+  } else {
+    qs.forEach((q, i) => {
+      if (g.answers[i] !== q.answer) wrongIndices.push(i);
+    });
+    lastScore = qs.length - wrongIndices.length;
+    passed = lastScore >= 3;
+  }
   g.attempts = (g.attempts || 0) + 1;
   g.attempted = true;
   g.wrongIndices = wrongIndices;
   gateLastSubmittedAnswers = { ...g.answers };
 
-  g.lastScore=qs.length-wrongIndices.length;
+  g.lastScore = lastScore;
   g.lastSubmittedAnswers = { ...g.answers };
   g.questionVersion = parent.DAOAN_GATE_QUIZ_BANK?.schemaVersion || window.DAOAN_GATE_QUIZ_BANK?.schemaVersion || '2026-12-16-gate-quiz-v1';
-  if (g.lastScore >= 3) {
+  if (passed) {
     g.passed = true;
     g.passedAt = Date.now();
     g.bypassed = false;
@@ -944,7 +978,7 @@ function submitGateQuiz() {
     redraw(retScene ? 'gateReturnPrev' : 'gateToDraw');
     toast('资质已核 · 老猴子法器（DeepSeek）已全站启封！');
   } else {
-    gateIdx = wrongIndices[0];
+    gateIdx = wrongIndices[0] ?? 0;
     save(`卷一资质门槛待重审（第 ${wrongIndices.map(i => i + 1).join('、')} 题）`);
     SFX.play('stoneDull');
     redraw('gateJump-' + gateIdx);
@@ -3266,12 +3300,12 @@ function buildMaterialMarkdown() {
   return lines.filter(l => l !== undefined).join('\n');
 }
 
-function handleReportFile(f) {
+async function handleReportFile(f) {
   if (!f || s.done) return;
-  const maxBytes = 20 * 1024 * 1024; // 20 MiB
-  const inlineLimit = 1572864; // 1.5 MiB stored in localStorage
+  const maxBytes = 50 * 1024 * 1024; // 50 MiB
+  const inlineLimit = 1572864; // 1.5 MiB fallback only when offline
   if (!f.size || f.size > maxBytes) {
-    reportInlineTip = '请选择非空且不超过 20 MB 的专题报告文件（.docx / .doc / .pdf）。';
+    reportInlineTip = '请选择非空且不超过 50 MB 的专题报告文件（.docx / .doc / .pdf）。';
     SFX.play('stoneDull');
     syncReportReadyState();
     return;
@@ -3287,6 +3321,43 @@ function handleReportFile(f) {
     try { URL.revokeObjectURL(sessionFileBlobUrl); } catch (_) {}
     sessionFileBlobUrl = '';
   }
+
+  if (isStudentBackend()) {
+    const game = s;
+    uploading = true;
+    reportInlineTip = `正在上传专题报告「${f.name}」至服务端……`;
+    syncReportReadyState();
+    try {
+      const meta = await parent.DaoanApi.uploadFile(f, 1, 'report');
+      if (game !== s || s.done) return;
+      s.file = {
+        serverId: meta.id,
+        id: meta.id,
+        name: meta.name || f.name,
+        size: meta.size || f.size,
+        ext,
+        mimeType: meta.mimeType || f.type || '',
+        downloadUrl: meta.downloadUrl,
+        sha256: meta.sha256 || '',
+        uploadedAt: Date.now()
+      };
+      reportInlineTip = '';
+      SFX.play('tap');
+      save('上传项目专题报告 ' + s.file.name);
+      toast(`专题报告已上传至云端：${s.file.name}`);
+      redraw('submit');
+    } catch (err) {
+      reportInlineTip = err?.message || '专题报告上传失败，请检查文件格式与网络后重试。';
+      SFX.play('stoneDull');
+      toast(reportInlineTip);
+      syncReportReadyState();
+    } finally {
+      uploading = false;
+      syncReportReadyState();
+    }
+    return;
+  }
+
   if (f.size > inlineLimit) {
     sessionFileBlobUrl = URL.createObjectURL(f);
     s.file = { name: f.name, size: f.size, ext, localOnly: true, uploadedAt: Date.now() };
@@ -3390,7 +3461,7 @@ function syncReportReadyState() {
       tip.textContent = reportInlineTip;
       tip.classList.add('isWarn');
     } else if (locked) {
-      tip.textContent = '本卷已钤印封存，自评15% 同步锁定。';
+      tip.textContent = '本卷已钤印封存，呈卷反思已封存；正式 15% 量表自评请前往「修养 → 四方评价与画像」提交锁定。';
       tip.classList.remove('isWarn');
     } else {
       tip.textContent = '';
@@ -3451,8 +3522,8 @@ function reportTraceHtml() {
   </div>`;
 }
 
-function executeFinalSeal() {
-  if (s.done) return;
+async function executeFinalSeal() {
+  if (s.done || submittingSeal) return;
   syncNotesFromDom(['analysis', 'reflection']);
   if (!reportCanSubmit()) {
     reportInlineTip = reportMissingReason();
@@ -3460,9 +3531,64 @@ function executeFinalSeal() {
     syncReportReadyState();
     return;
   }
-  s.done = Date.now();
-  s.owner = {account:parent.__DAOAN_AUTH__?.studentSession?.account,classId:parent.__DAOAN_AUTH__?.studentSession?.classId||'c1'};
   if (dlg.open) dlg.close();
+
+  const sealTs = Date.now();
+  const ownerMeta = { account: parent.__DAOAN_AUTH__?.studentSession?.account, classId: parent.__DAOAN_AUTH__?.studentSession?.classId || 'c1' };
+
+  if (isStudentBackend() && parent.DaoanSubmissions?.submitLegacyChapter) {
+    submittingSeal = true;
+    reportInlineTip = '正在向云端正式呈卷并封存附件，请稍候……';
+    syncReportReadyState();
+    try {
+      const fileIds = [];
+      const rawFiles = [];
+      if (s.file?.serverId) {
+        fileIds.push(s.file.serverId);
+      } else if (s.file?.data) {
+        const blob = dataUrlToBlob(s.file.data);
+        if (blob) rawFiles.push({ name: s.file.name, kind: 'report', blob });
+      }
+      const candidate = JSON.parse(JSON.stringify(s));
+      candidate.done = sealTs;
+      candidate.owner = ownerMeta;
+      const res = await parent.DaoanSubmissions.submitLegacyChapter(1, {
+        chapterTitle: '卷一 · 五洲观澜',
+        processSnapshot: candidate,
+        fileIds,
+        rawFiles
+      });
+      if (res?.submission?.id) {
+        s.submissionId = res.submission.id;
+      }
+      if (res?.submission?.files?.length) {
+        const sf = res.submission.files[0];
+        s.file = Object.assign({}, s.file || {}, {
+          serverId: sf.id,
+          id: sf.id,
+          name: sf.name,
+          size: sf.size,
+          ext: fileFormatBadge(sf.name),
+          mimeType: sf.mimeType || '',
+          downloadUrl: sf.downloadUrl,
+          sha256: sf.sha256 || ''
+        });
+      }
+    } catch (err) {
+      submittingSeal = false;
+      reportInlineTip = '云端呈卷失败（尚未封存，请重试）：' + (err?.message || '网络连接异常');
+      SFX.play('stoneDull');
+      toast(reportInlineTip);
+      syncReportReadyState();
+      return;
+    } finally {
+      submittingSeal = false;
+    }
+  }
+
+  s.done = sealTs;
+  s.owner = ownerMeta;
+  reportInlineTip = '';
   SFX.play('cinnabarSeal');
   FX.shakeDesk();
 
@@ -3484,7 +3610,7 @@ function executeFinalSeal() {
     refl.readOnly = true;
     refl.classList.add('isLocked');
   }
-  save('正式钤印呈卷 · 自评锁定');
+  save('正式钤印呈卷 · 呈卷反思已封存');
   setTimeout(() => {
     SFX.play('scrollUnroll');
     jump('end', null);
@@ -3545,7 +3671,7 @@ function reportView() {
                     </div>
                   </div>
                   <div class="reportFileOps">
-                    ${(s.file.data || sessionFileBlobUrl) ? act('file', '下载查看', 'reportHeroBtn') : ''}
+                    ${(s.file.downloadUrl || s.file.data || sessionFileBlobUrl) ? act('file', '下载查看', 'reportHeroBtn') : ''}
                     ${!locked ? `<label class="reportHeroBtn isPrimary">更换报告<input type="file" id="file" accept=".docx,.doc,.pdf,.md,.txt"></label>` : ''}
                     ${!locked ? act('removeFile', '移除', 'reportHeroBtn isDanger') : ''}
                   </div>
@@ -3601,14 +3727,14 @@ function reportView() {
 
       <div class="reportTierMid">
         <div class="reflHead">
-          <label for="reflectionEditor" class="reflLabel">自评反思笺${locked ? '<span class="miniLockedSeal" aria-label="自评已锁定">已锁</span>' : ''}</label>
-          <span class="reflHint">交卷锁定自评15% · 成绩待评</span>
+          <label for="reflectionEditor" class="reflLabel">呈卷反思笺${locked ? '<span class="miniLockedSeal" aria-label="呈卷反思已封存">已封存</span>' : ''}</label>
+          <span class="reflHint">呈卷反思随卷封存 · 正式 15% 量表自评请至「修养」提交</span>
         </div>
         <textarea id="reflectionEditor" class="reflInkArea ${locked ? 'isLocked' : ''}" data-note="reflection" rows="5" placeholder="结合本关研读与换算，写下你的收获、思考或仍待核查的统计口径问题…" ${locked ? 'readonly' : ''}>${clean(s.notes.reflection || '')}</textarea>
       </div>
 
       <div class="reportTierBot">
-        <p id="reportInlineTip" class="reportInlineTip ${reportInlineTip ? 'isWarn' : ''}" role="status" aria-live="polite">${clean(reportInlineTip || (locked ? '本卷已钤印封存，自评15% 同步锁定。' : (canSubmit ? (s.file ? '五符、专题报告与自评俱备，轻按石兽古印或点击主钮呈卷。' : '五符、摘要与自评俱备，可继续上传 Word/PDF 专题报告或直接钤印呈卷。') : '')))}</p>
+        <p id="reportInlineTip" class="reportInlineTip ${reportInlineTip ? 'isWarn' : ''}" role="status" aria-live="polite">${clean(reportInlineTip || (locked ? '本卷已钤印封存，呈卷反思已封存；请前往「修养 → 四方评价与画像」完成正式 15% 量表自评。' : (canSubmit ? (s.file ? '五符、专题报告与呈卷反思俱备，轻按石兽古印或点击主钮呈卷。' : '五符、摘要与呈卷反思俱备，可继续上传 Word/PDF 专题报告或直接钤印呈卷。') : '')))}</p>
         <div class="reportActionRow">
           ${locked
             ? act('toEnd', '<span>展开终幕回顾长卷</span><span class="inkArrow" aria-hidden="true">→</span>', 'btnInkD reportSubmitBtn armed')
@@ -3696,9 +3822,9 @@ function endSummaryTabHtml(c, items, activeKey) {
         <p class="endInscSub">完整 43 国榜单与近十年趋势对照请切至「43国实证复盘」查看</p>
       </div>
       <div class="endInscItem">
-        <span class="endInscLabel">四方评价待评态</span>
-        <div class="endInscMain"><strong>自评15% 已锁定</strong><em>成绩待评</em></div>
-        <p class="endInscSub">教师30% · 行业15% · AI40% · 自评15% 详见修养中的四方评价</p>
+        <span class="endInscLabel">四方评价与正式自评</span>
+        <div class="endInscMain"><strong>呈卷反思已封存</strong><em>待完成 15% 量表自评</em></div>
+        <p class="endInscSub">请前往「修养 → 四方评价与画像」完成正式 15% 量表自评（教师30% · 行业15% · AI40% · 自评15%）</p>
       </div>
     </div>
   </div>`;
@@ -3721,7 +3847,7 @@ function endSealedReportTabHtml(c) {
           <b>${clean(s.file.name)}</b>
           <small>${fileSz ? `${fileSz} · ` : ''}完整项目专题报告已随本卷正式封存</small>
         </div>
-        ${(s.file.data || sessionFileBlobUrl) ? act('file', '下载专题报告', 'reportHeroBtn isPrimary') : ''}
+        ${(s.file.downloadUrl || s.file.data || sessionFileBlobUrl) ? act('file', '下载专题报告', 'reportHeroBtn isPrimary') : ''}
       </div>
     ` : ''}
     <article class="endReportArticle">
@@ -3730,8 +3856,8 @@ function endSealedReportTabHtml(c) {
     </article>
     <article class="endReportReflection">
       <div class="endReflHead">
-        <h4>已锁定自评反思</h4>
-        <span class="endLockedBadge">自评15% · 已锁定</span>
+        <h4>已封存呈卷反思</h4>
+        <span class="endLockedBadge">呈卷反思已封存 · 正式 15% 自评见修养页</span>
       </div>
       <p class="endReportBodyText">${clean(reflectionExcerpt || '（未填写自评反思）')}</p>
     </article>
@@ -4792,9 +4918,17 @@ document.addEventListener('click', e => {
     return;
   }
   if (a === 'file' && s.file) {
+    if (s.file.downloadUrl && parent.DaoanApi) {
+      parent.DaoanApi.fetchBlob(s.file.downloadUrl, 'student').then(blob => {
+        const url = URL.createObjectURL(blob);
+        download(s.file.name, url);
+        setTimeout(() => URL.revokeObjectURL(url), 15000);
+      }).catch(err => toast(err?.message || '专题报告下载失败，请稍后重试。'));
+      return;
+    }
     const href = s.file.data || sessionFileBlobUrl;
     if (href) download(s.file.name, href);
-    else toast('该大文件仅存元数据，请重新选择本地文件查看。');
+    else toast('该文件暂无可下载链接，请重新上传。');
     return;
   }
   if (a === 'exportMaterialMd') {
@@ -5318,6 +5452,9 @@ document.addEventListener('click', e => {
         chimePlayed = false;
         clearTimeout(jinSealTimer);
         jinSealFresh = !s.low;
+        if (isStudentBackend()) {
+          parent.DaoanApi.startMeditation(1).catch(() => {});
+        }
         SFX.play('cinnabarSeal');
         jump('sit', '点炉入定 · 透雾镜落禁');
         if (jinSealFresh) {
@@ -5370,6 +5507,9 @@ document.addEventListener('click', e => {
       b.classList.add('waxSealing');
       s.elapsedSeconds = Math.max(0, Math.floor(((packPausedAt ?? Date.now()) - s.started) / 1000));
       s.sealed = Date.now();
+      if (isStudentBackend()) {
+        parent.DaoanApi.completeMeditation(1, { notes: s.notes, elapsed_seconds: s.elapsedSeconds }).catch(() => {});
+      }
       save('火漆封签出定 · 透雾镜解封');
       SFX.play('cinnabarSeal');
       FX.cinnabarBurst(window.innerWidth * 0.7, window.innerHeight * 0.72, 26);
@@ -5447,8 +5587,8 @@ document.addEventListener('click', e => {
       }
       const fileDesc = s.file ? `附件 <b>${clean(s.file.name)}</b>、` : '';
       modal(title('正式呈卷 · 锁定确认', '确认钤印呈卷？')
-        + `<p>即将封存${fileDesc}个人分析报告正文、全部原典核验原答与自评反思。呈卷后<b>自评15% 同步锁定不可修改</b>，并立即展开 43 国实证复盘长卷与解锁卷二。</p>`
-        + `<p class="dim">数据来源：附件 46 份真实国际原典（43 国）· 评分量表待客户配置 · 成绩待评。</p>`
+        + `<p>即将向云端封存${fileDesc}个人分析报告正文、全部原典核验原答与呈卷反思。呈卷后<b>呈卷反思已封存不可修改</b>，请前往「修养 → 四方评价与画像」完成正式 15% 量表自评；同时立即展开 43 国实证复盘长卷并解锁卷二。</p>`
+        + `<p class="dim">数据来源：附件 46 份真实国际原典（43 国）· 四方评价权重：AI 40% · 教师 30% · 行业 15% · 自评 15%。</p>`
         + `<div class="row">${act('confirm', '确认 · 钤印呈卷', 'stamp')}</div>`);
       break;
     }
@@ -5496,4 +5636,4 @@ if(MEDITATION_PROFILE){s.scene='sit';s.skip=false;document.querySelector('.demoB
 if (s.scene === 'proof') resetProof(s.exam || s.id);
 FX.init();
 paint();
-$('#saved').textContent = s.done ? '本机已封存 · 自评已锁' : '本机自动存档';
+$('#saved').textContent = s.done ? '云端与本机已封存 · 呈卷反思已锁' : '本机自动存档';

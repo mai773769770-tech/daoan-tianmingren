@@ -3,27 +3,33 @@
 Features:
 - Mounts all API routers under both /api/* and /daoan/api/* (configurable via API_PREFIXES)
   so local dev and Aliyun /daoan/ subpath work identically without touching / or /api/ on prod.
+- Real /health probe checking DB connectivity (SELECT 1), upload directory writability, and rubric files.
+- Sanitizes sensitive fields (password, api_key, etc.) in validation error responses.
 - Optional built-in static file server with HTTP Range (206) PDF support and strict dotfile/backend blocking
   for local all-in-one preview & E2E verification (disabled via SERVE_STATIC=false behind Nginx).
 """
 from __future__ import annotations
 
 import mimetypes
+import os
 import re
+import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 from urllib.parse import unquote
 
 from fastapi import APIRouter, FastAPI, HTTPException, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
+from sqlalchemy import text
 
 from backend.ai_service import AiConfigCache
-from backend.config import ROOT_DIR, Settings, get_settings
+from backend.config import ROOT_DIR, Settings, get_settings, validate_settings
 from backend.database import create_db_engine, create_session_factory, init_db
 from backend.routers import ai, ai_settings, assessments, auth, files, progress, students_admin, submissions
-from backend.seed import seed_defaults
-from backend.storage import build_storage
+from backend.seed import ensure_ai_setting_row, seed_defaults
+from backend.storage import LocalDiskStorage, build_storage
 
 EXTRA_MIME_TYPES = {
     ".pdf": "application/pdf",
@@ -54,14 +60,83 @@ for _ext, _mime in EXTRA_MIME_TYPES.items():
 
 RANGE_RE = re.compile(r"^bytes=(\d*)-(\d*)$")
 BLOCKED_TOP_DIRS = {"backend", ".git", "output", "dist-demo"}
+SENSITIVE_FIELDS = {"password", "old_password", "new_password", "api_key", "token", "secret", "authorization"}
+
+
+def _sanitize_validation_errors(errors: Any) -> list:
+    cleaned = []
+    for err in errors or []:
+        if not isinstance(err, dict):
+            continue
+        loc = err.get("loc") or ()
+        loc_strs = [str(x).lower() for x in loc]
+        is_sensitive = any(any(s in part for s in SENSITIVE_FIELDS) for part in loc_strs)
+        entry = {
+            "loc": list(loc),
+            "msg": str(err.get("msg") or "参数校验失败"),
+            "type": str(err.get("type") or "value_error"),
+        }
+        if not is_sensitive and "input" in err:
+            raw_in = err.get("input")
+            if isinstance(raw_in, (str, int, float, bool)) or raw_in is None:
+                entry["input"] = str(raw_in)[:120] if isinstance(raw_in, str) else raw_in
+        cleaned.append(entry)
+    return cleaned
+
+
+def _check_health(app: FastAPI) -> tuple[bool, dict]:
+    settings: Settings = app.state.settings
+    checks = {"db": "ok", "storage": "ok", "rubric": "ok"}
+    ok = True
+
+    # 1. Database connectivity
+    try:
+        with app.state.session_factory() as db:
+            db.execute(text("SELECT 1"))
+    except Exception:
+        checks["db"] = "error"
+        ok = False
+
+    # 2. Storage writability (local disk)
+    try:
+        storage = app.state.storage
+        if isinstance(storage, LocalDiskStorage):
+            probe = storage.root_dir / f".health-{uuid.uuid4().hex[:10]}.tmp"
+            probe.write_bytes(b"ok")
+            probe.unlink(missing_ok=True)
+    except Exception:
+        checks["storage"] = "error"
+        ok = False
+
+    # 3. Core pedagogy / rubric files present
+    required_files = (
+        ROOT_DIR / "docs" / "assessment-rubric.json",
+        ROOT_DIR / "platform-v2" / "gate-quiz-bank.js",
+        ROOT_DIR / "platform-v2" / "qualification-data.js",
+    )
+    if not all(p.is_file() for p in required_files):
+        checks["rubric"] = "error"
+        ok = False
+
+    return ok, {
+        "ok": ok,
+        "service": "daoan-api",
+        "version": "1.1.0",
+        "appEnv": settings.app_env,
+        "demoMode": settings.demo_mode,
+        "checks": checks,
+    }
 
 
 def _build_api_router() -> APIRouter:
     api = APIRouter()
 
     @api.get("/health", tags=["system"])
-    def health():
-        return {"ok": True, "service": "daoan-api", "version": "1.0.0"}
+    def health(request: Request):
+        ok, payload = _check_health(request.app)
+        if not ok:
+            return JSONResponse(status_code=503, content=payload)
+        return payload
 
     api.include_router(auth.router)
     api.include_router(students_admin.router)
@@ -175,6 +250,8 @@ def _serve_static_file(request: Request, rel_path: str) -> Response:
 
 def create_app(custom_settings: Optional[Settings] = None) -> FastAPI:
     settings = custom_settings or get_settings()
+    validate_settings(settings)
+
     engine = create_db_engine(settings)
     session_factory = create_session_factory(engine)
     storage = build_storage(settings)
@@ -183,17 +260,19 @@ def create_app(custom_settings: Optional[Settings] = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         init_db(engine)
-        if settings.auto_seed:
-            with session_factory() as db:
+        with session_factory() as db:
+            if settings.auto_seed and not settings.is_production and settings.demo_mode:
                 seed_defaults(db, settings)
+            else:
+                ensure_ai_setting_row(db, settings)
         yield
         engine.dispose()
 
     app = FastAPI(
         title="道安天命人 · 第一阶段全栈后端 API",
-        version="1.0.0",
-        docs_url="/api/docs",
-        openapi_url="/api/openapi.json",
+        version="1.1.0",
+        docs_url="/api/docs" if not settings.is_production else None,
+        openapi_url="/api/openapi.json" if not settings.is_production else None,
         lifespan=lifespan,
     )
     app.state.settings = settings
@@ -201,12 +280,28 @@ def create_app(custom_settings: Optional[Settings] = None) -> FastAPI:
     app.state.session_factory = session_factory
     app.state.storage = storage
     app.state.ai_cache = ai_cache
+    app.state.login_rate_limiter = auth.LoginRateLimiter(
+        max_attempts=settings.login_rate_limit_max,
+        window_seconds=settings.login_rate_limit_window_seconds,
+    )
 
     @app.exception_handler(HTTPException)
     async def _http_exc_handler(_request: Request, exc: HTTPException):
         if isinstance(exc.detail, dict):
             return JSONResponse(status_code=exc.status_code, content=exc.detail)
         return JSONResponse(status_code=exc.status_code, content={"ok": False, "error": "HTTP_ERROR", "message": str(exc.detail)})
+
+    @app.exception_handler(RequestValidationError)
+    async def _validation_exc_handler(_request: Request, exc: RequestValidationError):
+        return JSONResponse(
+            status_code=422,
+            content={
+                "ok": False,
+                "error": "VALIDATION_ERROR",
+                "message": "请求参数校验失败，请检查输入格式与长度。",
+                "details": _sanitize_validation_errors(exc.errors()),
+            },
+        )
 
     # Mount unified API router on every configured prefix (default: /api and /daoan/api)
     api_router = _build_api_router()

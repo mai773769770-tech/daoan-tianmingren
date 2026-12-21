@@ -1,4 +1,4 @@
-"""Authoritative server-side assessment & portrait engine.
+"""Authoritative server-side assessment, gate quiz scoring, & portrait engine.
 
 Strictly mirrors docs/assessment.md, docs/assessment-rubric.json,
 platform-v2/assessment-core.js, and scripts/assessment_rules.py:
@@ -41,6 +41,84 @@ def _load_gate_quiz_bank() -> Dict[str, Any]:
     text = (ROOT_DIR / "platform-v2" / "gate-quiz-bank.js").read_text(encoding="utf-8")
     raw = text.split("const BANK = ", 1)[1].split(";\n", 1)[0]
     return json.loads(raw)
+
+
+def score_gate_submission(chapter_id: int, raw_answers: Dict[str, Any]) -> Dict[str, Any]:
+    """Authoritatively grade a 5-question chapter qualification gate on the server.
+
+    - Chapters 1, 3, 5: graded against platform-v2/gate-quiz-bank.js (keys '0'..'4' -> 'A'..'D')
+    - Chapters 2, 4, 6: graded against platform-v2/qualification-data.js (keys q['id'] -> 0..3)
+    Pass threshold: >= 3 correct out of 5.
+    """
+    if chapter_id not in range(1, 7):
+        raise ValueError("无效卷次。")
+    if not isinstance(raw_answers, dict):
+        raise ValueError("答题格式无效。")
+
+    if chapter_id in (2, 4, 6):
+        bank = _load_qualification_bank()
+        questions = bank["chapters"][str(chapter_id)]["questions"]
+        if len(questions) != 5:
+            raise ValueError("题库配置异常。")
+        canonical: Dict[str, int] = {}
+        wrong_indices: List[int] = []
+        correct = 0
+        for idx, q in enumerate(questions):
+            qid = q["id"]
+            val = raw_answers.get(qid)
+            if val is None and str(idx) in raw_answers:
+                val = raw_answers.get(str(idx))
+            if isinstance(val, str) and val.strip().upper() in ("A", "B", "C", "D"):
+                val = "ABCD".index(val.strip().upper())
+            if type(val) is not int or val not in range(4):
+                raise ValueError(f"第 {idx + 1} 题未完成或选项无效。")
+            canonical[qid] = val
+            if val == q["answer"]:
+                correct += 1
+            else:
+                wrong_indices.append(idx)
+        return {
+            "chapterId": chapter_id,
+            "version": bank["version"],
+            "correctCount": correct,
+            "total": len(questions),
+            "points": correct * 2,
+            "passed": correct >= 3,
+            "wrongIndices": wrong_indices,
+            "canonicalAnswers": canonical,
+        }
+
+    bank = _load_gate_quiz_bank()
+    questions = next(c["questions"] for c in bank["chapters"] if int(c["chapterId"]) == int(chapter_id))
+    if len(questions) != 5:
+        raise ValueError("题库配置异常。")
+    canonical_str: Dict[str, str] = {}
+    wrong_indices = []
+    correct = 0
+    for idx, q in enumerate(questions):
+        val = raw_answers.get(str(idx))
+        if val is None and idx in raw_answers:
+            val = raw_answers.get(idx)
+        if isinstance(val, int) and 0 <= val < 4:
+            val = "ABCD"[val]
+        ans = str(val or "").strip().upper()
+        if ans not in ("A", "B", "C", "D"):
+            raise ValueError(f"第 {idx + 1} 题未完成或选项无效。")
+        canonical_str[str(idx)] = ans
+        if ans == q["answer"]:
+            correct += 1
+        else:
+            wrong_indices.append(idx)
+    return {
+        "chapterId": chapter_id,
+        "version": bank["schemaVersion"],
+        "correctCount": correct,
+        "total": len(questions),
+        "points": correct * 2,
+        "passed": correct >= 3,
+        "wrongIndices": wrong_indices,
+        "canonicalAnswers": canonical_str,
+    }
 
 
 def get_chapter_schema(chapter_id: int) -> Dict[str, Any]:
@@ -373,11 +451,11 @@ def standard_reading_points(
     process: Dict[str, Any],
     server_reading: Optional[Dict[str, Any]] = None,
 ) -> Optional[int]:
-    """Chapter 4 JTG B05-2015 reading task: 2 points if completed and >= 5 minutes, else 0."""
+    """Chapter 4 JTG B05-2015 reading task: 2 points if completed and >= 5 minutes, else 0; None if record missing."""
     if chapter_id != 4:
         return None
     reading = server_reading if isinstance(server_reading, dict) else process.get("readStandard")
-    if not isinstance(reading, dict):
+    if not isinstance(reading, dict) or not reading:
         return None
     if "accumulatedSeconds" in reading:
         try:
@@ -477,11 +555,12 @@ def validate_ai_eval_reply(
                 payload["process"],
                 server_reading=server_reading,
             )
-            evidence = (
-                "平台记录已确认完整阅读《公路项目安全性评价规范》（JTG B05—2015），累计有效阅读达到5分钟，计2分。"
-                if score == 2
-                else "未完成阅读确认或累计有效阅读不足5分钟，本项扣2分。"
-            )
+            if score == 2:
+                evidence = "平台记录已确认完整阅读《公路项目安全性评价规范》（JTG B05—2015），累计有效阅读达到5分钟，计2分。"
+            elif score == 0:
+                evidence = "平台服务端记录显示未完成阅读确认或累计有效阅读不足5分钟，本项计0分（扣2分）。"
+            else:
+                evidence = "缺少服务端规范阅读记录证据，保持待评（未扣分）。"
         result[item_spec["id"]] = {
             "score": round(float(score), 1) if score is not None else None,
             "evidence": evidence[:2000],

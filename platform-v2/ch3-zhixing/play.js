@@ -378,6 +378,46 @@
     });
   }
 
+  const serverBlobCache = new Map();
+  let submittingSeal = false;
+  function isStudentBackend() {
+    return !!(parent.DaoanApi && parent.__DAOAN_AUTH__?.mode === 'student' && !reviewing() && !host.isPreview?.());
+  }
+  function dataUrlToBlob(dataUrl) {
+    const parts = String(dataUrl || '').split(',');
+    if (parts.length < 2) return null;
+    const mimeMatch = parts[0].match(/data:([^;]+)/);
+    const mime = mimeMatch ? mimeMatch[1] : 'image/png';
+    const bin = atob(parts[1]);
+    const arr = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return new Blob([arr], { type: mime });
+  }
+  async function resolvePreviewUrl(item) {
+    if (item?.dataUrl) return item.dataUrl;
+    if (!item?.downloadUrl || !parent.DaoanApi) return '';
+    if (serverBlobCache.has(item.downloadUrl)) return serverBlobCache.get(item.downloadUrl);
+    const blob = await parent.DaoanApi.fetchBlob(item.downloadUrl, 'student');
+    const url = URL.createObjectURL(blob);
+    serverBlobCache.set(item.downloadUrl, url);
+    return url;
+  }
+  function hydrateServerPreviews() {
+    document.querySelectorAll('img[data-server-src]').forEach(img => {
+      const url = img.getAttribute('data-server-src');
+      if (!url || !parent.DaoanApi) return;
+      if (serverBlobCache.has(url)) {
+        img.src = serverBlobCache.get(url);
+        return;
+      }
+      parent.DaoanApi.fetchBlob(url, 'student').then(blob => {
+        const objUrl = URL.createObjectURL(blob);
+        serverBlobCache.set(url, objUrl);
+        if (img.isConnected) img.src = objUrl;
+      }).catch(() => {});
+    });
+  }
+
   async function handleUploadFiles(fileList) {
     if (s.submission) {
       toast('本卷已落印封存，不可再增删文件。');
@@ -404,19 +444,32 @@
         continue;
       }
       try {
+        let serverMeta = null;
+        if (isStudentBackend()) {
+          toast(`正在上传「${file.name}」至服务端……`);
+          serverMeta = await parent.DaoanApi.uploadFile(file, 3, 'mindmap');
+        }
         const record = await readFileAsPreview(file, C.imageExts.includes(ext));
+        if (serverMeta) {
+          record.id = serverMeta.id;
+          record.serverId = serverMeta.id;
+          record.downloadUrl = serverMeta.downloadUrl;
+          record.sha256 = serverMeta.sha256 || '';
+          record.size = serverMeta.size || record.size;
+        }
         s.files.push(record);
         added += 1;
         lastAddedName = record.name;
-      } catch (_) {
-        toast(`文件读取失败：${file.name}`);
+      } catch (err) {
+        sound('playSeal');
+        toast(err?.message || `文件上传失败：${file.name}`);
       }
     }
     if (added > 0) {
       sound('playConfirm');
       save(added === 1 ? `上传文件：${lastAddedName}` : `批量上传 ${added} 份文件`);
       render();
-      toast(added === 1 ? `已上传：${lastAddedName}` : `已上传 ${added} 份文件`);
+      toast(added === 1 ? `已上传至云端：${lastAddedName}` : `已上传 ${added} 份文件至云端`);
     }
   }
 
@@ -456,7 +509,7 @@
     return qs.some((_, i) => (s.gate.answers[i] || '') !== (gateLastSubmittedAnswers[i] || ''));
   }
 
-  function submitGateQuiz() {
+  async function submitGateQuiz() {
     const qs = getGateQuestions();
     if (!qs.length) return;
     const unanswered = qs.findIndex((_, i) => !s.gate.answers[i]);
@@ -467,19 +520,36 @@
       render();
       return;
     }
-    const wrongIndices = [];
-    qs.forEach((q, i) => {
-      if (s.gate.answers[i] !== q.answer) wrongIndices.push(i);
-    });
+    let wrongIndices = [];
+    let lastScore = 0;
+    let passed = false;
+    if (isStudentBackend()) {
+      try {
+        const res = await parent.DaoanApi.submitGate(3, s.gate.answers);
+        wrongIndices = Array.isArray(res.wrongIndices) ? res.wrongIndices : [];
+        lastScore = typeof res.correctCount === 'number' ? res.correctCount : (qs.length - wrongIndices.length);
+        passed = !!(res.gatePassed || res.passed);
+      } catch (err) {
+        sound('playSeal');
+        toast(err?.message || '资质门槛核验失败，请检查网络后重试。');
+        return;
+      }
+    } else {
+      qs.forEach((q, i) => {
+        if (s.gate.answers[i] !== q.answer) wrongIndices.push(i);
+      });
+      lastScore = qs.length - wrongIndices.length;
+      passed = lastScore >= 3;
+    }
     s.gate.attempts = (s.gate.attempts || 0) + 1;
     s.gate.attempted = true;
     s.gate.wrongIndices = wrongIndices;
     gateLastSubmittedAnswers = { ...s.gate.answers };
 
-    s.gate.lastScore=qs.length-wrongIndices.length;
+    s.gate.lastScore = lastScore;
     s.gate.lastSubmittedAnswers = { ...s.gate.answers };
     s.gate.questionVersion = '2026-12-16-gate-quiz-v1';
-    if (s.gate.lastScore >= 3) {
+    if (passed) {
       s.gate.passed = true;
       s.gate.passedAt = Date.now();
       s.gate.bypassed = false;
@@ -490,7 +560,7 @@
       render();
       toast('资质已核 · 三端「老猴子 · DeepSeek」已即时解锁！');
     } else {
-      gateIdx = wrongIndices[0];
+      gateIdx = wrongIndices[0] ?? 0;
       sound('playSeal');
       save(`卷三资质门槛待重审（第 ${wrongIndices.map(i => i + 1).join('、')} 题）`);
       render();
@@ -837,9 +907,9 @@
           <div class="file-grid" id="uploadedFileGrid">
             ${s.files.map((item, i) => `
               <article class="file-card">
-                ${item.isImage && item.dataUrl
+                ${item.isImage && (item.dataUrl || item.downloadUrl)
                   ? `<button type="button" class="file-thumb-btn" data-action="previewFile" data-idx="${i}" aria-label="放大审看 ${esc(item.name)}">
-                      <img src="${item.dataUrl}" alt="${esc(item.name)}">
+                      <img ${item.dataUrl ? `src="${item.dataUrl}"` : `data-server-src="${esc(item.downloadUrl)}"`} alt="${esc(item.name)}">
                       <span class="file-zoom-tag">放大</span>
                     </button>`
                   : `<div class="file-doc-stub" aria-label="${esc(item.name)}">
@@ -851,6 +921,7 @@
                     <strong title="${esc(item.name)}">${esc(item.name)}</strong>
                     <span>${formatSize(item.size)}</span>
                   </div>
+                  ${item.downloadUrl ? `<button type="button" class="mini-btn" data-action="downloadFile" data-idx="${i}">下载</button>` : ''}
                   ${!locked ? `<button type="button" class="mini-btn is-danger" data-action="removeFile" data-idx="${i}">移除</button>` : ''}
                 </div>
               </article>`).join('')}
@@ -987,9 +1058,9 @@
             <div class="rv-files-grid ${s.files.length === 1 ? 'is-single' : ''}">
               ${s.files.map((item, i) => `
                 <article class="rv-file-tile">
-                  ${item.isImage && item.dataUrl
+                  ${item.isImage && (item.dataUrl || item.downloadUrl)
                     ? `<button type="button" class="rv-tile-img-btn" data-action="previewFile" data-idx="${i}" aria-label="点击放大审看 ${esc(item.name)}">
-                        <img src="${item.dataUrl}" alt="${esc(item.name)}">
+                        <img ${item.dataUrl ? `src="${item.dataUrl}"` : `data-server-src="${esc(item.downloadUrl)}"`} alt="${esc(item.name)}">
                         <span class="rv-tile-zoom">点击放大审看</span>
                       </button>`
                     : `<div class="rv-tile-doc">
@@ -998,7 +1069,7 @@
                       </div>`}
                   <div class="rv-tile-foot">
                     <strong title="${esc(item.name)}">${esc(item.name)}</strong>
-                    <span>${formatSize(item.size)} · ${esc((item.ext || 'FILE').toUpperCase())}</span>
+                    <span>${formatSize(item.size)} · ${esc((item.ext || 'FILE').toUpperCase())}${item.downloadUrl ? ` · <button type="button" class="mini-btn" data-action="downloadFile" data-idx="${i}">下载原件</button>` : ''}</span>
                   </div>
                 </article>`).join('')}
             </div>
@@ -1202,8 +1273,9 @@
     else main.innerHTML = renderEnd();
 
     if (s.scene === 'upload') bindUploadInputs();
+    hydrateServerPreviews();
     if (saveStatusEl) {
-      saveStatusEl.textContent = s.submission ? '已落印封存 · 自评15% 已锁' : '本机自动存档';
+      saveStatusEl.textContent = s.submission ? '云端与本机已封存 · 呈卷反思已锁' : '本机自动存档';
     }
     parent.DaoanMonkeyAgent?.setContext?.(ch3Context());
     syncFloatingMonkey();
@@ -1355,13 +1427,32 @@
       return;
     }
 
+    if (action === 'downloadFile') {
+      const idx = Number(btn.dataset.idx);
+      const item = s.files[idx];
+      if (item?.downloadUrl && parent.DaoanApi) {
+        parent.DaoanApi.fetchBlob(item.downloadUrl, 'student').then(blob => {
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = item.name || 'attachment';
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 15000);
+        }).catch(err => toast(err?.message || '附件下载失败。'));
+      }
+      return;
+    }
+
     if (action === 'previewFile') {
       const idx = Number(btn.dataset.idx);
       const item = s.files[idx];
-      if (item?.isImage && item.dataUrl) {
-        lightboxItem = item;
-        sound('playScrollTurn');
-        renderLightbox();
+      if (item?.isImage && (item.dataUrl || item.downloadUrl)) {
+        resolvePreviewUrl(item).then(url => {
+          if (!url) return;
+          lightboxItem = { ...item, dataUrl: url };
+          sound('playScrollTurn');
+          renderLightbox();
+        }).catch(() => toast('图片加载失败，请重试。'));
       }
       return;
     }
@@ -1374,6 +1465,7 @@
     }
 
     if (action === 'submitSeal') {
+      if (submittingSeal || s.submission) return;
       if (!hasFiles()) {
         sound('playSeal');
         toast('请先在左侧上传区上传至少 1 份文件（思维导图、细节图或参考资料）。');
@@ -1382,13 +1474,13 @@
       }
       if (!hasReflection()) {
         sound('playSeal');
-        toast('请在右侧「自评（15%）」写下不少于 10 字的自评反思再落印呈卷。');
+        toast('请在右侧填写不少于 10 字的反思再落印呈卷。');
         document.getElementById('reflectionInput')?.focus();
         return;
       }
       const now = Date.now();
-      s.owner = {account:parent.__DAOAN_AUTH__?.studentSession?.account,classId:parent.__DAOAN_AUTH__?.studentSession?.classId||'c1'};
-      s.submission = {
+      const ownerMeta = { account: parent.__DAOAN_AUTH__?.studentSession?.account, classId: parent.__DAOAN_AUTH__?.studentSession?.classId || 'c1' };
+      const draftSub = {
         at: formatTime(now),
         ts: now,
         fileCount: s.files.length,
@@ -1396,12 +1488,66 @@
         reflectionLen: s.reflection.trim().length,
         gatePassedAtSubmit: gatePassed()
       };
-      s.scene = 'end';
-      sound('playSeal');
-      save('正式落印呈卷 · 解锁卷四');
-      render();
-      window.scrollTo({ top: 0, behavior: 'instant' });
-      toast('已落印呈卷！反思已封存，量表自评请到修养页提交并锁定，卷四「把脉通衢」已即时解锁。');
+
+      (async () => {
+        if (isStudentBackend() && parent.DaoanSubmissions?.submitLegacyChapter) {
+          submittingSeal = true;
+          const sealBtn = document.getElementById('submitSealBtn');
+          if (sealBtn) sealBtn.disabled = true;
+          toast('正在向云端正式呈卷并封存附件……');
+          try {
+            const fileIds = [];
+            for (const f of s.files) {
+              if (f.serverId) {
+                fileIds.push(f.serverId);
+              } else if (f.dataUrl) {
+                const blob = dataUrlToBlob(f.dataUrl);
+                if (blob) {
+                  const meta = await parent.DaoanApi.uploadFile(new File([blob], f.name, { type: f.mime || 'image/png' }), 3, 'mindmap');
+                  f.id = meta.id;
+                  f.serverId = meta.id;
+                  f.downloadUrl = meta.downloadUrl;
+                  f.sha256 = meta.sha256 || '';
+                  fileIds.push(meta.id);
+                }
+              }
+            }
+            if (fileIds.length === 0) {
+              throw new Error('缺少已上传到服务端的有效附件，请重新选择文件上传后再呈卷。');
+            }
+            const candidate = JSON.parse(JSON.stringify(s));
+            candidate.owner = ownerMeta;
+            candidate.submission = draftSub;
+            candidate.scene = 'end';
+            const res = await parent.DaoanSubmissions.submitLegacyChapter(3, {
+              chapterTitle: '卷三 · 智行合一',
+              processSnapshot: candidate,
+              fileIds
+            });
+            if (res?.submission?.id) {
+              draftSub.id = res.submission.id;
+              draftSub.version = res.submission.version || 1;
+            }
+          } catch (err) {
+            submittingSeal = false;
+            const sealBtn2 = document.getElementById('submitSealBtn');
+            if (sealBtn2) sealBtn2.disabled = false;
+            sound('playSeal');
+            toast('云端呈卷失败（尚未封存，文件与草稿已保留，请重试）：' + (err?.message || '网络异常'));
+            return;
+          } finally {
+            submittingSeal = false;
+          }
+        }
+        s.owner = ownerMeta;
+        s.submission = draftSub;
+        s.scene = 'end';
+        sound('playSeal');
+        save('正式落印呈卷 · 解锁卷四');
+        render();
+        window.scrollTo({ top: 0, behavior: 'instant' });
+        toast('已云端落印呈卷！反思已封存，正式 15% 量表自评请至修养页提交，卷四「把脉通衢」已即时解锁。');
+      })();
       return;
     }
 

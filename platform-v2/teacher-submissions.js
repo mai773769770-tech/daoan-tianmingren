@@ -56,7 +56,7 @@
   function render() {
     const rows = filtered();
     const chosen = rows.find(r => r.id === selected);
-    const kindLabel = k => ({ slides: '改善对策 PPT', audio: '音频讲解', image: '现场调查图片', report: '诊断报告', mindmap: '思维导图' })[k] || '呈卷附件';
+    const kindLabel = k => (String(k || '').startsWith('chart_') ? 'Excel 图证（表' + String(k).slice(6) + '）' : ({ slides: '改善对策 PPT', audio: '音频讲解', image: '现场调查图片', report: '专题 / 诊断报告', mindmap: '思维导图', chart: 'Excel 图证' })[k] || '呈卷附件');
     return `<div class="submission-toolbar">
         <p class="note">实时汇集全部选课学生的六关正式呈卷与原文件（不按班级切割）。附件受角色鉴权保护，教师与行业导师均可下载查看。</p>
         <div class="actions" style="margin:0;">

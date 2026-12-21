@@ -749,12 +749,21 @@
 
       <form id="firstPwdForm" class="pwd-change-panel" novalidate>
         <div class="pwd-change-banner" id="firstPwdHint">
-          检测到当前为首次登录或管理员已重置密码，建议立即设置个人新密码（至少 6 位）。
+          检测到当前为首次登录或管理员已重置密码，按安全策略须先设置个人新密码（至少 6 位）后方可进入课程。
+        </div>
+        <div class="field" id="oldPwdFieldWrap" style="display:none;">
+          <div class="field-label-row">
+            <label class="field-label" for="oldPasswordInput">当前密码</label>
+            <span class="field-sub">初始或重置密码</span>
+          </div>
+          <div class="input-wrap">
+            <input id="oldPasswordInput" type="password" class="ink-input" autocomplete="current-password" placeholder="请输入当前登录密码" />
+          </div>
         </div>
         <div class="field">
           <div class="field-label-row">
             <label class="field-label" for="newPasswordInput">设置新密码</label>
-            <span class="field-sub">至少 6 位字符</span>
+            <span class="field-sub">至少 6 位字符（不能与原密码相同）</span>
           </div>
           <div class="input-wrap">
             <input id="newPasswordInput" type="password" class="ink-input" autocomplete="new-password" placeholder="请输入新密码（至少 6 位）" required />
@@ -772,17 +781,15 @@
         <div id="pwdError" class="error-banner" role="alert" aria-live="polite"></div>
         <div class="pwd-change-actions">
           <button type="submit" id="saveNewPwdBtn" class="plan-d-submit" style="height:44px;font-size:17px;">保存新密码并入卷</button>
-          <button type="button" id="skipPwdBtn" class="pwd-skip-btn">稍后修改</button>
         </div>
       </form>
 
       <p class="policy-note">
-        使用学号、姓名与登录密码三项核验进入课程；首次登录可修改个人密码，忘记密码请联系任课教师一键重置。
+        使用学号、姓名与登录密码三项核验进入课程；首次登录或重置密码后须先改密，忘记密码请联系任课教师一键重置。
       </p>
 
-      <div class="demo-zone">
+      <div id="demoZone" class="demo-zone" style="display:none;">
         <a id="interfaceReviewLink" href="student.html?review=1" class="demo-fill-btn" style="display:none;margin-bottom:12px;text-decoration:none">演示检阅 · 自由浏览六关与全部任务 →</a>
-        <script>if(["localhost","127.0.0.1","[::1]"].includes(location.hostname))document.getElementById("interfaceReviewLink").style.display='flex';</script>
         <div class="demo-head">
           <span>测试账号快捷填入</span>
           <span class="tabular">默认密码：学号后 6 位</span>
@@ -808,7 +815,7 @@
   </div>
 </main>
 
-<script src="api-client.js?v=20261221-fs2"></script>
+<script src="api-client.js?v=20261221-p0fix"></script>
 <script src="sfx.js?v=3"></script>
 <script>
 (function () {
@@ -831,11 +838,35 @@
   const existingName = document.getElementById('existingSessionName');
   const continueBtn = document.getElementById('continueSessionBtn');
   const submitBtn = document.getElementById('loginSubmitBtn');
+  const demoZoneEl = document.getElementById('demoZone');
+  const reviewLinkEl = document.getElementById('interfaceReviewLink');
+  const oldPwdFieldWrap = document.getElementById('oldPwdFieldWrap');
+  const oldPwdInput = document.getElementById('oldPasswordInput');
   const newPwdInput = document.getElementById('newPasswordInput');
   const confirmPwdInput = document.getElementById('confirmPasswordInput');
   const saveNewPwdBtn = document.getElementById('saveNewPwdBtn');
-  const skipPwdBtn = document.getElementById('skipPwdBtn');
   let pendingOldPassword = '';
+  let pendingRemember = true;
+
+  // Only reveal demo quick-fill when backend confirms demoMode=true (always hidden in production)
+  window.DaoanApi.fetchAuthConfig().then((cfg) => {
+    if (cfg && cfg.demoMode === true) {
+      if (demoZoneEl) demoZoneEl.style.display = '';
+      if (reviewLinkEl && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
+        reviewLinkEl.style.display = 'flex';
+      }
+    }
+  }).catch(() => {});
+
+  function enterMandatoryPwdChange(knownOldPwd) {
+    pendingOldPassword = knownOldPwd || '';
+    existingStrip.classList.remove('show');
+    form.style.display = 'none';
+    if (demoZoneEl) demoZoneEl.style.display = 'none';
+    firstPwdForm.classList.add('show');
+    if (oldPwdFieldWrap) oldPwdFieldWrap.style.display = pendingOldPassword ? 'none' : '';
+    (pendingOldPassword ? newPwdInput : oldPwdInput).focus();
+  }
 
   const play = (m) => window.DaoanSFX?.[m]?.();
   const safeNext = () => {
@@ -857,11 +888,15 @@
   });
 
   let loginSubmitted = false;
-  // Check live backend session for quick continue strip
+  // Check live backend session for quick continue strip (or enforce mandatory password change)
   window.DaoanApi.get('/auth/me', { portal: 'student' }).then((res) => {
     if (loginSubmitted) return;
     if (res && res.authenticated && res.user && res.user.role === 'student') {
       window.DaoanApi.setSession('student', res.user);
+      if (res.user.mustChangePassword) {
+        enterMandatoryPwdChange('');
+        return;
+      }
       existingName.textContent = `${res.user.name}（${res.user.account}）`;
       existingStrip.classList.add('show');
       continueBtn.onclick = () => { play('playConfirm'); location.href = safeNext(); };
@@ -884,6 +919,7 @@
   accountInput.oninput = clearError;
   nameInput.oninput = clearError;
   passwordInput.oninput = clearError;
+  oldPwdInput.oninput = clearPwdError;
   newPwdInput.oninput = clearPwdError;
   confirmPwdInput.oninput = clearPwdError;
 
@@ -898,6 +934,7 @@
     if (!password) { showError('请输入登录密码。'); passwordInput.focus(); return; }
 
     loginSubmitted = true;
+    pendingRemember = !!rememberInput.checked;
     submitBtn.disabled = true;
     submitBtn.textContent = '正在核验身份……';
     try {
@@ -905,16 +942,12 @@
         account,
         name,
         password,
-        remember: !!rememberInput.checked
+        remember: pendingRemember
       }, { portal: 'student' });
-      window.DaoanApi.setSession('student', res.user, res.token);
+      window.DaoanApi.setSession('student', res.user, res.token, pendingRemember);
       play('playConfirm');
       if (res.user && res.user.mustChangePassword) {
-        pendingOldPassword = password;
-        existingStrip.classList.remove('show');
-        form.style.display = 'none';
-        firstPwdForm.classList.add('show');
-        newPwdInput.focus();
+        enterMandatoryPwdChange(password);
         return;
       }
       submitBtn.textContent = '正在入卷……';
@@ -927,26 +960,23 @@
     }
   };
 
-  skipPwdBtn.onclick = () => {
-    play('playConfirm');
-    location.href = safeNext();
-  };
-
   firstPwdForm.onsubmit = async (e) => {
     e.preventDefault();
     clearPwdError();
+    const oldPwd = pendingOldPassword || oldPwdInput.value;
     const nextPwd = newPwdInput.value.trim();
     const confirmPwd = confirmPwdInput.value.trim();
+    if (!oldPwd) { showPwdError('请输入当前登录密码。'); oldPwdInput.focus(); return; }
     if (nextPwd.length < 6) { showPwdError('新密码长度至少为 6 位。'); newPwdInput.focus(); return; }
     if (nextPwd !== confirmPwd) { showPwdError('两次输入的新密码不一致。'); confirmPwdInput.focus(); return; }
     saveNewPwdBtn.disabled = true;
     saveNewPwdBtn.textContent = '正在保存……';
     try {
       const res = await window.DaoanApi.post('/auth/change-password', {
-        old_password: pendingOldPassword,
+        old_password: oldPwd,
         new_password: nextPwd
       }, { portal: 'student' });
-      window.DaoanApi.setSession('student', res.user);
+      window.DaoanApi.setSession('student', res.user, res.token, pendingRemember);
       play('playConfirm');
       location.href = safeNext();
     } catch (err) {

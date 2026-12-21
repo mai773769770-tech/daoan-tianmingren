@@ -18,6 +18,27 @@ window.JW5Excel = ({ state, data, C, esc, btn, save, openTable, onChartChanged, 
   let coachHost = null;
   const coachThreads = new Map();
   const pendingTables = new Set();
+  const serverBlobCache = new Map();
+
+  function isStudentBackend() {
+    return !!(parent.DaoanApi && parent.__DAOAN_AUTH__?.mode === 'student' && !parent.DaoanReview?.active && !parent.DaoanCh5?.isDemo?.() && !parent.DaoanCh5?.isPreview?.());
+  }
+
+  function hydrateImages() {
+    document.querySelectorAll('img[data-server-src]').forEach(img => {
+      const url = img.getAttribute('data-server-src');
+      if (!url || !parent.DaoanApi) return;
+      if (serverBlobCache.has(url)) {
+        img.src = serverBlobCache.get(url);
+        return;
+      }
+      parent.DaoanApi.fetchBlob(url, 'student').then(blob => {
+        const objUrl = URL.createObjectURL(blob);
+        serverBlobCache.set(url, objUrl);
+        if (img.isConnected) img.src = objUrl;
+      }).catch(() => {});
+    });
+  }
 
   function fullTable(t) {
     return t.id === '13' && unlocked(t) && window.JW5Full13 ? window.JW5Full13 : t;
@@ -296,9 +317,12 @@ window.JW5Excel = ({ state, data, C, esc, btn, save, openTable, onChartChanged, 
   function image(id, small = false) {
     const c = s().charts[id];
     if (!c || !C.chartUsable(s(), id)) return '';
+    const imgAttr = c.image
+      ? `src="${c.image}"`
+      : (c.downloadUrl ? `data-server-src="${esc(c.downloadUrl)}"` : '');
     return `<figure class="excel-figure ${small ? 'small-chart' : ''}">
       <button type="button" data-act="excelLarge" data-id="${id}" aria-label="看大图 原卷${id}">
-        <img src="${c.image}" alt="${esc(c.title || '本人Excel绘卷')}">
+        <img ${imgAttr} alt="${esc(c.title || '本人Excel绘卷')}">
       </button>
       <figcaption>${c.demo ? '教师样例图' : '我的 Excel 图'} · ${esc(c.title || D().table(id).title)}</figcaption>
       ${c.note ? `<small>${esc(c.note)}</small>` : ''}
@@ -422,14 +446,24 @@ window.JW5Excel = ({ state, data, C, esc, btn, save, openTable, onChartChanged, 
         result = canvas.toDataURL('image/webp', 0.65);
       }
 
+      let serverMeta = null;
+      if (isStudentBackend()) {
+        if (status) status.textContent = '正在上传 Excel 图证至服务端……';
+        serverMeta = await parent.DaoanApi.uploadFile(file, 5, 'chart_' + id);
+      }
+
       const old = s().charts[id];
       s().charts[id] = {
         kind: 'excel',
         image: result,
+        serverId: serverMeta?.id || old?.serverId || '',
+        downloadUrl: serverMeta?.downloadUrl || old?.downloadUrl || '',
+        sha256: serverMeta?.sha256 || old?.sha256 || '',
+        size: serverMeta?.size || file.size,
         title: (document.querySelector('#chartDialog[open] [data-image-title="' + id + '"]') || document.querySelector('[data-image-title="' + id + '"]'))?.value || old?.title || D().table(id).title,
         note: (document.querySelector('#chartDialog[open] [data-image-note="' + id + '"]') || document.querySelector('[data-image-note="' + id + '"]'))?.value || old?.note || '',
         source: id,
-        filename: file.name,
+        filename: serverMeta?.name || file.name,
         at: Date.now()
       };
       if (!save()) {
@@ -437,6 +471,7 @@ window.JW5Excel = ({ state, data, C, esc, btn, save, openTable, onChartChanged, 
         else delete s().charts[id];
         return;
       }
+      if (status) status.textContent = serverMeta ? '已上传至云端并关联原卷。' : '';
       if (document.querySelector('#chartDialog')?.open) openTable(id, null);
       else onChartChanged?.(id);
     } catch (e) {
@@ -536,13 +571,15 @@ window.JW5Excel = ({ state, data, C, esc, btn, save, openTable, onChartChanged, 
       const c = s().charts[b.dataset.id];
       if (!c) return;
       const dialog = document.querySelector('#excelLightbox') || document.body.appendChild(Object.assign(document.createElement('dialog'), { id: 'excelLightbox' }));
-      dialog.innerHTML = `<button type="button" data-close-image>合卷 · 返回</button><img src="${c.image}" alt="${esc(c.title)}"><p>${esc(c.title)}</p>`;
+      const imgAttr = c.image ? `src="${c.image}"` : (c.downloadUrl ? `data-server-src="${esc(c.downloadUrl)}"` : '');
+      dialog.innerHTML = `<button type="button" data-close-image>合卷 · 返回</button><img ${imgAttr} alt="${esc(c.title)}"><p>${esc(c.title)}</p>`;
       dialog.showModal();
+      hydrateImages();
     }
     if (e.target.closest('[data-close-image]')) {
       document.querySelector('#excelLightbox')?.close();
     }
   });
 
-  return { image, table, actions, mountCoach, unmountCoach, closeCoach, isCoachOpen, quickPrompts, replyFor };
+  return { image, table, actions, mountCoach, unmountCoach, closeCoach, isCoachOpen, quickPrompts, replyFor, hydrateImages };
 };

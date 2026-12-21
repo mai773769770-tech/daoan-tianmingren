@@ -493,6 +493,7 @@
     dialog.scrollTop = 0;
     dialog.querySelector('.scroll-top-nav button:last-child')?.focus();
     if (s.submission) dialog.querySelectorAll('[data-act=pick]').forEach(b => (b.disabled = true));
+    X.hydrateImages?.();
     syncExcelCoach();
   }
 
@@ -533,6 +534,7 @@
     main.innerHTML = (showLocalHud ? progress() : '')
       + (s.repairReturn && s.step !== 5 && s.step >= 2 ? `<div class="repair-return">${btn('返回定案', 'returnFinal')}</div>` : '')
       + bodyHtml;
+    X.hydrateImages?.();
 
     if (showLocalHud) {
       document.body.prepend(main.querySelector('.atlas-progress'));
@@ -637,7 +639,22 @@
     }, 550);
   }
 
-  function submitGateQuiz() {
+  let submittingCh5 = false;
+  function isStudentBackend() {
+    return !!(parent.DaoanApi && parent.__DAOAN_AUTH__?.mode === 'student' && !parent.DaoanReview?.active && !H.isDemo?.() && !H.isPreview?.());
+  }
+  function dataUrlToBlob(dataUrl) {
+    const parts = String(dataUrl || '').split(',');
+    if (parts.length < 2) return null;
+    const mimeMatch = parts[0].match(/data:([^;]+)/);
+    const mime = mimeMatch ? mimeMatch[1] : 'image/webp';
+    const bin = atob(parts[1]);
+    const arr = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return new Blob([arr], { type: mime });
+  }
+
+  async function submitGateQuiz() {
     const qs = getGateQuestions();
     if (!qs.length) return;
     const g = C.ensureGate(s);
@@ -649,7 +666,24 @@
       return;
     }
     gateLastSubmittedAnswers = { ...g.answers };
-    const res = C.evaluateGate(s, qs);
+    let res;
+    if (isStudentBackend()) {
+      try {
+        const srv = await parent.DaoanApi.submitGate(5, g.answers);
+        res = C.evaluateGate(s, qs);
+        res.passed = !!(srv.gatePassed || srv.passed);
+        res.wrongIndices = Array.isArray(srv.wrongIndices) ? srv.wrongIndices : res.wrongIndices;
+        g.passed = res.passed;
+        if (res.passed) g.bypassed = false;
+        g.wrongIndices = res.wrongIndices;
+        C.ensureGate(s);
+      } catch (err) {
+        toast(err?.message || '资质门槛核验失败，请检查网络后重试。');
+        return;
+      }
+    } else {
+      res = C.evaluateGate(s, qs);
+    }
     save();
     H.syncProgress();
     H.syncGateLock();
@@ -662,7 +696,7 @@
       toast('资质已核 · 老猴子法器已全站启封！');
     } else {
       sound('playConfirm');
-      gateIdx = res.wrongIndices[0];
+      gateIdx = res.wrongIndices[0] ?? 0;
       render();
       toast(`尚有 ${res.wrongIndices.length} 题需再细审（零剧透、零扣分），可重答或暂不解锁 AI 直接入关。`);
     }
@@ -802,7 +836,10 @@
       const targetTable = g.returnTableId || null;
       g.returnStep = null;
       g.returnTableId = null;
-      if (targetStep === 1 && !s.started) s.started = Date.now();
+      if (targetStep === 1 && !s.started) {
+        s.started = Date.now();
+        if (isStudentBackend()) parent.DaoanApi.startMeditation(5).catch(() => {});
+      }
       if (targetStep >= 2) await loadData();
       s.step = targetStep;
       C.ensureGate(s);
@@ -826,7 +863,10 @@
       }
       g.returnStep = null;
       g.returnTableId = null;
-      if (targetStep === 1 && !s.started) s.started = Date.now();
+      if (targetStep === 1 && !s.started) {
+        s.started = Date.now();
+        if (isStudentBackend()) parent.DaoanApi.startMeditation(5).catch(() => {});
+      }
       if (targetStep >= 2) await loadData();
       s.step = targetStep;
       C.ensureGate(s);
@@ -867,6 +907,9 @@
 
     if (a === 'seal') {
       if (!C.seal(s)) return toast('先勾选案前直觉并写下判断依据。');
+      if (isStudentBackend()) {
+        parent.DaoanApi.completeMeditation(5, { notes: s.prediction }).catch(() => {});
+      }
       if (!save()) return;
       const ritual = document.createElement('div');
       ritual.id = 'sealRitual';
@@ -1015,16 +1058,65 @@
     if (a === 'tear') { finishTear(); return; }
 
     if (a === 'submit') {
-      if (!C.submit(s)) {
+      if (submittingCh5) return;
+      const candidate = C.clone(s);
+      if (!C.submit(candidate)) {
         render();
         document.querySelector('.repair-panel')?.focus();
         document.querySelector('.repair-panel')?.scrollIntoView({ block: 'start' });
         return toast(C.blockers(s).map(x => x.text).join('；'));
       }
+      if (isStudentBackend() && parent.DaoanSubmissions?.submitLegacyChapter) {
+        submittingCh5 = true;
+        toast('正在向云端正式呈卷并封存 Excel 图证……');
+        try {
+          const fileIds = [];
+          for (const [tid, ch] of Object.entries(candidate.submission.charts || {})) {
+            if (ch?.serverId) {
+              fileIds.push(ch.serverId);
+            } else if (ch?.image && String(ch.image).startsWith('data:')) {
+              const blob = dataUrlToBlob(ch.image);
+              if (blob) {
+                const fname = ch.filename || `ch5-table-${tid}.webp`;
+                const meta = await parent.DaoanApi.uploadFile(new File([blob], fname, { type: blob.type || 'image/webp' }), 5, 'chart_' + tid);
+                ch.serverId = meta.id;
+                ch.downloadUrl = meta.downloadUrl;
+                ch.sha256 = meta.sha256 || '';
+                if (s.charts[tid]) {
+                  s.charts[tid].serverId = meta.id;
+                  s.charts[tid].downloadUrl = meta.downloadUrl;
+                  s.charts[tid].sha256 = meta.sha256 || '';
+                }
+                fileIds.push(meta.id);
+              }
+            }
+          }
+          const res = await parent.DaoanSubmissions.submitLegacyChapter(5, {
+            chapterTitle: '卷五 · 鉴往知来',
+            processSnapshot: candidate,
+            fileIds
+          });
+          if (res?.submission?.id) {
+            candidate.submission.id = res.submission.id;
+            candidate.submission.version = res.submission.version || 1;
+            candidate.submission.files = res.submission.files || [];
+          }
+        } catch (err) {
+          submittingCh5 = false;
+          toast('云端呈卷失败（尚未封存，进度与图证已保留，请重试）：' + (err?.message || '网络异常'));
+          return;
+        } finally {
+          submittingCh5 = false;
+        }
+      }
+      s.submission = candidate.submission;
+      s.step = 5;
       save();
       sound('playSeal');
       render();
+      X.hydrateImages?.();
       scrollTo(0, 0);
+      toast('卷五案卷与 Excel 图证已云端正式封存！');
       return;
     }
   });

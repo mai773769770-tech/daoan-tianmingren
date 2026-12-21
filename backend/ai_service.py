@@ -1,20 +1,145 @@
-"""DeepSeek runtime configuration cache, Old Monkey prompt builder, and upstream HTTP client."""
+"""DeepSeek runtime configuration cache (multi-worker consistent), SSRF-safe URL validation, and async upstream client."""
 from __future__ import annotations
 
-import json
-import ssl
+import asyncio
+import ipaddress
+import socket
 import threading
 import time
-import urllib.error
-import urllib.request
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Tuple
+from urllib.parse import urlparse
 
+import httpx
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.config import Settings, load_env_deepseek_key
 from backend.models import AiSetting
 from backend.security import decrypt_secret, mask_api_key
+
+# Bounded concurrency for upstream AI calls to protect 2c2g event loops & memory
+_UPSTREAM_MAX_CONCURRENCY = 12
+_UPSTREAM_SEM_LOCK = threading.Lock()
+_UPSTREAM_SEMAPHORES: Dict[int, asyncio.Semaphore] = {}
+
+AI_CACHE_TTL_SECONDS = 5.0
+
+
+class UpstreamHttpError(Exception):
+    """Raised when the upstream AI provider returns a non-2xx HTTP status."""
+
+    def __init__(self, status_code: int, message: str = "") -> None:
+        super().__init__(message or f"Upstream HTTP {status_code}")
+        self.code = status_code
+        self.status_code = status_code
+
+
+def _get_loop_semaphore() -> asyncio.Semaphore:
+    loop = asyncio.get_running_loop()
+    lid = id(loop)
+    with _UPSTREAM_SEM_LOCK:
+        sem = _UPSTREAM_SEMAPHORES.get(lid)
+        if sem is None:
+            sem = asyncio.Semaphore(_UPSTREAM_MAX_CONCURRENCY)
+            _UPSTREAM_SEMAPHORES[lid] = sem
+            if len(_UPSTREAM_SEMAPHORES) > 32:
+                # Prune stale closed-loop entries
+                for k in list(_UPSTREAM_SEMAPHORES.keys())[:-16]:
+                    _UPSTREAM_SEMAPHORES.pop(k, None)
+        return sem
+
+
+def _resolve_host_ips(hostname: str, port: int) -> List[str]:
+    """Resolve hostname via system DNS and return unique IP strings."""
+    infos = socket.getaddrinfo(hostname, port, type=socket.SOCK_STREAM)
+    ips: List[str] = []
+    for info in infos:
+        addr = info[4][0]
+        if addr not in ips:
+            ips.append(addr)
+    return ips
+
+
+def _is_forbidden_ip(ip_str: str) -> bool:
+    ip = ipaddress.ip_address(ip_str)
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    return bool(
+        ip.is_private
+        or ip.is_loopback
+        or ip.is_link_local
+        or ip.is_multicast
+        or ip.is_reserved
+        or ip.is_unspecified
+    )
+
+
+def validate_upstream_base_url(
+    raw_url: str,
+    allowed_hosts: Optional[Iterable[str]] = None,
+    *,
+    check_dns: bool = True,
+) -> str:
+    """Strictly validate an AI upstream Base URL against SSRF and credential exfiltration.
+
+    Rules:
+    - HTTPS scheme only
+    - No userinfo (username/password)
+    - No raw IP literals
+    - Hostname must match server-configured allowlist (default: api.deepseek.com)
+    - DNS resolution must not yield loopback/private/link-local/reserved IPs
+    """
+    cleaned = str(raw_url or "").strip().rstrip("/")
+    if not cleaned:
+        raise ValueError("API Base URL 不能为空。")
+    parsed = urlparse(cleaned)
+    if parsed.scheme.lower() != "https":
+        raise ValueError("出于安全要求，API Base URL 必须使用 https:// 协议。")
+    if parsed.username or parsed.password:
+        raise ValueError("API Base URL 禁止包含用户名或密码。")
+    if parsed.query or parsed.fragment:
+        raise ValueError("API Base URL 不允许包含查询参数或片段。")
+
+    hostname = (parsed.hostname or "").strip().lower().rstrip(".")
+    if not hostname:
+        raise ValueError("API Base URL 缺少有效域名。")
+
+    # Reject raw IP addresses (IPv4 or IPv6)
+    try:
+        ipaddress.ip_address(hostname)
+    except ValueError:
+        pass
+    else:
+        raise ValueError("API Base URL 禁止使用 IP 地址直连，请使用受信 HTTPS 域名。")
+
+    try:
+        port = parsed.port or 443
+    except ValueError:
+        raise ValueError("API Base URL 端口无效。")
+    if port not in (443, 8443):
+        raise ValueError("API Base URL 仅允许标准 HTTPS 端口（443 或 8443）。")
+
+    hosts = {str(h).strip().lower().rstrip(".") for h in (allowed_hosts or ["api.deepseek.com"]) if str(h).strip()}
+    if not hosts:
+        hosts = {"api.deepseek.com"}
+    if hostname not in hosts:
+        raise ValueError(
+            f"域名 {hostname} 不在服务端允许列表（AI_ALLOWED_HOSTS）内；如需使用企业网关，请由运维在服务端环境变量中显式配置。"
+        )
+
+    if check_dns:
+        try:
+            resolved_ips = _resolve_host_ips(hostname, port)
+        except OSError as exc:
+            raise ValueError(f"无法解析上游域名 {hostname}（{type(exc).__name__}）。")
+        if not resolved_ips:
+            raise ValueError(f"上游域名 {hostname} 未解析到有效公网地址。")
+        for ip_str in resolved_ips:
+            if _is_forbidden_ip(ip_str):
+                raise ValueError("安全策略拦截：上游域名解析到了环回、私网或保留 IP 地址。")
+
+    return cleaned
 
 
 @dataclass(frozen=True)
@@ -40,24 +165,51 @@ class EffectiveAiConfig:
 
 
 class AiConfigCache:
-    """Thread-safe in-memory cache of AiSetting; invalidated immediately on teacher save."""
+    """Thread-safe, multi-worker consistent cache of AiSetting.
 
-    def __init__(self) -> None:
+    Uses a lightweight DB `updated_at` version check plus a short TTL (5s) so multiple
+    uvicorn workers stay synchronized immediately after a teacher saves/clears/disables config.
+    Key fallback order (documented):
+    1. Teacher-saved encrypted DB key (ai_settings.encrypted_api_key)
+    2. Server env fallback (DEEPSEEK_API_KEY in .env.local / /etc/daoan-ai.env / /etc/daoan-api.env / env)
+    3. None (unconfigured -> 503 on AI endpoints, offline tips on student chat)
+    """
+
+    def __init__(self, ttl_seconds: float = AI_CACHE_TTL_SECONDS) -> None:
         self._lock = threading.Lock()
+        self._ttl = max(0.0, float(ttl_seconds))
         self._cached: Optional[EffectiveAiConfig] = None
+        self._cached_at: float = 0.0
+        self._cached_db_version: Optional[str] = None
 
     def invalidate(self) -> None:
         with self._lock:
             self._cached = None
+            self._cached_at = 0.0
+            self._cached_db_version = None
+
+    def _read_db_version(self, db: Session) -> Optional[str]:
+        val = db.scalar(select(AiSetting.updated_at).where(AiSetting.id == 1))
+        return val.isoformat() if val is not None else None
 
     def get(self, db: Session, settings: Settings) -> EffectiveAiConfig:
+        now = time.monotonic()
+        db_ver = self._read_db_version(db)
         with self._lock:
-            if self._cached is not None:
+            if (
+                self._cached is not None
+                and self._cached_db_version == db_ver
+                and (now - self._cached_at) < self._ttl
+            ):
                 return self._cached
 
         row = db.get(AiSetting, 1)
         env_key = load_env_deepseek_key()
-        db_key = decrypt_secret(row.encrypted_api_key or "", settings.app_secret_key) if row else ""
+        db_key = (
+            decrypt_secret(row.encrypted_api_key or "", settings.ai_settings_encryption_key)
+            if row
+            else ""
+        )
 
         if db_key:
             effective_key = db_key
@@ -69,6 +221,7 @@ class AiConfigCache:
             effective_key = ""
             source = "none"
 
+        updated_iso = row.updated_at.isoformat() if row and row.updated_at else None
         cfg = EffectiveAiConfig(
             enabled=row.enabled if row is not None else True,
             base_url=((row.base_url if row and row.base_url else settings.deepseek_default_base_url) or "https://api.deepseek.com").rstrip("/"),
@@ -78,11 +231,13 @@ class AiConfigCache:
             key_source=source,
             has_db_key=bool(db_key),
             has_env_fallback=bool(env_key),
-            updated_at=row.updated_at.isoformat() if row and row.updated_at else None,
+            updated_at=updated_iso,
             updated_by_account=row.updated_by_account if row else None,
         )
         with self._lock:
             self._cached = cfg
+            self._cached_at = now
+            self._cached_db_version = updated_iso
         return cfg
 
 
@@ -170,7 +325,7 @@ def build_completions_url(base_url: str) -> str:
     return f"{clean}/chat/completions"
 
 
-def call_deepseek_chat(
+async def call_deepseek_chat_async(
     api_key: str,
     messages: List[Dict[str, str]],
     *,
@@ -178,31 +333,37 @@ def call_deepseek_chat(
     model: str = "deepseek-chat",
     max_tokens: int = 1200,
     temperature: float = 0.4,
-    timeout: int = 45,
+    timeout: float = 45.0,
+    allowed_hosts: Optional[Iterable[str]] = None,
 ) -> Tuple[str, str, Optional[Dict[str, Any]]]:
-    url = build_completions_url(base_url)
+    safe_base = validate_upstream_base_url(base_url, allowed_hosts=allowed_hosts, check_dns=True)
+    url = build_completions_url(safe_base)
     payload = {
         "model": model,
         "temperature": temperature,
         "max_tokens": max_tokens,
         "messages": messages,
     }
-    data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-    req = urllib.request.Request(
-        url,
-        data=data,
-        method="POST",
-        headers={
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-            "Authorization": f"Bearer {api_key}",
-            "User-Agent": "DaoanTianmingren-API/1.0",
-        },
-    )
-    ctx = ssl.create_default_context()
-    with urllib.request.urlopen(req, timeout=timeout, context=ctx) as resp:
-        raw = resp.read().decode("utf-8", errors="replace")
-        body = json.loads(raw)
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "Authorization": f"Bearer {api_key}",
+        "User-Agent": "DaoanTianmingren-API/1.1",
+    }
+    sem = _get_loop_semaphore()
+    async with sem:
+        async with httpx.AsyncClient(
+            follow_redirects=False,
+            timeout=httpx.Timeout(connect=10.0, read=float(timeout), write=15.0, pool=10.0),
+        ) as client:
+            resp = await client.post(url, json=payload, headers=headers)
+
+    if 300 <= resp.status_code < 400:
+        raise UpstreamHttpError(resp.status_code, "上游返回重定向响应，已按安全策略拦截。")
+    if resp.status_code >= 400:
+        raise UpstreamHttpError(resp.status_code, f"Upstream HTTP {resp.status_code}")
+
+    body = resp.json()
     choices = body.get("choices") or []
     if not choices or not isinstance(choices[0], dict):
         raise ValueError("Empty choices in upstream response")
@@ -215,23 +376,30 @@ def call_deepseek_chat(
     return reply, model_used, usage
 
 
-def test_deepseek_connectivity(
+async def test_deepseek_connectivity_async(
     api_key: str,
     base_url: str,
     model: str,
+    *,
+    allowed_hosts: Optional[Iterable[str]] = None,
 ) -> Dict[str, Any]:
     t0 = time.monotonic()
     if not api_key:
         return {"ok": False, "latency_ms": 0, "model": model, "message": "未配置 API Key，无法测试连通。"}
     try:
-        reply, model_used, _ = call_deepseek_chat(
+        safe_base = validate_upstream_base_url(base_url, allowed_hosts=allowed_hosts, check_dns=True)
+    except ValueError as exc:
+        return {"ok": False, "latency_ms": 0, "model": model, "error": "INVALID_URL", "message": str(exc)}
+    try:
+        reply, model_used, _ = await call_deepseek_chat_async(
             api_key,
             [{"role": "user", "content": "请回复：连通正常"}],
-            base_url=base_url,
+            base_url=safe_base,
             model=model,
             max_tokens=16,
             temperature=0.0,
-            timeout=20,
+            timeout=20.0,
+            allowed_hosts=allowed_hosts,
         )
         latency_ms = int((time.monotonic() - t0) * 1000)
         return {
@@ -240,7 +408,7 @@ def test_deepseek_connectivity(
             "model": model_used,
             "message": f"连通成功（模型 {model_used}，耗时 {latency_ms} ms，回复：{reply[:24]}）",
         }
-    except urllib.error.HTTPError as exc:
+    except UpstreamHttpError as exc:
         latency_ms = int((time.monotonic() - t0) * 1000)
         msg_map = {
             401: "API Key 无效或未授权（HTTP 401）。",

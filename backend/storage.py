@@ -1,4 +1,4 @@
-"""Pluggable file storage abstraction: LocalDiskStorage (default) + AliyunOssStorage skeleton."""
+"""Pluggable file storage abstraction with streaming writes, magic-byte validation, and XSS protection."""
 from __future__ import annotations
 
 import hashlib
@@ -8,18 +8,136 @@ import uuid
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from pathlib import Path
-from typing import BinaryIO, Optional
+from typing import AsyncIterator, BinaryIO, Optional
 
 from backend.config import Settings
 
 SAFE_EXT_RE = re.compile(r"^[a-z0-9]{1,10}$")
 
+# SVG is intentionally EXCLUDED to eliminate same-origin active-content XSS.
 ALLOWED_EXTENSIONS = {
     "pdf", "doc", "docx", "ppt", "pptx", "xls", "xlsx", "csv", "txt", "md",
-    "png", "jpg", "jpeg", "webp", "gif", "svg",
+    "png", "jpg", "jpeg", "webp", "gif",
     "mp3", "wav", "m4a", "ogg", "webm", "aac", "flac", "mp4",
     "xmind", "mm", "zip",
 }
+
+SAFE_INLINE_IMAGE_MIMES = {
+    "image/png",
+    "image/jpeg",
+    "image/webp",
+    "image/gif",
+}
+
+CANONICAL_MIME_BY_EXT = {
+    "pdf": "application/pdf",
+    "doc": "application/msword",
+    "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "ppt": "application/vnd.ms-powerpoint",
+    "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "xls": "application/vnd.ms-excel",
+    "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "csv": "text/csv; charset=utf-8",
+    "txt": "text/plain; charset=utf-8",
+    "md": "text/markdown; charset=utf-8",
+    "png": "image/png",
+    "jpg": "image/jpeg",
+    "jpeg": "image/jpeg",
+    "webp": "image/webp",
+    "gif": "image/gif",
+    "mp3": "audio/mpeg",
+    "wav": "audio/wav",
+    "m4a": "audio/mp4",
+    "ogg": "audio/ogg",
+    "webm": "audio/webm",
+    "aac": "audio/aac",
+    "flac": "audio/flac",
+    "mp4": "video/mp4",
+    "xmind": "application/octet-stream",
+    "mm": "application/xml",
+    "zip": "application/zip",
+}
+
+
+class UploadTooLargeError(ValueError):
+    """Raised while streaming when upload exceeds configured max_upload_bytes."""
+
+
+class InvalidMagicError(ValueError):
+    """Raised when file header magic bytes do not match its declared extension."""
+
+
+def verify_magic_bytes(ext: str, header: bytes) -> None:
+    """Validate real file signature against declared extension to block disguised executables/HTML/SVG."""
+    if not header:
+        raise InvalidMagicError("文件内容为空。")
+    ext = ext.lower().lstrip(".")
+    stripped_l = header.lstrip()
+
+    # Block HTML/SVG/script payloads disguised under any non-text extension (and SVG/HTML everywhere)
+    low_head = stripped_l[:512].lower()
+    if low_head.startswith((b"<!doctype html", b"<html", b"<svg", b"<script")):
+        raise InvalidMagicError("安全策略拦截：禁止上传 HTML/SVG 主动脚本内容。")
+
+    if ext == "png":
+        if not header.startswith(b"\x89PNG\r\n\x1a\n"):
+            raise InvalidMagicError("PNG 文件头校验失败，请上传真实 PNG 图片。")
+    elif ext in ("jpg", "jpeg"):
+        if not header.startswith(b"\xff\xd8\xff"):
+            raise InvalidMagicError("JPEG 文件头校验失败，请上传真实 JPG/JPEG 图片。")
+    elif ext == "webp":
+        if not (len(header) >= 12 and header[:4] == b"RIFF" and header[8:12] == b"WEBP"):
+            raise InvalidMagicError("WebP 文件头校验失败，请上传真实 WebP 图片。")
+    elif ext == "gif":
+        if not header.startswith((b"GIF87a", b"GIF89a")):
+            raise InvalidMagicError("GIF 文件头校验失败。")
+    elif ext == "pdf":
+        if not stripped_l.startswith(b"%PDF-"):
+            raise InvalidMagicError("PDF 文件头校验失败，请上传真实 PDF 文件。")
+    elif ext in ("docx", "pptx", "xlsx", "xmind", "zip"):
+        if not header.startswith((b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08")):
+            raise InvalidMagicError(f".{ext} 文件格式校验失败（应为有效的 ZIP/OOXML 容器）。")
+    elif ext in ("doc", "ppt", "xls"):
+        # Classic OLE2 Compound Document OR OOXML ZIP (some modern tools save .doc/.xls with zip or rtf)
+        if not (
+            header.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1")
+            or header.startswith(b"PK\x03\x04")
+            or (ext == "doc" and header.startswith(b"{\\rtf"))
+        ):
+            raise InvalidMagicError(f".{ext} 文件头校验失败，请上传真实 Office 文档。")
+    elif ext == "mp3":
+        if not (
+            header.startswith(b"ID3")
+            or (len(header) >= 2 and header[0] == 0xFF and (header[1] & 0xE0) == 0xE0)
+        ):
+            raise InvalidMagicError("MP3 音频文件头校验失败。")
+    elif ext == "wav":
+        if not (len(header) >= 12 and header[:4] == b"RIFF" and header[8:12] == b"WAVE"):
+            raise InvalidMagicError("WAV 音频文件头校验失败。")
+    elif ext == "ogg":
+        if not header.startswith(b"OggS"):
+            raise InvalidMagicError("OGG 音频文件头校验失败。")
+    elif ext == "flac":
+        if not header.startswith(b"fLaC"):
+            raise InvalidMagicError("FLAC 音频文件头校验失败。")
+    elif ext in ("m4a", "mp4"):
+        if not (len(header) >= 8 and header[4:8] == b"ftyp"):
+            raise InvalidMagicError(f".{ext} 音视频文件头校验失败。")
+    elif ext == "webm":
+        if not header.startswith(b"\x1a\x45\xdf\xa3"):
+            raise InvalidMagicError("WebM 媒体文件头校验失败。")
+    elif ext == "aac":
+        if not (
+            (len(header) >= 2 and header[0] == 0xFF and (header[1] & 0xF0) == 0xF0)
+            or (len(header) >= 8 and header[4:8] == b"ftyp")
+            or header.startswith(b"ID3")
+        ):
+            raise InvalidMagicError("AAC 音频文件头校验失败。")
+    elif ext in ("txt", "md", "csv", "mm"):
+        if b"\x00" in header[:2048]:
+            raise InvalidMagicError(f".{ext} 包含二进制空字节，不是有效文本文件。")
+        if ext == "mm" and not stripped_l.startswith((b"<map", b"<?xml")):
+            raise InvalidMagicError(".mm 思维导图文件头校验失败。")
 
 
 @dataclass(frozen=True)
@@ -33,6 +151,18 @@ class StorageBackend(ABC):
     @abstractmethod
     def put_file(self, data: bytes, original_name: str, namespace: str = "uploads") -> StoredObject:
         """Store raw bytes and return storage metadata."""
+
+    @abstractmethod
+    async def put_stream(
+        self,
+        chunks: AsyncIterator[bytes],
+        original_name: str,
+        *,
+        namespace: str = "uploads",
+        max_bytes: int,
+        ext: str,
+    ) -> StoredObject:
+        """Stream chunks directly to disk with bounded memory, SHA256, max_bytes, and magic-byte verification."""
 
     @abstractmethod
     def open_file(self, storage_key: str) -> BinaryIO:
@@ -62,7 +192,7 @@ class LocalDiskStorage(StorageBackend):
             raise ValueError("Storage path traversal blocked")
         return target
 
-    def put_file(self, data: bytes, original_name: str, namespace: str = "uploads") -> StoredObject:
+    def _allocate_key(self, original_name: str, namespace: str) -> tuple[str, Path, Path]:
         ext = Path(original_name).suffix.lower().lstrip(".")
         if not SAFE_EXT_RE.match(ext):
             ext = "bin"
@@ -72,11 +202,59 @@ class LocalDiskStorage(StorageBackend):
         dest = self._safe_path(storage_key)
         dest.parent.mkdir(parents=True, exist_ok=True)
         tmp = dest.with_suffix(dest.suffix + ".tmp")
+        return storage_key, dest, tmp
+
+    def put_file(self, data: bytes, original_name: str, namespace: str = "uploads") -> StoredObject:
+        storage_key, dest, tmp = self._allocate_key(original_name, namespace)
         digest = hashlib.sha256(data).hexdigest()
-        with tmp.open("wb") as fp:
-            fp.write(data)
-        os.replace(tmp, dest)
+        try:
+            with tmp.open("wb") as fp:
+                fp.write(data)
+            os.replace(tmp, dest)
+        except Exception:
+            tmp.unlink(missing_ok=True)
+            raise
         return StoredObject(storage_key=storage_key, size_bytes=len(data), sha256=digest)
+
+    async def put_stream(
+        self,
+        chunks: AsyncIterator[bytes],
+        original_name: str,
+        *,
+        namespace: str = "uploads",
+        max_bytes: int,
+        ext: str,
+    ) -> StoredObject:
+        storage_key, dest, tmp = self._allocate_key(original_name, namespace)
+        hasher = hashlib.sha256()
+        total = 0
+        header_buf = bytearray()
+        magic_checked = False
+        try:
+            with tmp.open("wb") as fp:
+                async for chunk in chunks:
+                    if not chunk:
+                        continue
+                    total += len(chunk)
+                    if total > max_bytes:
+                        raise UploadTooLargeError(f"单个文件不能超过 {max_bytes // (1024 * 1024)} MB。")
+                    if len(header_buf) < 4096:
+                        need = 4096 - len(header_buf)
+                        header_buf.extend(chunk[:need])
+                        if len(header_buf) >= 32 and not magic_checked:
+                            verify_magic_bytes(ext, bytes(header_buf))
+                            magic_checked = True
+                    hasher.update(chunk)
+                    fp.write(chunk)
+            if total == 0:
+                raise ValueError("不能上传空文件。")
+            if not magic_checked:
+                verify_magic_bytes(ext, bytes(header_buf))
+            os.replace(tmp, dest)
+            return StoredObject(storage_key=storage_key, size_bytes=total, sha256=hasher.hexdigest())
+        except Exception:
+            tmp.unlink(missing_ok=True)
+            raise
 
     def open_file(self, storage_key: str) -> BinaryIO:
         path = self._safe_path(storage_key)
@@ -119,6 +297,17 @@ class AliyunOssStorage(StorageBackend):
         )
 
     def put_file(self, data: bytes, original_name: str, namespace: str = "uploads") -> StoredObject:
+        self._not_configured()
+
+    async def put_stream(
+        self,
+        chunks: AsyncIterator[bytes],
+        original_name: str,
+        *,
+        namespace: str = "uploads",
+        max_bytes: int,
+        ext: str,
+    ) -> StoredObject:
         self._not_configured()
 
     def open_file(self, storage_key: str) -> BinaryIO:
