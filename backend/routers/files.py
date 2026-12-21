@@ -1,12 +1,14 @@
 """Streaming file upload & role-authenticated XSS-safe download endpoints (50MB max)."""
 from __future__ import annotations
 
+import asyncio
 import uuid
 from typing import AsyncIterator, Dict
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
+from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from backend.config import Settings
@@ -123,9 +125,17 @@ async def upload_file(
         size_bytes=stored.size_bytes,
         sha256=stored.sha256,
     )
-    db.add(rec)
-    db.commit()
-    db.refresh(rec)
+    try:
+        db.add(rec)
+        db.commit()
+        db.refresh(rec)
+    except Exception:
+        db.rollback()
+        try:
+            await asyncio.to_thread(storage.delete_file, stored.storage_key)
+        except Exception:
+            pass
+        raise
 
     prefix = _detect_api_prefix(request)
     return {"ok": True, "file": serialize_file(rec, prefix)}
@@ -189,7 +199,24 @@ def delete_draft_file(
             status_code=409,
             detail={"ok": False, "error": "LOCKED_FILE", "message": "已随正式呈卷封存的附件不可删除。"},
         )
-    storage.delete_file(rec.storage_key)
-    db.delete(rec)
+    storage_key = rec.storage_key
+    # Conditional SQL DELETE prevents deleting a file that a concurrent submission just bound
+    res = db.execute(
+        delete(SubmissionFile).where(
+            SubmissionFile.id == file_id,
+            SubmissionFile.user_id == user.id,
+            SubmissionFile.submission_id.is_(None),
+        )
+    )
+    if res.rowcount == 0:
+        db.rollback()
+        refreshed = db.get(SubmissionFile, file_id)
+        if refreshed and refreshed.user_id == user.id and refreshed.submission_id is not None:
+            raise HTTPException(
+                status_code=409,
+                detail={"ok": False, "error": "LOCKED_FILE", "message": "已随正式呈卷封存的附件不可删除。"},
+            )
+        raise HTTPException(status_code=404, detail={"ok": False, "error": "NOT_FOUND", "message": "附件不存在。"})
     db.commit()
+    storage.delete_file(storage_key)
     return {"ok": True}

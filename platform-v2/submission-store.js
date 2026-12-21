@@ -18,6 +18,29 @@
   const syncTimers = new Map();
   // Per-chapter field-level merge queue: Map<chapterNum, { gate_data?, meditation_data?, snapshot? }>
   const pendingPayloads = new Map();
+  // Per-chapter serialized write chain & monotonic sequence number (prevents out-of-order overwrites)
+  const chapterWriteChains = new Map();
+  const chapterWriteSeq = new Map();
+
+  function submissionIdemStorageKey(ch) {
+    const acc = global.__DAOAN_AUTH__?.studentSession?.account || 'guest';
+    return 'daoan_submit_idem_v1:' + encodeURIComponent(acc) + ':' + Number(ch);
+  }
+
+  function getOrCreateSubmissionIdemKey(ch) {
+    const k = submissionIdemStorageKey(ch);
+    try {
+      const existing = localStorage.getItem(k);
+      if (existing) return existing;
+    } catch (_) {}
+    const fresh = 'idem-ch' + Number(ch) + '-' + (global.DaoanApi?.uuid ? global.DaoanApi.uuid() : (Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10)));
+    try { localStorage.setItem(k, fresh); } catch (_) {}
+    return fresh;
+  }
+
+  function clearSubmissionIdemKey(ch) {
+    try { localStorage.removeItem(submissionIdemStorageKey(ch)); } catch (_) {}
+  }
 
   function useBackend() {
     if (!global.DaoanApi) return false;
@@ -212,6 +235,7 @@
             size: f.size,
             ext,
             mime: f.mimeType || f.type || prev.mime || '',
+            mimeType: f.mimeType || f.type || prev.mimeType || prev.mime || '',
             isImage: isImageMimeOrExt(f.mimeType || f.type, ext),
             dataUrl: prev.dataUrl || '',
             downloadUrl: f.downloadUrl,
@@ -355,6 +379,24 @@
     return res;
   }
 
+  function enqueueSerializedChapterPush(ch, snapshotToSend, seqVersion) {
+    const prevChain = chapterWriteChains.get(ch) || Promise.resolve();
+    const nextChain = prevChain.catch(() => {}).then(async () => {
+      await pushChapterPayload(ch, snapshotToSend);
+      // Only clear pending payload if this acknowledged seq matches the latest queued version
+      if (chapterWriteSeq.get(ch) === seqVersion) {
+        pendingPayloads.delete(ch);
+        savePersistedPendingQueue();
+      }
+      if (global.state && pendingPayloads.size === 0) {
+        global.state.draftUnsynced = false;
+        global.updateChrome?.();
+      }
+    });
+    chapterWriteChains.set(ch, nextChain);
+    return nextChain;
+  }
+
   function scheduleServerProgressSave(chapterId, partialPayload) {
     if (!isStudentAuthed() || ![1, 2, 3, 4, 5, 6].includes(Number(chapterId))) return;
     const ch = Number(chapterId);
@@ -363,32 +405,24 @@
     if (partialPayload.gate_data !== undefined) merged.gate_data = partialPayload.gate_data;
     if (partialPayload.meditation_data !== undefined) merged.meditation_data = partialPayload.meditation_data;
     if (partialPayload.snapshot !== undefined) merged.snapshot = partialPayload.snapshot;
+    const seq = (chapterWriteSeq.get(ch) || 0) + 1;
+    chapterWriteSeq.set(ch, seq);
     pendingPayloads.set(ch, merged);
     savePersistedPendingQueue();
 
     const prev = syncTimers.get(ch);
     if (prev) clearTimeout(prev);
-    syncTimers.set(ch, setTimeout(async () => {
+    syncTimers.set(ch, setTimeout(() => {
       syncTimers.delete(ch);
       const toSend = pendingPayloads.get(ch);
+      const curSeq = chapterWriteSeq.get(ch);
       if (!toSend) return;
-      try {
-        await pushChapterPayload(ch, toSend);
-        // Only remove if no newer write replaced it mid-flight
-        if (pendingPayloads.get(ch) === toSend) {
-          pendingPayloads.delete(ch);
-          savePersistedPendingQueue();
-        }
-        if (global.state && pendingPayloads.size === 0) {
-          global.state.draftUnsynced = false;
-          global.updateChrome?.();
-        }
-      } catch (_) {
+      enqueueSerializedChapterPush(ch, structuredClone(toSend), curSeq).catch(() => {
         if (global.state) {
           global.state.draftUnsynced = true;
           global.updateChrome?.();
         }
-      }
+      });
     }, 350));
   }
 
@@ -402,11 +436,10 @@
       syncTimers.delete(ch);
     }
     for (const [ch, payload] of [...pendingPayloads.entries()]) {
+      const seq = (chapterWriteSeq.get(ch) || 0) + 1;
+      chapterWriteSeq.set(ch, seq);
       try {
-        await pushChapterPayload(ch, payload);
-        if (pendingPayloads.get(ch) === payload) {
-          pendingPayloads.delete(ch);
-        }
+        await enqueueSerializedChapterPush(ch, structuredClone(payload), seq);
         flushed += 1;
       } catch (err) {
         failures.push({ chapterId: ch, error: err?.message || '同步失败' });
@@ -538,20 +571,23 @@
     }
 
     const cleanSnap = stripNonJson(options.processSnapshot || {});
+    const idempotencyKey = options.idempotencyKey || getOrCreateSubmissionIdemKey(ch);
     const res = await global.DaoanApi.post('/submissions', {
       chapter_id: ch,
       chapter_title: options.chapterTitle || titles[ch] || `卷${ch}`,
       submission_kind: options.submissionKind || 'chapter-work',
+      idempotency_key: idempotencyKey,
       process_snapshot: cleanSnap,
       file_ids: fileIds
     }, { portal: 'student' });
 
+    clearSubmissionIdemKey(ch);
     const sub = res.submission;
-    // Also immediately sync final chapter progress snapshot
+    // Also immediately sync final chapter progress snapshot via serialized chain
     try {
-      await pushChapterPayload(ch, { snapshot: cleanSnap });
-      pendingPayloads.delete(ch);
-      savePersistedPendingQueue();
+      const seq = (chapterWriteSeq.get(ch) || 0) + 1;
+      chapterWriteSeq.set(ch, seq);
+      await enqueueSerializedChapterPush(ch, { snapshot: cleanSnap }, seq);
     } catch (_) {}
 
     serverSubmissions = [sub, ...serverSubmissions.filter(x => x.id !== sub.id)];
@@ -581,14 +617,17 @@
           uploadedFiles.push(meta);
         }
       }
+      const idempotencyKey = record.idempotencyKey || getOrCreateSubmissionIdemKey(record.chapterId);
       const res = await global.DaoanApi.post('/submissions', {
         chapter_id: record.chapterId,
         chapter_title: record.chapterTitle || '',
         submission_kind: record.submissionKind || 'chapter-work',
+        idempotency_key: idempotencyKey,
         process_snapshot: stripNonJson(record.process || {}),
         file_ids: fileIds
       }, { portal: 'student' });
 
+      clearSubmissionIdemKey(record.chapterId);
       const sub = res.submission;
       record.id = sub.id;
       record.version = sub.version;

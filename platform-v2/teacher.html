@@ -1563,7 +1563,7 @@ table .btn-primary {
 
 <script src="api-client.js?v=20261221-p0fix"></script>
 <script src="data.js?v=1181d2110bf2"></script>
-<script src="submission-store.js?v=20261221-p0fix"></script>
+<script src="submission-store.js?v=20261221-r2fix"></script>
 <script src="assessment-data.js?v=20261221-rubric-v3"></script>
 <script src="assessment-core.js?v=bb2870ef7d7b"></script>
 <script src="assessment-store.js?v=20261221-fs1"></script>
@@ -1892,8 +1892,14 @@ function renderAiSettings() {
   }[cfg.keySource] || cfg.keySource;
   const tst = state.aiTestResult;
 
+  const keyStatusAlert = cfg.keyStatus === 'decrypt_failed_reenter_required'
+    ? '<div class="status-banner error" role="alert"><strong>密钥解密失败（decrypt_failed_reenter_required）：</strong>服务端加密密钥可能已轮换，库中旧密文无法解密。系统已阻止静默回退环境变量密钥，请重新录入 API Key 并保存。</div>'
+    : cfg.keyStatus === 'env_key_url_mismatch'
+      ? '<div class="status-banner error" role="alert"><strong>网关地址与环境兜底密钥不匹配：</strong>服务端环境变量密钥仅绑定默认地址，切换新地址后必须在此处配置对应的新 API Key。</div>'
+      : '';
+
   return head('仅校内任课教师可见可改（行业导师与学生严格 403）。API Key 在服务端加密落盘，前端仅展示脱敏打码，保存后即时热刷新。') +
-    card('DeepSeek 服务端代理与模型参数', `
+    card('DeepSeek 服务端代理与模型参数', `${keyStatusAlert}
       <form id="aiSettingsForm" onsubmit="handleSaveAiSettings(event)">
         <div class="toggle-row">
           <div>

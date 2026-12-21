@@ -67,6 +67,12 @@ def _env_lookup(key: str, default: str = "") -> str:
     return default
 
 
+def load_env_deepseek_base_url() -> str:
+    """Bound base URL for the env fallback DeepSeek API key (defaults to official DeepSeek endpoint)."""
+    raw = _env_lookup("DEEPSEEK_ENV_BASE_URL", "https://api.deepseek.com")
+    return (raw or "https://api.deepseek.com").strip().rstrip("/")
+
+
 def load_env_deepseek_key() -> str:
     """Fallback DeepSeek API key from .env.local, /etc/daoan-ai.env, /etc/daoan-api.env, or process env."""
     for candidate in (
@@ -119,6 +125,9 @@ class Settings:
     ai_allowed_hosts: List[str] = field(default_factory=lambda: ["api.deepseek.com"])
     login_rate_limit_max: int = 20
     login_rate_limit_window_seconds: int = 300
+    cookie_path: str = "/"
+    deepseek_env_base_url: str = "https://api.deepseek.com"
+    skip_startup_migrations: bool = False
 
     @property
     def is_production(self) -> bool:
@@ -207,6 +216,15 @@ def get_settings() -> Settings:
     rate_max = int(_env_lookup("LOGIN_RATE_LIMIT_MAX", "20") or "20")
     rate_window = int(_env_lookup("LOGIN_RATE_LIMIT_WINDOW_SECONDS", "300") or "300")
 
+    raw_cookie_path = _env_lookup("COOKIE_PATH", "/").strip() or "/"
+    if not raw_cookie_path.startswith("/"):
+        raw_cookie_path = "/" + raw_cookie_path
+    if len(raw_cookie_path) > 1:
+        raw_cookie_path = raw_cookie_path.rstrip("/")
+
+    skip_startup_migrations = _env_lookup("SKIP_STARTUP_MIGRATIONS", "false").lower() in ("1", "true", "yes")
+    env_base_url = load_env_deepseek_base_url()
+
     settings = Settings(
         database_url=db_url,
         app_jwt_secret=jwt_secret,
@@ -232,6 +250,9 @@ def get_settings() -> Settings:
         ai_allowed_hosts=allowed_hosts,
         login_rate_limit_max=max(1, rate_max),
         login_rate_limit_window_seconds=max(10, rate_window),
+        cookie_path=raw_cookie_path,
+        deepseek_env_base_url=env_base_url,
+        skip_startup_migrations=skip_startup_migrations,
     )
     validate_settings(settings)
     return settings

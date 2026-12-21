@@ -76,6 +76,7 @@ class Submission(Base):
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     chapter_title: Mapped[str] = mapped_column(String(120), default="", nullable=False)
     submission_kind: Mapped[str] = mapped_column(String(40), default="chapter-work", nullable=False)
+    idempotency_key: Mapped[Optional[str]] = mapped_column(String(80), nullable=True, index=True)
     process_snapshot: Mapped[Dict[str, Any]] = mapped_column(JSON_COL, default=dict, nullable=False)
     submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     viewed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -123,6 +124,7 @@ class ReadingRecord(Base):
     started_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     last_heartbeat_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     last_heartbeat_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    recent_heartbeat_ids: Mapped[List[str]] = mapped_column(JSON_COL, default=list, nullable=False)
     confirmed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
 

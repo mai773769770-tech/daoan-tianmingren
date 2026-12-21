@@ -47,11 +47,33 @@ def verify_password(password: str, stored_hash: str) -> bool:
 
 
 def default_student_password(account: str) -> str:
-    """Deterministic initial password rule for imported students: last 6 chars of account, left-padded with '0' if < 6."""
+    """Deterministic initial password rule for dev/demo students: last 6 chars of account, left-padded with '0' if < 6."""
     cleaned = str(account or "").strip()
     if len(cleaned) >= 6:
         return cleaned[-6:]
     return cleaned.rjust(6, "0")
+
+
+_RAND_UPPER = "ABCDEFGHJKLMNPQRSTUVWXYZ"
+_RAND_LOWER = "abcdefghjkmnpqrstuvwxyz"
+_RAND_DIGIT = "23456789"
+_RAND_ALL = _RAND_UPPER + _RAND_LOWER + _RAND_DIGIT
+
+
+def generate_random_student_password(length: int = 10) -> str:
+    """Generate a cryptographically secure random one-time password for production student creation/reset."""
+    n = max(10, int(length))
+    chars = [
+        secrets.choice(_RAND_UPPER),
+        secrets.choice(_RAND_LOWER),
+        secrets.choice(_RAND_DIGIT),
+        *[secrets.choice(_RAND_ALL) for _ in range(n - 3)],
+    ]
+    # Fisher-Yates shuffle using CSPRNG
+    for i in range(len(chars) - 1, 0, -1):
+        j = secrets.randbelow(i + 1)
+        chars[i], chars[j] = chars[j], chars[i]
+    return "".join(chars)
 
 
 def _b64url_encode(raw: bytes) -> str:
@@ -108,13 +130,20 @@ def encrypt_secret(plaintext: str, secret_key: str) -> str:
     return _fernet_for(secret_key).encrypt(plaintext.encode("utf-8")).decode("ascii")
 
 
-def decrypt_secret(ciphertext: str, secret_key: str) -> str:
-    if not ciphertext:
-        return ""
+def decrypt_secret_strict(ciphertext: str, secret_key: str) -> tuple[str, bool]:
+    """Decrypt Fernet ciphertext; returns (plaintext, decrypt_failed)."""
+    raw = str(ciphertext or "").strip()
+    if not raw:
+        return "", False
     try:
-        return _fernet_for(secret_key).decrypt(ciphertext.encode("ascii")).decode("utf-8")
+        return _fernet_for(secret_key).decrypt(raw.encode("ascii")).decode("utf-8"), False
     except (InvalidToken, ValueError):
-        return ""
+        return "", True
+
+
+def decrypt_secret(ciphertext: str, secret_key: str) -> str:
+    plaintext, failed = decrypt_secret_strict(ciphertext, secret_key)
+    return "" if failed else plaintext
 
 
 def mask_api_key(key: str) -> str:

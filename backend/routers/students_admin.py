@@ -13,12 +13,13 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from backend.deps import get_db, require_roles, serialize_user
+from backend.config import Settings
+from backend.deps import get_app_settings, get_db, require_roles, serialize_user
 from backend.models import Assessment, ChapterProgress, Submission, User, utcnow
-from backend.security import default_student_password, hash_password
+from backend.security import default_student_password, generate_random_student_password, hash_password
 
 router = APIRouter(tags=["students"])
 
@@ -81,7 +82,20 @@ class SetActiveRequest(BaseModel):
     is_active: bool
 
 
-def _student_summary_list(db: Session) -> List[Dict[str, Any]]:
+def _initial_student_password(account: str, settings: Settings) -> str:
+    """In production, generate a 10-char cryptographically random one-time password; in dev/demo keep last-6-digits convenience."""
+    if settings.is_production:
+        return generate_random_student_password(10)
+    return default_student_password(account)
+
+
+def _password_rule_text(settings: Settings) -> str:
+    if settings.is_production:
+        return "生产模式默认生成随机 10 位一次性初始口令（仅本次回执展示给教师分发），学生首次登录将强制要求修改密码。"
+    return "默认初始密码为学号后6位（不足6位在左侧补0），学生首次登录将强制要求修改密码。"
+
+
+def _student_summary_list(db: Session, settings: Optional[Settings] = None) -> List[Dict[str, Any]]:
     students = list(
         db.scalars(select(User).where(User.role == "student").order_by(User.account.asc())).all()
     )
@@ -120,7 +134,11 @@ def _student_summary_list(db: Session) -> List[Dict[str, Any]]:
                 "submissionCount": sub_count_by_uid.get(stu.id, 0),
                 "submittedSeatsCount": seats_by_uid.get(stu.id, 0),
                 "activeChapterCount": len(prog_by_uid.get(stu.id, {})),
-                "defaultPasswordHint": "学号后6位（不足6位左侧补0）",
+                "defaultPasswordHint": (
+                    "生产模式随机 10 位一次性口令（由教师分发）"
+                    if (settings and settings.is_production)
+                    else "学号后6位（不足6位左侧补0）"
+                ),
             }
         )
     return result
@@ -130,20 +148,22 @@ def _student_summary_list(db: Session) -> List[Dict[str, Any]]:
 def list_all_students(
     _staff: User = Depends(require_roles("teacher", "industry")),
     db: Session = Depends(get_db),
+    settings: Settings = Depends(get_app_settings),
 ):
     """Both teacher and industry mentor can view ALL students (no class isolation)."""
-    return {"ok": True, "students": _student_summary_list(db)}
+    return {"ok": True, "students": _student_summary_list(db, settings)}
 
 
 @router.get("/admin/students")
 def admin_list_students(
     _teacher: User = Depends(require_roles("teacher")),
     db: Session = Depends(get_db),
+    settings: Settings = Depends(get_app_settings),
 ):
     return {
         "ok": True,
-        "passwordRule": "默认初始密码为学号后6位（不足6位在左侧补0），学生首次登录将强制要求修改密码。",
-        "students": _student_summary_list(db),
+        "passwordRule": _password_rule_text(settings),
+        "students": _student_summary_list(db, settings),
     }
 
 
@@ -152,6 +172,7 @@ def admin_create_student(
     body: CreateStudentRequest,
     _teacher: User = Depends(require_roles("teacher")),
     db: Session = Depends(get_db),
+    settings: Settings = Depends(get_app_settings),
 ):
     account = body.account.strip()
     if account.lower().startswith("stu_"):
@@ -174,7 +195,7 @@ def admin_create_student(
             detail={"ok": False, "error": "DUPLICATE_ACCOUNT", "message": f"学号 {account} 已存在。"},
         )
 
-    initial_pwd = body.password.strip() if body.password else default_student_password(account)
+    initial_pwd = body.password.strip() if body.password else _initial_student_password(account, settings)
     user = User(
         account=account,
         name=name,
@@ -191,7 +212,8 @@ def admin_create_student(
         "ok": True,
         "student": serialize_user(user),
         "initialPassword": initial_pwd,
-        "message": f"已添加学生 {name}（{account}），初始密码：{initial_pwd}",
+        "oneTimePassword": initial_pwd,
+        "message": f"已添加学生 {name}（{account}），一次性初始口令：{initial_pwd}",
     }
 
 
@@ -224,6 +246,7 @@ def admin_import_students(
     body: BulkImportRequest,
     _teacher: User = Depends(require_roles("teacher")),
     db: Session = Depends(get_db),
+    settings: Settings = Depends(get_app_settings),
 ):
     candidates: List[Dict[str, str]] = []
     if body.rows:
@@ -282,7 +305,7 @@ def admin_import_students(
             skipped.append({"account": account, "name": name, "reason": "账号已存在"})
             continue
 
-        initial_pwd = default_student_password(account)
+        initial_pwd = _initial_student_password(account, settings)
         user = User(
             account=account,
             name=name,
@@ -304,7 +327,7 @@ def admin_import_students(
         "created": created,
         "skipped": skipped,
         "errors": errors,
-        "passwordRule": "默认初始密码为学号后6位（不足6位左侧补0），首次登录须修改密码。",
+        "passwordRule": _password_rule_text(settings),
     }
 
 
@@ -314,6 +337,7 @@ def admin_reset_student_password(
     body: Optional[ResetPasswordRequest] = None,
     _teacher: User = Depends(require_roles("teacher")),
     db: Session = Depends(get_db),
+    settings: Settings = Depends(get_app_settings),
 ):
     clean_acc = account.strip()
     if clean_acc.lower().startswith("stu_"):
@@ -324,20 +348,28 @@ def admin_reset_student_password(
             status_code=404,
             detail={"ok": False, "error": "NOT_FOUND", "message": f"未找到学生账号 {clean_acc}。"},
         )
-    new_pwd = body.new_password.strip() if (body and body.new_password) else default_student_password(clean_acc)
-    student.password_hash = hash_password(new_pwd)
-    student.must_change_password = True
-    # Atomically revoke all prior sessions for this student
-    student.token_version = int(student.token_version or 1) + 1
-    student.updated_at = utcnow()
+    new_pwd = body.new_password.strip() if (body and body.new_password) else _initial_student_password(clean_acc, settings)
+    # SQL atomic token_version increment prevents lost updates under concurrency
+    db.execute(
+        update(User)
+        .where(User.id == student.id)
+        .values(
+            password_hash=hash_password(new_pwd),
+            must_change_password=True,
+            token_version=User.token_version + 1,
+            updated_at=utcnow(),
+        )
+    )
     db.commit()
+    db.refresh(student)
     return {
         "ok": True,
         "account": student.account,
         "name": student.name,
         "resetPassword": new_pwd,
+        "oneTimePassword": new_pwd,
         "mustChangePassword": True,
-        "message": f"已将 {student.name}（{student.account}）密码重置为 {new_pwd}，旧登录会话已全部失效，下次登录须改密。",
+        "message": f"已将 {student.name}（{student.account}）密码重置为一次性口令 {new_pwd}，旧登录会话已全部失效，下次登录须改密。",
     }
 
 
@@ -357,9 +389,13 @@ def admin_set_student_active(
             status_code=404,
             detail={"ok": False, "error": "NOT_FOUND", "message": f"未找到学生账号 {clean_acc}。"},
         )
-    student.is_active = bool(body.is_active)
-    if not student.is_active:
-        student.token_version = int(student.token_version or 1) + 1
-    student.updated_at = utcnow()
+    values: Dict[str, Any] = {
+        "is_active": bool(body.is_active),
+        "updated_at": utcnow(),
+    }
+    if not body.is_active:
+        values["token_version"] = User.token_version + 1
+    db.execute(update(User).where(User.id == student.id).values(**values))
     db.commit()
+    db.refresh(student)
     return {"ok": True, "student": serialize_user(student)}

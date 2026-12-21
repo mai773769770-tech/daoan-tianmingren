@@ -53,6 +53,7 @@ def _ensure_additive_columns(engine: Engine) -> None:
     is_pg = engine.dialect.name == "postgresql"
     ts_type = "TIMESTAMPTZ" if is_pg else "TIMESTAMP"
     bool_false = "BOOLEAN NOT NULL DEFAULT FALSE" if is_pg else "BOOLEAN NOT NULL DEFAULT 0"
+    json_list = "JSONB NOT NULL DEFAULT '[]'::jsonb" if is_pg else "TEXT NOT NULL DEFAULT '[]'"
 
     additions: Dict[str, List[Tuple[str, str]]] = {
         "users": [
@@ -65,9 +66,13 @@ def _ensure_additive_columns(engine: Engine) -> None:
             ("meditation_started_at", ts_type),
             ("meditation_sealed_at", ts_type),
         ],
+        "submissions": [
+            ("idempotency_key", "VARCHAR(80)"),
+        ],
         "reading_records": [
             ("last_heartbeat_at", ts_type),
             ("last_heartbeat_id", "VARCHAR(64)"),
+            ("recent_heartbeat_ids", json_list),
         ],
     }
 
@@ -81,12 +86,25 @@ def _ensure_additive_columns(engine: Engine) -> None:
             for col_name, col_ddl in cols:
                 if col_name not in present:
                     conn.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {col_name} {col_ddl}"))
+        if "submissions" in existing_tables:
+            conn.execute(
+                text(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS uq_submissions_user_ch_idem "
+                    "ON submissions (user_id, chapter_id, idempotency_key) "
+                    "WHERE idempotency_key IS NOT NULL"
+                )
+            )
+
+
+def run_migrations(engine: Engine) -> None:
+    """Standalone idempotent schema creation and additive migration entrypoint (safe to run once before multi-worker startup)."""
+    Base.metadata.create_all(bind=engine)
+    _ensure_additive_columns(engine)
 
 
 def init_db(engine: Engine) -> None:
     """Idempotently create all database tables and apply additive column migrations."""
-    Base.metadata.create_all(bind=engine)
-    _ensure_additive_columns(engine)
+    run_migrations(engine)
 
 
 def session_dependency(session_factory):
@@ -98,3 +116,17 @@ def session_dependency(session_factory):
             db.close()
 
     return _get_db
+
+
+if __name__ == "__main__":
+    import argparse
+    from backend.config import get_settings
+
+    parser = argparse.ArgumentParser(description="Run standalone Daoan DB schema migrations")
+    parser.add_argument("--migrate", action="store_true", help="Apply schema creation and additive migrations")
+    parser.parse_args()
+    _settings = get_settings()
+    _engine = create_db_engine(_settings)
+    run_migrations(_engine)
+    _engine.dispose()
+    print(f"[db-migrate] Migrations applied ({_settings.database_url.split('://')[0]}, env={_settings.app_env}).")

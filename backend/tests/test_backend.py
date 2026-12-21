@@ -642,9 +642,10 @@ def test_p0_8_reading_anticheat_and_db_bound_ai_evaluate(app_ctx):
     assert r1_dup.json().get("deduplicated") is True
     assert r1_dup.json()["reading"]["accumulatedSeconds"] == r1.json()["reading"]["accumulatedSeconds"]
 
-    # 3. Backdate last_heartbeat_at by 45s in DB; sending delta_seconds=120 is still capped at 30s!
+    # 3. Backdate started_at & last_heartbeat_at by 45s in DB; sending delta_seconds=120 is still capped at 30s!
     with app.state.session_factory() as db:
         rec = db.query(ReadingRecord).first()
+        rec.started_at = utcnow() - timedelta(seconds=45)
         rec.last_heartbeat_at = utcnow() - timedelta(seconds=45)
         db.commit()
     before_sec = r1.json()["reading"]["accumulatedSeconds"]
@@ -655,8 +656,10 @@ def test_p0_8_reading_anticheat_and_db_bound_ai_evaluate(app_ctx):
     # Confirm before 300s rejected
     assert client.post("/api/reading/ch4/confirm", headers=hs, json={}).status_code == 400
 
-    # 4. Student submits Ch4 trying to forge readStandard={completed:true, accumulatedSeconds:999} -> server overwrites it!
+    # 4. Student passes Ch4 gate via authoritative server endpoint, then submits Ch4 trying to forge readStandard={completed:true, accumulatedSeconds:999} -> server overwrites it!
     ch4_answers = _correct_gate_answers(4)
+    g4 = client.post("/api/progress/chapters/4/gate-submit", headers=hs, json={"answers": ch4_answers})
+    assert g4.status_code == 200 and g4.json()["passed"] is True
     sub = client.post(
         "/api/submissions",
         headers=hs,
@@ -847,3 +850,411 @@ def test_submissions_four_seat_assessments_and_portraits(app_ctx):
 
     overview = client.get("/api/portraits/overview", headers=hi).json()
     assert overview["totalStudents"] >= 6 and overview["pendingSubmissions"] >= 1
+
+
+def test_r2_p0_2_ch4_reading_spam_defense_and_missing_record_is_null(app_ctx):
+    """Round 2 P0 #2: Rapid heartbeat spam gains 0s; multi-heartbeat dedup; missing reading seals None (pending), NOT 0."""
+    app, client, _settings = app_ctx
+    stu_spam = _login_student(client, "2023080412", "陆青川", default_student_password("2023080412"))
+    stu_noread = _login_student(client, "2023080419", "周牧野", default_student_password("2023080419"))
+    tea = _login_staff(client, "T202601")
+    hs1 = {"Authorization": f"Bearer {stu_spam['token']}"}
+    hs2 = {"Authorization": f"Bearer {stu_noread['token']}"}
+    ht = {"Authorization": f"Bearer {tea['token']}"}
+
+    # 1. Fire 15 rapid heartbeats within < 1s with distinct UUIDs and delta_seconds=30 -> NO +2s spam!
+    hb_ids = [str(uuid.uuid4()) for _ in range(15)]
+    for hid in hb_ids:
+        r = client.post(
+            "/api/reading/ch4/heartbeat",
+            headers=hs1,
+            json={"delta_seconds": 30, "client_total_seconds": 500, "heartbeat_id": hid},
+        )
+        assert r.status_code == 200
+    # Total accumulated across 15 rapid requests MUST be <= 1s (bounded by real wallclock since started_at)
+    cur = client.get("/api/reading/ch4", headers=hs1).json()["reading"]
+    assert cur["accumulatedSeconds"] <= 1
+    assert cur["recorded"] is True and cur["serverVerified"] is True
+
+    # 2. Multi-heartbeat dedup: replaying an OLDER heartbeat_id (hb_ids[0], not just the latest) is still deduplicated!
+    with app.state.session_factory() as db:
+        rec = db.query(ReadingRecord).first()
+        rec.started_at = utcnow() - timedelta(seconds=60)
+        rec.last_heartbeat_at = utcnow() - timedelta(seconds=25)
+        db.commit()
+    replay_old = client.post(
+        "/api/reading/ch4/heartbeat",
+        headers=hs1,
+        json={"delta_seconds": 25, "heartbeat_id": hb_ids[0]},
+    )
+    assert replay_old.status_code == 200
+    assert replay_old.json().get("deduplicated") is True
+    assert replay_old.json()["acceptedDelta"] == 0
+
+    # 3. Student with NO ReadingRecord row submits Ch4 -> readStandard MUST be None (NOT synthesized 0s!)
+    assert client.get("/api/reading/ch4", headers=hs2).json()["reading"]["recorded"] is False
+    assert client.get("/api/reading/ch4", headers=hs2).json()["reading"]["serverVerified"] is False
+
+    sub_noread = client.post(
+        "/api/submissions",
+        headers=hs2,
+        json={
+            "chapter_id": 4,
+            "process_snapshot": {
+                "site": {"location": "观音桥交叉口"},
+                "readStandard": {"completed": True, "accumulatedMs": 600000},
+            },
+        },
+    ).json()["submission"]
+    assert sub_noread["process"]["readStandard"] is None
+
+    # /ai/evaluate on missing reading record -> c4-07 MUST be None (pending), NOT 0!
+    schema = engine.load_rubric_schema()
+    ch4_items = [i for i in schema["chapters"][3]["items"] if i["block"] == "process"]
+    fake_reply = json.dumps({"items": {i["id"]: {"score": 0, "evidence": "模型评估"} for i in ch4_items}})
+    with patch("backend.ai_service.load_env_deepseek_key", return_value="sk-eval-test-0002"), \
+            patch("backend.routers.ai.call_deepseek_chat_async", new_callable=AsyncMock, return_value=(fake_reply, "deepseek-chat", None)):
+        ev = client.post(
+            "/api/ai/evaluate",
+            headers=ht,
+            json={"version": schema["version"], "chapterId": 4, "submissionId": sub_noread["id"]},
+        )
+        assert ev.status_code == 200
+        assert ev.json()["items"]["c4-07"]["score"] is None
+        assert "待评" in ev.json()["items"]["c4-07"]["evidence"]
+
+    # Historical unverified readStandard dict passed directly to engine.standard_reading_points -> None!
+    assert engine.standard_reading_points(4, {"readStandard": {"completed": False, "accumulatedMs": 0}}, server_reading=None) is None
+    assert engine.standard_reading_points(4, {"readStandard": {"completed": True, "accumulatedMs": 360000}}, server_reading=None) is None
+    assert engine.standard_reading_points(4, {}, server_reading={"completed": False, "accumulatedSeconds": 120, "serverVerified": True, "recorded": True}) == 0
+    assert engine.standard_reading_points(4, {}, server_reading={"completed": True, "accumulatedSeconds": 300, "serverVerified": True, "recorded": True}) == 2
+
+
+def test_r2_p0_5_meditation_and_gate_strict_state_machine(app_ctx):
+    """Round 2 P0 #5: PUT /progress strips meditation & gate authoritative fields; /meditation/complete requires active=True (409); submissions strip forged gate."""
+    _app, client, _settings = app_ctx
+    stu = _login_student(client, "2023080412", "陆青川", default_student_password("2023080412"))
+    tea = _login_staff(client, "T202601")
+    hs = {"Authorization": f"Bearer {stu['token']}"}
+    ht = {"Authorization": f"Bearer {tea['token']}"}
+
+    # 1. Generic PUT /progress/1 trying to inject meditation & gate authoritative flags MUST be stripped/ignored!
+    put_resp = client.put(
+        "/api/progress/1",
+        headers=hs,
+        json={
+            "gate_data": {"passed": True, "lastScore": 5, "serverVerified": True},
+            "meditation_data": {"noAiActive": True, "meditationActive": True, "sitDone": True, "started": 12345, "sealed": 67890, "draftNote": "keep"},
+            "snapshot": {
+                "gatePassed": True,
+                "meditationActive": True,
+                "noAiActive": True,
+                "sitDone": True,
+                "gate": {"passed": True, "serverVerified": True, "lastScore": 5},
+                "meditation": {"active": True, "noAiActive": True, "sealed": 999, "note": "ok"},
+                "notes": {"what": "草稿笔记"},
+            },
+        },
+    )
+    assert put_resp.status_code == 200
+    prog = put_resp.json()["progress"]
+    assert prog["gatePassed"] is False
+    assert prog["meditationActive"] is False
+    assert prog["meditationData"]["noAiActive"] is False
+    assert prog["meditationData"]["started"] is None
+    assert prog["meditationData"]["sealed"] is None
+    assert prog["meditationData"].get("draftNote") == "keep"
+    assert "sitDone" not in prog["meditationData"]
+    assert "noAiActive" not in prog["snapshot"]
+    assert "sitDone" not in prog["snapshot"]
+    assert prog["snapshot"]["gate"]["passed"] is False
+    assert "serverVerified" not in prog["snapshot"]["gate"]
+    assert prog["snapshot"]["notes"]["what"] == "草稿笔记"
+
+    # 2. Calling /meditation/complete when meditation_active is False -> 409 MEDITATION_NOT_ACTIVE!
+    c_early = client.post("/api/progress/chapters/1/meditation/complete", headers=hs, json={"notes": {"what": "fake"}})
+    assert c_early.status_code == 409 and c_early.json()["error"] == "MEDITATION_NOT_ACTIVE"
+
+    # Start -> Complete -> Second Complete (409)!
+    assert client.post("/api/progress/chapters/1/meditation/start", headers=hs, json={}).json()["meditationActive"] is True
+    assert client.post("/api/progress/chapters/1/meditation/complete", headers=hs, json={"notes": {"what": "real"}}).json()["meditationActive"] is False
+    c_again = client.post("/api/progress/chapters/1/meditation/complete", headers=hs, json={"notes": {"what": "dup"}})
+    assert c_again.status_code == 409 and c_again.json()["error"] == "MEDITATION_NOT_ACTIVE"
+
+    # 3. Forged gate answers in POST /submissions without /gate-submit MUST be stripped (c4-06 stays None)!
+    ch4_answers = _correct_gate_answers(4)
+    forged_sub = client.post(
+        "/api/submissions",
+        headers=hs,
+        json={
+            "chapter_id": 4,
+            "process_snapshot": {
+                "qualification": {
+                    "version": "qualification-20261216-1",
+                    "attempts": [{"answers": ch4_answers, "score": 5}],
+                },
+                "site": {"location": "伪造测试"},
+            },
+        },
+    ).json()["submission"]
+    assert "qualification" not in forged_sub["process"]
+    assert forged_sub["process"]["qualPassed"] is False
+
+    schema = engine.load_rubric_schema()
+    ch4_items = [i for i in schema["chapters"][3]["items"] if i["block"] == "process"]
+    fake_reply = json.dumps({"items": {i["id"]: {"score": 0, "evidence": "模型评估"} for i in ch4_items}})
+    with patch("backend.ai_service.load_env_deepseek_key", return_value="sk-eval-test-0005"), \
+            patch("backend.routers.ai.call_deepseek_chat_async", new_callable=AsyncMock, return_value=(fake_reply, "deepseek-chat", None)):
+        ev = client.post(
+            "/api/ai/evaluate",
+            headers=ht,
+            json={"version": schema["version"], "chapterId": 4, "submissionId": forged_sub["id"]},
+        )
+        assert ev.status_code == 200
+        assert ev.json()["items"]["c4-06"]["score"] is None
+
+
+def test_r2_p0_6_deepseek_url_credential_binding_and_decrypt_failure(app_ctx):
+    """Round 2 P0 #6: Env key strictly bound to official URL; changing URL requires paired new key; decrypt failure never falls back to env."""
+    app, client, settings = app_ctx
+    tea = _login_staff(client, "T202601")
+    ht = {"Authorization": f"Bearer {tea['token']}"}
+
+    env_key = "-".join(["sk", "env", "official", "bound", "1234"])
+    with patch("backend.ai_service._resolve_host_ips", return_value=["104.18.27.206"]), \
+            patch("backend.ai_service.load_env_deepseek_key", return_value=env_key):
+        # 1. Default URL matches bound env URL -> env fallback active
+        s0 = client.get("/api/settings/ai", headers=ht).json()["settings"]
+        assert s0["keySource"] == "env"
+        assert s0["keyStatus"] == "env_fallback"
+
+        # 2. Trying to change base_url to another allowlisted host WITHOUT new api_key -> 400 KEY_REQUIRED_FOR_NEW_URL!
+        r_no_key = client.put(
+            "/api/settings/ai",
+            headers=ht,
+            json={"base_url": "https://gateway.example.edu"},
+        )
+        assert r_no_key.status_code == 400 and r_no_key.json()["error"] == "KEY_REQUIRED_FOR_NEW_URL"
+
+        # 3. Trying to change base_url WITH clear_api_key=True -> ALSO rejected!
+        r_clear = client.put(
+            "/api/settings/ai",
+            headers=ht,
+            json={"base_url": "https://gateway.example.edu", "clear_api_key": True},
+        )
+        assert r_clear.status_code == 400 and r_clear.json()["error"] == "KEY_REQUIRED_FOR_NEW_URL"
+
+        # 4. Paired update (new base_url + new api_key) succeeds; then clearing DB key MUST NOT send env key to gateway.example.edu!
+        r_pair = client.put(
+            "/api/settings/ai",
+            headers=ht,
+            json={"base_url": "https://gateway.example.edu", "api_key": "sk-gw-dedicated-8888"},
+        )
+        assert r_pair.status_code == 200
+        assert r_pair.json()["settings"]["keySource"] == "database"
+        assert r_pair.json()["settings"]["keyStatus"] == "database_ok"
+
+        r_cleared = client.put("/api/settings/ai", headers=ht, json={"clear_api_key": True})
+        assert r_cleared.status_code == 200
+        s_mismatch = r_cleared.json()["settings"]
+        assert s_mismatch["keySource"] == "none"
+        assert s_mismatch["keyStatus"] == "env_key_url_mismatch"
+        assert s_mismatch["configured"] is False
+        assert s_mismatch["maskedKey"] == ""
+
+        # Calling /ai/invoke or /settings/ai/test MUST refuse to use env_key for gateway.example.edu!
+        t_mismatch = client.post("/api/settings/ai/test", headers=ht, json={})
+        assert t_mismatch.status_code == 400 and t_mismatch.json()["keyStatus"] == "env_key_url_mismatch"
+
+        # 5. Simulate key rotation / corrupted ciphertext in DB -> decrypt_failed_reenter_required, NEVER silently fall back to env_key!
+        with app.state.session_factory() as db:
+            row = db.get(AiSetting, 1)
+            row.base_url = "https://api.deepseek.com"
+            row.encrypted_api_key = "gAAAAAB_invalid_rotated_ciphertext_token"
+            row.updated_at = utcnow()
+            db.commit()
+        app.state.ai_cache.invalidate()
+
+        s_dec = client.get("/api/settings/ai", headers=ht).json()["settings"]
+        assert s_dec["keyStatus"] == "decrypt_failed_reenter_required"
+        assert s_dec["keySource"] == "none"
+        assert s_dec["configured"] is False
+        assert s_dec["maskedKey"] == ""
+        assert client.get("/api/ai/status").json()["keyStatus"] == "decrypt_failed_reenter_required"
+        t_dec = client.post("/api/settings/ai/test", headers=ht, json={})
+        assert t_dec.status_code == 400 and t_dec.json()["keyStatus"] == "decrypt_failed_reenter_required"
+
+
+def test_r2_p0_7_and_p1_prod_random_pwd_atomic_tv_idempotency_cookie_path_and_ip(tmp_path: Path):
+    """Round 2 P0 #7 & P1: Production 10-char random student password, atomic token_version, submission idempotency, cookie_path, trusted proxy IP, orphan file cleanup."""
+    prod_settings = _make_settings(
+        tmp_path,
+        app_env="production",
+        demo_mode=False,
+        auto_seed=False,
+        cookie_path="/daoan",
+        login_rate_limit_max=2,
+        app_jwt_secret="p9x8c7v6b5n4m3k2j1h0g9f8d7s6a5q4w3e2",
+        ai_settings_encryption_key="z1y2x3w4v5u6t7s8r9q0p1o2n3m4l5k6j7i8",
+    )
+    prod_app = create_app(prod_settings)
+    with TestClient(prod_app) as client:
+        with prod_app.state.session_factory() as db:
+            adm_info = bootstrap_production_admin(db, prod_settings, account="TPROD01", name="生产教师")
+        adm_login = client.post("/api/auth/staff/login", json={"account": "TPROD01", "password": adm_info["one_time_password"]})
+        assert adm_login.status_code == 200
+        # Verify COOKIE_PATH=/daoan is emitted on Set-Cookie
+        set_cookies = adm_login.headers.get_list("set-cookie")
+        assert any("Path=/daoan" in sc for sc in set_cookies)
+
+        # Complete mandatory password change
+        chg = client.post(
+            "/api/auth/change-password",
+            headers={"Authorization": f"Bearer {adm_login.json()['token']}"},
+            json={"old_password": adm_info["one_time_password"], "new_password": "ProdTeacherStrong#2026"},
+        )
+        assert chg.status_code == 200
+        ht = {"Authorization": f"Bearer {chg.json()['token']}"}
+
+        # 1. Production create student without password -> random 10-char password (NOT last 6 digits!)
+        c_stu = client.post("/api/admin/students", headers=ht, json={"account": "2026123456", "name": "生产学生甲"})
+        assert c_stu.status_code == 200
+        init_pwd = c_stu.json()["initialPassword"]
+        assert len(init_pwd) == 10
+        assert init_pwd != default_student_password("2026123456")
+        assert any(ch.isupper() for ch in init_pwd) and any(ch.islower() for ch in init_pwd) and any(ch.isdigit() for ch in init_pwd)
+
+        # 2. Production bulk import -> random 10-char distinct passwords
+        imp = client.post(
+            "/api/admin/students/import",
+            headers=ht,
+            json={"csv_text": "2026123457,生产学生乙\n2026123458,生产学生丙"},
+        )
+        assert imp.status_code == 200 and imp.json()["createdCount"] == 2
+        p_b, p_c = imp.json()["created"][0]["initialPassword"], imp.json()["created"][1]["initialPassword"]
+        assert len(p_b) == 10 and len(p_c) == 10 and p_b != p_c
+        assert p_b != default_student_password("2026123457")
+
+        # 3. Production reset password -> random 10-char password & atomic token_version increment
+        with prod_app.state.session_factory() as db:
+            before_tv = db.query(User).filter(User.account == "2026123456").first().token_version
+        rst = client.post("/api/admin/students/2026123456/reset-password", headers=ht, json={})
+        assert rst.status_code == 200
+        reset_pwd = rst.json()["resetPassword"]
+        assert len(reset_pwd) == 10 and reset_pwd != init_pwd
+        with prod_app.state.session_factory() as db:
+            after_tv = db.query(User).filter(User.account == "2026123456").first().token_version
+        assert after_tv == before_tv + 1
+
+        # 4. Student logs in, changes password, uploads file, and tests idempotent submission + orphan cleanup
+        s_login = client.post("/api/auth/student/login", json={"account": "2026123456", "name": "生产学生甲", "password": reset_pwd})
+        assert s_login.status_code == 200
+        s_chg = client.post(
+            "/api/auth/change-password",
+            headers={"Authorization": f"Bearer {s_login.json()['token']}"},
+            json={"old_password": reset_pwd, "new_password": "StudentProdNew#2026"},
+        )
+        assert s_chg.status_code == 200
+        hs = {"Authorization": f"Bearer {s_chg.json()['token']}"}
+
+        up = client.post(
+            "/api/files/upload",
+            headers=hs,
+            data={"chapter_id": "3", "kind": "mindmap"},
+            files={"file": ("map.pdf", b"%PDF-1.4 idempotent test", "application/pdf")},
+        )
+        assert up.status_code == 200
+        fid = up.json()["file"]["id"]
+
+        # Submit twice with same idempotency_key -> returns SAME submission id & version=1!
+        idem = "idem-ch3-test-0001"
+        sub1 = client.post("/api/submissions", headers=hs, json={"chapter_id": 3, "idempotency_key": idem, "file_ids": [fid]})
+        assert sub1.status_code == 200
+        sub2 = client.post("/api/submissions", headers=hs, json={"chapter_id": 3, "idempotency_key": idem, "file_ids": [fid]})
+        assert sub2.status_code == 200
+        assert sub2.json()["submission"]["id"] == sub1.json()["submission"]["id"]
+        assert sub2.json()["submission"]["version"] == 1
+        assert sub2.json().get("idempotentReplay") is True
+
+        # Deleting bound file -> 409 LOCKED_FILE
+        assert client.delete(f"/api/files/{fid}", headers=hs).status_code == 409
+
+        # 5. Rate limiter ignores spoofed X-Real-IP when client host is non-loopback (TestClient uses 'testclient')
+        for spoof_ip in ("1.2.3.4", "5.6.7.8"):
+            r = client.post(
+                "/api/auth/staff/login",
+                headers={"X-Real-IP": spoof_ip, "X-Forwarded-For": spoof_ip},
+                json={"account": "TPROD01", "password": "wrong"},
+            )
+            assert r.status_code == 401
+        r_3rd = client.post(
+            "/api/auth/staff/login",
+            headers={"X-Real-IP": "9.9.9.9", "X-Forwarded-For": "9.9.9.9"},
+            json={"account": "TPROD01", "password": "wrong"},
+        )
+        assert r_3rd.status_code == 429
+
+        # 6. DB commit failure during upload cleans up already-written disk file (zero orphan files!)
+        before_files = set(prod_settings.upload_dir.rglob("*"))
+        with patch("sqlalchemy.orm.session.Session.commit", side_effect=RuntimeError("simulated db fail")):
+            with pytest.raises(RuntimeError):
+                client.post(
+                    "/api/files/upload",
+                    headers=hs,
+                    data={"chapter_id": "3", "kind": "mindmap"},
+                    files={"file": ("orphan.pdf", b"%PDF-1.4 should be cleaned", "application/pdf")},
+                )
+        after_files = {p for p in prod_settings.upload_dir.rglob("*") if p.is_file()}
+        before_only_files = {p for p in before_files if p.is_file()}
+        assert after_files == before_only_files
+
+
+def test_r2_p0_1_ch3_normalize_preserves_cloud_metadata():
+    """Round 2 P0 #1: Verify platform-v2/ch3-zhixing/play.js normalizeFileRecord preserves serverId/downloadUrl/sha256/mimeType."""
+    import re
+    import shutil
+    import subprocess
+
+    play_js = (ROOT_DIR / "platform-v2" / "ch3-zhixing" / "play.js").read_text(encoding="utf-8")
+    m = re.search(r"function normalizeFileRecord\([\s\S]*?\n  \}", play_js)
+    assert m is not None, "normalizeFileRecord not found in platform-v2/ch3-zhixing/play.js"
+    fn_body = m.group(0)
+    for field in ("serverId", "downloadUrl", "sha256", "mimeType", "size", "name", "isImage"):
+        assert f"{field}," in fn_body or f"{field}:" in fn_body, f"normalizeFileRecord missing field: {field}"
+
+    # Verify Ch5 excel.js also exposes explicit download action for cloud charts
+    excel_js = (ROOT_DIR / "platform-v2" / "ch5-jianwang" / "excel.js").read_text(encoding="utf-8")
+    assert 'data-act="excelDownload"' in excel_js and "下载原件" in excel_js
+
+    node_bin = shutil.which("node")
+    if node_bin:
+        node_check = r"""
+const fs = require('fs');
+const src = fs.readFileSync('platform-v2/ch3-zhixing/play.js', 'utf8');
+const m = src.match(/function normalizeFileRecord\([\s\S]*?\n  \}/);
+if (!m) throw new Error('normalizeFileRecord not found');
+const C = { imageExts: ['png','jpg','jpeg','webp'] };
+const parent = { DaoanApi: { apiUrl: p => '/api' + p } };
+const extOf = name => (String(name || '').toLowerCase().split('.').pop() || '');
+const formatTime = () => '2026-12-21 21:00';
+const fn = new Function('C', 'parent', 'extOf', 'formatTime', m[0] + '; return normalizeFileRecord;')(C, parent, extOf, formatTime);
+const rec = fn({
+  id: 'file_abc123',
+  serverId: 'file_abc123',
+  downloadUrl: '/api/files/file_abc123/download',
+  sha256: 'deadbeef',
+  mimeType: 'image/png',
+  name: 'mindmap.png',
+  size: 2048,
+  dataUrl: ''
+});
+if (rec.serverId !== 'file_abc123') throw new Error('lost serverId');
+if (rec.downloadUrl !== '/api/files/file_abc123/download') throw new Error('lost downloadUrl');
+if (rec.sha256 !== 'deadbeef') throw new Error('lost sha256');
+if (rec.mimeType !== 'image/png') throw new Error('lost mimeType');
+if (rec.isImage !== true) throw new Error('lost isImage');
+console.log('CH3_NORMALIZE_OK');
+"""
+        res = subprocess.run([node_bin, "-e", node_check], cwd=str(ROOT_DIR), capture_output=True, text=True, check=True)
+        assert "CH3_NORMALIZE_OK" in res.stdout
+

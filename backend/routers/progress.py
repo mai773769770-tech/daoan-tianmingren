@@ -1,12 +1,12 @@
 """Six-chapter progress persistence, server-authoritative gate/meditation state machine, and Ch4 anti-cheat reading records."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
-from typing import Any, Dict, Optional
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -19,7 +19,31 @@ router = APIRouter(tags=["progress"])
 CH4_STANDARD_CODE = "JTG-B05-2015"
 CH4_MIN_SECONDS = 300  # 5 minutes
 MAX_HEARTBEAT_STEP_SECONDS = 30  # hard upper bound per heartbeat
-HEARTBEAT_TOLERANCE_SECONDS = 2  # clock jitter tolerance
+MAX_RECENT_HEARTBEAT_IDS = 100  # bounded multi-heartbeat dedup window
+
+_AUTHORITATIVE_GATE_KEYS = {
+    "passed",
+    "gatePassed",
+    "serverVerified",
+    "lastScore",
+    "score",
+    "points",
+}
+_AUTHORITATIVE_MEDITATION_KEYS = {
+    "meditation",
+    "meditationActive",
+    "noAiActive",
+    "sitDone",
+    "started",
+    "sealed",
+    "active",
+}
+_AUTHORITATIVE_SNAPSHOT_TOP_KEYS = {
+    "gatePassed",
+    "meditationActive",
+    "noAiActive",
+    "sitDone",
+}
 
 
 class ProgressUpdateRequest(BaseModel):
@@ -85,7 +109,8 @@ def _serialize_reading(row: Optional[ReadingRecord], standard_code: str = CH4_ST
             "lastHeartbeatAt": None,
             "confirmedAt": None,
             "updatedAt": None,
-            "serverVerified": True,
+            "recorded": False,
+            "serverVerified": False,
         }
     return {
         "chapterId": row.chapter_id,
@@ -99,6 +124,7 @@ def _serialize_reading(row: Optional[ReadingRecord], standard_code: str = CH4_ST
         "lastHeartbeatAt": row.last_heartbeat_at.isoformat() if row.last_heartbeat_at else None,
         "confirmedAt": row.confirmed_at.isoformat() if row.confirmed_at else None,
         "updatedAt": row.updated_at.isoformat() if row.updated_at else None,
+        "recorded": True,
         "serverVerified": True,
     }
 
@@ -210,6 +236,23 @@ def get_chapter_progress(
     }
 
 
+def _sanitize_client_snapshot(raw_snapshot: Dict[str, Any], row: ChapterProgress) -> Dict[str, Any]:
+    """Strip client-supplied authoritative gate/meditation fields from draft snapshots."""
+    cleaned = {k: v for k, v in raw_snapshot.items() if k not in _AUTHORITATIVE_SNAPSHOT_TOP_KEYS}
+    if isinstance(cleaned.get("gate"), dict):
+        g = {k: v for k, v in cleaned["gate"].items() if k not in _AUTHORITATIVE_GATE_KEYS}
+        g["passed"] = bool(row.gate_passed)
+        cleaned["gate"] = g
+    if isinstance(cleaned.get("qualification"), dict):
+        q = {k: v for k, v in cleaned["qualification"].items() if k not in _AUTHORITATIVE_GATE_KEYS}
+        q["passed"] = bool(row.gate_passed)
+        cleaned["qualification"] = q
+    if isinstance(cleaned.get("meditation"), dict):
+        m = {k: v for k, v in cleaned["meditation"].items() if k not in _AUTHORITATIVE_MEDITATION_KEYS}
+        cleaned["meditation"] = m
+    return cleaned
+
+
 @router.put("/progress/{chapter_id}")
 def upsert_chapter_progress(
     chapter_id: int,
@@ -219,9 +262,9 @@ def upsert_chapter_progress(
 ):
     """Persist student draft snapshots.
 
-    Security invariant (P0-2):
-    - Generic PUT NEVER sets server-authoritative `gate_passed = True` (must go through /gate-submit).
-    - Generic PUT NEVER clears server-authoritative `meditation_active` (must go through /meditation/complete).
+    Strict server-authoritative state machine invariant:
+    - Generic PUT NEVER sets or modifies authoritative gate fields (must go through /gate-submit).
+    - Generic PUT NEVER sets, activates, or clears meditation fields (must go through /meditation/start & /meditation/complete).
     """
     if chapter_id not in range(1, 7):
         raise HTTPException(status_code=400, detail={"ok": False, "error": "INVALID_CHAPTER", "message": "无效卷次。"})
@@ -230,24 +273,37 @@ def upsert_chapter_progress(
         try:
             row = _get_or_create_progress(db, user.id, chapter_id)
             if body.gate_data is not None:
-                # Preserve server-authoritative pass status inside gate_data so client cannot spoof passed=True
-                sanitized_gate = dict(body.gate_data)
-                if not row.gate_passed:
-                    sanitized_gate["passed"] = False
+                existing_gate = dict(row.gate_data or {})
+                if existing_gate.get("serverVerified"):
+                    # Preserve server-verified gate answers/attempts/score; allow only non-authoritative UI hints (e.g. bypassed/returnScene)
+                    sanitized_gate = dict(existing_gate)
+                    for ui_key in ("bypassed", "returnScene", "returnStep"):
+                        if ui_key in body.gate_data and not row.gate_passed:
+                            sanitized_gate[ui_key] = body.gate_data[ui_key]
+                    sanitized_gate["passed"] = bool(row.gate_passed)
+                else:
+                    sanitized_gate = {
+                        k: v for k, v in body.gate_data.items() if k not in _AUTHORITATIVE_GATE_KEYS
+                    }
+                    sanitized_gate["passed"] = bool(row.gate_passed)
+                    sanitized_gate["serverVerified"] = False
                 row.gate_data = sanitized_gate
             if body.meditation_data is not None:
-                incoming_med = dict(body.meditation_data)
-                # Generic PUT may tighten lock (start meditation), NEVER loosen an active server lock
-                if incoming_med.get("noAiActive") is True or (incoming_med.get("started") and not incoming_med.get("sealed")):
-                    if not row.meditation_active:
-                        row.meditation_active = True
-                        row.meditation_started_at = row.meditation_started_at or utcnow()
-                if row.meditation_active:
-                    incoming_med["noAiActive"] = True
-                    incoming_med["sealed"] = None
-                row.meditation_data = incoming_med
+                # Strip ALL authoritative meditation flags; preserve only non-authoritative draft notes if any
+                existing_med = dict(row.meditation_data or {})
+                for k, v in body.meditation_data.items():
+                    if k not in _AUTHORITATIVE_MEDITATION_KEYS:
+                        existing_med[k] = v
+                existing_med["noAiActive"] = bool(row.meditation_active)
+                existing_med["started"] = (
+                    int(row.meditation_started_at.timestamp() * 1000) if row.meditation_started_at else None
+                )
+                existing_med["sealed"] = (
+                    int(row.meditation_sealed_at.timestamp() * 1000) if row.meditation_sealed_at else None
+                )
+                row.meditation_data = existing_med
             if body.snapshot is not None:
-                row.snapshot = body.snapshot
+                row.snapshot = _sanitize_client_snapshot(body.snapshot, row)
             row.updated_at = utcnow()
             db.commit()
             db.refresh(row)
@@ -343,21 +399,30 @@ def start_chapter_meditation(
     user: User = Depends(require_roles("student")),
     db: Session = Depends(get_db),
 ):
-    """Enter server-enforced meditation (No-AI lock)."""
+    """Enter server-enforced meditation (No-AI lock) with atomic state transition."""
     if chapter_id not in range(1, 7):
         raise HTTPException(status_code=400, detail={"ok": False, "error": "INVALID_CHAPTER", "message": "无效卷次。"})
     row = _get_or_create_progress(db, user.id, chapter_id)
     now = utcnow()
     if row.meditation_sealed_at is None:
-        row.meditation_active = True
-        if row.meditation_started_at is None:
-            row.meditation_started_at = now
+        started_at = row.meditation_started_at or now
         med = dict(row.meditation_data or {})
         med["noAiActive"] = True
-        med["started"] = med.get("started") or int(now.timestamp() * 1000)
+        med["started"] = int(started_at.timestamp() * 1000)
         med["sealed"] = None
-        row.meditation_data = med
-        row.updated_at = now
+        db.execute(
+            update(ChapterProgress)
+            .where(
+                ChapterProgress.id == row.id,
+                ChapterProgress.meditation_sealed_at.is_(None),
+            )
+            .values(
+                meditation_active=True,
+                meditation_started_at=started_at,
+                meditation_data=med,
+                updated_at=now,
+            )
+        )
         db.commit()
         db.refresh(row)
     return {"ok": True, "meditationActive": bool(row.meditation_active), "progress": _serialize_progress(row)}
@@ -371,25 +436,57 @@ def complete_chapter_meditation(
     user: User = Depends(require_roles("student")),
     db: Session = Depends(get_db),
 ):
-    """Seal meditation on server and lift the No-AI lock."""
+    """Seal meditation on server and lift the No-AI lock.
+
+    Strictly requires `meditation_active == True` (returns 409 otherwise) via atomic conditional UPDATE.
+    """
     if chapter_id not in range(1, 7):
         raise HTTPException(status_code=400, detail={"ok": False, "error": "INVALID_CHAPTER", "message": "无效卷次。"})
     row = _get_or_create_progress(db, user.id, chapter_id)
+    if not row.meditation_active:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "ok": False,
+                "error": "MEDITATION_NOT_ACTIVE",
+                "message": "当前未处于服务端打坐静思状态，无法完成静思封签。",
+            },
+        )
     now = utcnow()
-    if row.meditation_started_at is None:
-        row.meditation_started_at = now
-    row.meditation_active = False
-    row.meditation_sealed_at = row.meditation_sealed_at or now
+    started_at = row.meditation_started_at or now
     med = dict(row.meditation_data or {})
     med["noAiActive"] = False
-    med["started"] = med.get("started") or int(row.meditation_started_at.timestamp() * 1000)
-    med["sealed"] = med.get("sealed") or int(row.meditation_sealed_at.timestamp() * 1000)
+    med["started"] = int(started_at.timestamp() * 1000)
+    med["sealed"] = int(now.timestamp() * 1000)
     if body and body.notes is not None:
         med["notes"] = body.notes
     if body and body.elapsed_seconds is not None:
         med["elapsedSeconds"] = int(body.elapsed_seconds)
-    row.meditation_data = med
-    row.updated_at = now
+
+    res = db.execute(
+        update(ChapterProgress)
+        .where(
+            ChapterProgress.id == row.id,
+            ChapterProgress.meditation_active.is_(True),
+        )
+        .values(
+            meditation_active=False,
+            meditation_started_at=started_at,
+            meditation_sealed_at=now,
+            meditation_data=med,
+            updated_at=now,
+        )
+    )
+    if res.rowcount == 0:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "ok": False,
+                "error": "MEDITATION_NOT_ACTIVE",
+                "message": "静思状态已变更，无法重复完成封签。",
+            },
+        )
     db.commit()
     db.refresh(row)
     return {"ok": True, "meditationActive": False, "progress": _serialize_progress(row)}
@@ -420,12 +517,12 @@ def ch4_reading_heartbeat(
 ):
     """Server-trusted monotonic accumulation for JTG B05-2015 reading time.
 
-    Anti-cheat rule (P0-8):
-    - Increment = min(client_delta, real_server_elapsed + 2s tolerance, 30s)
-    - First heartbeat initializes server anchor (elapsed = 0 -> max +2s)
-    - Duplicate heartbeat_id is ignored idempotently
-    - Never trusts client_total_seconds to jump ahead
-    - Frozen once confirmed
+    Strict anti-cheat rules:
+    - First heartbeat initializes server session anchor (`started_at = now`, `last_heartbeat_at = now`, +0s).
+    - No additive +2s spam tolerance: increment <= min(client_delta, floor(now - last_heartbeat_at), 30s).
+    - Session total ceiling: accumulated_seconds NEVER exceeds floor(now - started_at).
+    - Multi-heartbeat deduplication: recent 100 heartbeat_ids are tracked and skipped idempotently.
+    - Never trusts client_total_seconds to jump ahead; frozen once confirmed.
     """
     code = (body.standard_code or CH4_STANDARD_CODE).strip() or CH4_STANDARD_CODE
     row = db.scalar(
@@ -446,32 +543,55 @@ def ch4_reading_heartbeat(
             started_at=now,
             last_heartbeat_at=None,
             last_heartbeat_id=None,
+            recent_heartbeat_ids=[],
         )
         db.add(row)
 
     if row.completed:
         return {"ok": True, "reading": _serialize_reading(row, code), "acceptedDelta": 0}
 
+    recent_ids: List[str] = list(row.recent_heartbeat_ids or [])
+    if row.last_heartbeat_id and row.last_heartbeat_id not in recent_ids:
+        recent_ids.append(row.last_heartbeat_id)
+
     hb_id = (body.heartbeat_id or "").strip() or None
-    if hb_id and row.last_heartbeat_id == hb_id:
+    if hb_id and (hb_id == row.last_heartbeat_id or hb_id in recent_ids):
         return {"ok": True, "reading": _serialize_reading(row, code), "acceptedDelta": 0, "deduplicated": True}
 
     if row.started_at is None:
         row.started_at = now
 
+    started_at = _as_utc(row.started_at) or now
     prev_hb = _as_utc(row.last_heartbeat_at)
+    cur_accum = int(row.accumulated_seconds or 0)
+
     if prev_hb is None:
-        server_elapsed = 0.0
+        # First heartbeat anchors the reading session start; cannot credit prior unverified time
+        safe_delta = 0
+        row.last_heartbeat_at = now
     else:
         server_elapsed = max(0.0, (now - prev_hb).total_seconds())
+        session_elapsed = max(0.0, (now - started_at).total_seconds())
+        remaining_session_budget = max(0, int(session_elapsed) - cur_accum)
+        step_cap = min(max(0, int(body.delta_seconds)), int(server_elapsed), MAX_HEARTBEAT_STEP_SECONDS)
+        safe_delta = min(step_cap, remaining_session_budget)
+        if safe_delta > 0:
+            if server_elapsed < MAX_HEARTBEAT_STEP_SECONDS and int(body.delta_seconds) >= int(server_elapsed):
+                # Preserve sub-second remainder without exceeding real wallclock
+                candidate_ts = prev_hb + timedelta(seconds=safe_delta)
+                row.last_heartbeat_at = candidate_ts if candidate_ts <= now else now
+            else:
+                row.last_heartbeat_at = now
+        elif server_elapsed >= MAX_HEARTBEAT_STEP_SECONDS or int(body.delta_seconds) == 0:
+            row.last_heartbeat_at = now
 
-    max_allowed_by_wallclock = int(server_elapsed) + HEARTBEAT_TOLERANCE_SECONDS
-    safe_delta = min(max(0, int(body.delta_seconds)), max_allowed_by_wallclock, MAX_HEARTBEAT_STEP_SECONDS)
-
-    row.accumulated_seconds = int(row.accumulated_seconds or 0) + safe_delta
-    row.last_heartbeat_at = now
+    row.accumulated_seconds = cur_accum + safe_delta
     if hb_id:
         row.last_heartbeat_id = hb_id
+        recent_ids.append(hb_id)
+        if len(recent_ids) > MAX_RECENT_HEARTBEAT_IDS:
+            recent_ids = recent_ids[-MAX_RECENT_HEARTBEAT_IDS:]
+        row.recent_heartbeat_ids = recent_ids
     row.updated_at = now
     db.commit()
     db.refresh(row)

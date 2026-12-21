@@ -180,6 +180,7 @@ def set_session_cookie(
         secure = is_request_https(request)
 
     portal_cookie = _portal_cookie_name(settings, user.role)
+    cookie_path = settings.cookie_path or "/"
     response.set_cookie(
         key=portal_cookie,
         value=token,
@@ -187,13 +188,13 @@ def set_session_cookie(
         httponly=True,
         secure=secure,
         samesite=settings.cookie_samesite,
-        path="/",
+        path=cookie_path,
     )
     # Clean up any legacy shared cookie if present
     if settings.cookie_name in request.cookies:
         response.delete_cookie(
             key=settings.cookie_name,
-            path="/",
+            path=cookie_path,
             httponly=True,
             secure=secure,
             samesite=settings.cookie_samesite,
@@ -203,6 +204,7 @@ def set_session_cookie(
 
 def clear_session_cookie(response: Response, request: Request, settings: Settings) -> None:
     secure = True if settings.cookie_secure == "true" else (False if settings.cookie_secure == "false" else is_request_https(request))
+    cookie_path = settings.cookie_path or "/"
     portal = _request_portal(request)
     cookie_names: list[str] = []
     if portal in ("staff", "student"):
@@ -219,7 +221,7 @@ def clear_session_cookie(response: Response, request: Request, settings: Setting
     for cname in cookie_names:
         response.delete_cookie(
             key=cname,
-            path="/",
+            path=cookie_path,
             httponly=True,
             secure=secure,
             samesite=settings.cookie_samesite,

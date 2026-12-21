@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from backend.ai_service import (
     AiConfigCache,
     test_deepseek_connectivity_async,
-    validate_upstream_base_url,
+    validate_upstream_base_url_async,
 )
 from backend.config import Settings
 from backend.deps import get_ai_cache, get_app_settings, get_db, require_roles
@@ -47,6 +47,8 @@ def _format_settings_response(cfg) -> dict:
             "hasDbKey": cfg.has_db_key,
             "hasEnvFallback": cfg.has_env_fallback,
             "keySource": cfg.key_source,
+            "keyStatus": cfg.key_status,
+            "envBoundBaseUrl": cfg.env_bound_base_url,
             "maskedKey": cfg.masked_key,
             "updatedAt": cfg.updated_at,
             "updatedBy": cfg.updated_by_account,
@@ -66,7 +68,7 @@ def get_ai_settings(
 
 
 @router.put("")
-def update_ai_settings(
+async def update_ai_settings(
     body: UpdateAiSettingsRequest,
     teacher: User = Depends(require_roles("teacher")),
     db: Session = Depends(get_db),
@@ -90,7 +92,7 @@ def update_ai_settings(
     if body.base_url is not None:
         cleaned_url = body.base_url.strip().rstrip("/") or settings.deepseek_default_base_url
         try:
-            safe_url = validate_upstream_base_url(
+            safe_url = await validate_upstream_base_url_async(
                 cleaned_url,
                 allowed_hosts=settings.ai_allowed_hosts,
                 check_dns=True,
@@ -100,20 +102,17 @@ def update_ai_settings(
                 status_code=400,
                 detail={"ok": False, "error": "INVALID_URL", "message": str(exc)},
             )
-        # If changing base_url without providing a new api_key and not clearing key, refuse silently forwarding old DB key to new host
+        # Strict URL-credential binding: changing base_url MUST provide a matching new api_key (paired update).
+        # Never reuse an existing DB key or silently send an env fallback key to a new host!
         old_url = (row.base_url or settings.deepseek_default_base_url).strip().rstrip("/")
-        if (
-            safe_url != old_url
-            and row.encrypted_api_key
-            and not body.clear_api_key
-            and not (body.api_key and body.api_key.strip())
-        ):
+        has_new_key = bool(body.api_key and body.api_key.strip())
+        if safe_url != old_url and (body.clear_api_key or not has_new_key):
             raise HTTPException(
                 status_code=400,
                 detail={
                     "ok": False,
                     "error": "KEY_REQUIRED_FOR_NEW_URL",
-                    "message": "更换 API Base URL 时必须同时提供新 API Key 或勾选清空原密钥，禁止将旧密钥发送至新地址。",
+                    "message": "切换 API Base URL 时必须同时配置对应的新 API Key（成对更新 base_url 与 api_key），禁止保留旧密钥或复用环境兜底密钥。",
                 },
             )
         row.base_url = safe_url
@@ -128,7 +127,7 @@ def update_ai_settings(
         row.encrypted_api_key = None
     elif body.api_key is not None and body.api_key.strip():
         row.encrypted_api_key = encrypt_secret(body.api_key.strip(), settings.ai_settings_encryption_key)
-    # Empty api_key string preserves existing encrypted_api_key when base_url is unchanged
+    # Empty api_key string preserves existing encrypted_api_key only when base_url is unchanged
 
     row.updated_by_id = teacher.id
     row.updated_by_account = teacher.account
@@ -155,9 +154,9 @@ async def test_ai_settings(
     candidate_url = provided_url or cfg.base_url
     candidate_model = (body.chat_model.strip() if (body and body.chat_model and body.chat_model.strip()) else cfg.chat_model)
 
-    # Validate outbound URL (SSRF / HTTPS / allowlist / DNS)
+    # Validate outbound URL (SSRF / HTTPS / allowlist / non-blocking DNS)
     try:
-        safe_url = validate_upstream_base_url(
+        safe_url = await validate_upstream_base_url_async(
             candidate_url,
             allowed_hosts=settings.ai_allowed_hosts,
             check_dns=True,
@@ -168,14 +167,35 @@ async def test_ai_settings(
             detail={"ok": False, "error": "INVALID_URL", "message": str(exc)},
         )
 
-    # Critical P0-3 guard: NEVER reuse stored API key to probe a different URL!
+    # Critical guard: NEVER reuse stored or env API key to probe a different URL!
     if provided_url and safe_url != cfg.base_url.rstrip("/") and not provided_key:
         raise HTTPException(
             status_code=400,
             detail={
                 "ok": False,
                 "error": "KEY_REQUIRED_FOR_NEW_URL",
-                "message": "测试新的 API Base URL 时必须显式提供对应的新 API Key，禁止复用库中旧密钥向新地址发起请求。",
+                "message": "测试新的 API Base URL 时必须显式提供对应的新 API Key，禁止复用旧密钥或环境兜底密钥向新地址发起请求。",
+            },
+        )
+
+    if not provided_key and cfg.key_status == "decrypt_failed_reenter_required":
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "ok": False,
+                "error": "DECRYPT_FAILED",
+                "keyStatus": "decrypt_failed_reenter_required",
+                "message": "数据库已存 API Key 解密失败（可能已轮换加密密钥），请重新录入 API Key 后再测试。",
+            },
+        )
+    if not provided_key and cfg.key_status == "env_key_url_mismatch":
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "ok": False,
+                "error": "KEY_REQUIRED_FOR_NEW_URL",
+                "keyStatus": "env_key_url_mismatch",
+                "message": "切换新地址必须同时配置对应的 API Key，服务端禁止将默认环境兜底密钥发送给其他网关地址。",
             },
         )
 

@@ -78,13 +78,27 @@
   function normalizeFileRecord(f, fallbackIdx = 0) {
     if (!f || typeof f !== 'object' || !f.name) return null;
     const ext = String(f.ext || extOf(f.name) || '').toLowerCase();
-    const isImage = typeof f.isImage === 'boolean' ? f.isImage : C.imageExts.includes(ext);
+    const serverId = String(
+      f.serverId || (typeof f.id === 'string' && f.id.startsWith('file_') ? f.id : '') || ''
+    ).trim();
+    const mimeType = String(f.mimeType || f.mime || f.type || '').trim();
+    const downloadUrl = String(
+      f.downloadUrl || (serverId && parent.DaoanApi ? parent.DaoanApi.apiUrl(`/files/${encodeURIComponent(serverId)}/download`) : '') || ''
+    ).trim();
+    const sha256 = String(f.sha256 || '').trim();
+    const isImage = typeof f.isImage === 'boolean'
+      ? f.isImage
+      : (C.imageExts.includes(ext) || /^image\/(png|jpeg|jpg|webp|gif)/i.test(mimeType));
     return {
-      id: f.id || `file-${fallbackIdx}-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      id: f.id || serverId || `file-${fallbackIdx}-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      serverId,
+      downloadUrl,
+      sha256,
       name: String(f.name),
       size: Number(f.size) || 0,
       ext,
-      mime: String(f.mime || ''),
+      mime: mimeType,
+      mimeType,
       isImage,
       dataUrl: typeof f.dataUrl === 'string' ? f.dataUrl : '',
       uploadedAt: f.uploadedAt || formatTime(Date.now())
@@ -133,7 +147,7 @@
     const pushUnique = item => {
       const rec = normalizeFileRecord(item, collected.length);
       if (!rec) return;
-      const key = rec.id || `${rec.name}:${rec.size}`;
+      const key = rec.serverId || rec.id || `${rec.name}:${rec.size}`;
       if (seen.has(key)) return;
       seen.add(key);
       collected.push(rec);
@@ -455,6 +469,8 @@
           record.serverId = serverMeta.id;
           record.downloadUrl = serverMeta.downloadUrl;
           record.sha256 = serverMeta.sha256 || '';
+          record.mime = serverMeta.mimeType || record.mime || '';
+          record.mimeType = serverMeta.mimeType || record.mime || '';
           record.size = serverMeta.size || record.size;
         }
         s.files.push(record);
@@ -921,7 +937,7 @@
                     <strong title="${esc(item.name)}">${esc(item.name)}</strong>
                     <span>${formatSize(item.size)}</span>
                   </div>
-                  ${item.downloadUrl ? `<button type="button" class="mini-btn" data-action="downloadFile" data-idx="${i}">下载</button>` : ''}
+                  ${(item.downloadUrl || item.dataUrl) ? `<button type="button" class="mini-btn" data-action="downloadFile" data-idx="${i}">下载原件</button>` : ''}
                   ${!locked ? `<button type="button" class="mini-btn is-danger" data-action="removeFile" data-idx="${i}">移除</button>` : ''}
                 </div>
               </article>`).join('')}
@@ -1069,7 +1085,7 @@
                       </div>`}
                   <div class="rv-tile-foot">
                     <strong title="${esc(item.name)}">${esc(item.name)}</strong>
-                    <span>${formatSize(item.size)} · ${esc((item.ext || 'FILE').toUpperCase())}${item.downloadUrl ? ` · <button type="button" class="mini-btn" data-action="downloadFile" data-idx="${i}">下载原件</button>` : ''}</span>
+                    <span>${formatSize(item.size)} · ${esc((item.ext || 'FILE').toUpperCase())}${(item.downloadUrl || item.dataUrl) ? ` · <button type="button" class="mini-btn" data-action="downloadFile" data-idx="${i}">下载原件</button>` : ''}</span>
                   </div>
                 </article>`).join('')}
             </div>
@@ -1150,7 +1166,10 @@
             <strong>${esc(lightboxItem.name)}</strong>
             <span>${formatSize(lightboxItem.size)} · ${esc(lightboxItem.uploadedAt || '')}</span>
           </div>
-          <button type="button" class="lightbox-close" data-action="closeLightbox" aria-label="关闭大图预览">× 关闭</button>
+          <div style="display:flex;align-items:center;gap:8px;">
+            ${(lightboxItem.downloadUrl || lightboxItem.dataUrl) ? `<button type="button" class="mini-btn" data-action="downloadLightbox">下载原件</button>` : ''}
+            <button type="button" class="lightbox-close" data-action="closeLightbox" aria-label="关闭大图预览">× 关闭</button>
+          </div>
         </header>
         <div class="lightbox-body">
           <img src="${lightboxItem.dataUrl}" alt="${esc(lightboxItem.name)}">
@@ -1427,18 +1446,26 @@
       return;
     }
 
-    if (action === 'downloadFile') {
-      const idx = Number(btn.dataset.idx);
-      const item = s.files[idx];
-      if (item?.downloadUrl && parent.DaoanApi) {
-        parent.DaoanApi.fetchBlob(item.downloadUrl, 'student').then(blob => {
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = item.name || 'attachment';
-          a.click();
-          setTimeout(() => URL.revokeObjectURL(url), 15000);
-        }).catch(err => toast(err?.message || '附件下载失败。'));
+    if (action === 'downloadFile' || action === 'downloadLightbox') {
+      const item = action === 'downloadLightbox' ? lightboxItem : s.files[Number(btn.dataset.idx)];
+      if (!item) return;
+      const triggerDownload = blob => {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = item.name || 'attachment';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 15000);
+      };
+      if (item.downloadUrl && parent.DaoanApi) {
+        parent.DaoanApi.fetchBlob(item.downloadUrl, 'student')
+          .then(triggerDownload)
+          .catch(err => toast(err?.message || '附件下载失败。'));
+      } else if (item.dataUrl) {
+        const blob = dataUrlToBlob(item.dataUrl);
+        if (blob) triggerDownload(blob);
       }
       return;
     }
@@ -1508,6 +1535,8 @@
                   f.serverId = meta.id;
                   f.downloadUrl = meta.downloadUrl;
                   f.sha256 = meta.sha256 || '';
+                  f.mime = meta.mimeType || f.mime || '';
+                  f.mimeType = meta.mimeType || f.mime || '';
                   fileIds.push(meta.id);
                 }
               }

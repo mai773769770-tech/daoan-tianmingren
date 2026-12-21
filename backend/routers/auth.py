@@ -10,7 +10,7 @@ from typing import Deque, Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from backend.config import Settings
@@ -76,12 +76,13 @@ class LoginRateLimiter:
 
 
 def _client_ip(request: Request) -> str:
-    xff = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
-    if xff:
-        return xff[:64]
-    if request.client and request.client.host:
-        return str(request.client.host)[:64]
-    return "unknown"
+    """Resolve client IP safely: trust X-Real-IP only when direct peer is a trusted loopback proxy."""
+    direct_ip = str(request.client.host).strip() if (request.client and request.client.host) else ""
+    if direct_ip in ("127.0.0.1", "::1", "localhost"):
+        real_ip = (request.headers.get("x-real-ip") or "").strip()
+        if real_ip:
+            return real_ip[:64]
+    return (direct_ip or "unknown")[:64]
 
 
 class StudentLoginRequest(BaseModel):
@@ -293,11 +294,17 @@ def change_password(
             status_code=400,
             detail={"ok": False, "error": "SAME_PASSWORD", "message": "新密码不能与原密码相同。"},
         )
-    user.password_hash = hash_password(new_pwd)
-    user.must_change_password = False
-    # Atomically bump token_version so ALL previous cookies & Bearer tokens immediately become 401
-    user.token_version = int(user.token_version or 1) + 1
-    user.updated_at = utcnow()
+    # SQL atomic token_version increment prevents lost updates under concurrent requests
+    db.execute(
+        update(User)
+        .where(User.id == user.id)
+        .values(
+            password_hash=hash_password(new_pwd),
+            must_change_password=False,
+            token_version=User.token_version + 1,
+            updated_at=utcnow(),
+        )
+    )
     db.commit()
     db.refresh(user)
 

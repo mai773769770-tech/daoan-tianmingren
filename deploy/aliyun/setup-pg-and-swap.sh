@@ -117,11 +117,13 @@ UPLOAD_DIR=/var/data/daoan-uploads
 STORAGE_BACKEND=local
 MAX_UPLOAD_MB=50
 API_PREFIXES=/api,/daoan/api
+COOKIE_PATH=/daoan
 COOKIE_SECURE=auto
 COOKIE_SAMESITE=lax
 SERVE_STATIC=false
 AI_ALLOWED_HOSTS=api.deepseek.com
 DEEPSEEK_BASE_URL=https://api.deepseek.com
+DEEPSEEK_ENV_BASE_URL=https://api.deepseek.com
 DEEPSEEK_CHAT_MODEL=deepseek-chat
 DEEPSEEK_EVAL_MODEL=deepseek-chat
 LOGIN_RATE_LIMIT_MAX=20
@@ -132,15 +134,38 @@ EOF
   echo "    Generated /etc/daoan-api.env (APP_ENV=production) with distinct random APP_JWT_SECRET & AI_SETTINGS_ENCRYPTION_KEY."
   echo "    [IMPORTANT] Back up /etc/daoan-api.env offline so AI_SETTINGS_ENCRYPTION_KEY is preserved for disaster recovery."
 else
-  echo "    Existing /etc/daoan-api.env preserved."
-  if ! grep -q '^APP_JWT_SECRET=' /etc/daoan-api.env; then
+  echo "    Existing /etc/daoan-api.env detected; verifying production security settings..."
+  # Explicitly enforce APP_ENV=production so legacy/partial env files never accidentally run in development mode
+  if ! grep -q '^APP_ENV=' /etc/daoan-api.env; then
+    echo "APP_ENV=production" >> /etc/daoan-api.env
+    echo "    Added missing APP_ENV=production to /etc/daoan-api.env."
+  elif ! grep -q '^APP_ENV=production$' /etc/daoan-api.env; then
+    sed -i 's/^APP_ENV=.*/APP_ENV=production/' /etc/daoan-api.env
+    echo "    Hardened APP_ENV=production in /etc/daoan-api.env."
+  fi
+  if ! grep -q '^DEMO_MODE=' /etc/daoan-api.env; then
+    echo "DEMO_MODE=false" >> /etc/daoan-api.env
+  fi
+  if ! grep -q '^AUTO_SEED=' /etc/daoan-api.env; then
+    echo "AUTO_SEED=false" >> /etc/daoan-api.env
+  fi
+  if ! grep -q '^COOKIE_PATH=' /etc/daoan-api.env; then
+    echo "COOKIE_PATH=/daoan" >> /etc/daoan-api.env
+  fi
+  CUR_JWT=$(grep '^APP_JWT_SECRET=' /etc/daoan-api.env | head -n1 | cut -d= -f2- || true)
+  if [[ -z "${CUR_JWT}" || "${#CUR_JWT}" -lt 32 ]]; then
+    sed -i '/^APP_JWT_SECRET=/d' /etc/daoan-api.env
     echo "APP_JWT_SECRET=$(openssl rand -hex 32)" >> /etc/daoan-api.env
-    echo "    Added missing APP_JWT_SECRET to /etc/daoan-api.env."
+    echo "    Generated strong APP_JWT_SECRET in /etc/daoan-api.env."
   fi
-  if ! grep -q '^AI_SETTINGS_ENCRYPTION_KEY=' /etc/daoan-api.env; then
+  CUR_AI_ENC=$(grep '^AI_SETTINGS_ENCRYPTION_KEY=' /etc/daoan-api.env | head -n1 | cut -d= -f2- || true)
+  if [[ -z "${CUR_AI_ENC}" || "${#CUR_AI_ENC}" -lt 32 ]]; then
+    sed -i '/^AI_SETTINGS_ENCRYPTION_KEY=/d' /etc/daoan-api.env
     echo "AI_SETTINGS_ENCRYPTION_KEY=$(openssl rand -hex 32)" >> /etc/daoan-api.env
-    echo "    Added missing AI_SETTINGS_ENCRYPTION_KEY to /etc/daoan-api.env."
+    echo "    Generated strong AI_SETTINGS_ENCRYPTION_KEY in /etc/daoan-api.env."
   fi
+  chown root:daoan-api /etc/daoan-api.env
+  chmod 640 /etc/daoan-api.env
   PG_PASS=$(grep '^DATABASE_URL=' /etc/daoan-api.env | sed -E 's#.*://daoan:([^@]+)@.*#\1#')
 fi
 
@@ -162,7 +187,7 @@ else
   echo "    Database 'daoan' already exists."
 fi
 
-echo "==> [5/5] Installing atomic daily backup cron (PostgreSQL + uploads, umask 077, 14-day retention)..."
+echo "==> [5/5] Installing atomic batch-directory daily backup cron (PostgreSQL + uploads + manifest, umask 077, 14-day retention)..."
 cat > /usr/local/bin/daoan-backup.sh <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -175,31 +200,72 @@ mkdir -p "${BACKUP_DIR}"
 chmod 700 "${BACKUP_DIR}"
 
 STAMP=$(date -u +"%Y%m%d-%H%M%S")
-DB_TMP="${BACKUP_DIR}/daoan-${STAMP}.dump.tmp"
-DB_OUT="${BACKUP_DIR}/daoan-${STAMP}.dump"
-UP_TMP="${BACKUP_DIR}/daoan-uploads-${STAMP}.tar.gz.tmp"
-UP_OUT="${BACKUP_DIR}/daoan-uploads-${STAMP}.tar.gz"
+TMP_BATCH="${BACKUP_DIR}/.tmp-${STAMP}"
+FINAL_BATCH="${BACKUP_DIR}/${STAMP}"
 
 cleanup() {
-  rm -f "${DB_TMP}" "${UP_TMP}"
+  local rc=$?
+  if [[ -d "${TMP_BATCH}" ]]; then
+    rm -rf "${TMP_BATCH}"
+  fi
+  exit "${rc}"
 }
 trap cleanup EXIT
 
-# 1. Atomic PostgreSQL custom-format dump
-su - postgres -c "pg_dump -Fc daoan" > "${DB_TMP}"
-mv -f "${DB_TMP}" "${DB_OUT}"
+mkdir -p "${TMP_BATCH}"
+chmod 700 "${TMP_BATCH}"
 
-# 2. Atomic student uploads archive
-if [[ -d "${UPLOAD_ROOT}/${UPLOAD_NAME}" ]]; then
-  tar -czf "${UP_TMP}" -C "${UPLOAD_ROOT}" "${UPLOAD_NAME}"
-  mv -f "${UP_TMP}" "${UP_OUT}"
+# 1. PostgreSQL custom-format dump inside temp batch dir
+su - postgres -c "pg_dump -Fc daoan" > "${TMP_BATCH}/daoan.dump"
+test -s "${TMP_BATCH}/daoan.dump"
+
+# 2. Student uploads archive inside same temp batch dir
+if [[ ! -d "${UPLOAD_ROOT}/${UPLOAD_NAME}" ]]; then
+  echo "[backup-error] Upload directory ${UPLOAD_ROOT}/${UPLOAD_NAME} missing!" >&2
+  exit 1
 fi
+tar -czf "${TMP_BATCH}/uploads.tar.gz" -C "${UPLOAD_ROOT}" "${UPLOAD_NAME}"
+tar -tzf "${TMP_BATCH}/uploads.tar.gz" >/dev/null
 
-# 3. 14-day retention & orphan temp cleanup
-find "${BACKUP_DIR}" -type f \( -name 'daoan-*.dump' -o -name 'daoan-uploads-*.tar.gz' \) -mtime +14 -delete
-find "${BACKUP_DIR}" -type f -name '*.tmp' -mmin +60 -delete
+# 3. Generate SHA256SUMS + manifest.json and verify integrity before atomic promote
+DB_BYTES=$(stat -c '%s' "${TMP_BATCH}/daoan.dump")
+UP_BYTES=$(stat -c '%s' "${TMP_BATCH}/uploads.tar.gz")
+DB_SHA=$(sha256sum "${TMP_BATCH}/daoan.dump" | awk '{print $1}')
+UP_SHA=$(sha256sum "${TMP_BATCH}/uploads.tar.gz" | awk '{print $1}')
 
-echo "[backup-ok] ${STAMP} db=${DB_OUT} uploads=${UP_OUT} (Note: keep /etc/daoan-api.env encryption key backed up offline separately)"
+cat > "${TMP_BATCH}/SHA256SUMS" <<SUMS
+${DB_SHA}  daoan.dump
+${UP_SHA}  uploads.tar.gz
+SUMS
+
+cat > "${TMP_BATCH}/manifest.json" <<JSON
+{
+  "timestamp_utc": "${STAMP}",
+  "database": "daoan",
+  "upload_source": "${UPLOAD_ROOT}/${UPLOAD_NAME}",
+  "files": {
+    "daoan.dump": {
+      "bytes": ${DB_BYTES},
+      "sha256": "${DB_SHA}"
+    },
+    "uploads.tar.gz": {
+      "bytes": ${UP_BYTES},
+      "sha256": "${UP_SHA}"
+    }
+  }
+}
+JSON
+
+(cd "${TMP_BATCH}" && sha256sum -c SHA256SUMS >/dev/null)
+
+# 4. Atomic promote batch directory
+mv "${TMP_BATCH}" "${FINAL_BATCH}"
+
+# 5. 14-day retention by batch directory & stale temp cleanup
+find "${BACKUP_DIR}" -mindepth 1 -maxdepth 1 -type d -name '20*' -mtime +14 -exec rm -rf {} +
+find "${BACKUP_DIR}" -mindepth 1 -maxdepth 1 -type d -name '.tmp-*' -mmin +60 -exec rm -rf {} +
+
+echo "[backup-ok] batch=${FINAL_BATCH} db_bytes=${DB_BYTES} uploads_bytes=${UP_BYTES} (Note: keep /etc/daoan-api.env offline separately)"
 EOF
 chmod 750 /usr/local/bin/daoan-backup.sh
 ln -sfn /usr/local/bin/daoan-backup.sh /usr/local/bin/daoan-pg-backup.sh

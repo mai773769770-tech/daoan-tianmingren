@@ -7,9 +7,10 @@ Wants=network-online.target
 Type=simple
 User=daoan-api
 Group=daoan-api
-WorkingDirectory=/opt/daoan-api
+WorkingDirectory=/opt/daoan-api/current
 EnvironmentFile=/etc/daoan-api.env
 EnvironmentFile=-/etc/daoan-ai.env
+Environment=SKIP_STARTUP_MIGRATIONS=true
 ExecStart=/opt/daoan-api/.venv/bin/uvicorn backend.main:app --host 127.0.0.1 --port 8898 --workers 2 --proxy-headers --forwarded-allow-ips=127.0.0.1 --timeout-keep-alive 30
 Restart=on-failure
 RestartSec=3

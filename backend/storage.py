@@ -1,6 +1,7 @@
 """Pluggable file storage abstraction with streaming writes, magic-byte validation, and XSS protection."""
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import os
 import re
@@ -225,35 +226,42 @@ class LocalDiskStorage(StorageBackend):
         max_bytes: int,
         ext: str,
     ) -> StoredObject:
-        storage_key, dest, tmp = self._allocate_key(original_name, namespace)
+        storage_key, dest, tmp = await asyncio.to_thread(self._allocate_key, original_name, namespace)
         hasher = hashlib.sha256()
         total = 0
         header_buf = bytearray()
         magic_checked = False
+        fp = await asyncio.to_thread(tmp.open, "wb")
         try:
-            with tmp.open("wb") as fp:
-                async for chunk in chunks:
-                    if not chunk:
-                        continue
-                    total += len(chunk)
-                    if total > max_bytes:
-                        raise UploadTooLargeError(f"单个文件不能超过 {max_bytes // (1024 * 1024)} MB。")
-                    if len(header_buf) < 4096:
-                        need = 4096 - len(header_buf)
-                        header_buf.extend(chunk[:need])
-                        if len(header_buf) >= 32 and not magic_checked:
-                            verify_magic_bytes(ext, bytes(header_buf))
-                            magic_checked = True
-                    hasher.update(chunk)
-                    fp.write(chunk)
+            async for chunk in chunks:
+                if not chunk:
+                    continue
+                total += len(chunk)
+                if total > max_bytes:
+                    raise UploadTooLargeError(f"单个文件不能超过 {max_bytes // (1024 * 1024)} MB。")
+                if len(header_buf) < 4096:
+                    need = 4096 - len(header_buf)
+                    header_buf.extend(chunk[:need])
+                    if len(header_buf) >= 32 and not magic_checked:
+                        verify_magic_bytes(ext, bytes(header_buf))
+                        magic_checked = True
+                hasher.update(chunk)
+                await asyncio.to_thread(fp.write, chunk)
+            await asyncio.to_thread(fp.close)
+            fp = None
             if total == 0:
                 raise ValueError("不能上传空文件。")
             if not magic_checked:
                 verify_magic_bytes(ext, bytes(header_buf))
-            os.replace(tmp, dest)
+            await asyncio.to_thread(os.replace, tmp, dest)
             return StoredObject(storage_key=storage_key, size_bytes=total, sha256=hasher.hexdigest())
         except Exception:
-            tmp.unlink(missing_ok=True)
+            if fp is not None:
+                try:
+                    await asyncio.to_thread(fp.close)
+                except Exception:
+                    pass
+            await asyncio.to_thread(tmp.unlink, True)
             raise
 
     def open_file(self, storage_key: str) -> BinaryIO:

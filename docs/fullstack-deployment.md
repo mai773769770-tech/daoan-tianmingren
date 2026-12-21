@@ -27,22 +27,23 @@
    ```
    - 无论服务器是否已有 PostgreSQL，均会安装 `python3-venv python3-pip openssl rsync curl tar gzip`；
    - 若服务器已有 PostgreSQL，将自动核验连接与参数并仅新建 `daoan` 角色与数据库（不覆盖原站 PG 配置）；
-   - 自动生成 `/etc/daoan-api.env`（`APP_ENV=production`、`DEMO_MODE=false`、`AUTO_SEED=false`，并分别用 `openssl rand -hex 32` 生成相互独立的 `APP_JWT_SECRET` 与 `AI_SETTINGS_ENCRYPTION_KEY`，权限 `640 root:daoan-api`）；
-   - 自动注册 `/etc/cron.d/daoan-pg-backup`：每日凌晨 03:30 以 `umask 077` 原子备份 PostgreSQL（`pg_dump -Fc`）与 `/var/data/daoan-uploads/`（`tar.gz`）至 `/var/backups/daoan/`，保留 14 天。
+   - 自动生成（或加固补齐）`/etc/daoan-api.env`（强制 `APP_ENV=production`、`DEMO_MODE=false`、`AUTO_SEED=false`、`COOKIE_PATH=/daoan`，并分别用 `openssl rand -hex 32` 生成相互独立的 `APP_JWT_SECRET` 与 `AI_SETTINGS_ENCRYPTION_KEY`，权限 `640 root:daoan-api`）；
+   - 自动注册 `/etc/cron.d/daoan-pg-backup`：每日凌晨 03:30 以 `umask 077` 在同批次临时目录 `/var/backups/daoan/.tmp-<ts>/` 中顺序生成 `daoan.dump`、`uploads.tar.gz`、`SHA256SUMS` 与 `manifest.json`，全部校验通过后原子 `mv` 为 `/var/backups/daoan/<ts>`，任一步失败清理临时目录并返回非零退出码；按批次目录保留最近 14 天。
    - **安全提示**：请务必将 `/etc/daoan-api.env`（特别是 `AI_SETTINGS_ENCRYPTION_KEY`）**离线妥善备份**，否则灾备恢复数据库后无法解密库内加密存储的 DeepSeek API Key。
-3. **执行全栈发布脚本（前置检查 → 迁移 → 验新后端 → 切流量 → 失败自动回滚）**：
+3. **执行全栈发布脚本（前置检查 → 独立版本迁移 → 临时端口预验新后端 → 原子切流 → 校验双站 → 失败必自动回滚）**：
    ```bash
    sudo bash /root/daoan-src/deploy/aliyun/deploy-fullstack.sh /root/daoan-src
    ```
    脚本会自动完成：
-   - 前置校验依赖、`/etc/daoan-api.env` 生产双密钥、Nginx `socrates` 站点是否已 `include /etc/nginx/snippets/daoan-demo.conf;`、PostgreSQL 可达及上传目录可写；
-   - 备份旧版后端并同步新代码至 `/opt/daoan-api/`，在 `cd /opt/daoan-api` 后执行 `python -m backend.seed --migrate-only`（生产绝不写入公开演示口令账号）；
-   - 先把前端静态文件暂存至 `/var/www/daoan-demo/releases/<时间戳>`（暂不切流量），重启 `daoan-api.service` 并轮询 `http://127.0.0.1:8898/daoan/api/health`（验证 `db=ok`、`storage=ok`、`rubric=ok`）；
-   - 新后端健康探针通过后，原子切换 `current` 软链、更新 Nginx 子路径配置并 `nginx -t && systemctl reload nginx`；任一步骤失败将自动回滚后端、前端与 Nginx；
-   - 自动校验 `/daoan/api/health`、`/daoan/.env` 点文件拦截（403/404）以及原站 `socrates` 的 `/` 与 `/api/` 状态未受破坏。
+   - 前置校验依赖、`/etc/daoan-api.env` 生产双密钥、Nginx `socrates` 站点是否已 `include /etc/nginx/snippets/daoan-demo.conf;`、PostgreSQL 可达及上传目录可写，并采集原站 `socrates` 的 `/`（状态码与内容特征）与 `/api/` 基线；
+   - 将新后端部署到独立版本目录 `/opt/daoan-api/releases/<时间戳>`（此时不改动现网 `/opt/daoan-api/current`），单进程执行 `python -m backend.database --migrate` 与 `python -m backend.seed --migrate-only`（生产绝不写入公开演示口令账号）；
+   - 将前端静态文件暂存至 `/var/www/daoan-demo/releases/<时间戳>`（暂不切流量）；
+   - 先在**独立临时候选端口** `127.0.0.1:18898` 拉起新后端临时进程并验证 `/api/health` 与 `/daoan/api/health`（检查 `db=ok`、`storage=ok`、`rubric=ok`），确认 100% 健康后停止候选进程；
+   - 原子切换 `/opt/daoan-api/current` 与 `/var/www/daoan-demo/current` 软链、重启正式 `daoan-api.service`（`SKIP_STARTUP_MIGRATIONS=true`）、更新 Nginx 子路径配置并 `nginx -t && systemctl reload nginx`；
+   - 切流后自动校验 `/daoan/`、`/daoan/api/health`、`/daoan/.env` 点文件拦截（403/404）以及原站 `socrates` 的 `/` 与 `/api/` 与切流前基线一致；**任意阶段失败均统一调用 `fail_and_rollback`（无裸 `exit 1` 绕过），自动回滚后端/前端软链、systemd 单元与 Nginx，并复验回滚后服务恢复**。
 4. **一次性初始化首位生产教师账号（仅在无任何教职账号时执行）**：
    ```bash
-   cd /opt/daoan-api
+   cd /opt/daoan-api/current
    set -a && source /etc/daoan-api.env && set +a
    sudo -u daoan-api -E /opt/daoan-api/.venv/bin/python -m backend.seed --bootstrap-admin --account T202601 --name 课程管理员
    ```
@@ -76,18 +77,31 @@ sudo ln -sfn /var/www/daoan-demo/releases/<上一版本时间戳> /var/www/daoan
 sudo mv -Tf /var/www/daoan-demo/current-rollback /var/www/daoan-demo/current
 ```
 
-### 手动备份与恢复（PostgreSQL + 学生附件）
+### 手动备份与同批次恢复（PostgreSQL + 学生附件 + SHA256 校验）
 ```bash
-# 手动触发一次全量原子备份（数据库 + /var/data/daoan-uploads/）
+# 手动触发一次同批次原子备份（生成 /var/backups/daoan/<ts>/{daoan.dump,uploads.tar.gz,SHA256SUMS,manifest.json}）
 sudo /usr/local/bin/daoan-backup.sh
-ls -lh /var/backups/daoan/
+sudo ls -lh /var/backups/daoan/
 
-# 恢复指定备份（先停服务避免写入冲突；由 root 通过标准输入流式喂给 postgres，避免 600 权限无法读取）
+# 恢复指定批次（先停服务避免写入冲突；由 root shell 校验 SHA256SUMS 并打开 600 权限的 daoan.dump 流式喂给 postgres）
+BACKUP_TS="YYYYMMDD-HHMMSS"
 sudo systemctl stop daoan-api.service
-sudo -u postgres pg_restore -d daoan --clean --if-exists < /var/backups/daoan/daoan-YYYYMMDD-HHMMSS.dump
-sudo tar -xzf /var/backups/daoan/daoan-uploads-YYYYMMDD-HHMMSS.tar.gz -C /var/data
-sudo chown -R daoan-api:daoan-api /var/data/daoan-uploads
+sudo sh -c "set -e
+  cd /var/backups/daoan/${BACKUP_TS}
+  sha256sum -c SHA256SUMS
+  su -s /bin/sh postgres -c 'pg_restore -d daoan --clean --if-exists' < /var/backups/daoan/${BACKUP_TS}/daoan.dump
+  rm -rf /var/data/daoan-uploads.pre-restore
+  [ -d /var/data/daoan-uploads ] && mv /var/data/daoan-uploads /var/data/daoan-uploads.pre-restore
+  tar -xzf /var/backups/daoan/${BACKUP_TS}/uploads.tar.gz -C /var/data
+  chown -R daoan-api:daoan-api /var/data/daoan-uploads
+  chmod 750 /var/data/daoan-uploads
+"
 sudo systemctl start daoan-api.service
+
+# 恢复后一致性核验（服务健康 + 数据库附件记录与磁盘文件数核对）
+curl -fsS http://127.0.0.1:8898/daoan/api/health
+sudo su - postgres -c "psql -d daoan -c 'SELECT count(*) AS users FROM users; SELECT count(*) AS submissions FROM submissions; SELECT count(*) AS files FROM submission_files;'"
+sudo find /var/data/daoan-uploads -type f | wc -l
 ```
 
 ### 后续平滑迁移至阿里云 OSS

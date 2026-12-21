@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import ipaddress
+import json
 import socket
 import threading
 import time
@@ -16,12 +17,15 @@ from sqlalchemy.orm import Session
 
 from backend.config import Settings, load_env_deepseek_key
 from backend.models import AiSetting
-from backend.security import decrypt_secret, mask_api_key
+from backend.security import decrypt_secret_strict, mask_api_key
 
-# Bounded concurrency for upstream AI calls to protect 2c2g event loops & memory
+# Bounded concurrency & queue depth for upstream AI calls on 2c2g event loops
 _UPSTREAM_MAX_CONCURRENCY = 12
+_UPSTREAM_MAX_QUEUE = 24
+MAX_UPSTREAM_RESPONSE_BYTES = 1 * 1024 * 1024  # 1 MiB safety cap
 _UPSTREAM_SEM_LOCK = threading.Lock()
 _UPSTREAM_SEMAPHORES: Dict[int, asyncio.Semaphore] = {}
+_UPSTREAM_PENDING_COUNTS: Dict[int, int] = {}
 
 AI_CACHE_TTL_SECONDS = 5.0
 
@@ -35,7 +39,11 @@ class UpstreamHttpError(Exception):
         self.status_code = status_code
 
 
-def _get_loop_semaphore() -> asyncio.Semaphore:
+class UpstreamQueueFullError(Exception):
+    """Raised when concurrent upstream AI calls exceed the bounded queue cap."""
+
+
+def _get_loop_semaphore() -> Tuple[int, asyncio.Semaphore]:
     loop = asyncio.get_running_loop()
     lid = id(loop)
     with _UPSTREAM_SEM_LOCK:
@@ -43,11 +51,27 @@ def _get_loop_semaphore() -> asyncio.Semaphore:
         if sem is None:
             sem = asyncio.Semaphore(_UPSTREAM_MAX_CONCURRENCY)
             _UPSTREAM_SEMAPHORES[lid] = sem
+            _UPSTREAM_PENDING_COUNTS.setdefault(lid, 0)
             if len(_UPSTREAM_SEMAPHORES) > 32:
                 # Prune stale closed-loop entries
                 for k in list(_UPSTREAM_SEMAPHORES.keys())[:-16]:
                     _UPSTREAM_SEMAPHORES.pop(k, None)
-        return sem
+                    _UPSTREAM_PENDING_COUNTS.pop(k, None)
+        return lid, sem
+
+
+def _acquire_queue_slot(lid: int) -> None:
+    with _UPSTREAM_SEM_LOCK:
+        cur = _UPSTREAM_PENDING_COUNTS.get(lid, 0)
+        if cur >= _UPSTREAM_MAX_CONCURRENCY + _UPSTREAM_MAX_QUEUE:
+            raise UpstreamQueueFullError("当前 AI 并发请求较多，请稍后再试。")
+        _UPSTREAM_PENDING_COUNTS[lid] = cur + 1
+
+
+def _release_queue_slot(lid: int) -> None:
+    with _UPSTREAM_SEM_LOCK:
+        cur = _UPSTREAM_PENDING_COUNTS.get(lid, 0)
+        _UPSTREAM_PENDING_COUNTS[lid] = max(0, cur - 1)
 
 
 def _resolve_host_ips(hostname: str, port: int) -> List[str]:
@@ -142,6 +166,21 @@ def validate_upstream_base_url(
     return cleaned
 
 
+async def validate_upstream_base_url_async(
+    raw_url: str,
+    allowed_hosts: Optional[Iterable[str]] = None,
+    *,
+    check_dns: bool = True,
+) -> str:
+    """Non-blocking async wrapper around validate_upstream_base_url so DNS lookup never blocks the event loop."""
+    return await asyncio.to_thread(
+        validate_upstream_base_url,
+        raw_url,
+        allowed_hosts,
+        check_dns=check_dns,
+    )
+
+
 @dataclass(frozen=True)
 class EffectiveAiConfig:
     enabled: bool
@@ -152,6 +191,8 @@ class EffectiveAiConfig:
     key_source: str  # "database" | "env" | "none"
     has_db_key: bool
     has_env_fallback: bool
+    key_status: str = "not_configured"  # "database_ok" | "env_fallback" | "decrypt_failed_reenter_required" | "env_key_url_mismatch" | "not_configured"
+    env_bound_base_url: str = "https://api.deepseek.com"
     updated_at: Optional[str] = None
     updated_by_account: Optional[str] = None
 
@@ -205,32 +246,53 @@ class AiConfigCache:
 
         row = db.get(AiSetting, 1)
         env_key = load_env_deepseek_key()
-        db_key = (
-            decrypt_secret(row.encrypted_api_key or "", settings.ai_settings_encryption_key)
-            if row
-            else ""
-        )
+        effective_base_url = (
+            (row.base_url if row and row.base_url else settings.deepseek_default_base_url) or "https://api.deepseek.com"
+        ).strip().rstrip("/")
+        env_bound_url = (settings.deepseek_env_base_url or "https://api.deepseek.com").strip().rstrip("/")
 
-        if db_key:
+        raw_cipher = (row.encrypted_api_key or "").strip() if row else ""
+        db_key = ""
+        decrypt_failed = False
+        if raw_cipher:
+            db_key, decrypt_failed = decrypt_secret_strict(raw_cipher, settings.ai_settings_encryption_key)
+
+        if decrypt_failed:
+            # NEVER silently fall back to env_key when stored DB ciphertext cannot be decrypted!
+            effective_key = ""
+            source = "none"
+            key_status = "decrypt_failed_reenter_required"
+        elif db_key:
             effective_key = db_key
             source = "database"
+            key_status = "database_ok"
         elif env_key:
-            effective_key = env_key
-            source = "env"
+            # Env fallback key is strictly bound to env_bound_url (default https://api.deepseek.com)
+            if effective_base_url == env_bound_url:
+                effective_key = env_key
+                source = "env"
+                key_status = "env_fallback"
+            else:
+                effective_key = ""
+                source = "none"
+                key_status = "env_key_url_mismatch"
         else:
             effective_key = ""
             source = "none"
+            key_status = "not_configured"
 
         updated_iso = row.updated_at.isoformat() if row and row.updated_at else None
         cfg = EffectiveAiConfig(
             enabled=row.enabled if row is not None else True,
-            base_url=((row.base_url if row and row.base_url else settings.deepseek_default_base_url) or "https://api.deepseek.com").rstrip("/"),
+            base_url=effective_base_url,
             api_key=effective_key,
             chat_model=(row.chat_model if row and row.chat_model else settings.deepseek_default_chat_model),
             eval_model=(row.eval_model if row and row.eval_model else settings.deepseek_default_eval_model),
             key_source=source,
             has_db_key=bool(db_key),
-            has_env_fallback=bool(env_key),
+            has_env_fallback=bool(env_key and effective_base_url == env_bound_url),
+            key_status=key_status,
+            env_bound_base_url=env_bound_url,
             updated_at=updated_iso,
             updated_by_account=row.updated_by_account if row else None,
         )
@@ -336,7 +398,7 @@ async def call_deepseek_chat_async(
     timeout: float = 45.0,
     allowed_hosts: Optional[Iterable[str]] = None,
 ) -> Tuple[str, str, Optional[Dict[str, Any]]]:
-    safe_base = validate_upstream_base_url(base_url, allowed_hosts=allowed_hosts, check_dns=True)
+    safe_base = await validate_upstream_base_url_async(base_url, allowed_hosts=allowed_hosts, check_dns=True)
     url = build_completions_url(safe_base)
     payload = {
         "model": model,
@@ -348,22 +410,42 @@ async def call_deepseek_chat_async(
         "Content-Type": "application/json",
         "Accept": "application/json",
         "Authorization": f"Bearer {api_key}",
-        "User-Agent": "DaoanTianmingren-API/1.1",
+        "User-Agent": "DaoanTianmingren-API/1.2",
     }
-    sem = _get_loop_semaphore()
-    async with sem:
-        async with httpx.AsyncClient(
-            follow_redirects=False,
-            timeout=httpx.Timeout(connect=10.0, read=float(timeout), write=15.0, pool=10.0),
-        ) as client:
-            resp = await client.post(url, json=payload, headers=headers)
+    lid, sem = _get_loop_semaphore()
+    _acquire_queue_slot(lid)
 
-    if 300 <= resp.status_code < 400:
-        raise UpstreamHttpError(resp.status_code, "上游返回重定向响应，已按安全策略拦截。")
-    if resp.status_code >= 400:
-        raise UpstreamHttpError(resp.status_code, f"Upstream HTTP {resp.status_code}")
+    async def _do_request() -> Tuple[int, bytes]:
+        async with sem:
+            async with httpx.AsyncClient(
+                follow_redirects=False,
+                timeout=httpx.Timeout(connect=10.0, read=float(timeout), write=15.0, pool=10.0),
+            ) as client:
+                async with client.stream("POST", url, json=payload, headers=headers) as resp:
+                    if 300 <= resp.status_code < 400:
+                        return resp.status_code, b""
+                    if resp.status_code >= 400:
+                        return resp.status_code, b""
+                    buf = bytearray()
+                    async for chunk in resp.aiter_bytes(65536):
+                        if not chunk:
+                            continue
+                        buf.extend(chunk)
+                        if len(buf) > MAX_UPSTREAM_RESPONSE_BYTES:
+                            raise ValueError("上游 AI 响应体积超过 1 MiB 安全上限。")
+                    return resp.status_code, bytes(buf)
 
-    body = resp.json()
+    try:
+        status_code, raw_bytes = await asyncio.wait_for(_do_request(), timeout=float(timeout) + 5.0)
+    finally:
+        _release_queue_slot(lid)
+
+    if 300 <= status_code < 400:
+        raise UpstreamHttpError(status_code, "上游返回重定向响应，已按安全策略拦截。")
+    if status_code >= 400:
+        raise UpstreamHttpError(status_code, f"Upstream HTTP {status_code}")
+
+    body = json.loads(raw_bytes.decode("utf-8"))
     choices = body.get("choices") or []
     if not choices or not isinstance(choices[0], dict):
         raise ValueError("Empty choices in upstream response")
@@ -387,7 +469,7 @@ async def test_deepseek_connectivity_async(
     if not api_key:
         return {"ok": False, "latency_ms": 0, "model": model, "message": "未配置 API Key，无法测试连通。"}
     try:
-        safe_base = validate_upstream_base_url(base_url, allowed_hosts=allowed_hosts, check_dns=True)
+        safe_base = await validate_upstream_base_url_async(base_url, allowed_hosts=allowed_hosts, check_dns=True)
     except ValueError as exc:
         return {"ok": False, "latency_ms": 0, "model": model, "error": "INVALID_URL", "message": str(exc)}
     try:

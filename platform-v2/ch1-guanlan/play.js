@@ -3743,7 +3743,7 @@ function reportView() {
       </div>
     </section>
   </div>
-  <button type="button" id="stoneSealBtn" class="stoneSealBtn reportSealBtn ${canSubmit ? 'ready' : ''} ${locked ? 'settled' : ''}" data-a="sealSubmit" ${locked || !allReady ? 'disabled' : ''} aria-label="${locked ? '已钤印封存' : canSubmit ? '轻按右下角石兽古印钤印呈卷' : '请上传专题报告（或填写摘要）与自评后按石兽古印呈卷'}">
+  <button type="button" id="stoneSealBtn" class="stoneSealBtn reportSealBtn ${canSubmit ? 'ready' : ''} ${locked ? 'settled' : ''}" data-a="sealSubmit" ${locked || !allReady ? 'disabled' : ''} aria-label="${locked ? '已钤印封存' : canSubmit ? '轻按右下角石兽古印钤印呈卷' : '请上传专题报告（或填写摘要）与呈卷反思后按石兽古印呈卷'}">
     <span class="sealAura" aria-hidden="true"></span>
     <span class="sealLiftGhost" aria-hidden="true"></span>
     <span class="sealTag">${locked ? '已钤封存' : canSubmit ? '轻按石兽印 · 呈卷' : '石兽古印'}</span>
@@ -4259,7 +4259,7 @@ function dossier() {
       `本国突出事故特点归纳：${s.proofWork[c.id].featuresNote || '—'}`
     ] : Object.keys(s.proof).map(proofText).filter(Boolean)),
     '',
-    '【自评反思（交卷锁定 · AI40% / 教师30% / 行业15% / 自评15% · 新量表评价另行归档）】',
+    '【呈卷反思（交卷锁定 · AI40% / 教师30% / 行业15% / 自评15% · 新量表评价另行归档）】',
     s.notes.reflection || '（待填写）',
     '',
     '【过程事件日志】',

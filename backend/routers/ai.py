@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session, joinedload
 from backend.ai_service import (
     AiConfigCache,
     UpstreamHttpError,
+    UpstreamQueueFullError,
     build_monkey_system_prompt,
     call_deepseek_chat_async,
     sanitize_history,
@@ -163,6 +164,7 @@ def ai_status(
         "model": cfg.chat_model,
         "evalModel": cfg.eval_model,
         "keySource": cfg.key_source,
+        "keyStatus": cfg.key_status,
     }
 
 
@@ -214,9 +216,15 @@ async def ai_invoke(
         )
     if not cfg.api_key:
         _record_audit(db, user=user, action="invoke", chapter_id=ch_id, status_code=503, blocked_reason="NOT_CONFIGURED")
+        if cfg.key_status == "decrypt_failed_reenter_required":
+            msg = "数据库 AI 密钥解密失败，需教师重新录入 API Key。"
+        elif cfg.key_status == "env_key_url_mismatch":
+            msg = "切换新 AI 地址后尚未配置对应的 API Key，已禁止发送默认环境兜底密钥。"
+        else:
+            msg = "服务端未配置 DeepSeek API Key。"
         return JSONResponse(
             status_code=503,
-            content={"ok": False, "error": "NOT_CONFIGURED", "message": "服务端未配置 DeepSeek API Key。"},
+            content={"ok": False, "error": "NOT_CONFIGURED", "keyStatus": cfg.key_status, "message": msg},
         )
 
     system_prompt = build_monkey_system_prompt(ctx)
@@ -231,6 +239,10 @@ async def ai_invoke(
             model=cfg.chat_model,
             allowed_hosts=settings.ai_allowed_hosts,
         )
+    except UpstreamQueueFullError as exc:
+        latency_ms = int((time.monotonic() - t0) * 1000)
+        _record_audit(db, user=user, action="invoke", chapter_id=ch_id, status_code=503, blocked_reason="QUEUE_FULL", provider="deepseek", model=cfg.chat_model, latency_ms=latency_ms, prompt_preview=user_msg)
+        return JSONResponse(status_code=503, content={"ok": False, "error": "AI_BUSY", "message": str(exc)})
     except UpstreamHttpError as exc:
         latency_ms = int((time.monotonic() - t0) * 1000)
         _record_audit(db, user=user, action="invoke", chapter_id=ch_id, status_code=502, provider="deepseek", model=cfg.chat_model, latency_ms=latency_ms, prompt_preview=user_msg)
@@ -323,35 +335,42 @@ async def ai_evaluate(
     authoritative_process: Dict[str, Any] = dict(submission.process_snapshot or {})
     server_reading: Optional[Dict[str, Any]] = None
 
-    # Enrich with server-verified gate_data if present in ChapterProgress and missing in submission snapshot
+    # Authoritative gate evidence strictly from server-verified submission snapshot or ChapterProgress
     prog_row = db.scalar(
         select(ChapterProgress).where(
             ChapterProgress.user_id == submission.user_id,
             ChapterProgress.chapter_id == submission.chapter_id,
         )
     )
-    if prog_row and prog_row.gate_data:
-        if submission.chapter_id in (2, 4, 6) and not authoritative_process.get("qualification"):
-            authoritative_process["qualification"] = prog_row.gate_data
-        elif submission.chapter_id in (1, 3, 5) and not authoritative_process.get("gate"):
-            authoritative_process["gate"] = prog_row.gate_data
+    if submission.chapter_id in (2, 4, 6):
+        sealed_q = authoritative_process.get("qualification")
+        if not (isinstance(sealed_q, dict) and sealed_q.get("serverVerified") is True):
+            if prog_row and prog_row.gate_data and prog_row.gate_data.get("serverVerified") is True:
+                authoritative_process["qualification"] = prog_row.gate_data
+            else:
+                authoritative_process.pop("qualification", None)
+    else:
+        sealed_g = authoritative_process.get("gate")
+        if not (isinstance(sealed_g, dict) and sealed_g.get("serverVerified") is True):
+            if prog_row and prog_row.gate_data and prog_row.gate_data.get("serverVerified") is True:
+                authoritative_process["gate"] = prog_row.gate_data
+            else:
+                authoritative_process.pop("gate", None)
 
     if submission.chapter_id == 4:
-        # Prefer authoritative server reading sealed onto submission at submit time; fallback to live ReadingRecord
+        # Strictly require authoritative server-verified reading snapshot sealed on submission.
+        # Missing record or legacy unverified snapshot stays None (pending) — NEVER synthesized as 0s!
         sealed_reading = authoritative_process.get("readStandard")
-        if isinstance(sealed_reading, dict) and sealed_reading.get("serverVerified") is True:
+        if (
+            isinstance(sealed_reading, dict)
+            and sealed_reading.get("serverVerified") is True
+            and sealed_reading.get("recorded", True) is not False
+        ):
             server_reading = sealed_reading
-        else:
-            r_row = db.scalar(
-                select(ReadingRecord).where(
-                    ReadingRecord.user_id == submission.user_id,
-                    ReadingRecord.chapter_id == 4,
-                    ReadingRecord.standard_code == CH4_STANDARD_CODE,
-                )
-            )
-            server_reading = _serialize_reading(r_row) if r_row is not None else None
-        if server_reading is not None:
             authoritative_process["readStandard"] = server_reading
+        else:
+            server_reading = None
+            authoritative_process["readStandard"] = None
 
     schema = load_rubric_schema()
     eval_payload: Dict[str, Any] = {
@@ -373,7 +392,13 @@ async def ai_evaluate(
     if not cfg.enabled:
         return JSONResponse(status_code=503, content={"ok": False, "error": "AI_DISABLED", "message": "教师已暂停平台 DeepSeek 服务，AI 评价保持待评。"})
     if not cfg.api_key:
-        return JSONResponse(status_code=503, content={"ok": False, "error": "NOT_CONFIGURED", "message": "服务端 DeepSeek 未配置，AI 评价保持待评。"})
+        if cfg.key_status == "decrypt_failed_reenter_required":
+            msg = "数据库 AI 密钥解密失败，需教师重新录入 API Key，AI 评价保持待评。"
+        elif cfg.key_status == "env_key_url_mismatch":
+            msg = "切换新 AI 地址后尚未配置对应的 API Key，已拒绝使用环境兜底密钥，AI 评价保持待评。"
+        else:
+            msg = "服务端 DeepSeek 未配置，AI 评价保持待评。"
+        return JSONResponse(status_code=503, content={"ok": False, "error": "NOT_CONFIGURED", "keyStatus": cfg.key_status, "message": msg})
 
     ch_id = int(submission.chapter_id)
     try:
@@ -388,6 +413,9 @@ async def ai_evaluate(
             allowed_hosts=settings.ai_allowed_hosts,
         )
         items = validate_ai_eval_reply(reply, eval_payload, server_reading=server_reading)
+    except UpstreamQueueFullError as exc:
+        _record_audit(db, user=user, action="evaluate", chapter_id=ch_id, status_code=503, blocked_reason="QUEUE_FULL", provider="deepseek", model=cfg.eval_model, latency_ms=int((time.monotonic() - t0) * 1000))
+        return JSONResponse(status_code=503, content={"ok": False, "error": "AI_BUSY", "message": str(exc)})
     except UpstreamHttpError as exc:
         _record_audit(db, user=user, action="evaluate", chapter_id=ch_id, status_code=502, provider="deepseek", model=cfg.eval_model, latency_ms=int((time.monotonic() - t0) * 1000))
         return JSONResponse(

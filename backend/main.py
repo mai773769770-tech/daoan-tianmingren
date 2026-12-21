@@ -259,7 +259,8 @@ def create_app(custom_settings: Optional[Settings] = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        init_db(engine)
+        if not settings.skip_startup_migrations:
+            init_db(engine)
         with session_factory() as db:
             if settings.auto_seed and not settings.is_production and settings.demo_mode:
                 seed_defaults(db, settings)

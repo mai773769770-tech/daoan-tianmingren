@@ -1,153 +1,306 @@
 #!/usr/bin/env bash
 # Safe, atomic deployment script for Daoan Tianmingren Phase-1 Fullstack on Aliyun Ubuntu 24.04:
-#   Pre-flight checks -> Stage & migrate backend -> Verify new backend health ->
-#   Atomically switch frontend & Nginx -> Verify Daoan + original socrates -> Auto-rollback on failure!
+#   Pre-flight checks -> Capture original socrates baseline -> Stage backend release & run single-process DB migration ->
+#   Verify NEW backend on isolated temporary candidate port (127.0.0.1:18898) BEFORE touching live traffic ->
+#   Atomically switch backend & frontend symlinks, restart daoan-api.service, reload Nginx ->
+#   Verify Daoan subpath + original socrates parity -> Explicit fail_and_rollback on ANY error!
 # Preserves existing / and /api/ (socrates site) completely untouched!
 # Usage: sudo bash deploy/aliyun/deploy-fullstack.sh [REPO_DIR]
 set -euo pipefail
 
-if [[ "${EUID}" -ne 0 ]]; then
+if [[ "${EUID}" -ne 0 && "${DAOAN_DEPLOY_DRY_TEST:-0}" != "1" ]]; then
   echo "[ERROR] Please run as root (sudo bash deploy/aliyun/deploy-fullstack.sh)." >&2
   exit 1
 fi
 
 REPO_DIR="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
-APP_DIR="/opt/daoan-api"
-WEB_BASE="/var/www/daoan-demo"
-UPLOAD_DIR="/var/data/daoan-uploads"
-STAMP=$(date -u +"%Y%m%d-%H%M%S")
-RELEASE_DIR="${WEB_BASE}/releases/${STAMP}"
-BACKEND_BACKUP_DIR="${APP_DIR}/.rollback-${STAMP}"
-NGINX_SNIPPET="/etc/nginx/snippets/daoan-demo.conf"
-NGINX_SNIPPET_BACKUP="/tmp/daoan-demo-${STAMP}.conf.bak"
-NGINX_SITE="/etc/nginx/sites-available/socrates"
+APP_DIR="${APP_DIR:-/opt/daoan-api}"
+WEB_BASE="${WEB_BASE:-/var/www/daoan-demo}"
+UPLOAD_DIR="${UPLOAD_DIR:-/var/data/daoan-uploads}"
+ENV_FILE="${ENV_FILE:-/etc/daoan-api.env}"
+AI_ENV_FILE="${AI_ENV_FILE:-/etc/daoan-ai.env}"
+RUN_AS_USER="${RUN_AS_USER:-daoan-api}"
+CANDIDATE_PORT="${CANDIDATE_PORT:-18898}"
+PROD_PORT="${PROD_PORT:-8898}"
+NGINX_HOST_URL="${NGINX_HOST_URL:-http://127.0.0.1}"
+NGINX_SNIPPET="${NGINX_SNIPPET:-/etc/nginx/snippets/daoan-demo.conf}"
+NGINX_SITE="${NGINX_SITE:-/etc/nginx/sites-available/socrates}"
+SYSTEMD_UNIT_PATH="${SYSTEMD_UNIT_PATH:-/etc/systemd/system/daoan-api.service}"
+HEALTH_RETRIES="${HEALTH_RETRIES:-15}"
+HEALTH_SLEEP="${HEALTH_SLEEP:-1}"
+
+STAMP="${STAMP:-$(date -u +"%Y%m%d-%H%M%S")}"
+BACKEND_RELEASE_DIR="${APP_DIR}/releases/${STAMP}"
+FRONTEND_RELEASE_DIR="${WEB_BASE}/releases/${STAMP}"
+NGINX_SNIPPET_BACKUP="${TMPDIR:-/tmp}/daoan-demo-${STAMP}.conf.bak"
+SYSTEMD_UNIT_BACKUP="${TMPDIR:-/tmp}/daoan-api-${STAMP}.service.bak"
+CANDIDATE_LOG="${TMPDIR:-/tmp}/daoan-candidate-${STAMP}.log"
+
 PREV_WEB_TARGET=""
-BACKEND_MODIFIED=0
+PREV_BACKEND_TARGET=""
+NGINX_SNIPPET_EXISTED=0
+SYSTEMD_UNIT_EXISTED=0
+BACKEND_SWITCHED=0
 FRONTEND_SWITCHED=0
 NGINX_MODIFIED=0
+CANDIDATE_PID=""
+ROLLING_BACK=0
 
-rollback_release() {
-  local exit_code=$?
-  trap - ERR
-  echo "[ROLLBACK] Deployment failed (exit=${exit_code}); restoring previous state..." >&2
-  if [[ "${FRONTEND_SWITCHED}" -eq 1 && -n "${PREV_WEB_TARGET}" && -d "${PREV_WEB_TARGET}" ]]; then
-    ln -sfn "${PREV_WEB_TARGET}" "${WEB_BASE}/current-rollback"
-    mv -Tf "${WEB_BASE}/current-rollback" "${WEB_BASE}/current" || true
-    echo "[ROLLBACK] Restored ${WEB_BASE}/current -> ${PREV_WEB_TARGET}" >&2
+PRE_ROOT_CODE=""
+PRE_ROOT_SIG=""
+PRE_API_CODE=""
+
+run_as_app_user() {
+  if [[ "${DAOAN_DEPLOY_DRY_TEST:-0}" == "1" ]]; then
+    "$@"
+  else
+    sudo -u "${RUN_AS_USER}" -E "$@"
   fi
-  if [[ "${NGINX_MODIFIED}" -eq 1 && -f "${NGINX_SNIPPET_BACKUP}" ]]; then
-    cp "${NGINX_SNIPPET_BACKUP}" "${NGINX_SNIPPET}" || true
-    nginx -t && systemctl reload nginx || true
-    echo "[ROLLBACK] Restored ${NGINX_SNIPPET} and reloaded Nginx" >&2
-  fi
-  if [[ "${BACKEND_MODIFIED}" -eq 1 && -d "${BACKEND_BACKUP_DIR}/backend" ]]; then
-    rsync -a --delete "${BACKEND_BACKUP_DIR}/backend/" "${APP_DIR}/backend/" || true
-    [[ -f "${BACKEND_BACKUP_DIR}/docs/assessment-rubric.json" ]] && cp "${BACKEND_BACKUP_DIR}/docs/assessment-rubric.json" "${APP_DIR}/docs/assessment-rubric.json" || true
-    [[ -f "${BACKEND_BACKUP_DIR}/platform-v2/gate-quiz-bank.js" ]] && cp "${BACKEND_BACKUP_DIR}/platform-v2/gate-quiz-bank.js" "${APP_DIR}/platform-v2/gate-quiz-bank.js" || true
-    [[ -f "${BACKEND_BACKUP_DIR}/platform-v2/qualification-data.js" ]] && cp "${BACKEND_BACKUP_DIR}/platform-v2/qualification-data.js" "${APP_DIR}/platform-v2/qualification-data.js" || true
-    chown -R daoan-api:daoan-api "${APP_DIR}" || true
-    systemctl restart daoan-api.service || true
-    echo "[ROLLBACK] Restored previous backend and restarted daoan-api.service" >&2
-  fi
-  exit "${exit_code}"
 }
 
-echo "==> [1/7] Running pre-flight checks..."
+chown_app_dir() {
+  if [[ "${DAOAN_DEPLOY_DRY_TEST:-0}" != "1" ]]; then
+    chown -R "${RUN_AS_USER}:${RUN_AS_USER}" "$1"
+  fi
+}
+
+atomic_symlink_swap() {
+  local target="$1"
+  local link_path="$2"
+  local tmp_link="${link_path}.swap-$$"
+  ln -sfn "${target}" "${tmp_link}"
+  if mv --version >/dev/null 2>&1; then
+    mv -Tf "${tmp_link}" "${link_path}"
+  else
+    rm -f "${tmp_link}"
+    ln -sfn "${target}" "${link_path}"
+  fi
+}
+
+stop_candidate() {
+  if [[ -n "${CANDIDATE_PID}" ]]; then
+    kill "${CANDIDATE_PID}" 2>/dev/null || true
+    wait "${CANDIDATE_PID}" 2>/dev/null || true
+    CANDIDATE_PID=""
+  fi
+}
+
+health_json_ok() {
+  local json="${1:-}"
+  echo "${json}" | grep -q '"ok":true' \
+    && echo "${json}" | grep -q '"db":"ok"' \
+    && echo "${json}" | grep -q '"storage":"ok"' \
+    && echo "${json}" | grep -q '"rubric":"ok"'
+}
+
+url_status_and_sig() {
+  local url="$1"
+  local tmp_body
+  tmp_body=$(mktemp)
+  local code
+  code=$(curl -sS -o "${tmp_body}" -w '%{http_code}' "${url}" 2>/dev/null || echo "000")
+  local sig
+  sig=$(head -c 512 "${tmp_body}" | (sha256sum 2>/dev/null || shasum -a 256) | awk '{print $1}')
+  rm -f "${tmp_body}"
+  echo "${code}|${sig}"
+}
+
+fail_and_rollback() {
+  local reason="${1:-Unknown deployment error}"
+  if [[ "${ROLLING_BACK}" -eq 1 ]]; then
+    exit 1
+  fi
+  ROLLING_BACK=1
+  trap - ERR
+
+  echo "[ROLLBACK] Deployment failed: ${reason}" >&2
+  stop_candidate
+
+  if [[ "${FRONTEND_SWITCHED}" -eq 1 ]]; then
+    if [[ -n "${PREV_WEB_TARGET}" && -d "${PREV_WEB_TARGET}" ]]; then
+      atomic_symlink_swap "${PREV_WEB_TARGET}" "${WEB_BASE}/current" || true
+      echo "[ROLLBACK] Restored ${WEB_BASE}/current -> ${PREV_WEB_TARGET}" >&2
+    else
+      rm -f "${WEB_BASE}/current" || true
+      echo "[ROLLBACK] Removed initial ${WEB_BASE}/current symlink" >&2
+    fi
+  fi
+
+  if [[ "${NGINX_MODIFIED}" -eq 1 ]]; then
+    if [[ "${NGINX_SNIPPET_EXISTED}" -eq 1 && -f "${NGINX_SNIPPET_BACKUP}" ]]; then
+      cp "${NGINX_SNIPPET_BACKUP}" "${NGINX_SNIPPET}" || true
+    else
+      rm -f "${NGINX_SNIPPET}" || true
+    fi
+    if nginx -t >/dev/null 2>&1; then
+      systemctl reload nginx || true
+      echo "[ROLLBACK] Restored ${NGINX_SNIPPET} and reloaded Nginx" >&2
+    else
+      echo "[ROLLBACK][WARN] nginx -t failed while restoring snippet" >&2
+    fi
+  fi
+
+  if [[ "${BACKEND_SWITCHED}" -eq 1 ]]; then
+    if [[ -n "${PREV_BACKEND_TARGET}" && -d "${PREV_BACKEND_TARGET}" ]]; then
+      atomic_symlink_swap "${PREV_BACKEND_TARGET}" "${APP_DIR}/current" || true
+      if [[ "${SYSTEMD_UNIT_EXISTED}" -eq 1 && -f "${SYSTEMD_UNIT_BACKUP}" ]]; then
+        cp "${SYSTEMD_UNIT_BACKUP}" "${SYSTEMD_UNIT_PATH}" || true
+      fi
+      systemctl daemon-reload || true
+      systemctl restart daoan-api.service || true
+      echo "[ROLLBACK] Restored ${APP_DIR}/current -> ${PREV_BACKEND_TARGET} and restarted daoan-api.service" >&2
+
+      # Re-verify rolled-back service health
+      local rb_ok=0
+      for _ in $(seq 1 10); do
+        local rb_json
+        rb_json=$(curl -fsS "http://127.0.0.1:${PROD_PORT}/daoan/api/health" 2>/dev/null || true)
+        if health_json_ok "${rb_json}"; then
+          rb_ok=1
+          echo "[ROLLBACK] Verified previous daoan-api.service recovered healthy." >&2
+          break
+        fi
+        sleep "${HEALTH_SLEEP}"
+      done
+      if [[ "${rb_ok}" -ne 1 ]]; then
+        echo "[ROLLBACK][WARN] Rolled-back daoan-api.service did not report healthy within timeout." >&2
+      fi
+    else
+      systemctl stop daoan-api.service || true
+      rm -f "${APP_DIR}/current" || true
+      if [[ "${SYSTEMD_UNIT_EXISTED}" -eq 0 ]]; then
+        rm -f "${SYSTEMD_UNIT_PATH}" || true
+        systemctl daemon-reload || true
+      fi
+      echo "[ROLLBACK] Cleaned up first-time daoan-api.service deployment" >&2
+    fi
+  fi
+
+  # Re-check original socrates root availability after rollback
+  local post_rb_root
+  post_rb_root=$(curl -s -o /dev/null -w '%{http_code}' "${NGINX_HOST_URL}/" 2>/dev/null || echo "000")
+  echo "[ROLLBACK] Post-rollback original site '/' HTTP=${post_rb_root}" >&2
+
+  rm -f "${NGINX_SNIPPET_BACKUP}" "${SYSTEMD_UNIT_BACKUP}" "${CANDIDATE_LOG}"
+  exit 1
+}
+
+trap 'fail_and_rollback "Unexpected command failure at line ${LINENO}"' ERR
+
+echo "==> [1/8] Running pre-flight checks..."
 for cmd in rsync python3 nginx curl systemctl su; do
   if ! command -v "${cmd}" >/dev/null 2>&1; then
-    echo "[ERROR] Required command '${cmd}' not found. Run setup-pg-and-swap.sh first." >&2
-    exit 1
+    fail_and_rollback "Required command '${cmd}' not found. Run setup-pg-and-swap.sh first."
   fi
 done
 
-if [[ ! -f /etc/daoan-api.env ]]; then
-  echo "[ERROR] /etc/daoan-api.env not found. Run deploy/aliyun/setup-pg-and-swap.sh first." >&2
-  exit 1
+if [[ ! -f "${ENV_FILE}" ]]; then
+  fail_and_rollback "${ENV_FILE} not found. Run deploy/aliyun/setup-pg-and-swap.sh first."
 fi
 
 set -a
-source /etc/daoan-api.env
-[[ -f /etc/daoan-ai.env ]] && source /etc/daoan-ai.env
+# shellcheck source=/dev/null
+source "${ENV_FILE}"
+# shellcheck source=/dev/null
+[[ -f "${AI_ENV_FILE}" ]] && source "${AI_ENV_FILE}"
 set +a
 
 if [[ "${APP_ENV:-production}" == "production" ]]; then
   if [[ -z "${APP_JWT_SECRET:-}" || -z "${AI_SETTINGS_ENCRYPTION_KEY:-}" ]]; then
-    echo "[ERROR] APP_JWT_SECRET and AI_SETTINGS_ENCRYPTION_KEY must both be set in /etc/daoan-api.env." >&2
-    exit 1
+    fail_and_rollback "APP_JWT_SECRET and AI_SETTINGS_ENCRYPTION_KEY must both be set in ${ENV_FILE}."
   fi
 fi
 
 if [[ ! -f "${NGINX_SITE}" ]]; then
-  echo "[ERROR] Expected Nginx site file ${NGINX_SITE} not found." >&2
-  exit 1
+  fail_and_rollback "Expected Nginx site file ${NGINX_SITE} not found."
 fi
-if ! grep -q 'include /etc/nginx/snippets/daoan-demo.conf;' "${NGINX_SITE}"; then
-  echo "[ERROR] ${NGINX_SITE} does not include /etc/nginx/snippets/daoan-demo.conf. Add the include safely before deploying." >&2
-  exit 1
+if ! grep -q "include ${NGINX_SNIPPET};" "${NGINX_SITE}" && ! grep -q 'include /etc/nginx/snippets/daoan-demo.conf;' "${NGINX_SITE}"; then
+  fail_and_rollback "${NGINX_SITE} does not include ${NGINX_SNIPPET}. Add the include safely before deploying."
 fi
 
 if ! su - postgres -c "pg_isready -q"; then
-  echo "[ERROR] PostgreSQL is not ready." >&2
-  exit 1
+  fail_and_rollback "PostgreSQL is not ready."
 fi
 
-if ! sudo -u daoan-api test -w "${UPLOAD_DIR}"; then
-  echo "[ERROR] Upload directory ${UPLOAD_DIR} is not writable by daoan-api." >&2
-  exit 1
+if [[ "${DAOAN_DEPLOY_DRY_TEST:-0}" == "1" ]]; then
+  test -w "${UPLOAD_DIR}" || fail_and_rollback "Upload directory ${UPLOAD_DIR} is not writable."
+else
+  if ! sudo -u "${RUN_AS_USER}" test -w "${UPLOAD_DIR}"; then
+    fail_and_rollback "Upload directory ${UPLOAD_DIR} is not writable by ${RUN_AS_USER}."
+  fi
 fi
 
 for req in "${REPO_DIR}/docs/assessment-rubric.json" "${REPO_DIR}/platform-v2/gate-quiz-bank.js" "${REPO_DIR}/platform-v2/qualification-data.js"; do
   if [[ ! -f "${req}" ]]; then
-    echo "[ERROR] Required repository asset missing: ${req}" >&2
-    exit 1
+    fail_and_rollback "Required repository asset missing: ${req}"
   fi
 done
 
-# Record rollback state before modifying anything
+echo "==> [2/8] Recording rollback state & capturing original socrates baseline..."
+mkdir -p "${APP_DIR}/releases" "${WEB_BASE}/releases"
+
 if [[ -L "${WEB_BASE}/current" ]]; then
   PREV_WEB_TARGET=$(readlink -f "${WEB_BASE}/current" || true)
 fi
+
+if [[ -L "${APP_DIR}/current" ]]; then
+  PREV_BACKEND_TARGET=$(readlink -f "${APP_DIR}/current" || true)
+elif [[ -d "${APP_DIR}/backend" && -f "${APP_DIR}/backend/main.py" ]]; then
+  # Smoothly snapshot legacy non-symlink layout into a release dir so rollback always has a valid target
+  LEGACY_REL="${APP_DIR}/releases/legacy-${STAMP}"
+  mkdir -p "${LEGACY_REL}/backend" "${LEGACY_REL}/docs" "${LEGACY_REL}/platform-v2"
+  rsync -a --exclude '.venv' --exclude 'data' --exclude '__pycache__' "${APP_DIR}/backend/" "${LEGACY_REL}/backend/"
+  [[ -f "${APP_DIR}/docs/assessment-rubric.json" ]] && cp "${APP_DIR}/docs/assessment-rubric.json" "${LEGACY_REL}/docs/"
+  [[ -f "${APP_DIR}/platform-v2/gate-quiz-bank.js" ]] && cp "${APP_DIR}/platform-v2/gate-quiz-bank.js" "${LEGACY_REL}/platform-v2/"
+  [[ -f "${APP_DIR}/platform-v2/qualification-data.js" ]] && cp "${APP_DIR}/platform-v2/qualification-data.js" "${LEGACY_REL}/platform-v2/"
+  chown_app_dir "${LEGACY_REL}"
+  PREV_BACKEND_TARGET="${LEGACY_REL}"
+fi
+
 if [[ -f "${NGINX_SNIPPET}" ]]; then
+  NGINX_SNIPPET_EXISTED=1
   cp "${NGINX_SNIPPET}" "${NGINX_SNIPPET_BACKUP}"
 fi
-
-trap rollback_release ERR
-
-echo "==> [2/7] Backing up previous backend & syncing new FastAPI backend to ${APP_DIR}..."
-mkdir -p "${APP_DIR}/backend" "${APP_DIR}/docs" "${APP_DIR}/platform-v2"
-if [[ -d "${APP_DIR}/backend" && -f "${APP_DIR}/backend/main.py" ]]; then
-  mkdir -p "${BACKEND_BACKUP_DIR}/backend" "${BACKEND_BACKUP_DIR}/docs" "${BACKEND_BACKUP_DIR}/platform-v2"
-  rsync -a --exclude '.venv' --exclude 'data' --exclude '__pycache__' "${APP_DIR}/backend/" "${BACKEND_BACKUP_DIR}/backend/"
-  [[ -f "${APP_DIR}/docs/assessment-rubric.json" ]] && cp "${APP_DIR}/docs/assessment-rubric.json" "${BACKEND_BACKUP_DIR}/docs/"
-  [[ -f "${APP_DIR}/platform-v2/gate-quiz-bank.js" ]] && cp "${APP_DIR}/platform-v2/gate-quiz-bank.js" "${BACKEND_BACKUP_DIR}/platform-v2/"
-  [[ -f "${APP_DIR}/platform-v2/qualification-data.js" ]] && cp "${APP_DIR}/platform-v2/qualification-data.js" "${BACKEND_BACKUP_DIR}/platform-v2/"
+if [[ -f "${SYSTEMD_UNIT_PATH}" ]]; then
+  SYSTEMD_UNIT_EXISTED=1
+  cp "${SYSTEMD_UNIT_PATH}" "${SYSTEMD_UNIT_BACKUP}"
 fi
 
-BACKEND_MODIFIED=1
-rsync -a --delete --exclude '.venv' --exclude 'data' --exclude '__pycache__' "${REPO_DIR}/backend/" "${APP_DIR}/backend/"
-cp "${REPO_DIR}/docs/assessment-rubric.json" "${APP_DIR}/docs/assessment-rubric.json"
-cp "${REPO_DIR}/platform-v2/gate-quiz-bank.js" "${APP_DIR}/platform-v2/gate-quiz-bank.js"
-cp "${REPO_DIR}/platform-v2/qualification-data.js" "${APP_DIR}/platform-v2/qualification-data.js"
+IFS='|' read -r PRE_ROOT_CODE PRE_ROOT_SIG <<< "$(url_status_and_sig "${NGINX_HOST_URL}/")"
+PRE_API_CODE=$(curl -s -o /dev/null -w '%{http_code}' "${NGINX_HOST_URL}/api/" 2>/dev/null || echo "000")
+echo "    Baseline socrates: '/' HTTP=${PRE_ROOT_CODE} (sig=${PRE_ROOT_SIG:0:12}), '/api/' HTTP=${PRE_API_CODE}"
+
+echo "==> [3/8] Staging new FastAPI backend into ${BACKEND_RELEASE_DIR} (live untouched)..."
+mkdir -p "${BACKEND_RELEASE_DIR}/backend" "${BACKEND_RELEASE_DIR}/docs" "${BACKEND_RELEASE_DIR}/platform-v2"
+rsync -a --delete --exclude '.venv' --exclude 'data' --exclude '__pycache__' "${REPO_DIR}/backend/" "${BACKEND_RELEASE_DIR}/backend/"
+cp "${REPO_DIR}/docs/assessment-rubric.json" "${BACKEND_RELEASE_DIR}/docs/assessment-rubric.json"
+cp "${REPO_DIR}/platform-v2/gate-quiz-bank.js" "${BACKEND_RELEASE_DIR}/platform-v2/gate-quiz-bank.js"
+cp "${REPO_DIR}/platform-v2/qualification-data.js" "${BACKEND_RELEASE_DIR}/platform-v2/qualification-data.js"
 
 if [[ ! -x "${APP_DIR}/.venv/bin/python" ]]; then
   python3 -m venv "${APP_DIR}/.venv"
 fi
-"${APP_DIR}/.venv/bin/pip" install --upgrade pip -q
-"${APP_DIR}/.venv/bin/pip" install -q -r "${APP_DIR}/backend/requirements.txt"
-chown -R daoan-api:daoan-api "${APP_DIR}"
+if [[ "${DAOAN_DEPLOY_SKIP_PIP:-0}" != "1" ]]; then
+  "${APP_DIR}/.venv/bin/pip" install --upgrade pip -q
+  "${APP_DIR}/.venv/bin/pip" install -q -r "${BACKEND_RELEASE_DIR}/backend/requirements.txt"
+fi
+chown_app_dir "${BACKEND_RELEASE_DIR}"
 
-echo "==> [3/7] Running idempotent DB schema migration from ${APP_DIR}..."
+echo "==> [4/8] Running single-process idempotent DB schema migration from ${BACKEND_RELEASE_DIR}..."
 (
-  cd "${APP_DIR}"
-  sudo -u daoan-api -E "${APP_DIR}/.venv/bin/python" -m backend.seed --migrate-only
+  cd "${BACKEND_RELEASE_DIR}"
+  run_as_app_user "${APP_DIR}/.venv/bin/python" -m backend.database --migrate
+  run_as_app_user "${APP_DIR}/.venv/bin/python" -m backend.seed --migrate-only
 )
 
-echo "==> [4/7] Staging static frontend release to ${RELEASE_DIR} (not switched yet)..."
-mkdir -p "${RELEASE_DIR}/platform-v2" "${RELEASE_DIR}/docs/requirements" "${RELEASE_DIR}/wukong-ui-refs"
-rsync -a --exclude '.DS_Store' "${REPO_DIR}/platform-v2/" "${RELEASE_DIR}/platform-v2/"
-cp "${REPO_DIR}/docs/requirements/assessment-rubric-v3.docx" "${RELEASE_DIR}/docs/requirements/" 2>/dev/null || true
-rsync -a --exclude '.DS_Store' "${REPO_DIR}/wukong-ui-refs/" "${RELEASE_DIR}/wukong-ui-refs/"
-cat > "${RELEASE_DIR}/index.html" <<'EOF'
+echo "==> [5/8] Staging static frontend release to ${FRONTEND_RELEASE_DIR} (not switched yet)..."
+mkdir -p "${FRONTEND_RELEASE_DIR}/platform-v2" "${FRONTEND_RELEASE_DIR}/docs/requirements" "${FRONTEND_RELEASE_DIR}/wukong-ui-refs"
+rsync -a --exclude '.DS_Store' "${REPO_DIR}/platform-v2/" "${FRONTEND_RELEASE_DIR}/platform-v2/"
+cp "${REPO_DIR}/docs/requirements/assessment-rubric-v3.docx" "${FRONTEND_RELEASE_DIR}/docs/requirements/" 2>/dev/null || true
+if [[ -d "${REPO_DIR}/wukong-ui-refs" ]]; then
+  rsync -a --exclude '.DS_Store' "${REPO_DIR}/wukong-ui-refs/" "${FRONTEND_RELEASE_DIR}/wukong-ui-refs/"
+fi
+cat > "${FRONTEND_RELEASE_DIR}/index.html" <<'EOF'
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -159,76 +312,126 @@ cat > "${RELEASE_DIR}/index.html" <<'EOF'
 <body><p>正在前往 <a href="platform-v2/index.html">道安天命人导航索引</a>……</p></body>
 </html>
 EOF
-chmod -R a+rX "${RELEASE_DIR}"
+chmod -R a+rX "${FRONTEND_RELEASE_DIR}"
 
-echo "==> [5/7] Starting daoan-api.service and verifying deep backend health BEFORE traffic switch..."
+echo "==> [6/8] Starting candidate backend on isolated 127.0.0.1:${CANDIDATE_PORT} BEFORE traffic cutover..."
+(
+  cd "${BACKEND_RELEASE_DIR}"
+  SERVE_STATIC=false SKIP_STARTUP_MIGRATIONS=true run_as_app_user \
+    "${APP_DIR}/.venv/bin/uvicorn" backend.main:app \
+    --host 127.0.0.1 --port "${CANDIDATE_PORT}" --workers 1 \
+    >"${CANDIDATE_LOG}" 2>&1
+) &
+CANDIDATE_PID=$!
+
+CANDIDATE_OK=0
+for i in $(seq 1 "${HEALTH_RETRIES}"); do
+  if ! kill -0 "${CANDIDATE_PID}" 2>/dev/null; then
+    echo "    Candidate process exited early. Log tail:" >&2
+    tail -n 20 "${CANDIDATE_LOG}" >&2 || true
+    fail_and_rollback "Candidate backend exited prematurely on 127.0.0.1:${CANDIDATE_PORT}"
+  fi
+  C_H1=$(curl -fsS "http://127.0.0.1:${CANDIDATE_PORT}/api/health" 2>/dev/null || true)
+  C_H2=$(curl -fsS "http://127.0.0.1:${CANDIDATE_PORT}/daoan/api/health" 2>/dev/null || true)
+  if health_json_ok "${C_H1}" && health_json_ok "${C_H2}"; then
+    CANDIDATE_OK=1
+    echo "    Candidate backend health verified on attempt ${i}: ${C_H2}"
+    break
+  fi
+  sleep "${HEALTH_SLEEP}"
+done
+
+if [[ "${CANDIDATE_OK}" -ne 1 ]]; then
+  tail -n 20 "${CANDIDATE_LOG}" >&2 || true
+  fail_and_rollback "Candidate backend failed /api/health or /daoan/api/health on 127.0.0.1:${CANDIDATE_PORT}"
+fi
+
+stop_candidate
+rm -f "${CANDIDATE_LOG}"
+
+echo "==> [7/8] Atomically switching backend & frontend symlinks, restarting daoan-api.service, reloading Nginx..."
 if systemctl is-active --quiet daoan-ai.service 2>/dev/null; then
   systemctl stop daoan-ai.service
   systemctl disable daoan-ai.service || true
   echo "    Disabled legacy daoan-ai.service."
 fi
 
-cp "${REPO_DIR}/deploy/aliyun/daoan-api.service" /etc/systemd/system/daoan-api.service
+atomic_symlink_swap "${BACKEND_RELEASE_DIR}" "${APP_DIR}/current"
+BACKEND_SWITCHED=1
+
+cp "${REPO_DIR}/deploy/aliyun/daoan-api.service" "${SYSTEMD_UNIT_PATH}"
 systemctl daemon-reload
 systemctl enable daoan-api.service
 systemctl restart daoan-api.service
 
-BACKEND_HEALTH_OK=0
-for i in $(seq 1 15); do
-  HEALTH_JSON=$(curl -fsS http://127.0.0.1:8898/daoan/api/health 2>/dev/null || true)
-  if echo "${HEALTH_JSON}" | grep -q '"ok":true' && echo "${HEALTH_JSON}" | grep -q '"db":"ok"' && echo "${HEALTH_JSON}" | grep -q '"storage":"ok"'; then
-    BACKEND_HEALTH_OK=1
-    echo "    Backend health verified on attempt ${i}: ${HEALTH_JSON}"
+PROD_HEALTH_OK=0
+for i in $(seq 1 "${HEALTH_RETRIES}"); do
+  HEALTH_JSON=$(curl -fsS "http://127.0.0.1:${PROD_PORT}/daoan/api/health" 2>/dev/null || true)
+  if health_json_ok "${HEALTH_JSON}"; then
+    PROD_HEALTH_OK=1
+    echo "    Live daoan-api.service verified on attempt ${i}: ${HEALTH_JSON}"
     break
   fi
-  sleep 1
+  sleep "${HEALTH_SLEEP}"
 done
-if [[ "${BACKEND_HEALTH_OK}" -ne 1 ]]; then
-  echo "[ERROR] New daoan-api backend failed health check on 127.0.0.1:8898!" >&2
-  exit 1
+if [[ "${PROD_HEALTH_OK}" -ne 1 ]]; then
+  fail_and_rollback "Live daoan-api.service failed health probe on 127.0.0.1:${PROD_PORT}"
 fi
 
-echo "==> [6/7] Atomically switching frontend release & reloading Nginx..."
-ln -sfn "${RELEASE_DIR}" "${WEB_BASE}/current-next"
-mv -Tf "${WEB_BASE}/current-next" "${WEB_BASE}/current"
+atomic_symlink_swap "${FRONTEND_RELEASE_DIR}" "${WEB_BASE}/current"
 FRONTEND_SWITCHED=1
 
-mkdir -p /etc/nginx/snippets
+mkdir -p "$(dirname "${NGINX_SNIPPET}")"
 cp "${REPO_DIR}/deploy/aliyun/nginx-subpath.conf" "${NGINX_SNIPPET}"
 NGINX_MODIFIED=1
-nginx -t
-systemctl reload nginx
+nginx -t || fail_and_rollback "nginx -t failed after updating ${NGINX_SNIPPET}"
+systemctl reload nginx || fail_and_rollback "systemctl reload nginx failed"
 
-echo "==> [7/7] Post-deploy verification (Daoan subpath + original socrates health)..."
-EXT_HEALTH=$(curl -fsS http://127.0.0.1/daoan/api/health)
-echo "    /daoan/api/health -> ${EXT_HEALTH}"
+echo "==> [8/8] Post-cutover verification (Daoan subpath + original socrates parity)..."
+DAOAN_PAGE_CODE=$(curl -s -o /dev/null -w '%{http_code}' "${NGINX_HOST_URL}/daoan/" 2>/dev/null || echo "000")
+if [[ "${DAOAN_PAGE_CODE}" != "200" && "${DAOAN_PAGE_CODE}" != "301" && "${DAOAN_PAGE_CODE}" != "302" ]]; then
+  fail_and_rollback "/daoan/ returned unexpected HTTP ${DAOAN_PAGE_CODE}"
+fi
 
-# Verify dotfile blocking works through Nginx
-DOT_CODE=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/daoan/.env || echo "000")
+EXT_HEALTH=$(curl -fsS "${NGINX_HOST_URL}/daoan/api/health" 2>/dev/null || true)
+if ! health_json_ok "${EXT_HEALTH}"; then
+  fail_and_rollback "External ${NGINX_HOST_URL}/daoan/api/health failed deep check: ${EXT_HEALTH}"
+fi
+echo "    /daoan/ (HTTP ${DAOAN_PAGE_CODE}) & /daoan/api/health verified."
+
+DOT_CODE=$(curl -s -o /dev/null -w '%{http_code}' "${NGINX_HOST_URL}/daoan/.env" 2>/dev/null || echo "000")
 if [[ "${DOT_CODE}" != "403" && "${DOT_CODE}" != "404" ]]; then
-  echo "[ERROR] Dotfile protection check failed: /daoan/.env returned HTTP ${DOT_CODE}" >&2
-  exit 1
+  fail_and_rollback "Dotfile protection check failed: /daoan/.env returned HTTP ${DOT_CODE}"
 fi
 echo "    /daoan/.env dotfile block verified (HTTP ${DOT_CODE})."
 
-# Verify existing socrates root site & /api/ were NOT broken
-ROOT_CODE=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/ || echo "000")
-ROOT_API_CODE=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/api/ || echo "000")
-if [[ "${ROOT_CODE}" -ge 500 || "${ROOT_CODE}" == "000" ]]; then
-  echo "[ERROR] Original socrates '/' returned HTTP ${ROOT_CODE}!" >&2
-  exit 1
-fi
-if [[ "${ROOT_API_CODE}" -ge 500 || "${ROOT_API_CODE}" == "000" ]]; then
-  echo "[ERROR] Original socrates '/api/' returned HTTP ${ROOT_API_CODE}!" >&2
-  exit 1
-fi
-echo "    Original socrates preserved: '/' -> HTTP ${ROOT_CODE}, '/api/' -> HTTP ${ROOT_API_CODE}."
+IFS='|' read -r POST_ROOT_CODE POST_ROOT_SIG <<< "$(url_status_and_sig "${NGINX_HOST_URL}/")"
+POST_API_CODE=$(curl -s -o /dev/null -w '%{http_code}' "${NGINX_HOST_URL}/api/" 2>/dev/null || echo "000")
 
-# Success: disable rollback trap & prune old rollback directories (keep latest 3)
+if [[ "${POST_ROOT_CODE}" == "000" || "${POST_ROOT_CODE}" -ge 500 ]]; then
+  fail_and_rollback "Original socrates '/' returned HTTP ${POST_ROOT_CODE}!"
+fi
+if [[ "${PRE_ROOT_CODE}" == "200" && ( "${POST_ROOT_CODE}" != "200" || "${POST_ROOT_SIG}" != "${PRE_ROOT_SIG}" ) ]]; then
+  fail_and_rollback "Original socrates '/' changed after cutover (before=${PRE_ROOT_CODE}/${PRE_ROOT_SIG:0:12}, after=${POST_ROOT_CODE}/${POST_ROOT_SIG:0:12})!"
+fi
+if [[ "${POST_API_CODE}" == "000" || "${POST_API_CODE}" -ge 500 ]]; then
+  fail_and_rollback "Original socrates '/api/' returned HTTP ${POST_API_CODE}!"
+fi
+if [[ -n "${PRE_API_CODE}" && "${PRE_API_CODE}" != "000" && "${PRE_API_CODE}" -lt 500 && "${POST_API_CODE}" != "${PRE_API_CODE}" ]]; then
+  fail_and_rollback "Original socrates '/api/' status shifted (before=${PRE_API_CODE}, after=${POST_API_CODE})!"
+fi
+echo "    Original socrates preserved: '/' -> HTTP ${POST_ROOT_CODE} (sig match), '/api/' -> HTTP ${POST_API_CODE}."
+
+# Success: disable rollback trap & prune old releases (keep latest 5)
 trap - ERR
-rm -f "${NGINX_SNIPPET_BACKUP}"
-ls -dt "${APP_DIR}"/.rollback-* 2>/dev/null | tail -n +4 | xargs -r rm -rf
+rm -f "${NGINX_SNIPPET_BACKUP}" "${SYSTEMD_UNIT_BACKUP}" "${CANDIDATE_LOG}"
+for old_dir in $(ls -dt "${APP_DIR}"/releases/20* 2>/dev/null | tail -n +6); do
+  rm -rf "${old_dir}"
+done
+for old_dir in $(ls -dt "${WEB_BASE}"/releases/20* 2>/dev/null | tail -n +6); do
+  rm -rf "${old_dir}"
+done
 
 echo "[OK] Daoan Phase-1 fullstack deployed successfully (release=${STAMP})."
 echo "     If this is a fresh production database with no staff accounts yet, run once:"
-echo "     cd ${APP_DIR} && sudo -u daoan-api -E ${APP_DIR}/.venv/bin/python -m backend.seed --bootstrap-admin --account T202601 --name 课程管理员"
+echo "     cd ${APP_DIR}/current && sudo -u ${RUN_AS_USER} -E ${APP_DIR}/.venv/bin/python -m backend.seed --bootstrap-admin --account T202601 --name 课程管理员"

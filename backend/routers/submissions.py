@@ -6,7 +6,7 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
@@ -31,6 +31,7 @@ class CreateSubmissionRequest(BaseModel):
     chapter_id: int = Field(..., ge=1, le=6)
     chapter_title: Optional[str] = Field(None, max_length=120)
     submission_kind: str = Field("chapter-work", max_length=40)
+    idempotency_key: Optional[str] = Field(None, max_length=80)
     process_snapshot: Dict[str, Any] = Field(default_factory=dict)
     file_ids: List[str] = Field(default_factory=list, max_length=30)
 
@@ -64,6 +65,21 @@ def create_submission(
 ):
     dedup_file_ids = list(dict.fromkeys([fid.strip() for fid in body.file_ids if str(fid or "").strip()]))
     chapter_title = (body.chapter_title or CHAPTER_TITLES.get(body.chapter_id, "")).strip()[:120]
+    idem_key = (body.idempotency_key or "").strip()[:80] or None
+    prefix = _detect_api_prefix(request)
+
+    if idem_key:
+        existing_idem = db.scalar(
+            select(Submission)
+            .options(joinedload(Submission.user), joinedload(Submission.files))
+            .where(
+                Submission.user_id == user.id,
+                Submission.chapter_id == body.chapter_id,
+                Submission.idempotency_key == idem_key,
+            )
+        )
+        if existing_idem is not None:
+            return {"ok": True, "idempotentReplay": True, "submission": serialize_submission(existing_idem, prefix)}
 
     for attempt in range(3):
         try:
@@ -77,7 +93,8 @@ def create_submission(
 
             process_data = dict(body.process_snapshot or {})
 
-            # Always seal authoritative server-side Ch4 JTG B05-2015 reading record (never trust client snapshot)
+            # Always seal authoritative server-side Ch4 JTG B05-2015 reading record.
+            # Missing DB record MUST be explicitly sealed as None (pending), NEVER synthesized as verified 0s!
             if body.chapter_id == 4:
                 reading = db.scalar(
                     select(ReadingRecord).where(
@@ -86,22 +103,43 @@ def create_submission(
                         ReadingRecord.standard_code == CH4_STANDARD_CODE,
                     )
                 )
-                process_data["readStandard"] = _serialize_reading(reading)
+                process_data["readStandard"] = _serialize_reading(reading) if reading is not None else None
 
-            # Enrich with server-verified gate_data if present in ChapterProgress
+            # Strictly seal authoritative gate evidence from server ChapterProgress (never trust client body override!)
             prog = db.scalar(
                 select(ChapterProgress).where(
                     ChapterProgress.user_id == user.id,
                     ChapterProgress.chapter_id == body.chapter_id,
                 )
             )
-            if prog and prog.gate_data and prog.gate_data.get("serverVerified"):
-                if body.chapter_id in (2, 4, 6) and not process_data.get("qualification"):
-                    process_data["qualification"] = prog.gate_data
-                elif body.chapter_id in (1, 3, 5) and not process_data.get("gate"):
-                    process_data["gate"] = prog.gate_data
+            has_server_gate = bool(prog and prog.gate_data and prog.gate_data.get("serverVerified") is True)
+            if body.chapter_id in (2, 4, 6):
+                if has_server_gate:
+                    process_data["qualification"] = {
+                        **dict(prog.gate_data or {}),
+                        "passed": bool(prog.gate_passed),
+                        "serverScore": prog.gate_score,
+                        "serverVerified": True,
+                    }
+                    process_data["qualPassed"] = bool(prog.gate_passed)
+                else:
+                    # Strip any client-forged qualification payload
+                    process_data.pop("qualification", None)
+                    process_data["qualPassed"] = bool(prog.gate_passed) if prog else False
+            else:
+                if has_server_gate:
+                    process_data["gate"] = {
+                        **dict(prog.gate_data or {}),
+                        "passed": bool(prog.gate_passed),
+                        "serverScore": prog.gate_score,
+                        "serverVerified": True,
+                    }
+                    process_data["gatePassed"] = bool(prog.gate_passed)
+                else:
+                    # Strip any client-forged gate score/answers payload
+                    process_data.pop("gate", None)
+                    process_data["gatePassed"] = bool(prog.gate_passed) if prog else False
 
-            files_to_bind: List[SubmissionFile] = []
             if dedup_file_ids:
                 files_to_bind = list(
                     db.scalars(
@@ -145,14 +183,35 @@ def create_submission(
                 version=next_ver,
                 chapter_title=chapter_title,
                 submission_kind=(body.submission_kind or "chapter-work").strip()[:40],
+                idempotency_key=idem_key,
                 process_snapshot=process_data,
                 submitted_at=utcnow(),
             )
             db.add(sub)
             db.flush()
 
-            for f in files_to_bind:
-                f.submission_id = sub.id
+            if dedup_file_ids:
+                # Conditional SQL UPDATE guards against concurrent double-bind / delete race
+                bind_res = db.execute(
+                    update(SubmissionFile)
+                    .where(
+                        SubmissionFile.id.in_(dedup_file_ids),
+                        SubmissionFile.user_id == user.id,
+                        SubmissionFile.chapter_id == body.chapter_id,
+                        SubmissionFile.submission_id.is_(None),
+                    )
+                    .values(submission_id=sub.id)
+                )
+                if bind_res.rowcount != len(dedup_file_ids):
+                    db.rollback()
+                    raise HTTPException(
+                        status_code=409,
+                        detail={
+                            "ok": False,
+                            "error": "FILE_ALREADY_BOUND",
+                            "message": "部分附件在提交过程中已被其他呈卷绑定或移除，请刷新后重试。",
+                        },
+                    )
 
             db.commit()
             loaded = db.scalar(
@@ -160,10 +219,21 @@ def create_submission(
                 .options(joinedload(Submission.user), joinedload(Submission.files))
                 .where(Submission.id == sub.id)
             )
-            prefix = _detect_api_prefix(request)
             return {"ok": True, "submission": serialize_submission(loaded, prefix)}
         except IntegrityError:
             db.rollback()
+            if idem_key:
+                existing_idem = db.scalar(
+                    select(Submission)
+                    .options(joinedload(Submission.user), joinedload(Submission.files))
+                    .where(
+                        Submission.user_id == user.id,
+                        Submission.chapter_id == body.chapter_id,
+                        Submission.idempotency_key == idem_key,
+                    )
+                )
+                if existing_idem is not None:
+                    return {"ok": True, "idempotentReplay": True, "submission": serialize_submission(existing_idem, prefix)}
             if attempt == 2:
                 raise HTTPException(
                     status_code=409,

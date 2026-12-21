@@ -451,11 +451,23 @@ def standard_reading_points(
     process: Dict[str, Any],
     server_reading: Optional[Dict[str, Any]] = None,
 ) -> Optional[int]:
-    """Chapter 4 JTG B05-2015 reading task: 2 points if completed and >= 5 minutes, else 0; None if record missing."""
+    """Chapter 4 JTG B05-2015 reading task:
+    - Returns None (pending) when no authoritative server reading snapshot exists (including legacy submissions).
+    - Returns 2 when an authoritative reading record is confirmed (completed=True) and >= 5 minutes (300s).
+    - Returns 0 when an authoritative reading record exists but is unconfirmed or < 5 minutes.
+    """
     if chapter_id != 4:
         return None
-    reading = server_reading if isinstance(server_reading, dict) else process.get("readStandard")
+    reading: Optional[Dict[str, Any]] = None
+    if isinstance(server_reading, dict) and server_reading:
+        reading = server_reading
+    elif isinstance(process, dict):
+        cand = process.get("readStandard")
+        if isinstance(cand, dict) and cand.get("serverVerified") is True and cand.get("recorded", True) is not False:
+            reading = cand
     if not isinstance(reading, dict) or not reading:
+        return None
+    if reading.get("serverVerified") is not True or reading.get("recorded") is False:
         return None
     if "accumulatedSeconds" in reading:
         try:

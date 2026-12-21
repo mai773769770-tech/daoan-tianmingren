@@ -320,11 +320,12 @@ window.JW5Excel = ({ state, data, C, esc, btn, save, openTable, onChartChanged, 
     const imgAttr = c.image
       ? `src="${c.image}"`
       : (c.downloadUrl ? `data-server-src="${esc(c.downloadUrl)}"` : '');
+    const canDownload = !!(c.downloadUrl || c.image);
     return `<figure class="excel-figure ${small ? 'small-chart' : ''}">
       <button type="button" data-act="excelLarge" data-id="${id}" aria-label="看大图 原卷${id}">
         <img ${imgAttr} alt="${esc(c.title || '本人Excel绘卷')}">
       </button>
-      <figcaption>${c.demo ? '教师样例图' : '我的 Excel 图'} · ${esc(c.title || D().table(id).title)}</figcaption>
+      <figcaption>${c.demo ? '教师样例图' : '我的 Excel 图'} · ${esc(c.title || D().table(id).title)}${canDownload ? ` <button type="button" class="excel-dl-btn mini-btn" data-act="excelDownload" data-id="${id}">↓ 下载原件</button>` : ''}</figcaption>
       ${c.note ? `<small>${esc(c.note)}</small>` : ''}
     </figure>`;
   }
@@ -567,12 +568,34 @@ window.JW5Excel = ({ state, data, C, esc, btn, save, openTable, onChartChanged, 
       if (document.querySelector('#chartDialog')?.open) openTable(b.dataset.id, null);
       else onChartChanged?.(b.dataset.id);
     }
+    if (b?.dataset.act === 'excelDownload') {
+      const c = s().charts[b.dataset.id];
+      if (!c) return;
+      const dlName = c.filename || ((c.title || ('表' + b.dataset.id + '-Excel图')) + '.png');
+      const saveBlob = blob => {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = dlName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 15000);
+      };
+      if (c.downloadUrl && parent.DaoanApi) {
+        parent.DaoanApi.fetchBlob(c.downloadUrl, 'student').then(saveBlob).catch(() => {});
+      } else if (c.image && c.image.startsWith('data:')) {
+        fetch(c.image).then(r => r.blob()).then(saveBlob).catch(() => {});
+      }
+      return;
+    }
     if (b?.dataset.act === 'excelLarge') {
       const c = s().charts[b.dataset.id];
       if (!c) return;
       const dialog = document.querySelector('#excelLightbox') || document.body.appendChild(Object.assign(document.createElement('dialog'), { id: 'excelLightbox' }));
       const imgAttr = c.image ? `src="${c.image}"` : (c.downloadUrl ? `data-server-src="${esc(c.downloadUrl)}"` : '');
-      dialog.innerHTML = `<button type="button" data-close-image>合卷 · 返回</button><img ${imgAttr} alt="${esc(c.title)}"><p>${esc(c.title)}</p>`;
+      const dlBtn = (c.downloadUrl || c.image) ? `<button type="button" class="excel-dl-btn" data-act="excelDownload" data-id="${esc(b.dataset.id)}">↓ 下载原件</button>` : '';
+      dialog.innerHTML = `<div class="excel-lightbox-actions"><button type="button" data-close-image>合卷 · 返回</button>${dlBtn}</div><img ${imgAttr} alt="${esc(c.title)}"><p>${esc(c.title)}</p>`;
       dialog.showModal();
       hydrateImages();
     }

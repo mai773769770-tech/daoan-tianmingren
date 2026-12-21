@@ -233,7 +233,7 @@
       frame = document.createElement('iframe');
       frame.id = 'zhixingStage';
       frame.title = '卷三 · 智行合一 · 电动汽车 ADAS 思维导图呈卷';
-      frame.src = 'ch3-zhixing/index.html?v=416c43b1d3d6';
+      frame.src = 'ch3-zhixing/index.html?v=20261221-r2fix';
       frame.addEventListener('load', () => {
         const p = global.DaoanChapterPack.getState();
         pause(!p.active || p.curtainOpen || !!p.activeTool);
