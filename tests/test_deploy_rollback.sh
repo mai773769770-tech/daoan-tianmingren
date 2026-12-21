@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
-# Automated Bash harness verifying deploy/aliyun/deploy-fullstack.sh rollback guarantees & backup manifest atomicity:
+# Automated Bash harness verifying deploy/aliyun/deploy-fullstack.sh rollback guarantees, APP_ENV hardening & backup atomicity:
 #   Case 1: Candidate backend probe failure on isolated port -> fail_and_rollback triggered, live /current untouched
-#   Case 2: Post-cutover verification failure (socrates / broken) -> fail_and_rollback restores backend/frontend/nginx & restarts service
-#   Case 3: Backup script batch directory atomicity (daoan.dump + uploads.tar.gz + SHA256SUMS + manifest.json) & cleanup on error
+#   Case 2: Post-cutover socrates '/' 502 with active+enabled legacy daoan-ai.service -> full rollback restores daoan-ai.service to active+enabled
+#   Case 2b: Post-cutover socrates '/api/' response fingerprint drift -> rollback triggered & restores legacy daoan-ai.service
+#   Case 3: Backup script same-second collision guard + manifest/sha256 + transactional pg_restore in docs
+#   Case 4: setup-pg-and-swap.sh duplicate APP_ENV cleanup (production + development -> unique APP_ENV=production)
+#   Case 5: deploy-fullstack.sh strictly refuses APP_ENV=development without touching live state
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -28,7 +31,8 @@ trap cleanup_work EXIT
 
 setup_mock_env() {
   local case_dir="$1"
-  local mode="$2" # "candidate_fail" | "post_switch_fail"
+  local mode="$2" # "candidate_fail" | "post_switch_fail" | "api_sig_drift" | "dev_env_reject"
+  local legacy_ai="${3:-0}" # "1" => legacy daoan-ai.service starts active + enabled
   mkdir -p "${case_dir}/bin" "${case_dir}/opt/daoan-api/releases/prev-backend" \
     "${case_dir}/opt/daoan-api/.venv/bin" \
     "${case_dir}/var/www/daoan-demo/releases/prev-web" \
@@ -44,8 +48,20 @@ setup_mock_env() {
   echo "include ${case_dir}/etc/nginx/snippets/daoan-demo.conf;" > "${case_dir}/etc/nginx/sites-available/socrates"
   echo "# prev systemd unit" > "${case_dir}/etc/systemd/system/daoan-api.service"
 
+  if [[ "${legacy_ai}" == "1" ]]; then
+    echo "1" > "${case_dir}/daoan-ai.active"
+    echo "1" > "${case_dir}/daoan-ai.enabled"
+  else
+    echo "0" > "${case_dir}/daoan-ai.active"
+    echo "0" > "${case_dir}/daoan-ai.enabled"
+  fi
+
+  local env_val="production"
+  if [[ "${mode}" == "dev_env_reject" ]]; then
+    env_val="development"
+  fi
   cat > "${case_dir}/etc/daoan-api.env" <<EOF
-APP_ENV=production
+APP_ENV=${env_val}
 APP_JWT_SECRET=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 AI_SETTINGS_ENCRYPTION_KEY=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 EOF
@@ -76,7 +92,35 @@ NG
   cat > "${case_dir}/bin/systemctl" <<SYS
 #!/usr/bin/env bash
 echo "\$*" >> "${case_dir}/systemctl.log"
-if [[ "\$1" == "is-active" ]]; then
+CMD="\$1"
+UNIT="\${@: -1}"
+if [[ "\${UNIT}" == "daoan-ai.service" ]]; then
+  case "\${CMD}" in
+    is-active)
+      [[ "\$(cat "${case_dir}/daoan-ai.active" 2>/dev/null || echo 0)" == "1" ]] && exit 0 || exit 3
+      ;;
+    is-enabled)
+      [[ "\$(cat "${case_dir}/daoan-ai.enabled" 2>/dev/null || echo 0)" == "1" ]] && exit 0 || exit 1
+      ;;
+    stop)
+      echo "0" > "${case_dir}/daoan-ai.active"
+      exit 0
+      ;;
+    start|restart)
+      echo "1" > "${case_dir}/daoan-ai.active"
+      exit 0
+      ;;
+    disable)
+      echo "0" > "${case_dir}/daoan-ai.enabled"
+      exit 0
+      ;;
+    enable)
+      echo "1" > "${case_dir}/daoan-ai.enabled"
+      exit 0
+      ;;
+  esac
+fi
+if [[ "\${CMD}" == "is-active" || "\${CMD}" == "is-enabled" ]]; then
   exit 1
 fi
 exit 0
@@ -85,13 +129,14 @@ SYS
   cat > "${case_dir}/bin/curl" <<CURL
 #!/usr/bin/env bash
 MODE="${mode}"
-STATE_FILE="${case_dir}/switched.flag"
 URL="\${@: -1}"
 OUT_FILE=""
+HDR_FILE=""
 WRITE_FMT=""
 while [[ \$# -gt 0 ]]; do
   case "\$1" in
     -o) OUT_FILE="\$2"; shift 2 ;;
+    -D) HDR_FILE="\$2"; shift 2 ;;
     -w) WRITE_FMT="\$2"; shift 2 ;;
     *) shift ;;
   esac
@@ -100,6 +145,10 @@ done
 emit() {
   local code="\$1"
   local body="\$2"
+  local ctype="\${3:-application/json}"
+  if [[ -n "\${HDR_FILE}" ]]; then
+    printf "HTTP/1.1 %s OK\r\nContent-Type: %s\r\nDate: Mon, 21 Dec 2026 14:00:00 GMT\r\n\r\n" "\${code}" "\${ctype}" > "\${HDR_FILE}"
+  fi
   if [[ -n "\${OUT_FILE}" && "\${OUT_FILE}" != "/dev/null" ]]; then
     printf "%s" "\${body}" > "\${OUT_FILE}"
   elif [[ -z "\${OUT_FILE}" ]]; then
@@ -123,28 +172,34 @@ elif [[ "\${URL}" == *":8898/daoan/api/health" ]]; then
   emit 200 '{"ok":true,"checks":{"db":"ok","storage":"ok","rubric":"ok"}}'
   exit 0
 elif [[ "\${URL}" == *"/daoan/.env" ]]; then
-  emit 404 '' || true
+  emit 404 '' 'text/plain' || true
   exit 0
 elif [[ "\${URL}" == *"/daoan/api/health" ]]; then
   emit 200 '{"ok":true,"checks":{"db":"ok","storage":"ok","rubric":"ok"}}'
   exit 0
 elif [[ "\${URL}" == *"/daoan/" ]]; then
-  emit 200 '<html>daoan</html>'
+  emit 200 '<html>daoan</html>' 'text/html'
   exit 0
 elif [[ "\${URL}" == *"/api/" ]]; then
-  emit 200 '{"socrates":"ok"}'
+  if [[ "\${MODE}" == "api_sig_drift" ]] && grep -q "reload nginx" "${case_dir}/systemctl.log" 2>/dev/null; then
+    RELOADS=\$(grep -c "reload nginx" "${case_dir}/systemctl.log" 2>/dev/null || echo 0)
+    if [[ "\${RELOADS}" -eq 1 ]]; then
+      emit 200 '{"hijacked":"wrong-upstream"}' 'application/json'
+      exit 0
+    fi
+  fi
+  emit 200 '{"socrates":"ok"}' 'application/json'
   exit 0
 else
   # Original socrates root '/'
   if [[ "\${MODE}" == "post_switch_fail" ]] && grep -q "reload nginx" "${case_dir}/systemctl.log" 2>/dev/null; then
-    # Simulate socrates broken on first post-cutover check, then recovered after rollback reload!
     RELOADS=\$(grep -c "reload nginx" "${case_dir}/systemctl.log" 2>/dev/null || echo 0)
     if [[ "\${RELOADS}" -eq 1 ]]; then
-      emit 502 'Bad Gateway' || true
+      emit 502 'Bad Gateway' 'text/html' || true
       exit 0
     fi
   fi
-  emit 200 '<html>socrates-home</html>'
+  emit 200 '<html>socrates-home</html>' 'text/html'
   exit 0
 fi
 CURL
@@ -185,9 +240,9 @@ echo "${OUT1}" | grep -q "\[ROLLBACK\] Deployment failed: Candidate backend fail
 [[ ! -f "${C1}/systemctl.log" ]] || ! grep -q "restart daoan-api.service" "${C1}/systemctl.log" || { echo "[FAIL] Case 1 touched live daoan-api.service!"; exit 1; }
 echo "[PASS] Case 1 verified."
 
-echo "=== Case 2: Post-cutover socrates check failure triggers full rollback of backend, frontend & nginx ==="
+echo "=== Case 2: Post-cutover socrates '/' 502 triggers full rollback INCLUDING legacy daoan-ai.service (active+enabled) ==="
 C2="${WORK}/case2"
-setup_mock_env "${C2}" "post_switch_fail"
+setup_mock_env "${C2}" "post_switch_fail" 1
 set +e
 OUT2=$(
   PATH="${C2}/bin:${PATH}" \
@@ -216,13 +271,107 @@ echo "${OUT2}" | grep -q "\[ROLLBACK\] Deployment failed: Original socrates '/' 
 echo "${OUT2}" | grep -q "\[ROLLBACK\] Restored .*current -> .*prev-web" || { echo "[FAIL] Case 2 did not restore web"; echo "${OUT2}"; exit 1; }
 echo "${OUT2}" | grep -q "\[ROLLBACK\] Restored .*current -> .*prev-backend" || { echo "[FAIL] Case 2 did not restore backend"; echo "${OUT2}"; exit 1; }
 echo "${OUT2}" | grep -q "\[ROLLBACK\] Verified previous daoan-api.service recovered healthy" || { echo "[FAIL] Case 2 did not re-verify rollback health"; echo "${OUT2}"; exit 1; }
+echo "${OUT2}" | grep -q "\[ROLLBACK\] Re-enabled legacy daoan-ai.service" || { echo "[FAIL] Case 2 did not re-enable legacy daoan-ai.service"; echo "${OUT2}"; exit 1; }
+echo "${OUT2}" | grep -q "\[ROLLBACK\] Verified legacy daoan-ai.service recovered active" || { echo "[FAIL] Case 2 did not restart/verify legacy daoan-ai.service"; echo "${OUT2}"; exit 1; }
+[[ "$(cat "${C2}/daoan-ai.active")" == "1" ]] || { echo "[FAIL] Case 2 legacy daoan-ai.service is NOT active after rollback!"; exit 1; }
+[[ "$(cat "${C2}/daoan-ai.enabled")" == "1" ]] || { echo "[FAIL] Case 2 legacy daoan-ai.service is NOT enabled after rollback!"; exit 1; }
 [[ "$(readlink -f "${C2}/opt/daoan-api/current")" == "$(readlink -f "${C2}/opt/daoan-api/releases/prev-backend")" ]] || { echo "[FAIL] Case 2 backend symlink not restored!"; exit 1; }
 [[ "$(readlink -f "${C2}/var/www/daoan-demo/current")" == "$(readlink -f "${C2}/var/www/daoan-demo/releases/prev-web")" ]] || { echo "[FAIL] Case 2 web symlink not restored!"; exit 1; }
 grep -q "# prev nginx snippet" "${C2}/etc/nginx/snippets/daoan-demo.conf" || { echo "[FAIL] Case 2 nginx snippet not restored!"; exit 1; }
 grep -q "# prev systemd unit" "${C2}/etc/systemd/system/daoan-api.service" || { echo "[FAIL] Case 2 systemd unit not restored!"; exit 1; }
 echo "[PASS] Case 2 verified."
 
-echo "=== Case 3: Backup script batch directory manifest & sha256 verification ==="
-grep -q 'manifest.json' "${SETUP_SCRIPT}" && grep -q 'SHA256SUMS' "${SETUP_SCRIPT}" && grep -q 'TMP_BATCH="${BACKUP_DIR}/.tmp-${STAMP}"' "${SETUP_SCRIPT}" && grep -q 'mv "${TMP_BATCH}" "${FINAL_BATCH}"' "${SETUP_SCRIPT}"
+echo "=== Case 2b: Post-cutover socrates '/api/' response fingerprint drift triggers rollback ==="
+C2B="${WORK}/case2b"
+setup_mock_env "${C2B}" "api_sig_drift" 1
+set +e
+OUT2B=$(
+  PATH="${C2B}/bin:${PATH}" \
+  DAOAN_DEPLOY_DRY_TEST=1 \
+  DAOAN_DEPLOY_SKIP_PIP=1 \
+  APP_DIR="${C2B}/opt/daoan-api" \
+  WEB_BASE="${C2B}/var/www/daoan-demo" \
+  UPLOAD_DIR="${C2B}/var/data/daoan-uploads" \
+  ENV_FILE="${C2B}/etc/daoan-api.env" \
+  AI_ENV_FILE="${C2B}/etc/daoan-ai.env" \
+  NGINX_SNIPPET="${C2B}/etc/nginx/snippets/daoan-demo.conf" \
+  NGINX_SITE="${C2B}/etc/nginx/sites-available/socrates" \
+  SYSTEMD_UNIT_PATH="${C2B}/etc/systemd/system/daoan-api.service" \
+  TMPDIR="${C2B}/tmp" \
+  HEALTH_RETRIES=2 HEALTH_SLEEP=0 \
+  bash "${DEPLOY_SCRIPT}" "${REPO_DIR}" 2>&1
+)
+RC2B=$?
+set -e
+if [[ "${RC2B}" -eq 0 ]]; then
+  echo "[FAIL] Case 2b expected non-zero exit on /api/ fingerprint drift, got 0" >&2
+  echo "${OUT2B}" >&2
+  exit 1
+fi
+echo "${OUT2B}" | grep -q "\[ROLLBACK\] Deployment failed: Original socrates '/api/' response fingerprint changed" || { echo "[FAIL] Case 2b missing fingerprint rollback reason"; echo "${OUT2B}"; exit 1; }
+[[ "$(cat "${C2B}/daoan-ai.active")" == "1" && "$(cat "${C2B}/daoan-ai.enabled")" == "1" ]] || { echo "[FAIL] Case 2b legacy daoan-ai.service not restored!"; exit 1; }
+echo "[PASS] Case 2b verified."
+
+echo "=== Case 3: Backup script batch collision guard, manifest/sha256 & transactional pg_restore ==="
+grep -q 'manifest.json' "${SETUP_SCRIPT}" \
+  && grep -q 'SHA256SUMS' "${SETUP_SCRIPT}" \
+  && grep -q 'STAMP="${BASE_STAMP}-\$\$"' "${SETUP_SCRIPT}" \
+  && grep -q 'TMP_BATCH="${BACKUP_DIR}/.tmp-${STAMP}"' "${SETUP_SCRIPT}" \
+  && grep -q 'mv "${TMP_BATCH}" "${FINAL_BATCH}"' "${SETUP_SCRIPT}" \
+  && grep -q -- '--single-transaction' "${REPO_DIR}/docs/fullstack-deployment.md"
 echo "[PASS] Case 3 verified."
+
+echo "=== Case 4: setup-pg-and-swap.sh strips duplicate APP_ENV lines & enforces unique APP_ENV=production ==="
+DUP_ENV="${WORK}/legacy-dup.env"
+cat > "${DUP_ENV}" <<'EOF'
+APP_ENV=production
+DATABASE_URL=postgresql+psycopg://daoan:pass@127.0.0.1:5432/daoan
+APP_ENV=development
+export APP_ENV=staging
+DEMO_MODE=false
+EOF
+(
+  DAOAN_SETUP_LIB_ONLY=1 source "${SETUP_SCRIPT}"
+  harden_daoan_env_file "${DUP_ENV}"
+)
+DUP_COUNT=$(grep -cE '^[[:space:]]*(export[[:space:]]+)?APP_ENV=' "${DUP_ENV}")
+DUP_EFFECTIVE=$(bash -c 'unset APP_ENV; set -a; source "$1"; printf "%s" "${APP_ENV:-}"' _ "${DUP_ENV}")
+if [[ "${DUP_COUNT}" -ne 1 || "${DUP_EFFECTIVE}" != "production" ]]; then
+  echo "[FAIL] Case 4 expected 1 APP_ENV=production, got count=${DUP_COUNT} effective=${DUP_EFFECTIVE}" >&2
+  cat "${DUP_ENV}" >&2
+  exit 1
+fi
+grep -q '^DATABASE_URL=postgresql+psycopg://daoan:pass@127.0.0.1:5432/daoan$' "${DUP_ENV}" || { echo "[FAIL] Case 4 lost other env lines!"; exit 1; }
+echo "[PASS] Case 4 verified."
+
+echo "=== Case 5: deploy-fullstack.sh rejects APP_ENV=development immediately ==="
+C5="${WORK}/case5"
+setup_mock_env "${C5}" "dev_env_reject" 0
+set +e
+OUT5=$(
+  PATH="${C5}/bin:${PATH}" \
+  DAOAN_DEPLOY_DRY_TEST=1 \
+  DAOAN_DEPLOY_SKIP_PIP=1 \
+  APP_DIR="${C5}/opt/daoan-api" \
+  WEB_BASE="${C5}/var/www/daoan-demo" \
+  UPLOAD_DIR="${C5}/var/data/daoan-uploads" \
+  ENV_FILE="${C5}/etc/daoan-api.env" \
+  AI_ENV_FILE="${C5}/etc/daoan-ai.env" \
+  NGINX_SNIPPET="${C5}/etc/nginx/snippets/daoan-demo.conf" \
+  NGINX_SITE="${C5}/etc/nginx/sites-available/socrates" \
+  SYSTEMD_UNIT_PATH="${C5}/etc/systemd/system/daoan-api.service" \
+  TMPDIR="${C5}/tmp" \
+  HEALTH_RETRIES=2 HEALTH_SLEEP=0 \
+  bash "${DEPLOY_SCRIPT}" "${REPO_DIR}" 2>&1
+)
+RC5=$?
+set -e
+if [[ "${RC5}" -eq 0 ]]; then
+  echo "[FAIL] Case 5 expected deploy-fullstack.sh to reject APP_ENV=development, got 0" >&2
+  echo "${OUT5}" >&2
+  exit 1
+fi
+echo "${OUT5}" | grep -q "requires APP_ENV=production" || { echo "[FAIL] Case 5 missing APP_ENV rejection message"; echo "${OUT5}"; exit 1; }
+[[ ! -f "${C5}/systemctl.log" ]] || { echo "[FAIL] Case 5 touched systemctl despite APP_ENV=development!"; exit 1; }
+echo "[PASS] Case 5 verified."
 echo "ALL_DEPLOY_ROLLBACK_TESTS_PASSED"

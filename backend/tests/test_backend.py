@@ -1,7 +1,9 @@
 """Comprehensive backend unit & integration test suite for Daoan Tianmingren Phase 1 (P0 & P1 verified)."""
 from __future__ import annotations
 
+import asyncio
 import json
+import time
 import uuid
 from datetime import timedelta
 from pathlib import Path
@@ -11,10 +13,21 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend import assessment_engine as engine
-from backend.ai_service import AiConfigCache, validate_upstream_base_url
-from backend.config import ROOT_DIR, Settings, validate_settings
+from backend.ai_service import (
+    AiConfigCache,
+    call_deepseek_chat_async,
+    resolve_ai_config,
+    validate_upstream_base_url,
+)
+from backend.config import (
+    OFFICIAL_DEEPSEEK_BASE_URL,
+    ROOT_DIR,
+    Settings,
+    load_env_deepseek_base_url,
+    validate_settings,
+)
 from backend.main import create_app
-from backend.models import AiAuditLog, AiSetting, ReadingRecord, User, utcnow
+from backend.models import AiAuditLog, AiSetting, ChapterProgress, ReadingRecord, Submission, User, utcnow
 from backend.security import decrypt_secret, default_student_password
 from backend.seed import bootstrap_production_admin
 
@@ -967,8 +980,9 @@ def test_r2_p0_5_meditation_and_gate_strict_state_machine(app_ctx):
     assert "sitDone" not in prog["meditationData"]
     assert "noAiActive" not in prog["snapshot"]
     assert "sitDone" not in prog["snapshot"]
-    assert prog["snapshot"]["gate"]["passed"] is False
-    assert "serverVerified" not in prog["snapshot"]["gate"]
+    assert "gate" not in prog["snapshot"]
+    assert "gatePassed" not in prog["snapshot"]
+    assert prog["gateData"] == {}
     assert prog["snapshot"]["notes"]["what"] == "草稿笔记"
 
     # 2. Calling /meditation/complete when meditation_active is False -> 409 MEDITATION_NOT_ACTIVE!
@@ -1258,3 +1272,305 @@ console.log('CH3_NORMALIZE_OK');
         res = subprocess.run([node_bin, "-e", node_check], cwd=str(ROOT_DIR), capture_output=True, text=True, check=True)
         assert "CH3_NORMALIZE_OK" in res.stdout
 
+
+def test_r3_p0_1_ch4_legacy_empty_reading_snapshot_stays_pending(app_ctx):
+    """Round 3 P0 #1: Legacy 92ec348-style empty reading snapshots return None (pending), NEVER 0."""
+    app, client, _settings = app_ctx
+    stu = _login_student(client, "2023080412", "陆青川", default_student_password("2023080412"))
+    tea = _login_staff(client, "T202601")
+    ht = {"Authorization": f"Bearer {tea['token']}"}
+
+    # 1. Direct assessment_engine checks on 92ec348-style empty snapshots (snake_case & camelCase)
+    legacy_snake_empty = {"verified": True, "effective_seconds": 0, "confirmed_at": None}
+    legacy_92ec348_empty = {
+        "chapterId": 4,
+        "standardCode": "JTG-B05-2015",
+        "pdfVersion": "JTG-B05-2015",
+        "accumulatedSeconds": 0,
+        "accumulatedMs": 0,
+        "minSeconds": 300,
+        "completed": False,
+        "startedAt": None,
+        "lastHeartbeatAt": None,
+        "confirmedAt": None,
+        "updatedAt": None,
+        "serverVerified": True,
+    }
+    legacy_no_record_flag = {"verified": True, "has_record": False, "effective_seconds": 120, "confirmed_at": None}
+
+    assert engine.has_authoritative_reading_record(legacy_snake_empty) is False
+    assert engine.has_authoritative_reading_record(legacy_92ec348_empty) is False
+    assert engine.has_authoritative_reading_record(legacy_no_record_flag) is False
+    assert engine.standard_reading_points(4, {"readStandard": legacy_snake_empty}) is None
+    assert engine.standard_reading_points(4, {}, server_reading=legacy_snake_empty) is None
+    assert engine.standard_reading_points(4, {"readStandard": legacy_92ec348_empty}) is None
+    assert engine.standard_reading_points(4, {}, server_reading=legacy_92ec348_empty) is None
+    assert engine.standard_reading_points(4, {"readStandard": legacy_no_record_flag}) is None
+
+    # Real reading record confirmed/started with < 300s still scores 0; >= 300s confirmed scores 2
+    assert engine.standard_reading_points(
+        4, {}, server_reading={"verified": True, "effective_seconds": 120, "confirmed_at": "2026-12-21T10:00:00+00:00"}
+    ) == 0
+    assert engine.standard_reading_points(
+        4, {}, server_reading={"verified": True, "effective_seconds": 305, "confirmed_at": "2026-12-21T10:00:00+00:00"}
+    ) == 2
+
+    # 2. Seed two historical Ch4 submissions containing legacy empty snapshots -> /api/ai/evaluate MUST score c4-07 as None!
+    schema = engine.load_rubric_schema()
+    ch4_items = [i for i in schema["chapters"][3]["items"] if i["block"] == "process"]
+    fake_reply = json.dumps({"items": {i["id"]: {"score": 0, "evidence": "模型评估"} for i in ch4_items}})
+
+    with app.state.session_factory() as db:
+        stu_row = db.query(User).filter(User.account == stu["user"]["account"]).first()
+        sub_snake = Submission(
+            id=f"ch4-legacy-snake-{uuid.uuid4().hex[:8]}",
+            user_id=stu_row.id,
+            chapter_id=4,
+            version=91,
+            chapter_title="卷四 · 把脉通衢",
+            submission_kind="chapter-process",
+            process_snapshot={"site": {"location": "旧版快照测试A"}, "readStandard": legacy_snake_empty},
+            submitted_at=utcnow(),
+        )
+        sub_camel = Submission(
+            id=f"ch4-legacy-92ec-{uuid.uuid4().hex[:8]}",
+            user_id=stu_row.id,
+            chapter_id=4,
+            version=92,
+            chapter_title="卷四 · 把脉通衢",
+            submission_kind="chapter-process",
+            process_snapshot={"site": {"location": "旧版快照测试B"}, "readStandard": legacy_92ec348_empty},
+            submitted_at=utcnow(),
+        )
+        db.add_all([sub_snake, sub_camel])
+        db.commit()
+        sub_ids = [sub_snake.id, sub_camel.id]
+
+    with patch("backend.ai_service.load_env_deepseek_key", return_value="sk-eval-r3-0001"), \
+            patch("backend.routers.ai.call_deepseek_chat_async", new_callable=AsyncMock, return_value=(fake_reply, "deepseek-chat", None)):
+        for sid in sub_ids:
+            ev = client.post(
+                "/api/ai/evaluate",
+                headers=ht,
+                json={"version": schema["version"], "chapterId": 4, "submissionId": sid},
+            )
+            assert ev.status_code == 200, ev.text
+            assert ev.json()["items"]["c4-07"]["score"] is None
+            assert "待评" in ev.json()["items"]["c4-07"]["evidence"]
+            assert "本项计0分" not in ev.json()["items"]["c4-07"]["evidence"]
+
+
+def test_r3_p0_3_forged_legacy_gate_server_verified_isolated(app_ctx):
+    """Round 3 P0 #3: Legacy DB forged gate_data.serverVerified without authority marker is ignored; PUT /progress ignores gate_data."""
+    app, client, _settings = app_ctx
+    stu = _login_student(client, "2023080419", "周牧野", default_student_password("2023080419"))
+    tea = _login_staff(client, "T202601")
+    hs = {"Authorization": f"Bearer {stu['token']}"}
+    ht = {"Authorization": f"Bearer {tea['token']}"}
+
+    ch4_answers = _correct_gate_answers(4)
+    forged_gate_payload = {
+        "serverVerified": True,
+        "score": 10,
+        "passed": True,
+        "version": "qualification-20261216-1",
+        "attempts": [{"answers": ch4_answers, "score": 5}],
+    }
+
+    # 1. Inject legacy forged ChapterProgress directly into DB (NO gate_authority_source / gate_graded_at!)
+    with app.state.session_factory() as db:
+        stu_row = db.query(User).filter(User.account == "2023080419").first()
+        db.add(
+            ChapterProgress(
+                user_id=stu_row.id,
+                chapter_id=4,
+                gate_passed=True,
+                gate_score=10,
+                gate_authority_source=None,
+                gate_graded_at=None,
+                gate_data=forged_gate_payload,
+                meditation_data={},
+                snapshot={},
+            )
+        )
+        db.commit()
+
+    # GET /progress/4 MUST NOT trust unverified legacy gate_data
+    p_get = client.get("/api/progress/4", headers=hs)
+    assert p_get.status_code == 200
+    assert p_get.json()["progress"]["gatePassed"] is False
+    assert p_get.json()["progress"]["gateScore"] is None
+    assert p_get.json()["progress"]["gateData"] == {}
+
+    # Generic PUT /progress/4 with gate_data & top-level gate* in snapshot MUST have zero effect on gate state
+    put_res = client.put(
+        "/api/progress/4",
+        headers=hs,
+        json={
+            "gate_data": {
+                **forged_gate_payload,
+                "gateAuthoritySource": "server_gate_submit_v2",
+                "gateGradedAt": "2026-12-21T00:00:00+00:00",
+            },
+            "snapshot": {
+                "gate": forged_gate_payload,
+                "gatePassed": True,
+                "gateData": forged_gate_payload,
+                "qualification": forged_gate_payload,
+                "site": {"location": "两路口"},
+            },
+        },
+    )
+    assert put_res.status_code == 200
+    prog = put_res.json()["progress"]
+    assert prog["gatePassed"] is False
+    assert prog["gateData"] == {}
+    assert "gate" not in prog["snapshot"]
+    assert "gatePassed" not in prog["snapshot"]
+    assert "gateData" not in prog["snapshot"]
+    assert "qualification" not in prog["snapshot"]
+    assert prog["snapshot"]["site"]["location"] == "两路口"
+
+    # Verify DB gate_authority_source / gate_graded_at are still None and gate_data untouched by PUT
+    with app.state.session_factory() as db:
+        stu_row = db.query(User).filter(User.account == "2023080419").first()
+        cp = db.query(ChapterProgress).filter(ChapterProgress.user_id == stu_row.id, ChapterProgress.chapter_id == 4).first()
+        assert cp.gate_authority_source is None
+        assert cp.gate_graded_at is None
+        assert "gateAuthoritySource" not in (cp.gate_data or {})
+
+    # 2. Formal submission sealing MUST NOT trust forged legacy gate_data
+    sub = client.post(
+        "/api/submissions",
+        headers=hs,
+        json={"chapter_id": 4, "process_snapshot": {"site": {"location": "两路口"}, "qualification": forged_gate_payload}},
+    ).json()["submission"]
+    assert "qualification" not in sub["process"]
+    assert sub["process"]["qualPassed"] is False
+
+    # Also seed a legacy Submission whose process_snapshot already contains forged serverVerified=True without v2 authority
+    with app.state.session_factory() as db:
+        stu_row = db.query(User).filter(User.account == "2023080419").first()
+        legacy_sub = Submission(
+            id=f"ch4-forged-sub-{uuid.uuid4().hex[:8]}",
+            user_id=stu_row.id,
+            chapter_id=4,
+            version=99,
+            chapter_title="卷四 · 把脉通衢",
+            submission_kind="chapter-process",
+            process_snapshot={"site": {"location": "两路口"}, "qualification": forged_gate_payload},
+            submitted_at=utcnow(),
+        )
+        db.add(legacy_sub)
+        db.commit()
+        legacy_sub_id = legacy_sub.id
+
+    # 3. /api/ai/evaluate on BOTH submissions MUST return c4-06 = None (pending), NEVER 10!
+    schema = engine.load_rubric_schema()
+    ch4_items = [i for i in schema["chapters"][3]["items"] if i["block"] == "process"]
+    fake_reply = json.dumps({"items": {i["id"]: {"score": 0, "evidence": "模型评估"} for i in ch4_items}})
+    with patch("backend.ai_service.load_env_deepseek_key", return_value="sk-eval-r3-0003"), \
+            patch("backend.routers.ai.call_deepseek_chat_async", new_callable=AsyncMock, return_value=(fake_reply, "deepseek-chat", None)):
+        for sid in (sub["id"], legacy_sub_id):
+            ev = client.post(
+                "/api/ai/evaluate",
+                headers=ht,
+                json={"version": schema["version"], "chapterId": 4, "submissionId": sid},
+            )
+            assert ev.status_code == 200, ev.text
+            assert ev.json()["items"]["c4-06"]["score"] is None
+
+    # 4. Only real server /gate-submit sets authority markers and enables 10.0 formal gate score
+    g4 = client.post("/api/progress/chapters/4/gate-submit", headers=hs, json={"answers": ch4_answers})
+    assert g4.status_code == 200
+    assert g4.json()["progress"]["gateAuthoritySource"] == "server_gate_submit_v2"
+    assert g4.json()["progress"]["gateGradedAt"] is not None
+
+    sub_real = client.post(
+        "/api/submissions",
+        headers=hs,
+        json={"chapter_id": 4, "process_snapshot": {"site": {"location": "两路口"}}},
+    ).json()["submission"]
+    assert sub_real["process"]["qualification"]["gateAuthoritySource"] == "server_gate_submit_v2"
+    assert sub_real["process"]["qualPassed"] is True
+
+    with patch("backend.ai_service.load_env_deepseek_key", return_value="sk-eval-r3-0003"), \
+            patch("backend.routers.ai.call_deepseek_chat_async", new_callable=AsyncMock, return_value=(fake_reply, "deepseek-chat", None)):
+        ev_real = client.post(
+            "/api/ai/evaluate",
+            headers=ht,
+            json={"version": schema["version"], "chapterId": 4, "submissionId": sub_real["id"]},
+        )
+        assert ev_real.status_code == 200
+        assert ev_real.json()["items"]["c4-06"]["score"] == 10.0
+
+
+def test_r3_p0_4_env_fallback_strictly_pinned_to_official_deepseek_url(tmp_path: Path, monkeypatch):
+    """Round 3 P0 #4: DEEPSEEK_API_KEY env fallback ONLY activates for https://api.deepseek.com (never custom allowlisted gateways)."""
+    monkeypatch.setenv("DEEPSEEK_ENV_BASE_URL", "https://gateway.example.com")
+    assert load_env_deepseek_base_url() == OFFICIAL_DEEPSEEK_BASE_URL
+
+    settings = _make_settings(
+        tmp_path,
+        ai_allowed_hosts=["api.deepseek.com", "gateway.example.com"],
+        deepseek_env_base_url="https://gateway.example.com",  # Even if caller synthesizes non-official Settings field
+    )
+    app = create_app(settings)
+    with TestClient(app):
+        with app.state.session_factory() as db:
+            row = db.get(AiSetting, 1)
+            if row is None:
+                row = AiSetting(id=1)
+                db.add(row)
+            row.enabled = True
+            row.base_url = "https://gateway.example.com"
+            row.encrypted_api_key = None
+            row.chat_model = "deepseek-chat"
+            row.eval_model = "deepseek-chat"
+            db.commit()
+
+            with patch("backend.ai_service.load_env_deepseek_key", return_value="sk-test-env-key"):
+                cfg_gw = resolve_ai_config(db, settings)
+                assert cfg_gw.api_key is None
+                assert cfg_gw.key_source == "none"
+                assert cfg_gw.key_status == "env_key_url_mismatch"
+                assert cfg_gw.configured is False
+                assert cfg_gw.has_env_fallback is False
+                assert cfg_gw.env_bound_base_url == OFFICIAL_DEEPSEEK_BASE_URL
+
+                # Trailing slash on official URL is normalized and allowed for env_fallback
+                row = db.get(AiSetting, 1)
+                row.base_url = "https://api.deepseek.com/"
+                db.commit()
+                cfg_official = resolve_ai_config(db, settings)
+                assert cfg_official.api_key == "sk-test-env-key"
+                assert cfg_official.key_source == "env"
+                assert cfg_official.key_status == "env_fallback"
+                assert cfg_official.configured is True
+                assert cfg_official.has_env_fallback is True
+
+
+def test_r3_p1_dns_validation_bounded_by_total_timeout_and_ch5_download_toast():
+    """Round 3 P1/P2: Slow DNS lookup cannot exceed call_deepseek_chat_async total timeout; Ch5 download error shows toast."""
+    def _slow_dns(_host: str, _port: int):
+        time.sleep(0.8)
+        return ["104.18.27.206"]
+
+    async def _run():
+        t0 = time.monotonic()
+        with patch("backend.ai_service._resolve_host_ips", side_effect=_slow_dns):
+            with pytest.raises(asyncio.TimeoutError):
+                await call_deepseek_chat_async(
+                    "sk-timeout-test",
+                    [{"role": "user", "content": "ping"}],
+                    base_url="https://api.deepseek.com",
+                    timeout=0.15,
+                    allowed_hosts=["api.deepseek.com"],
+                )
+        return time.monotonic() - t0
+
+    elapsed = asyncio.run(_run())
+    assert elapsed < 0.6, f"Slow DNS exceeded total request timeout deadline: {elapsed:.3f}s"
+
+    excel_js = (ROOT_DIR / "platform-v2" / "ch5-jianwang" / "excel.js").read_text(encoding="utf-8")
+    assert "notifyDownloadError" in excel_js and "下载原件失败" in excel_js and "parent?.toast" in excel_js

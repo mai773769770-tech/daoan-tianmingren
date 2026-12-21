@@ -7,6 +7,28 @@
 # 5) Installs atomic daily 03:30 backup cron for BOTH PostgreSQL dump AND /var/data/daoan-uploads/ (umask 077, 14-day retention)
 set -euo pipefail
 
+harden_daoan_env_file() {
+  local env_file="$1"
+  local tmp_env
+  tmp_env=$(mktemp "${env_file}.tmp.XXXXXX")
+  # Remove ALL existing APP_ENV assignments (including duplicates, whitespace-prefixed, or exported lines)
+  grep -vE '^[[:space:]]*(export[[:space:]]+)?APP_ENV=' "${env_file}" > "${tmp_env}" || true
+  printf 'APP_ENV=production\n' >> "${tmp_env}"
+  mv "${tmp_env}" "${env_file}"
+
+  local app_env_count effective_app_env
+  app_env_count=$(grep -cE '^[[:space:]]*(export[[:space:]]+)?APP_ENV=' "${env_file}" || echo 0)
+  effective_app_env=$(bash -c 'unset APP_ENV; set -a; source "$1"; printf "%s" "${APP_ENV:-}"' _ "${env_file}")
+  if [[ "${app_env_count}" -ne 1 || "${effective_app_env}" != "production" ]]; then
+    echo "[ERROR] Failed to enforce unique APP_ENV=production in ${env_file} (count=${app_env_count}, effective=${effective_app_env})." >&2
+    return 1
+  fi
+}
+
+if [[ "${DAOAN_SETUP_LIB_ONLY:-0}" == "1" ]]; then
+  return 0 2>/dev/null || exit 0
+fi
+
 if [[ "${EUID}" -ne 0 ]]; then
   echo "[ERROR] Please run as root (sudo bash setup-pg-and-swap.sh)." >&2
   exit 1
@@ -135,14 +157,9 @@ EOF
   echo "    [IMPORTANT] Back up /etc/daoan-api.env offline so AI_SETTINGS_ENCRYPTION_KEY is preserved for disaster recovery."
 else
   echo "    Existing /etc/daoan-api.env detected; verifying production security settings..."
-  # Explicitly enforce APP_ENV=production so legacy/partial env files never accidentally run in development mode
-  if ! grep -q '^APP_ENV=' /etc/daoan-api.env; then
-    echo "APP_ENV=production" >> /etc/daoan-api.env
-    echo "    Added missing APP_ENV=production to /etc/daoan-api.env."
-  elif ! grep -q '^APP_ENV=production$' /etc/daoan-api.env; then
-    sed -i 's/^APP_ENV=.*/APP_ENV=production/' /etc/daoan-api.env
-    echo "    Hardened APP_ENV=production in /etc/daoan-api.env."
-  fi
+  # Remove any duplicate/legacy APP_ENV lines and enforce a single verified APP_ENV=production
+  harden_daoan_env_file /etc/daoan-api.env
+  echo "    Verified unique APP_ENV=production in /etc/daoan-api.env."
   if ! grep -q '^DEMO_MODE=' /etc/daoan-api.env; then
     echo "DEMO_MODE=false" >> /etc/daoan-api.env
   fi
@@ -199,7 +216,11 @@ UPLOAD_NAME="daoan-uploads"
 mkdir -p "${BACKUP_DIR}"
 chmod 700 "${BACKUP_DIR}"
 
-STAMP=$(date -u +"%Y%m%d-%H%M%S")
+BASE_STAMP=$(date -u +"%Y%m%d-%H%M%S")
+STAMP="${BASE_STAMP}-$$"
+if [[ -e "${BACKUP_DIR}/${STAMP}" || -e "${BACKUP_DIR}/.tmp-${STAMP}" ]]; then
+  STAMP="${BASE_STAMP}-$$-$(openssl rand -hex 3)"
+fi
 TMP_BATCH="${BACKUP_DIR}/.tmp-${STAMP}"
 FINAL_BATCH="${BACKUP_DIR}/${STAMP}"
 
@@ -258,7 +279,10 @@ JSON
 
 (cd "${TMP_BATCH}" && sha256sum -c SHA256SUMS >/dev/null)
 
-# 4. Atomic promote batch directory
+# 4. Atomic promote batch directory (guard against any same-second target collision)
+if [[ -e "${FINAL_BATCH}" ]]; then
+  FINAL_BATCH="${BACKUP_DIR}/${STAMP}-$(openssl rand -hex 3)"
+fi
 mv "${TMP_BATCH}" "${FINAL_BATCH}"
 
 # 5. 14-day retention by batch directory & stale temp cleanup

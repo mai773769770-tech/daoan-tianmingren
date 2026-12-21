@@ -89,7 +89,7 @@ sudo systemctl stop daoan-api.service
 sudo sh -c "set -e
   cd /var/backups/daoan/${BACKUP_TS}
   sha256sum -c SHA256SUMS
-  su -s /bin/sh postgres -c 'pg_restore -d daoan --clean --if-exists' < /var/backups/daoan/${BACKUP_TS}/daoan.dump
+  su -s /bin/sh postgres -c 'pg_restore -d daoan --clean --if-exists --single-transaction' < /var/backups/daoan/${BACKUP_TS}/daoan.dump
   rm -rf /var/data/daoan-uploads.pre-restore
   [ -d /var/data/daoan-uploads ] && mv /var/data/daoan-uploads /var/data/daoan-uploads.pre-restore
   tar -xzf /var/backups/daoan/${BACKUP_TS}/uploads.tar.gz -C /var/data

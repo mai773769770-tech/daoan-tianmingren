@@ -29,6 +29,7 @@ from backend.ai_service import (
 )
 from backend.assessment_engine import (
     build_eval_messages,
+    has_authoritative_reading_record,
     load_rubric_schema,
     validate_ai_eval_reply,
 )
@@ -36,7 +37,12 @@ from backend.config import Settings
 from backend.deps import get_ai_cache, get_app_settings, get_current_user, get_db, require_roles
 from backend.models import AiAuditLog, Assessment, ChapterProgress, ReadingRecord, Submission, User, utcnow
 from backend.routers.assessments import _seat_to_review_dict, build_submission_assessment_record
-from backend.routers.progress import CH4_STANDARD_CODE, _serialize_reading
+from backend.routers.progress import (
+    CH4_STANDARD_CODE,
+    _serialize_reading,
+    is_authoritative_gate_record,
+    is_authoritative_sealed_gate,
+)
 
 router = APIRouter(prefix="/ai", tags=["ai"])
 
@@ -139,7 +145,7 @@ def _enforce_ai_boundaries(
                 ChapterProgress.chapter_id == chapter_id,
             )
         )
-        if prog is None or not prog.gate_passed:
+        if prog is None or not prog.gate_passed or not is_authoritative_gate_record(prog):
             _record_audit(db, user=user, action=action, chapter_id=chapter_id, status_code=403, blocked_reason="GATE_LOCKED")
             return JSONResponse(
                 status_code=403,
@@ -344,28 +350,24 @@ async def ai_evaluate(
     )
     if submission.chapter_id in (2, 4, 6):
         sealed_q = authoritative_process.get("qualification")
-        if not (isinstance(sealed_q, dict) and sealed_q.get("serverVerified") is True):
-            if prog_row and prog_row.gate_data and prog_row.gate_data.get("serverVerified") is True:
+        if not is_authoritative_sealed_gate(sealed_q):
+            if is_authoritative_gate_record(prog_row):
                 authoritative_process["qualification"] = prog_row.gate_data
             else:
                 authoritative_process.pop("qualification", None)
     else:
         sealed_g = authoritative_process.get("gate")
-        if not (isinstance(sealed_g, dict) and sealed_g.get("serverVerified") is True):
-            if prog_row and prog_row.gate_data and prog_row.gate_data.get("serverVerified") is True:
+        if not is_authoritative_sealed_gate(sealed_g):
+            if is_authoritative_gate_record(prog_row):
                 authoritative_process["gate"] = prog_row.gate_data
             else:
                 authoritative_process.pop("gate", None)
 
     if submission.chapter_id == 4:
-        # Strictly require authoritative server-verified reading snapshot sealed on submission.
-        # Missing record or legacy unverified snapshot stays None (pending) — NEVER synthesized as 0s!
+        # Strictly require an authoritative real server-verified reading snapshot sealed on submission.
+        # Missing records and legacy synthesized empty snapshots stay None (pending) — NEVER mis-scored as 0!
         sealed_reading = authoritative_process.get("readStandard")
-        if (
-            isinstance(sealed_reading, dict)
-            and sealed_reading.get("serverVerified") is True
-            and sealed_reading.get("recorded", True) is not False
-        ):
+        if has_authoritative_reading_record(sealed_reading):
             server_reading = sealed_reading
             authoritative_process["readStandard"] = server_reading
         else:

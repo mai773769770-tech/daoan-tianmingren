@@ -15,7 +15,7 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from backend.config import Settings, load_env_deepseek_key
+from backend.config import OFFICIAL_DEEPSEEK_BASE_URL, Settings, load_env_deepseek_key
 from backend.models import AiSetting
 from backend.security import decrypt_secret_strict, mask_api_key
 
@@ -166,33 +166,56 @@ def validate_upstream_base_url(
     return cleaned
 
 
+def _normalize_base_url(raw_url: str) -> str:
+    """Normalize an AI base URL (lowercase scheme/host, omit default :443, strip trailing slash)."""
+    cleaned = str(raw_url or "").strip().rstrip("/")
+    if not cleaned:
+        return OFFICIAL_DEEPSEEK_BASE_URL
+    parsed = urlparse(cleaned)
+    if parsed.scheme and parsed.hostname:
+        scheme = parsed.scheme.lower()
+        host = parsed.hostname.lower().rstrip(".")
+        try:
+            port = parsed.port
+        except ValueError:
+            port = None
+        netloc = host if (port is None or (scheme == "https" and port == 443)) else f"{host}:{port}"
+        path = (parsed.path or "").rstrip("/")
+        return f"{scheme}://{netloc}{path}"
+    return cleaned
+
+
 async def validate_upstream_base_url_async(
     raw_url: str,
     allowed_hosts: Optional[Iterable[str]] = None,
     *,
     check_dns: bool = True,
+    timeout: Optional[float] = None,
 ) -> str:
     """Non-blocking async wrapper around validate_upstream_base_url so DNS lookup never blocks the event loop."""
-    return await asyncio.to_thread(
+    coro = asyncio.to_thread(
         validate_upstream_base_url,
         raw_url,
         allowed_hosts,
         check_dns=check_dns,
     )
+    if timeout is not None:
+        return await asyncio.wait_for(coro, timeout=float(timeout))
+    return await coro
 
 
 @dataclass(frozen=True)
 class EffectiveAiConfig:
     enabled: bool
     base_url: str
-    api_key: str
+    api_key: Optional[str]
     chat_model: str
     eval_model: str
     key_source: str  # "database" | "env" | "none"
     has_db_key: bool
     has_env_fallback: bool
     key_status: str = "not_configured"  # "database_ok" | "env_fallback" | "decrypt_failed_reenter_required" | "env_key_url_mismatch" | "not_configured"
-    env_bound_base_url: str = "https://api.deepseek.com"
+    env_bound_base_url: str = OFFICIAL_DEEPSEEK_BASE_URL
     updated_at: Optional[str] = None
     updated_by_account: Optional[str] = None
 
@@ -202,7 +225,7 @@ class EffectiveAiConfig:
 
     @property
     def masked_key(self) -> str:
-        return mask_api_key(self.api_key)
+        return mask_api_key(self.api_key or "")
 
 
 class AiConfigCache:
@@ -247,9 +270,12 @@ class AiConfigCache:
         row = db.get(AiSetting, 1)
         env_key = load_env_deepseek_key()
         effective_base_url = (
-            (row.base_url if row and row.base_url else settings.deepseek_default_base_url) or "https://api.deepseek.com"
+            (row.base_url if row and row.base_url else settings.deepseek_default_base_url) or OFFICIAL_DEEPSEEK_BASE_URL
         ).strip().rstrip("/")
-        env_bound_url = (settings.deepseek_env_base_url or "https://api.deepseek.com").strip().rstrip("/")
+        # Strictly pin env fallback key to the official DeepSeek endpoint (ignoring trailing slash),
+        # NEVER to any non-official allowlisted gateway even if configured in AI_ALLOWED_HOSTS or env.
+        env_bound_url = OFFICIAL_DEEPSEEK_BASE_URL
+        is_official_base = _normalize_base_url(effective_base_url) == OFFICIAL_DEEPSEEK_BASE_URL
 
         raw_cipher = (row.encrypted_api_key or "").strip() if row else ""
         db_key = ""
@@ -257,9 +283,10 @@ class AiConfigCache:
         if raw_cipher:
             db_key, decrypt_failed = decrypt_secret_strict(raw_cipher, settings.ai_settings_encryption_key)
 
+        effective_key: Optional[str]
         if decrypt_failed:
             # NEVER silently fall back to env_key when stored DB ciphertext cannot be decrypted!
-            effective_key = ""
+            effective_key = None
             source = "none"
             key_status = "decrypt_failed_reenter_required"
         elif db_key:
@@ -267,17 +294,16 @@ class AiConfigCache:
             source = "database"
             key_status = "database_ok"
         elif env_key:
-            # Env fallback key is strictly bound to env_bound_url (default https://api.deepseek.com)
-            if effective_base_url == env_bound_url:
+            if is_official_base:
                 effective_key = env_key
                 source = "env"
                 key_status = "env_fallback"
             else:
-                effective_key = ""
+                effective_key = None
                 source = "none"
                 key_status = "env_key_url_mismatch"
         else:
-            effective_key = ""
+            effective_key = None
             source = "none"
             key_status = "not_configured"
 
@@ -290,7 +316,7 @@ class AiConfigCache:
             eval_model=(row.eval_model if row and row.eval_model else settings.deepseek_default_eval_model),
             key_source=source,
             has_db_key=bool(db_key),
-            has_env_fallback=bool(env_key and effective_base_url == env_bound_url),
+            has_env_fallback=bool(env_key and is_official_base),
             key_status=key_status,
             env_bound_base_url=env_bound_url,
             updated_at=updated_iso,
@@ -301,6 +327,11 @@ class AiConfigCache:
             self._cached_at = now
             self._cached_db_version = updated_iso
         return cfg
+
+
+def resolve_ai_config(db: Session, settings: Settings) -> EffectiveAiConfig:
+    """Resolve effective AI configuration directly from DB + settings without stale TTL caching."""
+    return AiConfigCache(ttl_seconds=0.0).get(db, settings)
 
 
 def build_monkey_system_prompt(context: Optional[Dict[str, Any]] = None) -> str:
@@ -398,8 +429,8 @@ async def call_deepseek_chat_async(
     timeout: float = 45.0,
     allowed_hosts: Optional[Iterable[str]] = None,
 ) -> Tuple[str, str, Optional[Dict[str, Any]]]:
-    safe_base = await validate_upstream_base_url_async(base_url, allowed_hosts=allowed_hosts, check_dns=True)
-    url = build_completions_url(safe_base)
+    # Fast synchronous URL syntax & allowlist validation before acquiring queue slot
+    validate_upstream_base_url(base_url, allowed_hosts=allowed_hosts, check_dns=False)
     payload = {
         "model": model,
         "temperature": temperature,
@@ -412,14 +443,30 @@ async def call_deepseek_chat_async(
         "Authorization": f"Bearer {api_key}",
         "User-Agent": "DaoanTianmingren-API/1.2",
     }
+    total_timeout = max(0.05, float(timeout))
+    deadline = time.monotonic() + total_timeout
     lid, sem = _get_loop_semaphore()
     _acquire_queue_slot(lid)
 
     async def _do_request() -> Tuple[int, bytes]:
+        # DNS validation runs inside total_timeout deadline so slow DNS cannot exceed request timeout
+        safe_base = await validate_upstream_base_url_async(
+            base_url,
+            allowed_hosts=allowed_hosts,
+            check_dns=True,
+        )
+        url = build_completions_url(safe_base)
+        remaining = max(0.05, deadline - time.monotonic())
         async with sem:
+            remaining = max(0.05, deadline - time.monotonic())
             async with httpx.AsyncClient(
                 follow_redirects=False,
-                timeout=httpx.Timeout(connect=10.0, read=float(timeout), write=15.0, pool=10.0),
+                timeout=httpx.Timeout(
+                    connect=min(10.0, remaining),
+                    read=remaining,
+                    write=min(15.0, remaining),
+                    pool=min(10.0, remaining),
+                ),
             ) as client:
                 async with client.stream("POST", url, json=payload, headers=headers) as resp:
                     if 300 <= resp.status_code < 400:
@@ -436,7 +483,7 @@ async def call_deepseek_chat_async(
                     return resp.status_code, bytes(buf)
 
     try:
-        status_code, raw_bytes = await asyncio.wait_for(_do_request(), timeout=float(timeout) + 5.0)
+        status_code, raw_bytes = await asyncio.wait_for(_do_request(), timeout=total_timeout)
     finally:
         _release_queue_slot(lid)
 
@@ -469,9 +516,16 @@ async def test_deepseek_connectivity_async(
     if not api_key:
         return {"ok": False, "latency_ms": 0, "model": model, "message": "未配置 API Key，无法测试连通。"}
     try:
-        safe_base = await validate_upstream_base_url_async(base_url, allowed_hosts=allowed_hosts, check_dns=True)
+        safe_base = await validate_upstream_base_url_async(
+            base_url,
+            allowed_hosts=allowed_hosts,
+            check_dns=True,
+            timeout=10.0,
+        )
     except ValueError as exc:
         return {"ok": False, "latency_ms": 0, "model": model, "error": "INVALID_URL", "message": str(exc)}
+    except asyncio.TimeoutError:
+        return {"ok": False, "latency_ms": int((time.monotonic() - t0) * 1000), "model": model, "error": "DNS_TIMEOUT", "message": "上游域名 DNS 解析超时，请检查服务器网络。"}
     try:
         reply, model_used, _ = await call_deepseek_chat_async(
             api_key,

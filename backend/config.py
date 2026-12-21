@@ -67,10 +67,12 @@ def _env_lookup(key: str, default: str = "") -> str:
     return default
 
 
+OFFICIAL_DEEPSEEK_BASE_URL = "https://api.deepseek.com"
+
+
 def load_env_deepseek_base_url() -> str:
-    """Bound base URL for the env fallback DeepSeek API key (defaults to official DeepSeek endpoint)."""
-    raw = _env_lookup("DEEPSEEK_ENV_BASE_URL", "https://api.deepseek.com")
-    return (raw or "https://api.deepseek.com").strip().rstrip("/")
+    """Env fallback DeepSeek API key is strictly pinned to the official DeepSeek endpoint."""
+    return OFFICIAL_DEEPSEEK_BASE_URL
 
 
 def load_env_deepseek_key() -> str:

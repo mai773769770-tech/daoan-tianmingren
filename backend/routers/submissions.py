@@ -13,7 +13,12 @@ from sqlalchemy.orm import Session, joinedload
 from backend.deps import get_current_user, get_db, require_roles
 from backend.models import ChapterProgress, ReadingRecord, Submission, SubmissionFile, User, utcnow
 from backend.routers.files import _detect_api_prefix, serialize_file
-from backend.routers.progress import CH4_STANDARD_CODE, _serialize_reading
+from backend.routers.progress import (
+    CH4_STANDARD_CODE,
+    GATE_AUTHORITY_SOURCE,
+    _serialize_reading,
+    is_authoritative_gate_record,
+)
 
 router = APIRouter(prefix="/submissions", tags=["submissions"])
 
@@ -112,33 +117,37 @@ def create_submission(
                     ChapterProgress.chapter_id == body.chapter_id,
                 )
             )
-            has_server_gate = bool(prog and prog.gate_data and prog.gate_data.get("serverVerified") is True)
+            has_server_gate = is_authoritative_gate_record(prog)
             if body.chapter_id in (2, 4, 6):
-                if has_server_gate:
+                if has_server_gate and prog is not None and prog.gate_graded_at is not None:
                     process_data["qualification"] = {
                         **dict(prog.gate_data or {}),
                         "passed": bool(prog.gate_passed),
                         "serverScore": prog.gate_score,
                         "serverVerified": True,
+                        "gateAuthoritySource": GATE_AUTHORITY_SOURCE,
+                        "gateGradedAt": prog.gate_graded_at.isoformat(),
                     }
                     process_data["qualPassed"] = bool(prog.gate_passed)
                 else:
-                    # Strip any client-forged qualification payload
+                    # Strip any client-forged or legacy unverified qualification payload
                     process_data.pop("qualification", None)
-                    process_data["qualPassed"] = bool(prog.gate_passed) if prog else False
+                    process_data["qualPassed"] = False
             else:
-                if has_server_gate:
+                if has_server_gate and prog is not None and prog.gate_graded_at is not None:
                     process_data["gate"] = {
                         **dict(prog.gate_data or {}),
                         "passed": bool(prog.gate_passed),
                         "serverScore": prog.gate_score,
                         "serverVerified": True,
+                        "gateAuthoritySource": GATE_AUTHORITY_SOURCE,
+                        "gateGradedAt": prog.gate_graded_at.isoformat(),
                     }
                     process_data["gatePassed"] = bool(prog.gate_passed)
                 else:
-                    # Strip any client-forged gate score/answers payload
+                    # Strip any client-forged or legacy unverified gate score/answers payload
                     process_data.pop("gate", None)
-                    process_data["gatePassed"] = bool(prog.gate_passed) if prog else False
+                    process_data["gatePassed"] = False
 
             if dedup_file_ids:
                 files_to_bind = list(

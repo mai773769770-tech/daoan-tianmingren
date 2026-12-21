@@ -55,6 +55,8 @@ class ChapterProgress(Base):
     # Server-authoritative AI boundary state (cannot be forged via generic PUT /progress)
     gate_passed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     gate_score: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    gate_authority_source: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    gate_graded_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     meditation_active: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     meditation_started_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     meditation_sealed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)

@@ -582,10 +582,24 @@ window.JW5Excel = ({ state, data, C, esc, btn, save, openTable, onChartChanged, 
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 15000);
       };
+      const notifyDownloadError = err => {
+        const msg = err?.message ? `下载原件失败：${err.message}` : '下载原件失败，请检查网络或重新登录后重试。';
+        if (typeof parent?.toast === 'function') {
+          parent.toast('下载失败', msg);
+        }
+        const notice = document.querySelector('#notice');
+        if (notice) {
+          notice.textContent = msg;
+          notice.classList.add('visible');
+          setTimeout(() => notice.classList.remove('visible'), 4200);
+        }
+      };
       if (c.downloadUrl && parent.DaoanApi) {
-        parent.DaoanApi.fetchBlob(c.downloadUrl, 'student').then(saveBlob).catch(() => {});
+        parent.DaoanApi.fetchBlob(c.downloadUrl, 'student').then(saveBlob).catch(notifyDownloadError);
       } else if (c.image && c.image.startsWith('data:')) {
-        fetch(c.image).then(r => r.blob()).then(saveBlob).catch(() => {});
+        fetch(c.image).then(r => r.blob()).then(saveBlob).catch(notifyDownloadError);
+      } else {
+        notifyDownloadError(new Error('未找到可下载的图片原件。'));
       }
       return;
     }

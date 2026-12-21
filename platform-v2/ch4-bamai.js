@@ -143,16 +143,24 @@
   function readingPanel(){
     const hasSubRead=game.submittedId&&Object.prototype.hasOwnProperty.call(game.submission?.process||{},'readStandard');
     const r=hasSubRead?game.submission.process.readStandard:(game.submittedId?null:game.readStandard);
-    const elapsed=game.submittedId?(r?Number(r.accumulatedMs)||0:0):readingElapsed();
-    const complete=!!(r&&r.completed===true&&elapsed>=STANDARD_MIN_MS);
+    const elapsed=game.submittedId?(r?(Number(r.accumulatedMs)||(Number(r.accumulatedSeconds??r.effective_seconds)||0)*1000):0):readingElapsed();
+    const isConfirmed=!!(r&&(r.completed===true||r.confirmedAt||r.confirmed_at));
+    const complete=!!(r&&isConfirmed&&elapsed>=STANDARD_MIN_MS);
     const active=!!(r&&r.activeSince);
-    const hasRecord=!!(r&&(r.recorded!==false)&&(r.startedAt||elapsed>0||r.completed));
+    const hasRecord=!!(
+      r
+      &&r.recorded!==false
+      &&r.has_record!==false
+      &&r.hasRecord!==false
+      &&r.serverVerified!==false
+      &&(r.startedAt||r.started_at||r.session_started_at||r.sessionStartedAt||r.lastHeartbeatAt||r.last_heartbeat_at||r.confirmedAt||r.confirmed_at||r.sessionEnded===true||r.session_ended===true||elapsed>0||r.completed===true)
+    );
     const statusText=complete
       ?'已完成 · 计2分'
       :hasRecord
-        ?'尚未完成规范阅读（未满5分钟或未确认，不计该项2分）'
-        :'尚未开始规范阅读（未满5分钟不计该项2分；无阅读记录时保持待评）';
-    return `<section class="ch4-standard-reading"><div class="ch4-kicker">卷四门槛资质任务 · 国标规范阅读</div><h3>完整阅读《公路项目安全性评价规范》（JTG B05—2015）</h3><p class="ch4-note">这是关卡四的独立2分过程项。请在本页阅读完整75页规范；累计有效阅读达到5分钟并确认完整阅读计2分，有阅读记录但未满5分钟或未确认不计该项2分，未产生服务端阅读记录时保持待评，均不影响五题门槛通关。</p><div class="ch4-reading-actions"><a class="ch4-source-link" href="assets/jtg-b05-2015.pdf" target="_blank" rel="noopener" download>下载规范 PDF</a>${game.submittedId?'':`<button type="button" class="brush-ink-btn ${active?'is-reading':''}" data-ch4-reading-toggle aria-pressed="${active}" onclick="DaoanCh4.toggleStandardReading()">${active?'阅读中 · 点击暂停':r?.startedAt?'继续阅读':'开始阅读'}</button><button type="button" class="brush-gold-cta" data-ch4-reading-confirm onclick="DaoanCh4.confirmStandardReading()" ${complete||elapsed<STANDARD_MIN_MS?'disabled':''}>确认已完整阅读</button>`}</div><p class="ch4-reading-status">有效阅读：<strong data-ch4-reading-clock>${Math.floor(elapsed/60000)}分${String(Math.floor(elapsed/1000)%60).padStart(2,'0')}秒 / 需5分钟</strong> · ${statusText}</p>${game.submittedId?'':`<iframe class="ch4-standard-pdf" title="公路项目安全性评价规范" src="assets/jtg-b05-2015.pdf#page=1"></iframe><p class="ch4-note" data-ch4-reading-hint>打开规范后点击“开始阅读”；切换到其他标签页时暂停累计。</p>`}</section>`;
+        ?'尚未完成规范阅读（未满5分钟或未确认，本项计0分）'
+        :(game.submittedId?'无服务端规范阅读记录 · 保持待评（未扣分）':'尚未开始规范阅读（未产生阅读记录时保持待评；开始阅读后须满5分钟并确认方可计2分）');
+    return `<section class="ch4-standard-reading"><div class="ch4-kicker">卷四门槛资质任务 · 国标规范阅读</div><h3>完整阅读《公路项目安全性评价规范》（JTG B05—2015）</h3><p class="ch4-note">这是关卡四的独立2分过程项。请在本页阅读完整75页规范；累计有效阅读达到5分钟并确认完整阅读计2分，有真实阅读记录但未满5分钟或未确认本项计0分，缺少服务端阅读记录时保持待评（未扣分），均不影响五题门槛通关。</p><div class="ch4-reading-actions"><a class="ch4-source-link" href="assets/jtg-b05-2015.pdf" target="_blank" rel="noopener" download>下载规范 PDF</a>${game.submittedId?'':`<button type="button" class="brush-ink-btn ${active?'is-reading':''}" data-ch4-reading-toggle aria-pressed="${active}" onclick="DaoanCh4.toggleStandardReading()">${active?'阅读中 · 点击暂停':r?.startedAt?'继续阅读':'开始阅读'}</button><button type="button" class="brush-gold-cta" data-ch4-reading-confirm onclick="DaoanCh4.confirmStandardReading()" ${complete||elapsed<STANDARD_MIN_MS?'disabled':''}>确认已完整阅读</button>`}</div><p class="ch4-reading-status">有效阅读：<strong data-ch4-reading-clock>${Math.floor(elapsed/60000)}分${String(Math.floor(elapsed/1000)%60).padStart(2,'0')}秒 / 需5分钟</strong> · ${statusText}</p>${game.submittedId?'':`<iframe class="ch4-standard-pdf" title="公路项目安全性评价规范" src="assets/jtg-b05-2015.pdf#page=1"></iframe><p class="ch4-note" data-ch4-reading-hint>打开规范后点击“开始阅读”；切换到其他标签页时暂停累计。</p>`}</section>`;
   }
   function qualify(){return readingPanel()+global.DaoanQualification.render(4);}
   const recordedFindings=()=>game.submittedId?(game.submission?.process?.findings??game.findings):game.findings;

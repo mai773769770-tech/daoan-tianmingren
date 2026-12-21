@@ -1,6 +1,7 @@
 """Teacher-only DeepSeek configuration endpoints (strictly 403 for student & industry)."""
 from __future__ import annotations
 
+import asyncio
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -96,11 +97,17 @@ async def update_ai_settings(
                 cleaned_url,
                 allowed_hosts=settings.ai_allowed_hosts,
                 check_dns=True,
+                timeout=10.0,
             )
         except ValueError as exc:
             raise HTTPException(
                 status_code=400,
                 detail={"ok": False, "error": "INVALID_URL", "message": str(exc)},
+            )
+        except asyncio.TimeoutError:
+            raise HTTPException(
+                status_code=504,
+                detail={"ok": False, "error": "DNS_TIMEOUT", "message": "上游域名 DNS 解析超时，请稍后重试。"},
             )
         # Strict URL-credential binding: changing base_url MUST provide a matching new api_key (paired update).
         # Never reuse an existing DB key or silently send an env fallback key to a new host!
@@ -160,11 +167,17 @@ async def test_ai_settings(
             candidate_url,
             allowed_hosts=settings.ai_allowed_hosts,
             check_dns=True,
+            timeout=10.0,
         )
     except ValueError as exc:
         raise HTTPException(
             status_code=400,
             detail={"ok": False, "error": "INVALID_URL", "message": str(exc)},
+        )
+    except asyncio.TimeoutError:
+        raise HTTPException(
+            status_code=504,
+            detail={"ok": False, "error": "DNS_TIMEOUT", "message": "上游域名 DNS 解析超时，请稍后重试。"},
         )
 
     # Critical guard: NEVER reuse stored or env API key to probe a different URL!
@@ -199,7 +212,7 @@ async def test_ai_settings(
             },
         )
 
-    candidate_key = provided_key or cfg.api_key
+    candidate_key = provided_key or cfg.api_key or ""
     result = await test_deepseek_connectivity_async(
         candidate_key,
         safe_url,

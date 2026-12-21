@@ -21,14 +21,8 @@ CH4_MIN_SECONDS = 300  # 5 minutes
 MAX_HEARTBEAT_STEP_SECONDS = 30  # hard upper bound per heartbeat
 MAX_RECENT_HEARTBEAT_IDS = 100  # bounded multi-heartbeat dedup window
 
-_AUTHORITATIVE_GATE_KEYS = {
-    "passed",
-    "gatePassed",
-    "serverVerified",
-    "lastScore",
-    "score",
-    "points",
-}
+GATE_AUTHORITY_SOURCE = "server_gate_submit_v2"
+
 _AUTHORITATIVE_MEDITATION_KEYS = {
     "meditation",
     "meditationActive",
@@ -39,11 +33,46 @@ _AUTHORITATIVE_MEDITATION_KEYS = {
     "active",
 }
 _AUTHORITATIVE_SNAPSHOT_TOP_KEYS = {
+    "gate",
+    "gateData",
     "gatePassed",
+    "gateScore",
+    "gateLocked",
+    "qualification",
+    "qualPassed",
     "meditationActive",
     "noAiActive",
     "sitDone",
 }
+
+
+def is_authoritative_gate_record(prog: Optional[ChapterProgress]) -> bool:
+    """Return True ONLY when ChapterProgress gate data was authoritatively graded by /gate-submit."""
+    if prog is None:
+        return False
+    if prog.gate_authority_source != GATE_AUTHORITY_SOURCE or prog.gate_graded_at is None:
+        return False
+    gd = prog.gate_data
+    if not isinstance(gd, dict) or not gd:
+        return False
+    if gd.get("serverVerified") is not True:
+        return False
+    if gd.get("gateAuthoritySource") != GATE_AUTHORITY_SOURCE:
+        return False
+    if not gd.get("gateGradedAt"):
+        return False
+    return True
+
+
+def is_authoritative_sealed_gate(gate_obj: Any) -> bool:
+    """Return True ONLY when a sealed submission gate/qualification dict carries v2 server authority markers."""
+    if not isinstance(gate_obj, dict) or not gate_obj:
+        return False
+    return (
+        gate_obj.get("serverVerified") is True
+        and gate_obj.get("gateAuthoritySource") == GATE_AUTHORITY_SOURCE
+        and bool(gate_obj.get("gateGradedAt"))
+    )
 
 
 class ProgressUpdateRequest(BaseModel):
@@ -81,14 +110,17 @@ def _as_utc(dt: Optional[datetime]) -> Optional[datetime]:
 
 
 def _serialize_progress(row: ChapterProgress) -> Dict[str, Any]:
+    authoritative_gate = is_authoritative_gate_record(row)
     return {
         "chapterId": row.chapter_id,
-        "gatePassed": bool(row.gate_passed),
-        "gateScore": row.gate_score,
+        "gatePassed": bool(row.gate_passed) if authoritative_gate else False,
+        "gateScore": row.gate_score if authoritative_gate else None,
+        "gateAuthoritySource": row.gate_authority_source if authoritative_gate else None,
+        "gateGradedAt": row.gate_graded_at.isoformat() if (authoritative_gate and row.gate_graded_at) else None,
         "meditationActive": bool(row.meditation_active),
         "meditationStartedAt": row.meditation_started_at.isoformat() if row.meditation_started_at else None,
         "meditationSealedAt": row.meditation_sealed_at.isoformat() if row.meditation_sealed_at else None,
-        "gateData": row.gate_data or {},
+        "gateData": (row.gate_data or {}) if authoritative_gate else {},
         "meditationData": row.meditation_data or {},
         "snapshot": row.snapshot or {},
         "updatedAt": row.updated_at.isoformat() if row.updated_at else None,
@@ -236,17 +268,13 @@ def get_chapter_progress(
     }
 
 
-def _sanitize_client_snapshot(raw_snapshot: Dict[str, Any], row: ChapterProgress) -> Dict[str, Any]:
-    """Strip client-supplied authoritative gate/meditation fields from draft snapshots."""
-    cleaned = {k: v for k, v in raw_snapshot.items() if k not in _AUTHORITATIVE_SNAPSHOT_TOP_KEYS}
-    if isinstance(cleaned.get("gate"), dict):
-        g = {k: v for k, v in cleaned["gate"].items() if k not in _AUTHORITATIVE_GATE_KEYS}
-        g["passed"] = bool(row.gate_passed)
-        cleaned["gate"] = g
-    if isinstance(cleaned.get("qualification"), dict):
-        q = {k: v for k, v in cleaned["qualification"].items() if k not in _AUTHORITATIVE_GATE_KEYS}
-        q["passed"] = bool(row.gate_passed)
-        cleaned["qualification"] = q
+def _sanitize_client_snapshot(raw_snapshot: Dict[str, Any], _row: ChapterProgress) -> Dict[str, Any]:
+    """Strip ALL client-supplied gate* and authoritative meditation fields from draft snapshots."""
+    cleaned = {
+        k: v
+        for k, v in raw_snapshot.items()
+        if k not in _AUTHORITATIVE_SNAPSHOT_TOP_KEYS and not str(k).lower().startswith("gate")
+    }
     if isinstance(cleaned.get("meditation"), dict):
         m = {k: v for k, v in cleaned["meditation"].items() if k not in _AUTHORITATIVE_MEDITATION_KEYS}
         cleaned["meditation"] = m
@@ -263,7 +291,7 @@ def upsert_chapter_progress(
     """Persist student draft snapshots.
 
     Strict server-authoritative state machine invariant:
-    - Generic PUT NEVER sets or modifies authoritative gate fields (must go through /gate-submit).
+    - Generic PUT COMPLETELY IGNORES `gate_data` and any top-level `gate*` fields (must go through /gate-submit).
     - Generic PUT NEVER sets, activates, or clears meditation fields (must go through /meditation/start & /meditation/complete).
     """
     if chapter_id not in range(1, 7):
@@ -272,22 +300,7 @@ def upsert_chapter_progress(
     for attempt in range(2):
         try:
             row = _get_or_create_progress(db, user.id, chapter_id)
-            if body.gate_data is not None:
-                existing_gate = dict(row.gate_data or {})
-                if existing_gate.get("serverVerified"):
-                    # Preserve server-verified gate answers/attempts/score; allow only non-authoritative UI hints (e.g. bypassed/returnScene)
-                    sanitized_gate = dict(existing_gate)
-                    for ui_key in ("bypassed", "returnScene", "returnStep"):
-                        if ui_key in body.gate_data and not row.gate_passed:
-                            sanitized_gate[ui_key] = body.gate_data[ui_key]
-                    sanitized_gate["passed"] = bool(row.gate_passed)
-                else:
-                    sanitized_gate = {
-                        k: v for k, v in body.gate_data.items() if k not in _AUTHORITATIVE_GATE_KEYS
-                    }
-                    sanitized_gate["passed"] = bool(row.gate_passed)
-                    sanitized_gate["serverVerified"] = False
-                row.gate_data = sanitized_gate
+            # Intentionally ignore body.gate_data completely: gate state is strictly /gate-submit exclusive.
             if body.meditation_data is not None:
                 # Strip ALL authoritative meditation flags; preserve only non-authoritative draft notes if any
                 existing_med = dict(row.meditation_data or {})
@@ -334,7 +347,12 @@ def submit_chapter_gate(
 
     row = _get_or_create_progress(db, user.id, chapter_id)
     now = utcnow()
-    existing_gate = dict(row.gate_data or {})
+    now_iso = now.isoformat()
+    # Never inherit legacy unverified client gate_data or legacy forged flags
+    prev_authoritative = is_authoritative_gate_record(row)
+    existing_gate = dict(row.gate_data or {}) if prev_authoritative else {}
+    prev_passed = bool(row.gate_passed) if prev_authoritative else False
+    prev_score = row.gate_score if prev_authoritative else None
 
     if chapter_id in (2, 4, 6):
         attempts = list(existing_gate.get("attempts") or [])
@@ -342,21 +360,21 @@ def submit_chapter_gate(
             {
                 "answers": graded["canonicalAnswers"],
                 "score": graded["correctCount"],
-                "submittedAt": now.isoformat(),
+                "submittedAt": now_iso,
             }
         )
         new_gate_data = {
-            **existing_gate,
             "version": graded["version"],
             "answers": graded["canonicalAnswers"],
             "attempts": attempts,
-            "passed": bool(row.gate_passed or graded["passed"]),
+            "passed": bool(prev_passed or graded["passed"]),
             "serverVerified": True,
+            "gateAuthoritySource": GATE_AUTHORITY_SOURCE,
+            "gateGradedAt": now_iso,
         }
     else:
         prev_attempts = int(existing_gate.get("attempts") or 0)
         new_gate_data = {
-            **existing_gate,
             "questionVersion": graded["version"],
             "attempts": prev_attempts + 1,
             "attempted": True,
@@ -364,15 +382,18 @@ def submit_chapter_gate(
             "lastSubmittedAnswers": graded["canonicalAnswers"],
             "lastScore": graded["correctCount"],
             "wrongIndices": graded["wrongIndices"],
-            "passed": bool(row.gate_passed or graded["passed"]),
+            "passed": bool(prev_passed or graded["passed"]),
             "passedAt": existing_gate.get("passedAt") or (int(now.timestamp() * 1000) if graded["passed"] else None),
-            "bypassed": False if (row.gate_passed or graded["passed"]) else bool(existing_gate.get("bypassed")),
+            "bypassed": False,
             "serverVerified": True,
+            "gateAuthoritySource": GATE_AUTHORITY_SOURCE,
+            "gateGradedAt": now_iso,
         }
 
-    if graded["passed"]:
-        row.gate_passed = True
-    row.gate_score = max(int(row.gate_score or 0), int(graded["points"])) if row.gate_score is not None else int(graded["points"])
+    row.gate_passed = bool(prev_passed or graded["passed"])
+    row.gate_score = max(int(prev_score), int(graded["points"])) if prev_score is not None else int(graded["points"])
+    row.gate_authority_source = GATE_AUTHORITY_SOURCE
+    row.gate_graded_at = now
     row.gate_data = new_gate_data
     row.updated_at = now
     db.commit()

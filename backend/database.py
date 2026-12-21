@@ -62,6 +62,8 @@ def _ensure_additive_columns(engine: Engine) -> None:
         "chapter_progress": [
             ("gate_passed", bool_false),
             ("gate_score", "INTEGER"),
+            ("gate_authority_source", "VARCHAR(64)"),
+            ("gate_graded_at", ts_type),
             ("meditation_active", bool_false),
             ("meditation_started_at", ts_type),
             ("meditation_sealed_at", ts_type),

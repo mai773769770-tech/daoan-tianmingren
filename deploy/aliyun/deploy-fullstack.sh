@@ -46,9 +46,17 @@ NGINX_MODIFIED=0
 CANDIDATE_PID=""
 ROLLING_BACK=0
 
+OLD_AI_WAS_ENABLED=0
+OLD_AI_WAS_ACTIVE=0
+OLD_AI_STOPPED=0
+
 PRE_ROOT_CODE=""
+PRE_ROOT_HDR_SIG=""
 PRE_ROOT_SIG=""
 PRE_API_CODE=""
+PRE_API_HDR_SIG=""
+PRE_API_SIG=""
+PRE_API_BODY_STATIC=1
 
 run_as_app_user() {
   if [[ "${DAOAN_DEPLOY_DRY_TEST:-0}" == "1" ]]; then
@@ -95,14 +103,23 @@ health_json_ok() {
 
 url_status_and_sig() {
   local url="$1"
-  local tmp_body
+  local tmp_body tmp_hdr
   tmp_body=$(mktemp)
+  tmp_hdr=$(mktemp)
   local code
-  code=$(curl -sS -o "${tmp_body}" -w '%{http_code}' "${url}" 2>/dev/null || echo "000")
-  local sig
-  sig=$(head -c 512 "${tmp_body}" | (sha256sum 2>/dev/null || shasum -a 256) | awk '{print $1}')
-  rm -f "${tmp_body}"
-  echo "${code}|${sig}"
+  code=$(curl -sS -D "${tmp_hdr}" -o "${tmp_body}" -w '%{http_code}' "${url}" 2>/dev/null || echo "000")
+  local sha_cmd="sha256sum"
+  if ! command -v sha256sum >/dev/null 2>&1; then
+    sha_cmd="shasum -a 256"
+  fi
+  local stable_hdrs
+  stable_hdrs=$(grep -iE '^(content-type|location):' "${tmp_hdr}" 2>/dev/null | tr -d '\r' | tr '[:upper:]' '[:lower:]' | sort || true)
+  local hdr_sig
+  hdr_sig=$(printf '%s' "${stable_hdrs}" | ${sha_cmd} | awk '{print $1}')
+  local full_sig
+  full_sig=$({ printf '%s\n---\n' "${stable_hdrs}"; head -c 512 "${tmp_body}"; } | ${sha_cmd} | awk '{print $1}')
+  rm -f "${tmp_body}" "${tmp_hdr}"
+  echo "${code}|${hdr_sig}|${full_sig}"
 }
 
 fail_and_rollback() {
@@ -176,6 +193,28 @@ fail_and_rollback() {
     fi
   fi
 
+  if [[ "${OLD_AI_STOPPED}" -eq 1 ]]; then
+    if [[ "${OLD_AI_WAS_ENABLED}" -eq 1 ]]; then
+      systemctl enable daoan-ai.service || true
+      echo "[ROLLBACK] Re-enabled legacy daoan-ai.service" >&2
+    fi
+    if [[ "${OLD_AI_WAS_ACTIVE}" -eq 1 ]]; then
+      systemctl start daoan-ai.service || true
+      local old_ai_ok=0
+      for _ in $(seq 1 5); do
+        if systemctl is-active --quiet daoan-ai.service 2>/dev/null; then
+          old_ai_ok=1
+          echo "[ROLLBACK] Verified legacy daoan-ai.service recovered active." >&2
+          break
+        fi
+        sleep "${HEALTH_SLEEP}"
+      done
+      if [[ "${old_ai_ok}" -ne 1 ]]; then
+        echo "[ROLLBACK][WARN] Legacy daoan-ai.service did not report active within timeout." >&2
+      fi
+    fi
+  fi
+
   # Re-check original socrates root availability after rollback
   local post_rb_root
   post_rb_root=$(curl -s -o /dev/null -w '%{http_code}' "${NGINX_HOST_URL}/" 2>/dev/null || echo "000")
@@ -198,6 +237,7 @@ if [[ ! -f "${ENV_FILE}" ]]; then
   fail_and_rollback "${ENV_FILE} not found. Run deploy/aliyun/setup-pg-and-swap.sh first."
 fi
 
+unset APP_ENV
 set -a
 # shellcheck source=/dev/null
 source "${ENV_FILE}"
@@ -205,10 +245,11 @@ source "${ENV_FILE}"
 [[ -f "${AI_ENV_FILE}" ]] && source "${AI_ENV_FILE}"
 set +a
 
-if [[ "${APP_ENV:-production}" == "production" ]]; then
-  if [[ -z "${APP_JWT_SECRET:-}" || -z "${AI_SETTINGS_ENCRYPTION_KEY:-}" ]]; then
-    fail_and_rollback "APP_JWT_SECRET and AI_SETTINGS_ENCRYPTION_KEY must both be set in ${ENV_FILE}."
-  fi
+if [[ "${APP_ENV:-}" != "production" ]]; then
+  fail_and_rollback "Production deployment requires APP_ENV=production in ${ENV_FILE} (got APP_ENV='${APP_ENV:-<unset>}'). Run setup-pg-and-swap.sh first."
+fi
+if [[ -z "${APP_JWT_SECRET:-}" || -z "${AI_SETTINGS_ENCRYPTION_KEY:-}" ]]; then
+  fail_and_rollback "APP_JWT_SECRET and AI_SETTINGS_ENCRYPTION_KEY must both be set in ${ENV_FILE}."
 fi
 
 if [[ ! -f "${NGINX_SITE}" ]]; then
@@ -266,9 +307,22 @@ if [[ -f "${SYSTEMD_UNIT_PATH}" ]]; then
   cp "${SYSTEMD_UNIT_PATH}" "${SYSTEMD_UNIT_BACKUP}"
 fi
 
-IFS='|' read -r PRE_ROOT_CODE PRE_ROOT_SIG <<< "$(url_status_and_sig "${NGINX_HOST_URL}/")"
-PRE_API_CODE=$(curl -s -o /dev/null -w '%{http_code}' "${NGINX_HOST_URL}/api/" 2>/dev/null || echo "000")
-echo "    Baseline socrates: '/' HTTP=${PRE_ROOT_CODE} (sig=${PRE_ROOT_SIG:0:12}), '/api/' HTTP=${PRE_API_CODE}"
+if systemctl is-enabled --quiet daoan-ai.service 2>/dev/null; then
+  OLD_AI_WAS_ENABLED=1
+fi
+if systemctl is-active --quiet daoan-ai.service 2>/dev/null; then
+  OLD_AI_WAS_ACTIVE=1
+fi
+
+IFS='|' read -r PRE_ROOT_CODE PRE_ROOT_HDR_SIG PRE_ROOT_SIG <<< "$(url_status_and_sig "${NGINX_HOST_URL}/")"
+IFS='|' read -r PRE_API_CODE PRE_API_HDR_SIG PRE_API_SIG <<< "$(url_status_and_sig "${NGINX_HOST_URL}/api/")"
+IFS='|' read -r _PRE_API_CODE2 _PRE_API_HDR_SIG2 _PRE_API_SIG2 <<< "$(url_status_and_sig "${NGINX_HOST_URL}/api/")"
+if [[ "${PRE_API_SIG}" == "${_PRE_API_SIG2}" ]]; then
+  PRE_API_BODY_STATIC=1
+else
+  PRE_API_BODY_STATIC=0
+fi
+echo "    Baseline socrates: '/' HTTP=${PRE_ROOT_CODE} (sig=${PRE_ROOT_SIG:0:12}), '/api/' HTTP=${PRE_API_CODE} (sig=${PRE_API_SIG:0:12}, static=${PRE_API_BODY_STATIC})"
 
 echo "==> [3/8] Staging new FastAPI backend into ${BACKEND_RELEASE_DIR} (live untouched)..."
 mkdir -p "${BACKEND_RELEASE_DIR}/backend" "${BACKEND_RELEASE_DIR}/docs" "${BACKEND_RELEASE_DIR}/platform-v2"
@@ -350,10 +404,15 @@ stop_candidate
 rm -f "${CANDIDATE_LOG}"
 
 echo "==> [7/8] Atomically switching backend & frontend symlinks, restarting daoan-api.service, reloading Nginx..."
-if systemctl is-active --quiet daoan-ai.service 2>/dev/null; then
-  systemctl stop daoan-ai.service
-  systemctl disable daoan-ai.service || true
-  echo "    Disabled legacy daoan-ai.service."
+if [[ "${OLD_AI_WAS_ACTIVE}" -eq 1 || "${OLD_AI_WAS_ENABLED}" -eq 1 ]]; then
+  OLD_AI_STOPPED=1
+  if [[ "${OLD_AI_WAS_ACTIVE}" -eq 1 ]]; then
+    systemctl stop daoan-ai.service
+  fi
+  if [[ "${OLD_AI_WAS_ENABLED}" -eq 1 ]]; then
+    systemctl disable daoan-ai.service || true
+  fi
+  echo "    Disabled legacy daoan-ai.service (was_active=${OLD_AI_WAS_ACTIVE}, was_enabled=${OLD_AI_WAS_ENABLED})."
 fi
 
 atomic_symlink_swap "${BACKEND_RELEASE_DIR}" "${APP_DIR}/current"
@@ -405,8 +464,8 @@ if [[ "${DOT_CODE}" != "403" && "${DOT_CODE}" != "404" ]]; then
 fi
 echo "    /daoan/.env dotfile block verified (HTTP ${DOT_CODE})."
 
-IFS='|' read -r POST_ROOT_CODE POST_ROOT_SIG <<< "$(url_status_and_sig "${NGINX_HOST_URL}/")"
-POST_API_CODE=$(curl -s -o /dev/null -w '%{http_code}' "${NGINX_HOST_URL}/api/" 2>/dev/null || echo "000")
+IFS='|' read -r POST_ROOT_CODE POST_ROOT_HDR_SIG POST_ROOT_SIG <<< "$(url_status_and_sig "${NGINX_HOST_URL}/")"
+IFS='|' read -r POST_API_CODE POST_API_HDR_SIG POST_API_SIG <<< "$(url_status_and_sig "${NGINX_HOST_URL}/api/")"
 
 if [[ "${POST_ROOT_CODE}" == "000" || "${POST_ROOT_CODE}" -ge 500 ]]; then
   fail_and_rollback "Original socrates '/' returned HTTP ${POST_ROOT_CODE}!"
@@ -417,10 +476,18 @@ fi
 if [[ "${POST_API_CODE}" == "000" || "${POST_API_CODE}" -ge 500 ]]; then
   fail_and_rollback "Original socrates '/api/' returned HTTP ${POST_API_CODE}!"
 fi
-if [[ -n "${PRE_API_CODE}" && "${PRE_API_CODE}" != "000" && "${PRE_API_CODE}" -lt 500 && "${POST_API_CODE}" != "${PRE_API_CODE}" ]]; then
-  fail_and_rollback "Original socrates '/api/' status shifted (before=${PRE_API_CODE}, after=${POST_API_CODE})!"
+if [[ -n "${PRE_API_CODE}" && "${PRE_API_CODE}" != "000" && "${PRE_API_CODE}" -lt 500 ]]; then
+  if [[ "${POST_API_CODE}" != "${PRE_API_CODE}" ]]; then
+    fail_and_rollback "Original socrates '/api/' status shifted (before=${PRE_API_CODE}, after=${POST_API_CODE})!"
+  fi
+  if [[ "${PRE_API_BODY_STATIC}" -eq 1 && "${POST_API_SIG}" != "${PRE_API_SIG}" ]]; then
+    fail_and_rollback "Original socrates '/api/' response fingerprint changed after cutover (before=${PRE_API_SIG:0:12}, after=${POST_API_SIG:0:12})!"
+  fi
+  if [[ "${PRE_API_BODY_STATIC}" -eq 0 && "${POST_API_HDR_SIG}" != "${PRE_API_HDR_SIG}" ]]; then
+    fail_and_rollback "Original socrates '/api/' response header fingerprint changed after cutover (before=${PRE_API_HDR_SIG:0:12}, after=${POST_API_HDR_SIG:0:12})!"
+  fi
 fi
-echo "    Original socrates preserved: '/' -> HTTP ${POST_ROOT_CODE} (sig match), '/api/' -> HTTP ${POST_API_CODE}."
+echo "    Original socrates preserved: '/' -> HTTP ${POST_ROOT_CODE} (sig match), '/api/' -> HTTP ${POST_API_CODE} (fingerprint match)."
 
 # Success: disable rollback trap & prune old releases (keep latest 5)
 trap - ERR

@@ -446,15 +446,73 @@ def gate_points(chapter_id: int, process: Dict[str, Any]) -> Optional[int]:
     return sum(1 for i, q in enumerate(questions) if answers[str(i)] == q["answer"]) * 2
 
 
+def _reading_elapsed_ms(reading: Dict[str, Any]) -> float:
+    for sec_key in ("accumulatedSeconds", "accumulated_seconds", "effective_seconds", "effectiveSeconds"):
+        if sec_key in reading and reading.get(sec_key) is not None:
+            try:
+                return max(0.0, float(reading.get(sec_key) or 0) * 1000.0)
+            except (TypeError, ValueError):
+                return 0.0
+    for ms_key in ("accumulatedMs", "accumulated_ms"):
+        if ms_key in reading and reading.get(ms_key) is not None:
+            try:
+                return max(0.0, float(reading.get(ms_key) or 0))
+            except (TypeError, ValueError):
+                return 0.0
+    return 0.0
+
+
+def has_authoritative_reading_record(reading: Any) -> bool:
+    """Return True only when a reading snapshot represents a real server-verified reading session.
+
+    Synthesized legacy empty records (e.g. commit 92ec348 snapshots with serverVerified/verified=True,
+    0s elapsed, and no startedAt/lastHeartbeatAt/confirmedAt/sessionEnded evidence) return False so
+    they stay pending (None) instead of being mis-scored as 0.
+    """
+    if not isinstance(reading, dict) or not reading:
+        return False
+    is_verified = (
+        reading.get("serverVerified") is True
+        or reading.get("server_verified") is True
+        or reading.get("verified") is True
+    )
+    if not is_verified:
+        return False
+    if (
+        reading.get("recorded") is False
+        or reading.get("has_record") is False
+        or reading.get("hasRecord") is False
+    ):
+        return False
+
+    elapsed_ms = _reading_elapsed_ms(reading)
+    completed = reading.get("completed") is True
+    confirmed_at = reading.get("confirmedAt") or reading.get("confirmed_at")
+    started_at = (
+        reading.get("startedAt")
+        or reading.get("started_at")
+        or reading.get("session_started_at")
+        or reading.get("sessionStartedAt")
+    )
+    last_hb = reading.get("lastHeartbeatAt") or reading.get("last_heartbeat_at")
+    session_ended = (
+        reading.get("sessionEnded") is True
+        or reading.get("session_ended") is True
+    )
+    if elapsed_ms <= 0 and not (completed or confirmed_at or started_at or last_hb or session_ended):
+        return False
+    return True
+
+
 def standard_reading_points(
     chapter_id: int,
     process: Dict[str, Any],
     server_reading: Optional[Dict[str, Any]] = None,
 ) -> Optional[int]:
     """Chapter 4 JTG B05-2015 reading task:
-    - Returns None (pending) when no authoritative server reading snapshot exists (including legacy submissions).
-    - Returns 2 when an authoritative reading record is confirmed (completed=True) and >= 5 minutes (300s).
-    - Returns 0 when an authoritative reading record exists but is unconfirmed or < 5 minutes.
+    - Returns None (pending) when no authoritative real server reading snapshot exists (including legacy empty snapshots).
+    - Returns 2 when an authoritative reading record is confirmed (completed=True or confirmedAt set) and >= 5 minutes (300s).
+    - Returns 0 when an authoritative real reading record exists but is unconfirmed or < 5 minutes.
     """
     if chapter_id != 4:
         return None
@@ -463,23 +521,16 @@ def standard_reading_points(
         reading = server_reading
     elif isinstance(process, dict):
         cand = process.get("readStandard")
-        if isinstance(cand, dict) and cand.get("serverVerified") is True and cand.get("recorded", True) is not False:
+        if has_authoritative_reading_record(cand):
             reading = cand
-    if not isinstance(reading, dict) or not reading:
+    if not has_authoritative_reading_record(reading):
         return None
-    if reading.get("serverVerified") is not True or reading.get("recorded") is False:
-        return None
-    if "accumulatedSeconds" in reading:
-        try:
-            elapsed_ms = float(reading.get("accumulatedSeconds") or 0) * 1000.0
-        except (TypeError, ValueError):
-            elapsed_ms = 0.0
-    else:
-        try:
-            elapsed_ms = float(reading.get("accumulatedMs") or 0)
-        except (TypeError, ValueError):
-            elapsed_ms = 0.0
-    return 2 if reading.get("completed") is True and elapsed_ms >= 5 * 60 * 1000 else 0
+    assert reading is not None
+    elapsed_ms = _reading_elapsed_ms(reading)
+    is_confirmed = reading.get("completed") is True or bool(
+        reading.get("confirmedAt") or reading.get("confirmed_at")
+    )
+    return 2 if is_confirmed and elapsed_ms >= 5 * 60 * 1000 else 0
 
 
 def build_eval_messages(
