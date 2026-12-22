@@ -51,7 +51,7 @@ if ((!isGuanlan && !isChapterMeditation) || !parent.__DAOAN_AUTH__) {
   for (const file of ['../ritual-scroll', '../gate-scroll-view', '../gate-quiz-bank', 'data', 'pedagogy-data', 'real-archives', 'sfx', 'fx', 'reports', 'play', 'bridge']) {
     const script = document.createElement('script');
     script.async = false;
-    const versions={"play": "20261222-ux3", "bridge": "1729e9c73220", "../gate-scroll-view": "88865a4406e4"};
+    const versions={"play": "20261222-gate-a1", "bridge": "1729e9c73220", "../gate-scroll-view": "20261222-gate-a1"};
     script.src = file + '.js?v=' + (versions[file] || '20261217-shared-components');
     document.body.append(script);
   }

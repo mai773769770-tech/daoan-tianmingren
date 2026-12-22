@@ -69,7 +69,7 @@
     if(game.submittedId && !['submit','qual'].includes(step)) { say('成果已封存','可在教师端查看已提交的过程与附件。'); return; }
     if(!STEPS.some(s=>s[0]===step)) return;
     if(game.thinking&&!game.thoughtDone&&step!=='meditate'){say('独立首判尚未封签','请先完成首判与依据，再离开静思。');step='meditate';}
-    if(!['brief','qual'].includes(step)&&!global.DaoanQualification.passed(2)&&!(game.thinking&&!game.thoughtDone&&step==='meditate'))step='qual';
+    if(!['brief','qual'].includes(step)&&!global.DaoanQualification.canEnter(2)&&!(game.thinking&&!game.thoughtDone&&step==='meditate'))step='qual';
     game.step=step; global.state.projTab=step; remember(); global.playSfx('playScrollTurn'); renderProject();
   }
   const choices = [['fact','可核事实'],['verify','待核线索'],['exclude','排除材料']];
@@ -182,7 +182,7 @@
   }
   function missing() {
     const gaps=[];
-    if(!global.DaoanQualification.passed(2)) gaps.push('通过门槛资质测试（至少3/5题）');
+    if(!global.DaoanQualification.hasSubmitted(2)) gaps.push('完成本关 5 题门槛资质作答（至少提交 1 次完整 5 题）');
     if(!game.accepted) gaps.push('领取事故任务');
     if(cards.some(c=>!game.decisions[c.id])) gaps.push('辨认全部七张线索卡');
     if(roles.some((_,i)=>!(game.assignments[i]||[]).length)) gaps.push('为五方视角分别关联线索');
@@ -221,7 +221,7 @@
     if(global.state.projTab==='workshop') global.state.projTab='submit';
     if(STEPS.some(s=>s[0]===global.state.projTab)) game.step=global.state.projTab;
     if(game.submittedId&&game.step!=='qual') game.step='submit';
-    if(!global.DaoanReview?.active&&!game.submittedId&&!['brief','qual'].includes(game.step)&&!global.DaoanQualification.passed(2)&&!(game.thinking&&!game.thoughtDone&&game.step==='meditate'))game.step='qual';
+    if(!global.DaoanReview?.active&&!game.submittedId&&!['brief','qual'].includes(game.step)&&!global.DaoanQualification.canEnter(2)&&!(game.thinking&&!game.thoughtDone&&game.step==='meditate'))game.step='qual';
     document.getElementById('projSubtabs').innerHTML=STEPS.map(([id,label])=>`<button class="sub-btn ${game.step===id?'active':''}" data-sub="${id}" onclick="DaoanCh2.go('${id}')">${label}</button>`).join('');
     const body=document.getElementById('projBody');
     if(loaded&&!loadError&&game.step==='meditate')global.DaoanMeditationStage.mount(2,body);

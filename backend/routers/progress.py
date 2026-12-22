@@ -364,7 +364,6 @@ def submit_chapter_gate(
     prev_authoritative = is_authoritative_gate_record(row)
     existing_gate = dict(row.gate_data or {}) if prev_authoritative else {}
     prev_passed = bool(row.gate_passed) if prev_authoritative else False
-    prev_score = row.gate_score if prev_authoritative else None
 
     if chapter_id in (2, 4, 6):
         attempts = list(existing_gate.get("attempts") or [])
@@ -378,7 +377,10 @@ def submit_chapter_gate(
         new_gate_data = {
             "version": graded["version"],
             "answers": graded["canonicalAnswers"],
+            "lastSubmittedAnswers": graded["canonicalAnswers"],
             "attempts": attempts,
+            "lastScore": graded["correctCount"],
+            "wrongIndices": graded["wrongIndices"],
             "passed": bool(prev_passed or graded["passed"]),
             "serverVerified": True,
             "gateAuthoritySource": GATE_AUTHORITY_SOURCE,
@@ -403,7 +405,8 @@ def submit_chapter_gate(
         }
 
     row.gate_passed = bool(prev_passed or graded["passed"])
-    row.gate_score = max(int(prev_score), int(graded["points"])) if prev_score is not None else int(graded["points"])
+    # 按最近一次完整 5 题作答更新权威门槛分（每题 2 分，0/2/4/6/8/10），与 assessment_engine.gate_points 严格一致
+    row.gate_score = int(graded["points"])
     row.gate_authority_source = GATE_AUTHORITY_SOURCE
     row.gate_graded_at = now
     row.gate_data = new_gate_data

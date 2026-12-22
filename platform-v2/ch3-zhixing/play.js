@@ -174,6 +174,7 @@
 
   let s = hydrate(host.loadForStage());
   let gateIdx = 0;
+  let gateRetaking = false;
   let gateLastSubmittedAnswers = null;
   let floatMonkeyOpen = false;
   let monkeyGatePopOpen = false;
@@ -572,6 +573,8 @@
       lastScore = qs.length - wrongIndices.length;
       passed = lastScore >= 3;
     }
+    const wasPassed = gatePassed();
+    const wasRetaking = gateRetaking;
     s.gate.attempts = (s.gate.attempts || 0) + 1;
     s.gate.attempted = true;
     s.gate.wrongIndices = wrongIndices;
@@ -579,22 +582,36 @@
 
     s.gate.lastScore = lastScore;
     s.gate.lastSubmittedAnswers = { ...s.gate.answers };
-    s.gate.questionVersion = '2026-12-16-gate-quiz-v1';
-    if (passed) {
+    s.gate.questionVersion = bankVersion;
+    const finalPassed = wasPassed || passed;
+    if (wasRetaking) {
+      gateRetaking = false;
+      delete s.gate.prevAnswersBackup;
       s.gate.passed = true;
-      s.gate.passedAt = Date.now();
       s.gate.bypassed = false;
-      monkeyGatePopOpen = false;
+      s.gate.wrongIndices = [];
       sound('playConfirm');
-      save('通过卷三 5 题 ADAS 资质门槛 · 老猴子法器已启');
+      save(`卷三门槛重考刷分（答对 ${lastScore}/5 题 · 计 ${lastScore * 2}/10 分）`);
       parent.DaoanMonkeyAgent?.notifyLockChange?.();
       render();
-      toast('资质已核 · 三端「老猴子 · DeepSeek」已即时解锁！');
+      toast(`重考完成 · 当前权威门槛分已更新为 ${lastScore * 2}/10 分（答对 ${lastScore}/5 题）！`);
+    } else if (finalPassed) {
+      s.gate.passed = true;
+      s.gate.passedAt = s.gate.passedAt || Date.now();
+      s.gate.bypassed = false;
+      s.gate.wrongIndices = [];
+      monkeyGatePopOpen = false;
+      sound('playConfirm');
+      save(`通过卷三 5 题 ADAS 资质门槛（答对 ${lastScore}/5 题 · 计 ${lastScore * 2}/10 分）`);
+      parent.DaoanMonkeyAgent?.notifyLockChange?.();
+      render();
+      toast(`已通过门槛解锁老猴子（答对 ${lastScore}/5 题 · 计 ${lastScore * 2}/10 分）！`);
     } else {
       gateIdx = wrongIndices[0] ?? 0;
       sound('playSeal');
-      save(`卷三资质门槛待重审（第 ${wrongIndices.map(i => i + 1).join('、')} 题）`);
+      save(`卷三资质门槛已记录实分（答对 ${lastScore}/5 题 · 计 ${lastScore * 2}/10 分，待重审第 ${wrongIndices.map(i => i + 1).join('、')} 题）`);
       render();
+      toast(`当前答对 ${lastScore}/5 题（计 ${lastScore * 2}/10 分，未达 3 题解锁线），可重新作答或暂不解锁 AI 直接入关。`);
     }
   }
 
@@ -766,7 +783,11 @@
     const shouldUnfurl = gateUnfurl;
     gateUnfurl = false;
 
-    if (gatePassed()) {
+    if (gatePassed() && !gateRetaking) {
+      const passScore = Number.isFinite(Number(s.gate.lastScore)) ? Number(s.gate.lastScore) : qs.length;
+      const passPoints = passScore * 2;
+      const totalPoints = qs.length * 2;
+      const canRetakeScore = !s.submission && !s.gate.demoBypass && qs.length > 0 && passScore < qs.length;
       const passInner = `
         <header class="gsHead gate-head">
           <div class="gsHeadLeft">
@@ -786,7 +807,7 @@
           <div class="gsUnlockCopy gate-unlock-copy">
             <p class="gsUnlockLead gate-unlock-lead">${s.gate.demoBypass
               ? '已通过教师演示通道启用本关资质，三端「老猴子 · DeepSeek」对话权限已同步启封。'
-              : `本次答对 ${s.gate.lastScore ?? qs.length} / ${qs.length} 题，已达到3题通过要求。顶栏「法器」、随身行囊「法器」与右下角「老猴子 · DeepSeek」悬浮抽屉已同步解锁。`}</p>
+              : `已通过门槛解锁老猴子（答对 ${passScore}/${qs.length} 题 · 计 ${passPoints}/${totalPoints} 分）。顶栏「法器」、随身行囊「法器」与右下角「老猴子 · DeepSeek」悬浮抽屉已同步解锁。`}</p>
             <p class="gsUnlockSub gate-unlock-sub">${returnScene
               ? '你已上传的文件与自评均 100% 完整保留，点击下方按钮即可无缝归位继续。'
               : '老猴子已就位，可随时协助你梳理电动汽车 ADAS 架构、对比国内车企智驾路线与核查参考资料；5 道真题完整权威解析将在正式呈卷后的「终 · 回顾长卷」统一展开。'}</p>
@@ -798,6 +819,7 @@
             ? `<button type="button" id="gateReturnAfterPassBtn" class="gsPrimaryBtn" data-action="gateReturnPrev"><span class="gsBtnSeal" aria-hidden="true">返</span><span>返回上传页继续</span><span class="gsBtnArrow" aria-hidden="true">→</span></button>`
             : `<button type="button" id="gateToUploadBtn" class="gsPrimaryBtn" data-action="goUpload"><span class="gsBtnSeal" aria-hidden="true">启</span><span>进入思维导图呈卷</span><span class="gsBtnArrow" aria-hidden="true">→</span></button>`}
           <button type="button" id="gateOpenMonkeyBtn" class="gsSecondaryBtn" data-action="openMonkeyFromGate">先唤醒老猴子聊聊</button>
+          ${canRetakeScore ? `<button type="button" id="gateRetakeScoreBtn" class="gsSecondaryBtn gateRetakeBtn" data-action="gateRetakeForScore">重考刷高分</button>` : ''}
         </div>
       `;
       const staleWarn = gateIsStaleLocal()
@@ -831,27 +853,31 @@
     const picked = s.gate.answers[gateIdx] || '';
     const answeredCount = qs.filter((_, i) => !!s.gate.answers[i]).length;
     const allAnswered = answeredCount === qs.length;
-    const wrongSet = new Set(s.gate.wrongIndices || []);
-    const wrongList = (s.gate.wrongIndices || []).slice().sort((a, b) => a - b);
-    const isWrongHere = wrongSet.has(gateIdx);
-    const isRetestReturn = !!returnScene;
-    const showDualActions = !!s.gate.attempted || isRetestReturn || gateBypassed();
+    const isRetaking = gatePassed() && gateRetaking;
+    const wrongSet = isRetaking ? new Set() : new Set(s.gate.wrongIndices || []);
+    const wrongList = isRetaking ? [] : (s.gate.wrongIndices || []).slice().sort((a, b) => a - b);
+    const isWrongHere = !isRetaking && wrongSet.has(gateIdx);
+    const isRetestReturn = !isRetaking && !!returnScene;
+    const showDualActions = !isRetaking && (!!s.gate.attempted || isRetestReturn || gateBypassed());
+    const recordedScore = Number.isFinite(Number(s.gate.lastScore)) ? Number(s.gate.lastScore) : Math.max(0, qs.length - wrongList.length);
+    const totalPoints = qs.length * 2;
+    const showFailBanner = !isRetaking && (wrongList.length > 0 || (!!s.gate.attempted && !gatePassed()));
     const zhCaps = ['壹', '贰', '叁', '肆', '伍'];
 
     const quizInner = `
       <header class="gsHead gate-head">
         <div class="gsHeadLeft">
-          <span class="gsTitleSeal" aria-hidden="true">启法</span>
+          <span class="gsTitleSeal" aria-hidden="true">${isRetaking ? '刷分' : '启法'}</span>
           <div class="gsTitleGroup">
-            <div class="gsEyebrow gate-kicker">卷三 · 智行合一 · 资质试炼${isRetestReturn ? ` · 补考通道（来自${esc(returnLabel)}）` : ''}</div>
-            <h2 class="gsHeading gate-heading">五题启法 · 唤醒老猴子</h2>
+            <div class="gsEyebrow gate-kicker">卷三 · 智行合一 · 资质试炼${isRetaking ? ' · 重考刷高分' : isRetestReturn ? ` · 补考通道（来自${esc(returnLabel)}）` : ''}</div>
+            <h2 class="gsHeading gate-heading">${isRetaking ? '重考五题 · 冲刺满分' : '五题启法 · 唤醒老猴子'}</h2>
           </div>
         </div>
         <nav class="gsSteps gate-step-bar" role="tablist" aria-label="五道资质门槛题进度">
           ${qs.map((_, i) => {
             const isCur = i === gateIdx;
             const isAns = !!s.gate.answers[i];
-            const isRev = wrongSet.has(i);
+            const isRev = !isRetaking && wrongSet.has(i);
             const cls = ['gsStepNode', 'gate-step-node', isCur ? 'is-current' : '', isAns ? 'is-answered' : '', isRev ? 'is-wrong' : ''].filter(Boolean).join(' ');
             return `<button type="button" class="${cls}" data-action="gateJump" data-idx="${i}" role="tab" aria-selected="${isCur}" aria-label="第 ${i + 1} 题${isRev ? '（待重审）' : isAns ? '（已择）' : '（待答）'}">
               <span class="gsStepNum gate-step-idx">${zhCaps[i] || (i + 1)}</span>
@@ -861,16 +887,23 @@
         </nav>
       </header>
 
-      ${wrongList.length > 0 ? `
-        <div class="gsAnnotation gate-retry-banner" role="status" aria-live="polite">
-          <div class="gsAnnotationText gate-retry-title">朱批笺注 · 尚有 <strong>${wrongList.length}</strong> 题需再细审（零泄题、零扣分）：修改重验即刻解锁老猴子，亦可${isRetestReturn ? '暂不解锁直接返回上传页继续' : '暂不解锁 AI 直接进入上传页'}。</div>
+      ${isRetaking ? `
+        <div class="gsAnnotation isRetest gate-retest-banner" role="status" aria-live="polite">
+          <div class="gsAnnotationText">重考刷高分 · 老猴子已保持解锁（当前记录答对 <strong>${recordedScore}/${qs.length}</strong> 题 · 计 <strong>${recordedScore * 2}/${totalPoints} 分</strong>）。提交完整 5 题后将按本次作答更新权威门槛分。</div>
           <div class="gsRetryChips gate-retry-chips">
-            ${wrongList.map(idx => `<button type="button" class="gsRetryChip gate-retry-chip ${idx === gateIdx ? 'is-active' : ''}" data-action="gateJump" data-idx="${idx}">重审第 ${idx + 1} 题 →</button>`).join('')}
+            <button type="button" id="gateCancelRetakeBtn" class="gsRetryChip gate-retry-chip" data-action="gateCancelRetake">返回通关页</button>
           </div>
+        </div>
+      ` : showFailBanner ? `
+        <div class="gsAnnotation gate-retry-banner" role="status" aria-live="polite">
+          <div class="gsAnnotationText gate-retry-title">朱批笺注 · 当前答对 <strong>${recordedScore}/${qs.length}</strong> 题（计 <strong>${recordedScore * 2}/${totalPoints} 分</strong>，未达 3 题解锁线；本次实分已记录，不剧透答案）：修改重验达 3 题即刻解锁老猴子，亦可${isRetestReturn ? '暂不解锁直接返回上传页继续' : '暂不解锁 AI 直接入关'}。</div>
+          ${wrongList.length > 0 ? `<div class="gsRetryChips gate-retry-chips">
+            ${wrongList.map(idx => `<button type="button" class="gsRetryChip gate-retry-chip ${idx === gateIdx ? 'is-active' : ''}" data-action="gateJump" data-idx="${idx}">重审第 ${idx + 1} 题 →</button>`).join('')}
+          </div>` : ''}
         </div>
       ` : (isRetestReturn ? `
         <div class="gsAnnotation isRetest gate-retest-banner" role="status" aria-live="polite">
-          <div class="gsAnnotationText">正在从「<strong>${esc(returnLabel)}</strong>」补考资质门槛 · 已上传的文件与自评均 100% 保留，答对至少3题即刻解锁三端老猴子。</div>
+          <div class="gsAnnotationText">正在从「<strong>${esc(returnLabel)}</strong>」补考资质门槛 · 已上传的文件与自评均 100% 保留，答对 ≥ 3 题即启老猴子（每题 2 分，满分 10 分）。</div>
         </div>
       ` : '')}
 
@@ -896,10 +929,10 @@
 
       <footer class="gsFoot gate-foot">
         <button type="button" class="gsSecondaryBtn" data-action="gatePrev" ${gateIdx === 0 ? 'disabled' : ''}>← 上一题</button>
-        <span class="gsProgressNote gate-progress-note">已答 ${answeredCount} / ${qs.length} 题<span class="gsProgressSub">${showDualActions ? '不靠 AI 亦可先进入呈卷页上传文件' : '答对至少3题即启三端老猴子法器'}</span></span>
+        <span class="gsProgressNote gate-progress-note">已答 ${answeredCount} / ${qs.length} 题<span class="gsProgressSub">${showDualActions ? '本次实分已记录 · 不靠 AI 亦可进入呈卷页' : '答对 ≥ 3 题即启老猴子（每题 2 分，满分 10 分）'}</span></span>
         <div class="gsFootRight gate-foot-right">
           ${gateIdx < qs.length - 1 ? `<button type="button" class="${(allAnswered || showDualActions) ? 'gsSecondaryBtn' : 'gsPrimaryBtn'}" data-action="gateNext" ${!picked && !allAnswered ? 'disabled' : ''}><span>下一题</span><span class="gsBtnArrow" aria-hidden="true">→</span></button>` : ''}
-          ${(!showDualActions && (gateIdx === qs.length - 1 || allAnswered)) ? `<button type="button" id="gateSubmitBtn" class="gsPrimaryBtn ${allAnswered ? '' : 'is-dormant'}" data-action="gateSubmit" ${allAnswered ? '' : 'disabled'}><span class="gsBtnSeal" aria-hidden="true">呈</span><span>呈验五题 · 唤醒老猴子</span><span class="gsBtnArrow" aria-hidden="true">→</span></button>` : ''}
+          ${(!showDualActions && (gateIdx === qs.length - 1 || allAnswered)) ? `<button type="button" id="gateSubmitBtn" class="gsPrimaryBtn ${allAnswered ? '' : 'is-dormant'}" data-action="gateSubmit" ${allAnswered ? '' : 'disabled'}><span class="gsBtnSeal" aria-hidden="true">${isRetaking ? '刷' : '呈'}</span><span>${isRetaking ? '提交五题 · 更新门槛分' : '呈验五题 · 唤醒老猴子'}</span><span class="gsBtnArrow" aria-hidden="true">→</span></button>` : ''}
         </div>
       </footer>
 
@@ -913,11 +946,11 @@
             </button>
             ${isRetestReturn
               ? `<button type="button" id="gateReturnPrevBtn" class="gsSecondaryBtn gsBypassBtn gate-bypass-btn" data-action="gateReturnPrev">返回上传页继续</button>`
-              : `<button type="button" id="gateBypassBtn" class="gsSecondaryBtn gsBypassBtn gate-bypass-btn" data-action="gateBypassEnter">暂不解锁 AI，直接进入上传页</button>`}
+              : `<button type="button" id="gateBypassBtn" class="gsSecondaryBtn gsBypassBtn gate-bypass-btn" data-action="gateBypassEnter">暂不解锁 AI，直接入关</button>`}
           </div>
           <p class="gsDualNote gate-dual-note">${isRetestReturn
             ? '修改待重审题目后点主钮即刻复验解锁；暂不解锁亦可随时返回上传页，进度零丢失。'
-            : '暂不解锁老猴子仍可完整上传文件并呈卷；进入后随时可点右下角铜锁头像或顶栏「法器」补考解锁。'}</p>
+            : '本次 5 题实分已记录；暂不解锁 AI 仍可完整上传文件并呈卷，随时可点铜锁头像或顶栏「法器」重考解锁并刷新分数。'}</p>
         </div>
       ` : ''}
     `;
@@ -1365,14 +1398,43 @@
     }
 
     if (action === 'gatePick') {
+      if (gatePassed() && !gateRetaking) return;
       const idx = Number(btn.dataset.idx);
       const key = btn.dataset.key;
       if (!Number.isNaN(idx) && key) {
         s.gate.answers[idx] = key;
+        if (Array.isArray(s.gate.wrongIndices) && s.gate.wrongIndices.includes(idx)) {
+          s.gate.wrongIndices = s.gate.wrongIndices.filter(x => x !== idx);
+        }
         sound('playNavClick');
         save();
         render();
       }
+      return;
+    }
+
+    if (action === 'gateRetakeForScore') {
+      if (!gatePassed() || s.submission) return;
+      gateRetaking = true;
+      s.gate.prevAnswersBackup = { ...s.gate.answers };
+      s.gate.answers = {};
+      s.gate.wrongIndices = [];
+      gateLastSubmittedAnswers = null;
+      gateIdx = 0;
+      sound('playNavClick');
+      render();
+      return;
+    }
+
+    if (action === 'gateCancelRetake') {
+      if (!gateRetaking) return;
+      gateRetaking = false;
+      if (s.gate.prevAnswersBackup) {
+        s.gate.answers = { ...s.gate.prevAnswersBackup };
+        delete s.gate.prevAnswersBackup;
+      }
+      sound('playNavClick');
+      render();
       return;
     }
 
@@ -1422,13 +1484,18 @@
     }
 
     if (action === 'gateBypassEnter') {
+      if (!gatePassed() && !s.gate.attempted) {
+        sound('playSeal');
+        toast('请先完成并提交全部 5 道门槛题，系统记录实分后方可选择暂不解锁 AI 直接入关。');
+        return;
+      }
       s.gate.bypassed = true;
       s.gateBypassed = true;
       s.gate.returnScene = '';
       sound('playScrollTurn');
       save('暂不解锁 AI，直接进入思维导图上传页');
       go('upload', { silent: true });
-      toast('已进入上传页（老猴子暂保持铜锁，随时可点铜锁头像或门槛节点补考解锁）。');
+      toast('已进入上传页（本次 5 题实分已记录，老猴子暂保持铜锁，随时可点铜锁头像或门槛节点补考解锁）。');
       return;
     }
 

@@ -159,7 +159,7 @@ def _enforce_ai_boundaries(
             _record_audit(db, user=user, action=action, chapter_id=chapter_id, status_code=403, blocked_reason="GATE_LOCKED")
             return JSONResponse(
                 status_code=403,
-                content={"ok": False, "error": "GATE_LOCKED", "message": f"服务端核验：尚未通过卷{chapter_id}资质门槛（≥3/5题），老猴子法器处于铜锁状态。"},
+                content={"ok": False, "error": "GATE_LOCKED", "message": f"服务端核验：尚未通过卷{chapter_id}资质门槛（答对 ≥ 3 题解锁老猴子，每题 2 分），老猴子法器处于铜锁状态。"},
             )
 
     return None

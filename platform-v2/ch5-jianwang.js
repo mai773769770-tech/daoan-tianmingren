@@ -1,7 +1,7 @@
 /* Host-owned, account-isolated chapter five adapter (v14: unified gate scroll + ch1-aligned meditation). */
 (function (g) {
   const localStore=g.DaoanReview?.active?g.DaoanReview.storage:localStorage;
-  const BUILD = 'v=18&build=20261222-ux3';
+  const BUILD = 'v=19&build=20261222-gate-a1';
   let frame, latest, lastStored, conflict = false, demoId = '', demoStep = 1, demoEntryChecked = false, demoReturnLegacy = false, demoReturnArchive = false, pendingStep = null, prevGatePassed = null, prevNoAi = null;
   const subscribers = new Set();
   const safeUuid = () => g.DaoanApi?.uuid ? g.DaoanApi.uuid() : (Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10));
@@ -89,8 +89,8 @@
     const bypassed = isGateBypassed(s);
     g.DaoanChapterPack.setGateLock(locked, {
       message: bypassed
-        ? '尚未通过卷五 5 题资质门槛，老猴子法器仍处于铜锁状态；不靠 AI 也可继续探案，随时可补考解锁（已有预判、盖章、绘卷与连线进度完整保留）。'
-        : '资质未启 · 请通过卷五入关 5 题资质门槛解锁老猴子法器；首次未过亦可选择暂不解锁 AI 直接入关。',
+        ? '尚未通过卷五 5 题资质门槛（答对 ≥ 3 题即启老猴子，每题 2 分，满分 10 分），老猴子法器仍处于铜锁状态；不靠 AI 也可继续探案，随时可补考解锁并刷新分数（已有预判、盖章、绘卷与连线进度完整保留）。'
+        : '资质未启 · 请先完成卷五 5 题资质门槛（答对 ≥ 3 题即启老猴子，每题 2 分，满分 10 分）；提交 5 题未达 3 题亦可选择暂不解锁 AI 直接入关。',
       tag: bypassed ? 'AI 铜锁中 · 可随时补考' : '资质未启 · 需过 5 题门槛',
       actionLabel: '去补考资质门槛（解锁老猴子）',
       onAction: () => openGateRetest()
@@ -244,7 +244,7 @@
         : medLocked
           ? '打坐（禁字诀）独立预判中 · 老猴子暂退；朱砂封存初判后开放。'
           : gateLocked
-            ? '尚未通过卷五 5 题资质门槛，老猴子法器处于铜锁状态；补考答对至少3题即刻解锁，当前卷五进度完整保留。'
+            ? '尚未通过卷五 5 题资质门槛（答对 ≥ 3 题即启老猴子，每题 2 分，满分 10 分），老猴子法器处于铜锁状态；补考达 3 题即刻解锁，当前卷五进度完整保留。'
             : ''
     };
   }
@@ -285,7 +285,7 @@
       if (st.gateLocked) {
         container.innerHTML = `<section class="dcp-monkey-locked" aria-label="老猴子法器铜锁待开">
           <h3>资质未启 · 老猴子铜锁中</h3>
-          <p>尚未通过「卷五 · 鉴往知来」5 题资质门槛，老猴子法器保持铜锁锁定态。不靠 AI 亦可顺畅完成卷五全部五步；随时补考 至少答对3题即可即时解锁三端与 Excel 区老猴子，已有预判、盖章、上传图、画布连线与表 13 计算进度 100% 保留。</p>
+          <p>尚未通过「卷五 · 鉴往知来」5 题资质门槛，老猴子法器保持铜锁锁定态。不靠 AI 亦可顺畅完成卷五全部五步；随时补考答对 ≥ 3 题即启老猴子（每题 2 分，满分 10 分），已有预判、盖章、上传图、画布连线与表 13 计算进度 100% 保留。</p>
           <p><button type="button" id="faqiCh5RetestBtn" class="dcp-notice-action" data-ch5-retest>去补考资质门槛（解锁老猴子）</button></p>
         </section>`;
         container.querySelector('[data-ch5-retest]')?.addEventListener('click', () => openGateRetest());

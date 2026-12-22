@@ -146,6 +146,7 @@ let floatMonkeyOpen = false;
 let monkeyGatePopOpen = false;
 let gateIdx = 0;
 let gateReviewOpen = false;
+let gateRetaking = false;
 let gateLastSubmittedAnswers = null;
 let proofStampNotice = '';
 let countryId = '';
@@ -307,7 +308,7 @@ function openGateFromScene(fromScene = s.scene) {
   }
   if (s.scene === 'gate') {
     redraw();
-    toast('当前已在资质门槛答题页，答对至少3题即可立即解锁老猴子。');
+    toast('当前已在资质门槛答题页，答对 ≥ 3 题即启老猴子（每题 2 分，满分 10 分）。');
     return true;
   }
   jump('gate', null);
@@ -969,6 +970,8 @@ async function submitGateQuiz() {
     lastScore = qs.length - wrongIndices.length;
     passed = lastScore >= 3;
   }
+  const wasPassed = gatePassed();
+  const wasRetaking = gateRetaking;
   g.attempts = (g.attempts || 0) + 1;
   g.attempted = true;
   g.wrongIndices = wrongIndices;
@@ -977,13 +980,26 @@ async function submitGateQuiz() {
   g.lastScore = lastScore;
   g.lastSubmittedAnswers = { ...g.answers };
   g.questionVersion = parent.DAOAN_GATE_QUIZ_BANK?.schemaVersion || window.DAOAN_GATE_QUIZ_BANK?.schemaVersion || '2026-12-16-gate-quiz-v1';
-  if (passed) {
+  const finalPassed = wasPassed || passed;
+  if (wasRetaking) {
+    gateRetaking = false;
+    delete g.prevAnswersBackup;
     g.passed = true;
-    g.passedAt = Date.now();
     g.bypassed = false;
+    g.wrongIndices = [];
+    save(`卷一门槛重考刷分（答对 ${lastScore}/5 题 · 计 ${lastScore * 2}/10 分）`);
+    SFX.play('cinnabarSeal');
+    const retScene = getGateReturnScene();
+    redraw(retScene ? 'gateReturnPrev' : 'gateToDraw');
+    toast(`重考完成 · 当前权威门槛分已更新为 ${lastScore * 2}/10 分（答对 ${lastScore}/5 题）！`);
+  } else if (finalPassed) {
+    g.passed = true;
+    g.passedAt = g.passedAt || Date.now();
+    g.bypassed = false;
+    g.wrongIndices = [];
     monkeyGatePopOpen = false;
     gateReviewOpen = false;
-    save('通过卷一 5 题资质门槛 · 老猴子法器已启');
+    save(`通过卷一 5 题资质门槛（答对 ${lastScore}/5 题 · 计 ${lastScore * 2}/10 分）`);
     SFX.play('cinnabarSeal');
     setTimeout(() => SFX.play('balanceLevel'), 150);
     if (!s.low) {
@@ -991,12 +1007,13 @@ async function submitGateQuiz() {
     }
     const retScene = getGateReturnScene();
     redraw(retScene ? 'gateReturnPrev' : 'gateToDraw');
-    toast('资质已核 · 老猴子法器（DeepSeek）已全站启封！');
+    toast(`已通过门槛解锁老猴子（答对 ${lastScore}/5 题 · 计 ${lastScore * 2}/10 分）！`);
   } else {
     gateIdx = wrongIndices[0] ?? 0;
-    save(`卷一资质门槛待重审（第 ${wrongIndices.map(i => i + 1).join('、')} 题）`);
+    save(`卷一资质门槛已记录实分（答对 ${lastScore}/5 题 · 计 ${lastScore * 2}/10 分，待重审第 ${wrongIndices.map(i => i + 1).join('、')} 题）`);
     SFX.play('stoneDull');
     redraw('gateJump-' + gateIdx);
+    toast(`当前答对 ${lastScore}/5 题（计 ${lastScore * 2}/10 分，未达 3 题解锁线），可重新作答或暂不解锁 AI 直接入关。`);
   }
 }
 
@@ -1006,7 +1023,8 @@ function gateView() {
     ? `<div role="alert" style="margin:0 auto 12px;max-width:980px;padding:11px 16px;border:1px solid rgba(212,168,79,.6);background:rgba(142,108,58,.18);color:#f5e7cb;font-size:13px;line-height:1.65;">检测到本地旧版门槛记录尚未在服务端核验计分，请重新完成本卷 5 题门槛（占 10 分）以确保 AI 评分完整（你已写的译云笔记、打坐原答与草稿均完整保留）。</div>`
     : '';
   return staleBanner + window.DaoanGateScrollView.render({
-    questions:getCh1GateQuestions(), passed:gatePassed(), gate:ensureGateState(), index:gateIdx,
+    questions:getCh1GateQuestions(), passed:gatePassed(), retaking:gatePassed()&&gateRetaking, allowRetakeForHigher:!s.done,
+    gate:ensureGateState(), index:gateIdx,
     returnScene, returnLabel:returnScene?getSceneLabel(returnScene):'', hasTask:!!s.id,
     attempted:gateAttempted(), bypassed:gateBypassed(), unfurl:gateScrollFresh&&!s.low,
     reviewOpen:gateReviewOpen, monkeyImage:art.monkey,
@@ -5134,7 +5152,7 @@ document.addEventListener('click', e => {
     return;
   }
   if (a === 'gatePick') {
-    if (gatePassed()) return;
+    if (gatePassed() && !gateRetaking) return;
     const [qStr, optKey] = key.split('_');
     const qIndex = Number(qStr);
     if (Number.isInteger(qIndex) && ['A', 'B', 'C', 'D'].includes(optKey)) {
@@ -5148,6 +5166,33 @@ document.addEventListener('click', e => {
       save();
       redraw('gatePick-' + key);
     }
+    return;
+  }
+  if (a === 'gateRetakeForScore') {
+    if (!gatePassed() || s.done) return;
+    const g = ensureGateState();
+    gateRetaking = true;
+    gateReviewOpen = false;
+    g.prevAnswersBackup = { ...g.answers };
+    g.answers = {};
+    g.wrongIndices = [];
+    gateLastSubmittedAnswers = null;
+    gateIdx = 0;
+    gateScrollFresh = false;
+    SFX.play('tap', { freq: 420 });
+    redraw('gateOpt-0');
+    return;
+  }
+  if (a === 'gateCancelRetake') {
+    if (!gateRetaking) return;
+    const g = ensureGateState();
+    gateRetaking = false;
+    if (g.prevAnswersBackup) {
+      g.answers = { ...g.prevAnswersBackup };
+      delete g.prevAnswersBackup;
+    }
+    SFX.play('tap', { freq: 380 });
+    redraw('gateToDraw');
     return;
   }
   if (a === 'gateSubmit') {
@@ -5176,6 +5221,11 @@ document.addEventListener('click', e => {
       g.returnScene = null;
       if (target === 'proof' && (!countryId || countryId !== s.id)) resetProof(s.id);
       jump(target, null);
+      return;
+    }
+    if (!gateAttempted()) {
+      SFX.play('stoneDull');
+      toast('请先完成并提交全部 5 道门槛题，系统记录实分后方可选择暂不解锁 AI 直接入关。');
       return;
     }
     g.attempted = true;

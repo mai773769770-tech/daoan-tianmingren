@@ -3595,29 +3595,29 @@
 <script src="ch1-country-archives.js?v=fe27cb29296f"></script>
 <script src="sfx.js?v=4f83928be2d4"></script>
 <script src="gate-quiz-bank.js?v=57dc8b275719"></script>
-<script src="monkey-agent.js?v=15e231fa2aee"></script>
-<script src="monkey-dialog.js?v=c2eca2282e3a"></script>
-<script src="ch1-wuzhou.js?v=20261222-ux3"></script>
-<script src="ch3-zhixing.js?v=20261222-ux3"></script>
-<script src="ch5-jianwang.js?v=20261222-ux3"></script>
+<script src="monkey-agent.js?v=20261222-gate-a1"></script>
+<script src="monkey-dialog.js?v=20261222-gate-a1"></script>
+<script src="ch1-wuzhou.js?v=20261222-gate-a1"></script>
+<script src="ch3-zhixing.js?v=20261222-gate-a1"></script>
+<script src="ch5-jianwang.js?v=20261222-gate-a1"></script>
 <script src="yingshentu.js?v=a796b1d5c12c"></script>
 <script src="chapter-pack.js?v=55d363e23d98"></script>
-<script src="submission-store.js?v=20261222-ai2"></script>
+<script src="submission-store.js?v=20261222-gate-a1"></script>
 <script src="assessment-data.js?v=20261221-rubric-v3"></script>
 <script src="assessment-core.js?v=bb2870ef7d7b"></script>
 <script src="assessment-store.js?v=20261222-ux3"></script>
 <script src="assessment-ui.js?v=20261222-ai2"></script>
 <script src="ritual-scroll.js?v=3c1e0801a497"></script>
-<script src="gate-scroll-view.js?v=88865a4406e4"></script>
+<script src="gate-scroll-view.js?v=20261222-gate-a1"></script>
 <script src="qualification-data.js?v=08354ab8a853"></script>
-<script src="qualification.js?v=20261222-ai2"></script>
+<script src="qualification.js?v=20261222-gate-a1"></script>
 <script src="chapter-meditation.js?v=6c3ed4873363"></script>
-<script src="ch2-shouwang.js?v=20261222-ai2"></script>
+<script src="ch2-shouwang.js?v=20261222-gate-a1"></script>
 <script src="ch4-requirements.js?v=62fa937ffb1a"></script>
-<script src="ch4-bamai.js?v=20261222-ai2"></script>
+<script src="ch4-bamai.js?v=20261222-gate-a1"></script>
 <script src="ch6-shenhuan-legacy-data.js?v=cf0f78153e98"></script>
 <script src="ch6-shenhuan-data.js?v=6b737b16c164"></script>
-<script src="ch6-shenhuan.js?v=20261222-ux3"></script>
+<script src="ch6-shenhuan.js?v=20261222-gate-a1"></script>
 <script>
 const D = window.DAOAN_DATA;
 const SFX = window.DaoanSFX;
@@ -3736,6 +3736,7 @@ function updateChrome() {
       gateChId === 5 ? !!window.DaoanCh5?.isGateLocked?.()
       : gateChId === 3 ? !!window.DaoanCh3?.isGateLocked?.()
       : gateChId === 1 ? !!window.DaoanCh1?.isGateLocked?.()
+      : [2, 4, 6].includes(gateChId) ? !window.DaoanQualification?.passed?.(gateChId)
       : false
     );
     faqiNav.classList.toggle('is-noai-sealed', sealed);
@@ -3744,11 +3745,7 @@ function updateChrome() {
     faqiNav.title = sealed
       ? '打坐（禁字诀）无 AI 环节进行中 · 老猴子法器已封缄'
       : activeGateLocked
-        ? (gateChId === 5
-          ? '资质未启 · 需先通过卷五入关 5 题资质门槛方可唤醒老猴子法器'
-          : gateChId === 3
-            ? '资质未启 · 需先通过卷三 5 题 ADAS 资质门槛方可唤醒老猴子法器'
-            : '资质未启 · 需先通过卷一入关 5 题资质门槛方可唤醒老猴子法器')
+        ? `资质未启 · 请完成卷${gateChId} 5 题门槛并答对 ≥ 3 题解锁老猴子（每题 2 分，满分 10 分）`
         : '老猴子 · DeepSeek 对话工作台';
     const strip = faqiNav.querySelector('.nav-seal-strip');
     if (strip) {
@@ -5221,19 +5218,23 @@ function renderFaqi() {
     const goTargetSub = lockedByStageGate ? 'gate' : 'qual';
     const retestAction = lockedByCh1Gate
       ? `window.DaoanCh1?.openGateRetest?.()`
-      : (lockedByCh3Gate ? `window.DaoanCh3?.openGateRetest?.()` : `openProject(${goTargetCh},'${goTargetSub}')`);
+      : lockedByCh3Gate
+        ? `window.DaoanCh3?.openGateRetest?.()`
+        : [2,4,6].includes(goTargetCh)
+          ? `window.DaoanQualification?.enter?.(${goTargetCh})`
+          : `openProject(${goTargetCh},'${goTargetSub}')`;
     const lockBodyCopy = disabledByPlatform
       ? '当前课程暂未开启统一代理接入。'
       : lockedByCh3Gate
-        ? '尚未通过「卷三 · 智行合一」5 题 ADAS 资质门槛，老猴子法器（DeepSeek）保持铜锁状态。不靠 AI 亦可先上传思维导图与参考资料；随时补考 至少答对3题即可即时解锁三端对话权限，已传文件与已填内容 100% 保留。'
+        ? '尚未通过「卷三 · 智行合一」5 题 ADAS 资质门槛，老猴子法器（DeepSeek）保持铜锁状态。不靠 AI 亦可先上传思维导图与参考资料；随时补考答对 ≥ 3 题即启老猴子（每题 2 分，满分 10 分），已传文件与已填内容 100% 保留。'
         : lockedByCh1Gate
-          ? '尚未通过「卷一 · 五洲观澜」入关 5 题资质门槛，老猴子法器（DeepSeek）保持铜锁状态。不靠 AI 亦可继续完成卷一各环节；随时补考 至少答对3题即可即时解锁三端对话权限，已抽国别与关内笔记完整保留。'
-          : `请先通过「${escapeAttr(ch.vol)} · ${escapeAttr(ch.title)}」门槛资质小测后再启封老猴子法器。`;
+          ? '尚未通过「卷一 · 五洲观澜」5 题资质门槛，老猴子法器（DeepSeek）保持铜锁状态。不靠 AI 亦可继续完成卷一各环节；随时补考答对 ≥ 3 题即启老猴子（每题 2 分，满分 10 分），已抽国别与关内笔记完整保留。'
+          : `尚未通过「${escapeAttr(ch.vol)} · ${escapeAttr(ch.title)}」5 题资质门槛，老猴子法器保持铜锁状态。不靠 AI 亦可继续完成本关；随时补考答对 ≥ 3 题即启老猴子（每题 2 分，满分 10 分），当前进度完整保留。`;
     rightPanelHtml = `
       <section class="faqi-sealed-stage" aria-label="法器暂不可用">
-        <div class="faqi-sealed-stamp">${disabledByPlatform ? '暂未开启' : (lockedByStageGate ? '资质未启 · 铜锁锁定中' : '待通门槛资质')}</div>
+        <div class="faqi-sealed-stamp">${disabledByPlatform ? '暂未开启' : '资质未启 · 铜锁锁定中'}</div>
         <p>${lockBodyCopy}</p>
-        ${lockedByQual ? `<button id="faqiGateRetestBtn" class="brush-gold-cta" onclick="${retestAction}">${lockedByStageGate ? '去补考资质门槛（解锁老猴子）' : '前往门槛资质小测 →'}</button>` : ''}
+        ${lockedByQual ? `<button id="faqiGateRetestBtn" class="brush-gold-cta" onclick="${retestAction}">去补考资质门槛（解锁老猴子）</button>` : ''}
       </section>`;
   } else {
     const inputPlaceholder = [2,4,6].includes(ch.id)?agent.profile(ch.id).placeholder:isCh3
@@ -5773,8 +5774,8 @@ function syncChapterPack() {
   }
   const qualificationId=state.activeChapterId;
   chapterPack.setGateLock([2,4,6].includes(qualificationId)&&!DaoanQualification.passed(qualificationId), {
-    message:'本关5题门槛测试需答对至少3题，才可开启AI协同。', tag:'门槛待测 · 法器锁定',
-    actionLabel:'前往门槛测试', onAction:()=>DaoanQualification.enter(qualificationId)
+    message:'本关 5 题门槛测试答对 ≥ 3 题即启老猴子（每题 2 分，满分 10 分）；不靠 AI 亦可先继续本关，随时可重考解锁。', tag: DaoanQualification.bypassed(qualificationId) ? 'AI 铜锁中 · 可随时补考' : '资质未启 · 需过 5 题门槛',
+    actionLabel:'去补考资质门槛（解锁老猴子）', onAction:()=>DaoanQualification.enter(qualificationId)
   });
   const ch = getChapter(state.activeChapterId);
   const buttons = Array.from(document.querySelectorAll('#projSubtabs [data-sub]'));

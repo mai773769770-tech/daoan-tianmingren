@@ -186,7 +186,7 @@ window.JW5Excel = ({ state, data, C, esc, btn, save, openTable, onChartChanged, 
             <span class="mgp-badge">资质未启 · 铜锁待开</span>
             <button type="button" class="mgp-close" data-act="excelCoachClose" aria-label="关闭提示">×</button>
           </div>
-          <p class="mgp-text">尚未通过卷五 <strong>5 题资质门槛</strong>，老猴子 Excel 教官处于铜锁状态。不靠 AI 也可继续验卷与上传图表；完成5题并答对至少3题即可解锁，已有预判、盖章、上传图、画布连线与表 13 进度完整保留。</p>
+          <p class="mgp-text">尚未通过卷五 <strong>5 题资质门槛</strong>，老猴子 Excel 教官处于铜锁状态。不靠 AI 也可继续验卷与上传图表；答对 ≥ 3 题即启老猴子（每题 2 分，满分 10 分），已有预判、盖章、上传图、画布连线与表 13 进度完整保留。</p>
           <div class="mgp-actions">
             <button type="button" id="excelGateRetestBtn" class="mgp-go-btn" data-act="excelGateRetest">去补考资质门槛（解锁老猴子）</button>
           </div>

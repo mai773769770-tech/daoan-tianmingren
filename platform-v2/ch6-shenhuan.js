@@ -80,7 +80,7 @@
     if(!game.accepted)return false;
     if(step==='meditate')return true;
     if(!game.meditation.sealed)return false;
-    if(!global.DaoanQualification.passed(6))return false;
+    if(!global.DaoanQualification.canEnter(6))return false;
     if(step==='evidence')return true;
     if(!packetsReady())return false;
     if(step==='standards')return phenomenonReady();
@@ -131,7 +131,7 @@
     if(!loaded||saving||!STEPS.some(s=>s[0]===step))return;
     inspectReceipt=false;
     const lock=lockedStep();if(lock&&lock!==step){global.toast('独立环节尚未封存','请先完成当前无 AI 环节。');step=lock;}
-    if(!canOpen(step)&&!global.DaoanQualification.passed(6)&&!lock)step='qual';
+    if(!canOpen(step)&&!global.DaoanQualification.canEnter(6)&&!lock)step='qual';
     if(!canOpen(step)){global.toast('前置记录尚未完成','请按进度完成取证、条款查证和独立判断。');return;}
     game.step=step;global.state.projTab=step;syncProgress();remember();global.playSfx('playScrollTurn');renderProject();
   }
@@ -155,7 +155,7 @@
   function renderProject(){
     if(!loaded)return;
     const requested=global.state.projTab;
-    const step=inspectReceipt?'soul':game.submittedId?(canOpen(requested)?requested:'soul'):lockedStep()||(canOpen(requested)?requested:!global.DaoanQualification.passed(6)&&requested!=='brief'?'qual':canOpen(game.step)?game.step:'brief');
+    const step=inspectReceipt?'soul':game.submittedId?(canOpen(requested)?requested:'soul'):lockedStep()||(canOpen(requested)?requested:!global.DaoanQualification.canEnter(6)&&requested!=='brief'?'qual':canOpen(game.step)?game.step:'brief');
     game.step=step;global.state.projTab=step;syncProgress();
     document.getElementById('projMuralBg').style.backgroundImage=`url('${chapter().scrollImg}')`;
     document.getElementById('projVolSeal').textContent='卷六';document.getElementById('projTitle').textContent='审患护安 · 华村立交审计';
@@ -192,7 +192,7 @@
   }
   function continueAfterQualification(){
     if(!loaded||saving||loadError){global.toast('卷六案卷暂不可用',loadError||'请稍候再继续。');return;}
-    if(!global.DaoanQualification.passed(6)&&!inspecting){go('qual');return;}
+    if(!global.DaoanQualification.canEnter(6)&&!inspecting){go('qual');return;}
     if(game.submittedId){go('meditate');return;}
     if(!game.accepted){global.DaoanCh6.accept();return;}
     const lock=lockedStep();
@@ -252,7 +252,7 @@
   global.DaoanCh6={STEPS,init,go,continueAfterQualification,renderProject,meditationHost,getMeditationProfile,pause,getState:()=>structuredClone(game),
     isInspecting:()=>inspecting,
     inspectCompletion(){if(!inspecting)return;inspectReceipt=true;global.state.projTab='soul';renderProject();},
-    accept(){if(!writable())return;if(!global.DaoanQualification.passed(6)&&!inspecting){go('qual');return;}if(global.state.noAiActive&&!global.state.noAiMode.startsWith('ch6_')){global.toast('另一独立环节尚未完成','请先完成当前打坐封签。');return;}game.accepted=true;event('accepted','个人审计令');remember();go('meditate');},
+    accept(){if(!writable())return;if(!global.DaoanQualification.canEnter(6)&&!inspecting){go('qual');return;}if(global.state.noAiActive&&!global.state.noAiMode.startsWith('ch6_')){global.toast('另一独立环节尚未完成','请先完成当前打坐封签。');return;}game.accepted=true;event('accepted','个人审计令');remember();go('meditate');},
     selectPacket(id){if((!writable()&&!game.submittedId)||!canOpen('evidence')||!pack.packets.some(p=>p.id===id))return;game.packet=id;remember();renderProject();},
     toggleCard(id,card,on){if(!writable()||!canOpen('evidence')||!pack.packets.find(p=>p.id===id)?.cards.some(c=>c.id===card))return;const value=game.evidence[id]??={cards:[],note:''};value.cards=on?[...new Set([...value.cards,card])]:value.cards.filter(c=>c!==card);delete value.savedAt;remember();},
     setEvidence(id,value){if(!writable()||!canOpen('evidence'))return;game.evidence[id]??={cards:[],note:''};game.evidence[id].note=value;delete game.evidence[id].savedAt;remember();},

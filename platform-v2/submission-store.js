@@ -198,16 +198,17 @@
 
     // Always apply server-authoritative gate state onto legacy gate object
     if (serverEntry?.gateAuthoritySource === 'server_gate_submit_v2') {
+      const keepBypassed = !serverEntry.gatePassed && !!(base.gate?.bypassed || base.gateBypassed);
       base.gate = Object.assign({}, base.gate || {}, serverEntry.gateData || {}, {
         passed: !!serverEntry.gatePassed,
-        bypassed: false,
+        bypassed: keepBypassed,
         serverVerified: true,
         gateAuthoritySource: serverEntry.gateAuthoritySource,
         gateGradedAt: serverEntry.gateGradedAt,
         staleLocalGate: false
       });
       base.gatePassed = !!serverEntry.gatePassed;
-      base.gateBypassed = false;
+      base.gateBypassed = keepBypassed;
     }
 
     if (!latestSub) {
@@ -361,16 +362,18 @@
                 });
                 localObj.gatePassed = false;
                 localStorage.setItem(k, JSON.stringify(localObj));
-              } else if (serverHasAuthGate && entry.gatePassed && !localObj?.gate?.serverVerified) {
+              } else if (serverHasAuthGate && (!localObj?.gate?.serverVerified || localObj?.gate?.gateGradedAt !== entry.gateGradedAt)) {
+                const keepBypassed = !entry.gatePassed && !!(localObj?.gate?.bypassed || localObj?.gateBypassed);
                 localObj.gate = Object.assign({}, localObj.gate || {}, entry.gateData || {}, {
-                  passed: true,
-                  bypassed: false,
+                  passed: !!entry.gatePassed,
+                  bypassed: keepBypassed,
                   serverVerified: true,
                   gateAuthoritySource: entry.gateAuthoritySource,
                   gateGradedAt: entry.gateGradedAt,
                   staleLocalGate: false
                 });
-                localObj.gatePassed = true;
+                localObj.gatePassed = !!entry.gatePassed;
+                localObj.gateBypassed = keepBypassed;
                 localStorage.setItem(k, JSON.stringify(localObj));
               }
               const serverHasSealed = (chId === 1 && !!hydrated.done) || ((chId === 3 || chId === 5) && !!hydrated.submission);
@@ -515,6 +518,7 @@
         if (serverHasAuthGate) {
           const mergedGate = structuredClone(gateData);
           mergedGate.passed = !!entry.gatePassed;
+          mergedGate.bypassed = !entry.gatePassed && !!localRow?.data?.bypassed;
           mergedGate.serverVerified = true;
           mergedGate.gateAuthoritySource = entry.gateAuthoritySource;
           mergedGate.gateGradedAt = entry.gateGradedAt;

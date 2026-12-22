@@ -134,8 +134,8 @@
     const bypassed = isGateBypassed(saved);
     global.DaoanChapterPack.setGateLock(locked, {
       message: bypassed
-        ? '尚未通过卷三 5 题 ADAS 资质门槛，老猴子（DeepSeek）仍处于铜锁状态；不靠 AI 也可继续上传文件并呈卷，随时可补考解锁（已上传文件与自评 100% 保留）。'
-        : '资质未启 · 请通过卷三 5 题 ADAS 资质门槛解锁老猴子法器（DeepSeek）；首次未过亦可选择暂不解锁 AI 直接进入呈卷页。',
+        ? '尚未通过卷三 5 题 ADAS 资质门槛（答对 ≥ 3 题即启老猴子，每题 2 分，满分 10 分），老猴子仍处于铜锁状态；不靠 AI 也可继续上传文件并呈卷，随时可补考解锁并刷新分数（已上传文件与自评 100% 保留）。'
+        : '资质未启 · 请先完成卷三 5 题 ADAS 资质门槛（答对 ≥ 3 题即启老猴子，每题 2 分，满分 10 分）；提交 5 题未达 3 题亦可选择暂不解锁 AI 直接入关。',
       tag: bypassed ? 'AI 铜锁中 · 可随时补考' : '资质未启 · 需过 5 题门槛',
       actionLabel: '去补考资质门槛（解锁老猴子）',
       onAction: () => openGateRetest()
@@ -233,7 +233,7 @@
       frame = document.createElement('iframe');
       frame.id = 'zhixingStage';
       frame.title = '卷三 · 智行合一 · 电动汽车 ADAS 思维导图呈卷';
-      frame.src = 'ch3-zhixing/index.html?v=20261222-ux3';
+      frame.src = 'ch3-zhixing/index.html?v=20261222-gate-a1';
       frame.addEventListener('load', () => {
         const p = global.DaoanChapterPack.getState();
         pause(!p.active || p.curtainOpen || !!p.activeTool);

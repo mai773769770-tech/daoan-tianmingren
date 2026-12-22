@@ -52,8 +52,8 @@
     const bypassed = isGateBypassed(saved);
     global.DaoanChapterPack.setGateLock(locked, {
       message: bypassed
-        ? '尚未通过卷一 5 题资质门槛，老猴子（DeepSeek）仍处于铜锁状态；不靠 AI 也可继续做题，随时可补考解锁（当前领国与笔记完整保留）。'
-        : '资质未启 · 请通过卷一入关 5 题资质门槛解锁老猴子法器（DeepSeek）；首次未过亦可选择暂不解锁 AI 直接入关。',
+        ? '尚未通过卷一 5 题资质门槛（答对 ≥ 3 题即启老猴子，每题 2 分，满分 10 分），老猴子仍处于铜锁状态；不靠 AI 也可继续做题，随时可补考解锁并刷新分数（当前领国与笔记完整保留）。'
+        : '资质未启 · 请先完成卷一 5 题资质门槛（答对 ≥ 3 题即启老猴子，每题 2 分，满分 10 分）；提交 5 题未达 3 题亦可选择暂不解锁 AI 直接入关。',
       tag: bypassed ? 'AI 铜锁中 · 可随时补考' : '资质未启 · 需过 5 题门槛',
       actionLabel: '去补考资质门槛（解锁老猴子）',
       onAction: () => openGateRetest()
@@ -160,7 +160,7 @@
     if (!frame) {
       frame = document.createElement('iframe');
       frame.id = 'guanlanStage'; frame.title = '卷一 · 五洲观澜 · 散云图鉴精修版';
-      frame.src = 'ch1-guanlan/index.html?v=20261222-ux3';
+      frame.src = 'ch1-guanlan/index.html?v=20261222-gate-a1';
       frame.addEventListener('load', () => {
         const pack = global.DaoanChapterPack.getState();
         pause(!pack.active || pack.curtainOpen || !!pack.activeTool);

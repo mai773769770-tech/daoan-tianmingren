@@ -26,6 +26,7 @@
   const canEnterChapter=s=>isGatePassed(s)||isGateBypassed(s);
   function evaluateGate(s,questions=[]){
     const gt=ensureGate(s);
+    const prevPassed=!!gt.passed;
     const wrong=[];
     questions.forEach((q,i)=>{if((gt.answers[i]||'')!==q.answer)wrong.push(i);});
     gt.attempts=(gt.attempts||0)+1;
@@ -34,9 +35,9 @@
     gt.lastScore=questions.length-wrong.length;
     if(questions.length===5&&questions.every((q,i)=>q.options.some(o=>o.key===gt.answers[i]))){gt.lastSubmittedAnswers=clone(gt.answers);gt.questionVersion='2026-12-16-gate-quiz-v1';}
     if(questions.length>0&&questions.every((q,i)=>q.options.some(o=>o.key===gt.answers[i]))&&gt.lastScore>=3){
-      gt.passed=true;gt.bypassed=false;gt.passedAt=Date.now();
+      gt.passed=true;gt.bypassed=false;gt.passedAt=gt.passedAt||Date.now();
     }else{
-      gt.passed=false;
+      gt.passed=prevPassed;
     }
     ensureGate(s);
     return {passed:gt.passed,wrongIndices:wrong,total:questions.length,correctCount:questions.length-wrong.length};

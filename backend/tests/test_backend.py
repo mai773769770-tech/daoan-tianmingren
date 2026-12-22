@@ -2226,3 +2226,155 @@ def test_six_chapter_structured_evidence_builder_cleaning_and_ch5_yoy():
     assert len(ev6_txt) < 5000
     assert "R1·I匝道事故线索" in ev6_txt
     assert "每一条设计线都关乎生命安全" in ev6_txt
+
+
+def _gate_answers_with_n_correct(chapter_id: int, n_correct: int) -> dict:
+    """Build a complete 5-question gate answer dict with exactly `n_correct` correct answers."""
+    correct = _correct_gate_answers(chapter_id)
+    keys = list(correct.keys())
+    out = {}
+    for idx, k in enumerate(keys):
+        v = correct[k]
+        if idx < n_correct:
+            out[k] = v
+        else:
+            if isinstance(v, int):
+                out[k] = (v + 1) % 4
+            else:
+                out[k] = "B" if v == "A" else "A"
+    return out
+
+
+def test_scheme_a_unified_six_chapter_gate_rules_and_eval(app_ctx):
+    """Scheme A: All 6 chapters require >=1 complete 5-Q submit, unlock AI at >=3/5 (6 pts),
+    preserve real numeric score (0/2/4/6/8/10) on submission & AI eval even when <3/5,
+    and update authoritative score on retake (latest complete attempt)."""
+    app, client, _settings = app_ctx
+    stu = _login_student(client, "2023080412", "陆青川", default_student_password("2023080412"))
+    tea = _login_staff(client, "T202601")
+    hs = {"Authorization": f"Bearer {stu['token']}"}
+    ht = {"Authorization": f"Bearer {tea['token']}"}
+    schema = engine.load_rubric_schema()
+
+    with patch("backend.ai_service.load_env_deepseek_key", return_value="sk-scheme-a-test-key"), \
+            patch("backend.routers.ai.call_deepseek_chat_async", new_callable=AsyncMock) as mock_ai:
+
+        def _fake_eval_reply(cid: int) -> str:
+            sub_items = engine.subjective_process_items_for(cid)
+            return json.dumps({"items": {i["id"]: {"score": i["max"], "evidence": "循证评分依据完整。"} for i in sub_items}})
+
+        for cid in range(1, 7):
+            gate_item_id = engine.GATE_ITEM_ID_BY_CHAPTER[cid]
+
+            # 0. Incomplete (<5 answers) must be rejected with 400
+            partial = dict(list(_gate_answers_with_n_correct(cid, 3).items())[:4])
+            r_inc = client.post(f"/api/progress/chapters/{cid}/gate-submit", headers=hs, json={"answers": partial})
+            assert r_inc.status_code == 400 and r_inc.json().get("error") == "INVALID_GATE_ANSWERS"
+
+            # 1. Submit complete 5 questions with 2/5 (4 points): AI stays locked (403), but real score 4.0 is sealed & evaluated!
+            ans_2 = _gate_answers_with_n_correct(cid, 2)
+            r2 = client.post(f"/api/progress/chapters/{cid}/gate-submit", headers=hs, json={"answers": ans_2})
+            assert r2.status_code == 200, r2.text
+            d2 = r2.json()
+            assert d2["passed"] is False
+            assert d2["gatePassed"] is False
+            assert d2["correctCount"] == 2
+            assert d2["points"] == 4
+            assert d2["progress"]["gateScore"] == 4
+            assert d2["progress"]["gateAuthoritySource"] == "server_gate_submit_v2"
+            assert d2["progress"]["gateGradedAt"] is not None
+
+            # AI invoke MUST be 403 GATE_LOCKED
+            r_ai_locked = client.post(
+                "/api/ai/invoke",
+                headers=hs,
+                json={"message": "请帮我梳理", "context": {"chapterId": cid}, "gateLocked": False},
+            )
+            assert r_ai_locked.status_code == 403 and r_ai_locked.json()["error"] == "GATE_LOCKED"
+
+            # Formal submission + AI evaluate -> gate item MUST be 4.0 (NEVER None!)
+            mock_ai.return_value = (_fake_eval_reply(cid), "deepseek-chat", None)
+            sub_2 = client.post(
+                "/api/submissions",
+                headers=hs,
+                json={"chapter_id": cid, "process_snapshot": {"notes": {"what": f"卷{cid}独立作答"}}},
+            )
+            assert sub_2.status_code == 200, sub_2.text
+            sub_2_obj = sub_2.json()["submission"]
+            ev_2 = client.post(
+                "/api/ai/evaluate",
+                headers=ht,
+                json={"version": schema["version"], "chapterId": cid, "submissionId": sub_2_obj["id"]},
+            )
+            assert ev_2.status_code == 200, ev_2.text
+            assert ev_2.json()["items"][gate_item_id]["score"] == 4.0
+
+            # 2. Submit 3/5 (6 points): unlocks AI immediately & updates gate score to 6.0!
+            ans_3 = _gate_answers_with_n_correct(cid, 3)
+            r3 = client.post(f"/api/progress/chapters/{cid}/gate-submit", headers=hs, json={"answers": ans_3})
+            assert r3.status_code == 200, r3.text
+            d3 = r3.json()
+            assert d3["passed"] is True
+            assert d3["gatePassed"] is True
+            assert d3["correctCount"] == 3
+            assert d3["points"] == 6
+            assert d3["progress"]["gateScore"] == 6
+
+            # AI invoke MUST succeed (200)
+            mock_ai.return_value = ("老猴子已启封答复", "deepseek-chat", None)
+            r_ai_ok = client.post(
+                "/api/ai/invoke",
+                headers=hs,
+                json={"message": "请帮我核查口径", "context": {"chapterId": cid}},
+            )
+            assert r_ai_ok.status_code == 200 and r_ai_ok.json()["reply"] == "老猴子已启封答复"
+
+            mock_ai.return_value = (_fake_eval_reply(cid), "deepseek-chat", None)
+            sub_3 = client.post(
+                "/api/submissions",
+                headers=hs,
+                json={"chapter_id": cid, "process_snapshot": {"notes": {"what": f"卷{cid}二次提交"}}},
+            ).json()["submission"]
+            ev_3 = client.post(
+                "/api/ai/evaluate",
+                headers=ht,
+                json={"version": schema["version"], "chapterId": cid, "submissionId": sub_3["id"]},
+            )
+            assert ev_3.status_code == 200, ev_3.text
+            assert ev_3.json()["items"][gate_item_id]["score"] == 6.0
+
+            # 3. Retake for higher score -> 5/5 (10 points): authoritative score updates to 10.0!
+            ans_5 = _gate_answers_with_n_correct(cid, 5)
+            r5 = client.post(f"/api/progress/chapters/{cid}/gate-submit", headers=hs, json={"answers": ans_5})
+            assert r5.status_code == 200, r5.text
+            d5 = r5.json()
+            assert d5["passed"] is True
+            assert d5["gatePassed"] is True
+            assert d5["correctCount"] == 5
+            assert d5["points"] == 10
+            assert d5["progress"]["gateScore"] == 10
+
+            mock_ai.return_value = (_fake_eval_reply(cid), "deepseek-chat", None)
+            sub_5 = client.post(
+                "/api/submissions",
+                headers=hs,
+                json={"chapter_id": cid, "process_snapshot": {"notes": {"what": f"卷{cid}满分刷分提交"}}},
+            ).json()["submission"]
+            ev_5 = client.post(
+                "/api/ai/evaluate",
+                headers=ht,
+                json={"version": schema["version"], "chapterId": cid, "submissionId": sub_5["id"]},
+            )
+            assert ev_5.status_code == 200, ev_5.text
+            assert ev_5.json()["items"][gate_item_id]["score"] == 10.0
+
+        # 4. Verify latest-attempt scoring on retake (e.g. Ch1 5/5 -> retake 4/5 => gateScore becomes 8 & AI stays unlocked)
+        r4 = client.post(
+            "/api/progress/chapters/1/gate-submit",
+            headers=hs,
+            json={"answers": _gate_answers_with_n_correct(1, 4)},
+        )
+        assert r4.status_code == 200
+        assert r4.json()["gatePassed"] is True
+        assert r4.json()["points"] == 8
+        assert r4.json()["progress"]["gateScore"] == 8

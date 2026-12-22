@@ -29,7 +29,7 @@
   });
 
   let s = H.loadForStage(), D, paused = false, failed = false, opened = null, returning = false, noticeTimer;
-  let gateIdx = 0, gateReviewOpen = false, gateScrollFresh = true, gateLastSubmittedAnswers = null;
+  let gateIdx = 0, gateReviewOpen = false, gateRetaking = false, gateScrollFresh = true, gateLastSubmittedAnswers = null;
   const stageKey = H.storageKey();
 
   function getGateQuestions() {
@@ -505,6 +505,7 @@
       questions: getGateQuestions(),
       idx: gateIdx,
       reviewOpen: gateReviewOpen,
+      retaking: gateRetaking,
       scrollFresh: gateScrollFresh,
       returnStep: rs,
       returnLabel: rs ? stepLabel(rs) : ''
@@ -666,6 +667,7 @@
       return;
     }
     gateLastSubmittedAnswers = { ...g.answers };
+    const wasRetaking = gateRetaking;
     let res;
     const bankVersion = parent.DAOAN_GATE_QUIZ_BANK?.schemaVersion || window.DAOAN_GATE_QUIZ_BANK?.schemaVersion || '2026-12-16-gate-quiz-v1';
     if (isStudentBackend()) {
@@ -673,10 +675,12 @@
         const srv = await parent.DaoanApi.submitGate(5, g.answers, bankVersion);
         res = C.evaluateGate(s, qs);
         res.passed = !!(srv.gatePassed || srv.passed);
+        res.correctCount = typeof srv.correctCount === 'number' ? srv.correctCount : res.correctCount;
         res.wrongIndices = Array.isArray(srv.wrongIndices) ? srv.wrongIndices : res.wrongIndices;
+        g.lastScore = res.correctCount;
         g.passed = res.passed;
-        if (res.passed) g.bypassed = false;
-        g.wrongIndices = res.wrongIndices;
+        if (res.passed) { g.bypassed = false; g.wrongIndices = []; }
+        else g.wrongIndices = res.wrongIndices;
         g.serverVerified = true;
         g.gateAuthoritySource = srv.progress?.gateAuthoritySource || 'server_gate_submit_v2';
         g.gateGradedAt = srv.progress?.gateGradedAt || new Date().toISOString();
@@ -688,22 +692,33 @@
       }
     } else {
       res = C.evaluateGate(s, qs);
+      if (res.passed) g.wrongIndices = [];
+    }
+    if (wasRetaking) {
+      gateRetaking = false;
+      delete g.prevAnswersBackup;
     }
     save();
     H.syncProgress();
     H.syncGateLock();
     H.ai?.notify?.();
     parent.updateChrome?.();
-    if (res.passed) {
+    const sc = Number.isFinite(Number(g.lastScore)) ? Number(g.lastScore) : res.correctCount;
+    if (wasRetaking) {
       sound('playSeal');
       gateScrollFresh = true;
       render();
-      toast('资质已核 · 老猴子法器已全站启封！');
+      toast(`重考完成 · 当前权威门槛分已更新为 ${sc * 2}/10 分（答对 ${sc}/5 题）！`);
+    } else if (res.passed) {
+      sound('playSeal');
+      gateScrollFresh = true;
+      render();
+      toast(`已通过门槛解锁老猴子（答对 ${sc}/5 题 · 计 ${sc * 2}/10 分）！`);
     } else {
       sound('playConfirm');
       gateIdx = res.wrongIndices[0] ?? 0;
       render();
-      toast(`尚有 ${res.wrongIndices.length} 题需再细审（零剧透、零扣分），可重答或暂不解锁 AI 直接入关。`);
+      toast(`当前答对 ${sc}/5 题（计 ${sc * 2}/10 分，未达 3 题解锁线），可重新作答或暂不解锁 AI 直接入关。`);
     }
   }
 
@@ -801,6 +816,7 @@
       return;
     }
     if (a === 'gatePick') {
+      if (C.isGatePassed(s) && !gateRetaking) return;
       const idx = Number(b.dataset.idx);
       const key = b.dataset.key;
       const g = C.ensureGate(s);
@@ -808,6 +824,33 @@
       g.wrongIndices = (g.wrongIndices || []).filter(i => i !== idx);
       sound('playConfirm');
       save();
+      render();
+      return;
+    }
+    if (a === 'gateRetakeForScore') {
+      if (!C.isGatePassed(s) || s.submission) return;
+      const g = C.ensureGate(s);
+      gateRetaking = true;
+      gateReviewOpen = false;
+      g.prevAnswersBackup = { ...g.answers };
+      g.answers = {};
+      g.wrongIndices = [];
+      gateLastSubmittedAnswers = null;
+      gateIdx = 0;
+      gateScrollFresh = false;
+      sound('playNavClick');
+      render();
+      return;
+    }
+    if (a === 'gateCancelRetake') {
+      if (!gateRetaking) return;
+      const g = C.ensureGate(s);
+      gateRetaking = false;
+      if (g.prevAnswersBackup) {
+        g.answers = { ...g.prevAnswersBackup };
+        delete g.prevAnswersBackup;
+      }
+      sound('playNavClick');
       render();
       return;
     }
@@ -845,6 +888,10 @@
     }
     if (a === 'gateBypassEnter') {
       const g = C.ensureGate(s);
+      if (!C.isGatePassed(s) && !(g.attempted || (g.attempts || 0) > 0)) {
+        toast('请先完成并提交全部 5 道门槛题，系统记录实分后方可选择暂不解锁 AI 直接入关。');
+        return;
+      }
       if (!C.isGatePassed(s)) {
         g.attempted = true;
         g.bypassed = true;
