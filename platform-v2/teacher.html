@@ -2047,12 +2047,12 @@ table .btn-primary {
 <script src="submission-store.js?v=20261222-ai2"></script>
 <script src="assessment-data.js?v=20261221-rubric-v3"></script>
 <script src="assessment-core.js?v=bb2870ef7d7b"></script>
-<script src="assessment-store.js?v=20261222-del2"></script>
-<script src="assessment-ui.js?v=20261222-del2"></script>
+<script src="assessment-store.js?v=20261222-del3"></script>
+<script src="assessment-ui.js?v=20261222-del3"></script>
 <script src="qualification-data.js?v=08354ab8a853"></script>
 <script src="qualification.js?v=20261222-ai2"></script>
 <script src="ch4-requirements.js?v=62fa937ffb1a"></script>
-<script src="teacher-submissions.js?v=20261222-del2"></script>
+<script src="teacher-submissions.js?v=20261222-del3"></script>
 <script>
 const D = window.DAOAN_DATA;
 let teacherSession = window.__DAOAN_TEACHER_SESSION__ || null;
@@ -2847,12 +2847,12 @@ function applyLocalStudentRemoval(deletedAccounts) {
 async function handleConfirmDeleteStudents() {
   const dms = state.deleteModalState;
   if (!dms || dms.submitting) return;
-  const list = dms.students || [];
-  if (!list.length) return;
+  const snapshots = dms.students || [];
+  if (!snapshots.length) return;
 
-  // Re-validate visibility and current roster snapshot immediately before sending request
+  // Re-validate visibility AND exact original user IDs (blocks deleting a recreated student sharing the same account!)
   const visibleMap = new Map(getFilteredStudents(currentRoster()).map(s => [String(s.account), s]));
-  const hiddenOrMissing = list.filter(s => !visibleMap.has(String(s.account)));
+  const hiddenOrMissing = snapshots.filter(snap => !visibleMap.has(String(snap.account)));
   if (hiddenOrMissing.length > 0) {
     pruneSelectedStudentsToVisible();
     closeStudentModal(true);
@@ -2861,9 +2861,24 @@ async function handleConfirmDeleteStudents() {
     return;
   }
 
-  // Re-check local live records against the modal's confirmation state
-  const liveTargets = list.map(s => ({ ...visibleMap.get(String(s.account)) }));
-  const snapshotRequiredStrong = list.some(s => studentHasRecords(s));
+  const idChanged = snapshots.filter(snap => {
+    const cur = visibleMap.get(String(snap.account));
+    return snap.id != null && cur && cur.id != null && Number(cur.id) !== Number(snap.id);
+  });
+  if (idChanged.length > 0) {
+    pruneSelectedStudentsToVisible();
+    closeStudentModal(true);
+    notify('检测到目标学生账号标识已变更（可能已被删除并重建），本次未执行删除，正在刷新最新名册。');
+    await refreshServerData(false);
+    return;
+  }
+
+  // Re-check local live records against the modal's confirmation state while keeping original snapshot identities locked
+  const liveTargets = snapshots.map(snap => {
+    const cur = visibleMap.get(String(snap.account));
+    return { ...cur, id: snap.id != null ? snap.id : cur?.id, account: String(snap.account), name: snap.name };
+  });
+  const snapshotRequiredStrong = snapshots.some(s => studentHasRecords(s));
   const liveRequiresStrong = liveTargets.some(s => studentHasRecords(s));
   if (liveRequiresStrong && !snapshotRequiredStrong) {
     dms.students = liveTargets;
@@ -2880,24 +2895,27 @@ async function handleConfirmDeleteStudents() {
     return;
   }
 
-  const confirmWithSubmissions = requiresStrongConfirm && !!dms.confirmed;
+  const confirmWithSubmissions = !!(requiresStrongConfirm && dms.confirmed);
   dms.submitting = true;
   renderStudentModal();
 
   try {
     let res;
     if (dms.mode === 'batch') {
-      const accounts = liveTargets.map(s => String(s.account));
+      const hasAllSnapshotIds = snapshots.every(s => s.id != null && Number.isInteger(Number(s.id)) && Number(s.id) > 0);
+      const body = hasAllSnapshotIds
+        ? { studentIds: snapshots.map(s => Number(s.id)), confirmWithSubmissions }
+        : { accounts: snapshots.map(s => String(s.account)), confirmWithSubmissions };
       res = await window.DaoanApi.post(
         '/admin/students/batch-delete',
-        { accounts, confirmWithSubmissions },
+        body,
         { portal: 'teacher' }
       );
     } else {
-      const target = liveTargets[0];
-      const targetAcc = String(target.account);
+      const snap = snapshots[0];
+      const targetAcc = String(snap.account);
       const qs = new URLSearchParams({ confirmWithSubmissions: confirmWithSubmissions ? 'true' : 'false' });
-      if (target.id != null) qs.set('expectedUserId', String(target.id));
+      if (snap.id != null) qs.set('expectedUserId', String(snap.id));
       res = await window.DaoanApi.del(
         '/admin/students/' + encodeURIComponent(targetAcc) + '?' + qs.toString(),
         { portal: 'teacher' }
@@ -2906,7 +2924,7 @@ async function handleConfirmDeleteStudents() {
 
     const deletedAccounts = Array.isArray(res?.deletedAccounts)
       ? res.deletedAccounts.map(a => String(a))
-      : liveTargets.map(s => String(s.account));
+      : snapshots.map(s => String(s.account));
 
     closeStudentModal(true);
     // Immediately reflect deletion locally BEFORE awaiting server refresh so refresh failures never resurrect deleted rows
@@ -2939,13 +2957,25 @@ async function handleConfirmDeleteStudents() {
     dms.submitting = false;
     if (err?.status === 409 && (err?.code === 'SUBMISSIONS_EXIST_RECONFIRM' || err?.data?.code === 'SUBMISSIONS_EXIST_RECONFIRM')) {
       const freshByAcc = new Map((err.data?.studentsWithRecords || []).map(item => [String(item.account), item]));
-      dms.students = liveTargets.map(s => {
-        const fresh = freshByAcc.get(String(s.account));
-        return fresh ? { ...s, ...fresh } : s;
+      const identityMismatch = snapshots.some(snap => {
+        const fresh = freshByAcc.get(String(snap.account));
+        return fresh && snap.id != null && fresh.id != null && Number(fresh.id) !== Number(snap.id);
+      });
+      if (identityMismatch) {
+        closeStudentModal(true);
+        notify('目标学生账号标识已变更，本次未执行删除，正在刷新最新名册。');
+        await refreshServerData(false);
+        return;
+      }
+      dms.students = snapshots.map(snap => {
+        const fresh = freshByAcc.get(String(snap.account));
+        return fresh ? { ...snap, ...fresh, id: snap.id != null ? snap.id : fresh.id } : snap;
       });
       state.roster = state.roster.map(s => {
         const fresh = freshByAcc.get(String(s.account));
-        return fresh ? { ...s, ...fresh } : s;
+        return fresh && (s.id == null || fresh.id == null || Number(s.id) === Number(fresh.id))
+          ? { ...s, ...fresh }
+          : s;
       });
       dms.confirmed = false;
       dms.upgradedReason = err.message || '检测到学生刚提交了最新呈卷/评分记录，请核对最新呈卷数并勾选强确认后再彻底删除。';

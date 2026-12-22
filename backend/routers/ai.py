@@ -25,6 +25,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session, joinedload
+from starlette.concurrency import run_in_threadpool
 
 from backend.ai_service import (
     AiConfigCache,
@@ -114,7 +115,10 @@ def _is_truthy_flag(val: Any) -> bool:
 def _record_audit(
     db: Session,
     *,
-    user: Optional[User],
+    user: Optional[User] = None,
+    user_id: Optional[int] = None,
+    user_account: Optional[str] = None,
+    user_role: Optional[str] = None,
     action: str,
     chapter_id: Optional[int],
     status_code: int,
@@ -123,19 +127,36 @@ def _record_audit(
     model: Optional[str] = None,
     latency_ms: Optional[int] = None,
     prompt_preview: Optional[str] = None,
-) -> bool:
+) -> str:
+    """Persist an AI audit log entry while strictly classifying outcomes.
+
+    Returns one of:
+    - "written": audit row committed
+    - "user_deleted": student row no longer exists under FOR UPDATE lock (caller should treat as 401/cancelled)
+    - "db_error": transient/other DB error while user still exists (logged, never misclassified as 401)
+    """
+    # Extract plain Python primitives BEFORE any DB operations or rollback() (prevents ObjectDeletedError)
+    uid = int(user_id) if user_id is not None else (int(user.id) if user is not None else None)
+    u_account = user_account if user_account is not None else (str(user.account) if user is not None else "")
+    u_role = user_role if user_role is not None else (str(user.role) if user is not None else "")
+
+    if uid is not None and u_role == "student":
+        try:
+            locked_uid = db.scalar(select(User.id).where(User.id == uid).with_for_update())
+        except Exception:
+            db.rollback()
+            logger.exception("Failed to acquire student row lock for AI audit log uid=%s action=%s", uid, action)
+            return "db_error"
+        if locked_uid is None:
+            db.rollback()
+            return "user_deleted"
+
     try:
-        if user is not None and user.role == "student":
-            # Serialize student audit writes with student deletion (PostgreSQL FOR UPDATE)
-            locked_uid = db.scalar(select(User.id).where(User.id == user.id).with_for_update())
-            if locked_uid is None:
-                db.rollback()
-                return False
         db.add(
             AiAuditLog(
-                user_id=user.id if user else None,
-                account=user.account if user else "",
-                role=user.role if user else "",
+                user_id=uid,
+                account=u_account,
+                role=u_role,
                 action=action,
                 chapter_id=chapter_id,
                 status_code=status_code,
@@ -147,10 +168,11 @@ def _record_audit(
             )
         )
         db.commit()
-        return True
+        return "written"
     except Exception:
         db.rollback()
-        return False
+        logger.exception("Failed to persist AI audit log uid=%s action=%s", uid, action)
+        return "db_error"
 
 
 def _enforce_ai_boundaries(
@@ -241,12 +263,17 @@ def ai_status(
 @router.post("/invoke")
 async def ai_invoke(
     request: Request,
-    user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
+    user: User = Depends(require_roles_no_session("student", "teacher", "industry")),
     settings: Settings = Depends(get_app_settings),
     ai_cache: AiConfigCache = Depends(get_ai_cache),
 ):
     t0 = time.monotonic()
+    # Extract plain Python user attributes up front so no DB rollback can ever touch an ORM instance
+    uid = int(user.id)
+    u_account = str(user.account)
+    u_role = str(user.role)
+    session_factory = request.app.state.session_factory
+
     try:
         payload = await request.json()
     except Exception:
@@ -264,42 +291,101 @@ async def ai_invoke(
     except (TypeError, ValueError):
         ch_id = None
 
-    blocked = _enforce_ai_boundaries(db, user=user, chapter_id=ch_id, payload=payload, action="invoke")
-    if blocked is not None:
-        return blocked
+    def _preflight_phase():
+        with session_factory() as db:
+            blocked_resp = _enforce_ai_boundaries(db, user=user, chapter_id=ch_id, payload=payload, action="invoke")
+            if blocked_resp is not None:
+                return blocked_resp, None, None
+            user_msg_local = str(payload.get("message") or "").strip()
+            if not user_msg_local:
+                return (
+                    JSONResponse(
+                        status_code=400,
+                        content={"ok": False, "error": "EMPTY_MESSAGE", "message": "请输入要请教老猴子的问题或外文原句。"},
+                    ),
+                    None,
+                    None,
+                )
+            if len(user_msg_local) > 4000:
+                user_msg_local = user_msg_local[:4000]
 
-    user_msg = str(payload.get("message") or "").strip()
-    if not user_msg:
-        return JSONResponse(
-            status_code=400,
-            content={"ok": False, "error": "EMPTY_MESSAGE", "message": "请输入要请教老猴子的问题或外文原句。"},
-        )
-    if len(user_msg) > 4000:
-        user_msg = user_msg[:4000]
+            cfg_local = ai_cache.get(db, settings)
+            if not cfg_local.enabled:
+                _record_audit(
+                    db,
+                    user_id=uid,
+                    user_account=u_account,
+                    user_role=u_role,
+                    action="invoke",
+                    chapter_id=ch_id,
+                    status_code=503,
+                    blocked_reason="AI_DISABLED",
+                )
+                return (
+                    JSONResponse(
+                        status_code=503,
+                        content={"ok": False, "error": "AI_DISABLED", "message": "教师已暂停平台 DeepSeek 服务。"},
+                    ),
+                    None,
+                    None,
+                )
+            if not cfg_local.api_key:
+                _record_audit(
+                    db,
+                    user_id=uid,
+                    user_account=u_account,
+                    user_role=u_role,
+                    action="invoke",
+                    chapter_id=ch_id,
+                    status_code=503,
+                    blocked_reason="NOT_CONFIGURED",
+                )
+                if cfg_local.key_status == "decrypt_failed_reenter_required":
+                    msg_local = "数据库 AI 密钥解密失败，需教师重新录入 API Key。"
+                elif cfg_local.key_status == "env_key_url_mismatch":
+                    msg_local = "切换新 AI 地址后尚未配置对应的 API Key，已禁止发送默认环境兜底密钥。"
+                else:
+                    msg_local = "服务端未配置 DeepSeek API Key。"
+                return (
+                    JSONResponse(
+                        status_code=503,
+                        content={"ok": False, "error": "NOT_CONFIGURED", "keyStatus": cfg_local.key_status, "message": msg_local},
+                    ),
+                    None,
+                    None,
+                )
+            return None, user_msg_local, cfg_local
 
-    cfg = ai_cache.get(db, settings)
-    if not cfg.enabled:
-        _record_audit(db, user=user, action="invoke", chapter_id=ch_id, status_code=503, blocked_reason="AI_DISABLED")
-        return JSONResponse(
-            status_code=503,
-            content={"ok": False, "error": "AI_DISABLED", "message": "教师已暂停平台 DeepSeek 服务。"},
-        )
-    if not cfg.api_key:
-        _record_audit(db, user=user, action="invoke", chapter_id=ch_id, status_code=503, blocked_reason="NOT_CONFIGURED")
-        if cfg.key_status == "decrypt_failed_reenter_required":
-            msg = "数据库 AI 密钥解密失败，需教师重新录入 API Key。"
-        elif cfg.key_status == "env_key_url_mismatch":
-            msg = "切换新 AI 地址后尚未配置对应的 API Key，已禁止发送默认环境兜底密钥。"
-        else:
-            msg = "服务端未配置 DeepSeek API Key。"
-        return JSONResponse(
-            status_code=503,
-            content={"ok": False, "error": "NOT_CONFIGURED", "keyStatus": cfg.key_status, "message": msg},
-        )
+    early_resp, user_msg, cfg = await run_in_threadpool(_preflight_phase)
+    if early_resp is not None:
+        return early_resp
 
     system_prompt = build_monkey_system_prompt(ctx)
     history = sanitize_history(payload.get("history"), user_msg)
     messages = [{"role": "system", "content": system_prompt}, *history, {"role": "user", "content": user_msg}]
+
+    def _write_invoke_audit(
+        *,
+        status_code: int,
+        blocked_reason: Optional[str] = None,
+        model: Optional[str] = None,
+        latency_ms: int,
+    ) -> str:
+        with session_factory() as db:
+            return _record_audit(
+                db,
+                user_id=uid,
+                user_account=u_account,
+                user_role=u_role,
+                action="invoke",
+                chapter_id=ch_id,
+                status_code=status_code,
+                blocked_reason=blocked_reason,
+                provider="deepseek",
+                model=model,
+                latency_ms=latency_ms,
+                prompt_preview=user_msg,
+            )
 
     try:
         reply, model_used, usage = await call_deepseek_chat_async(
@@ -313,11 +399,26 @@ async def ai_invoke(
         )
     except UpstreamQueueFullError as exc:
         latency_ms = int((time.monotonic() - t0) * 1000)
-        _record_audit(db, user=user, action="invoke", chapter_id=ch_id, status_code=503, blocked_reason="QUEUE_FULL", provider="deepseek", model=cfg.chat_model, latency_ms=latency_ms, prompt_preview=user_msg)
+        audit_res = await run_in_threadpool(
+            _write_invoke_audit,
+            status_code=503,
+            blocked_reason="QUEUE_FULL",
+            model=cfg.chat_model,
+            latency_ms=latency_ms,
+        )
+        if u_role == "student" and audit_res == "user_deleted":
+            return JSONResponse(status_code=401, content={"ok": False, "error": "UNAUTHORIZED", "message": "账号已失效或已被删除。"})
         return JSONResponse(status_code=503, content={"ok": False, "error": "AI_BUSY", "message": str(exc)})
     except UpstreamHttpError as exc:
         latency_ms = int((time.monotonic() - t0) * 1000)
-        _record_audit(db, user=user, action="invoke", chapter_id=ch_id, status_code=502, provider="deepseek", model=cfg.chat_model, latency_ms=latency_ms, prompt_preview=user_msg)
+        audit_res = await run_in_threadpool(
+            _write_invoke_audit,
+            status_code=502,
+            model=cfg.chat_model,
+            latency_ms=latency_ms,
+        )
+        if u_role == "student" and audit_res == "user_deleted":
+            return JSONResponse(status_code=401, content={"ok": False, "error": "UNAUTHORIZED", "message": "账号已失效或已被删除。"})
         msg = {
             401: "DeepSeek 密钥无效或已失效，请检查服务端配置。",
             402: "DeepSeek 账户余额不足，请充值后重试。",
@@ -326,22 +427,24 @@ async def ai_invoke(
         return JSONResponse(status_code=502, content={"ok": False, "error": "UPSTREAM_HTTP_ERROR", "status": exc.code, "message": msg})
     except Exception:
         latency_ms = int((time.monotonic() - t0) * 1000)
-        _record_audit(db, user=user, action="invoke", chapter_id=ch_id, status_code=502, provider="deepseek", model=cfg.chat_model, latency_ms=latency_ms, prompt_preview=user_msg)
+        audit_res = await run_in_threadpool(
+            _write_invoke_audit,
+            status_code=502,
+            model=cfg.chat_model,
+            latency_ms=latency_ms,
+        )
+        if u_role == "student" and audit_res == "user_deleted":
+            return JSONResponse(status_code=401, content={"ok": False, "error": "UNAUTHORIZED", "message": "账号已失效或已被删除。"})
         return JSONResponse(status_code=502, content={"ok": False, "error": "UPSTREAM_ERROR", "message": "DeepSeek 网络连通异常，请稍后再试。"})
 
     latency_ms = int((time.monotonic() - t0) * 1000)
-    recorded = _record_audit(
-        db,
-        user=user,
-        action="invoke",
-        chapter_id=ch_id,
+    audit_res = await run_in_threadpool(
+        _write_invoke_audit,
         status_code=200,
-        provider="deepseek",
         model=model_used,
         latency_ms=latency_ms,
-        prompt_preview=user_msg,
     )
-    if user.role == "student" and not recorded:
+    if u_role == "student" and audit_res == "user_deleted":
         return JSONResponse(
             status_code=401,
             content={"ok": False, "error": "UNAUTHORIZED", "message": "账号已失效或已被删除。"},
@@ -818,7 +921,10 @@ def _upsert_ai_assessment(
         db.rollback()
         return None
     fresh_sub = db.scalar(
-        select(Submission).options(joinedload(Submission.user)).where(Submission.id == submission.id)
+        select(Submission)
+        .options(joinedload(Submission.user))
+        .where(Submission.id == submission.id)
+        .execution_options(populate_existing=True)
     )
     if fresh_sub is None or (expected_run_id is not None and fresh_sub.ai_eval_run_id != expected_run_id):
         db.rollback()
@@ -826,13 +932,15 @@ def _upsert_ai_assessment(
     submission = fresh_sub
     now = utcnow()
     existing = db.scalar(
-        select(Assessment).where(
+        select(Assessment)
+        .where(
             Assessment.user_id == submission.user_id,
             Assessment.chapter_id == submission.chapter_id,
             Assessment.submission_id == submission.id,
             Assessment.rubric_version == rubric_ver,
             Assessment.seat == "ai",
         )
+        .execution_options(populate_existing=True)
     )
     if existing:
         # Upgrading the initial deterministic seed row to the first real LLM evaluation does not pollute history
@@ -906,7 +1014,10 @@ def _persist_deterministic_fallback_if_needed(
         db.rollback()
         return None
     fresh_sub = db.scalar(
-        select(Submission).options(joinedload(Submission.user)).where(Submission.id == submission.id)
+        select(Submission)
+        .options(joinedload(Submission.user))
+        .where(Submission.id == submission.id)
+        .execution_options(populate_existing=True)
     )
     if fresh_sub is None or (expected_run_id is not None and fresh_sub.ai_eval_run_id != expected_run_id):
         db.rollback()
@@ -914,13 +1025,15 @@ def _persist_deterministic_fallback_if_needed(
     submission = fresh_sub
     has_scored_det = any(v.get("score") is not None for v in deterministic_items.values())
     existing = db.scalar(
-        select(Assessment).where(
+        select(Assessment)
+        .where(
             Assessment.user_id == submission.user_id,
             Assessment.chapter_id == submission.chapter_id,
             Assessment.submission_id == submission.id,
             Assessment.rubric_version == rubric_ver,
             Assessment.seat == "ai",
         )
+        .execution_options(populate_existing=True)
     )
     if existing is not None:
         existing_scored = sum(
@@ -990,53 +1103,84 @@ async def run_auto_ai_evaluation(
     evidence_snapshot_record: Dict[str, Any] = {}
     run_id: Optional[str] = None
     try:
-        # Phase 1: short-lived DB transaction — check config, claim exclusive lease, freeze DB inputs, close session
-        with session_factory() as db:
-            submission = db.scalar(
-                select(Submission)
-                .options(joinedload(Submission.user), joinedload(Submission.files))
-                .where(Submission.id == submission_id)
-            )
-            if submission is None:
-                return
-            ch_id = int(submission.chapter_id)
-            schema = load_rubric_schema()
-            rubric_ver = schema["version"]
+        # Phase 1: short-lived DB transaction off the ASGI event loop — check config, claim lease, freeze DB inputs
+        def _phase1_auto():
+            with session_factory() as db:
+                sub_row = db.scalar(
+                    select(Submission)
+                    .options(joinedload(Submission.user), joinedload(Submission.files))
+                    .where(Submission.id == submission_id)
+                )
+                if sub_row is None:
+                    return None
+                local_ch_id = int(sub_row.chapter_id)
+                local_uid = int(sub_row.user_id)
+                schema = load_rubric_schema()
+                local_rubric_ver = schema["version"]
 
-            cfg = resolve_ai_config(db, settings)
-            if not cfg.enabled:
-                submission.ai_eval_status = "disabled"
-                submission.ai_eval_message = "教师已暂停平台 DeepSeek 服务；服务端核验分已保留，其余主观项暂为待补。"
-                submission.ai_eval_started_at = None
-                db.commit()
-                return
-            if not cfg.api_key:
-                submission.ai_eval_status = "unconfigured"
-                submission.ai_eval_message = "尚未配置 DeepSeek API Key；服务端核验分已保留，其余主观项暂为待补。"
-                submission.ai_eval_started_at = None
-                db.commit()
-                return
+                cfg = resolve_ai_config(db, settings)
+                if not cfg.enabled or not cfg.api_key:
+                    # Acquire user row lock + populate_existing before mutating quick-exit status (prevents StaleDataError)
+                    locked_uid = db.scalar(select(User.id).where(User.id == local_uid).with_for_update())
+                    if locked_uid is None:
+                        db.rollback()
+                        return None
+                    fresh_sub = db.scalar(
+                        select(Submission)
+                        .where(Submission.id == submission_id)
+                        .execution_options(populate_existing=True)
+                    )
+                    if fresh_sub is None:
+                        db.rollback()
+                        return None
+                    if not cfg.enabled:
+                        fresh_sub.ai_eval_status = "disabled"
+                        fresh_sub.ai_eval_message = "教师已暂停平台 DeepSeek 服务；服务端核验分已保留，其余主观项暂为待补。"
+                    else:
+                        fresh_sub.ai_eval_status = "unconfigured"
+                        fresh_sub.ai_eval_message = "尚未配置 DeepSeek API Key；服务端核验分已保留，其余主观项暂为待补。"
+                    fresh_sub.ai_eval_started_at = None
+                    db.commit()
+                    return None
 
-            run_id = _claim_ai_eval_run(
-                db,
-                submission_id,
-                allow_rerun_completed=False,
-                status_message="正在执行 DeepSeek 自动循证评价…",
-            )
-            if run_id is None:
-                return
+                claimed_run_id = _claim_ai_eval_run(
+                    db,
+                    submission_id,
+                    allow_rerun_completed=False,
+                    status_message="正在执行 DeepSeek 自动循证评价…",
+                )
+                if claimed_run_id is None:
+                    return None
 
-            db_inputs = _load_db_eval_inputs(
-                db,
-                submission,
-                supplement="",
-                rubric_version=rubric_ver,
-            )
-            deterministic_items = db_inputs["deterministic_items"]
-            api_key = cfg.api_key
-            base_url = cfg.base_url
-            eval_model = cfg.eval_model
-            use_vision = model_supports_vision(eval_model, base_url)
+                inputs = _load_db_eval_inputs(
+                    db,
+                    sub_row,
+                    supplement="",
+                    rubric_version=local_rubric_ver,
+                )
+                return {
+                    "ch_id": local_ch_id,
+                    "rubric_ver": local_rubric_ver,
+                    "run_id": claimed_run_id,
+                    "db_inputs": inputs,
+                    "api_key": cfg.api_key,
+                    "base_url": cfg.base_url,
+                    "eval_model": cfg.eval_model,
+                    "use_vision": model_supports_vision(cfg.eval_model, cfg.base_url),
+                }
+
+        p1 = await run_in_threadpool(_phase1_auto)
+        if p1 is None:
+            return
+        ch_id = p1["ch_id"]
+        rubric_ver = p1["rubric_ver"]
+        run_id = p1["run_id"]
+        db_inputs = p1["db_inputs"]
+        deterministic_items = db_inputs["deterministic_items"]
+        api_key = p1["api_key"]
+        base_url = p1["base_url"]
+        eval_model = p1["eval_model"]
+        use_vision = p1["use_vision"]
 
         # Phase 2: DB session is CLOSED — offload file/image extraction & perform outbound HTTP
         attachment_summaries, vision_images = await _extract_attachments_async(
@@ -1064,41 +1208,49 @@ async def run_auto_ai_evaluation(
             gate_source=db_inputs["gate_source"],
         )
 
-        # Phase 3: fresh DB session — verify run generation and persist atomically
-        with session_factory() as db:
-            submission = db.scalar(
-                select(Submission).options(joinedload(Submission.user)).where(Submission.id == submission_id)
-            )
-            if submission is None or submission.ai_eval_run_id != run_id:
-                return
-            saved = _upsert_ai_assessment(
-                db,
-                submission=submission,
-                rubric_ver=rubric_ver,
-                items=items,
-                model_used=model_used,
-                authoritative_process=evidence_snapshot_record,
-                supplement="",
-                evaluator_user_id=None,
-                ai_eval_status="completed",
-                ai_eval_message=(
-                    "上游模型暂不支持图片直读，已自动降级为纯文本循证评价。"
-                    if final_ctx.get("vision_fallback")
-                    else None
-                ),
-                expected_run_id=run_id,
-            )
-            if saved is not None:
-                _record_audit(
-                    db,
-                    user=submission.user,
-                    action="auto_evaluate",
-                    chapter_id=ch_id,
-                    status_code=200,
-                    provider="deepseek",
-                    model=model_used,
-                    latency_ms=int((time.monotonic() - t0) * 1000),
+        # Phase 3: fresh DB session off event loop — lock user, populate_existing, verify run generation & persist
+        def _phase3_auto():
+            with session_factory() as db:
+                sub_row = db.scalar(
+                    select(Submission).options(joinedload(Submission.user)).where(Submission.id == submission_id)
                 )
+                if sub_row is None or sub_row.ai_eval_run_id != run_id:
+                    return
+                sub_uid = int(sub_row.user_id)
+                sub_acc = str(sub_row.user.account) if sub_row.user else ""
+                sub_role = str(sub_row.user.role) if sub_row.user else "student"
+                saved = _upsert_ai_assessment(
+                    db,
+                    submission=sub_row,
+                    rubric_ver=rubric_ver,
+                    items=items,
+                    model_used=model_used,
+                    authoritative_process=evidence_snapshot_record,
+                    supplement="",
+                    evaluator_user_id=None,
+                    ai_eval_status="completed",
+                    ai_eval_message=(
+                        "上游模型暂不支持图片直读，已自动降级为纯文本循证评价。"
+                        if final_ctx.get("vision_fallback")
+                        else None
+                    ),
+                    expected_run_id=run_id,
+                )
+                if saved is not None:
+                    _record_audit(
+                        db,
+                        user_id=sub_uid,
+                        user_account=sub_acc,
+                        user_role=sub_role,
+                        action="auto_evaluate",
+                        chapter_id=ch_id,
+                        status_code=200,
+                        provider="deepseek",
+                        model=model_used,
+                        latency_ms=int((time.monotonic() - t0) * 1000),
+                    )
+
+        await run_in_threadpool(_phase3_auto)
     except Exception as exc:
         logger.warning(
             "Auto AI eval failed submission=%s chapter=%s run=%s err=%s",
@@ -1108,11 +1260,16 @@ async def run_auto_ai_evaluation(
             type(exc).__name__,
         )
         try:
-            with session_factory() as db:
-                submission = db.scalar(
-                    select(Submission).options(joinedload(Submission.user)).where(Submission.id == submission_id)
-                )
-                if submission is not None and (run_id is None or submission.ai_eval_run_id == run_id):
+            def _phase3_auto_fail():
+                with session_factory() as db:
+                    sub_row = db.scalar(
+                        select(Submission).options(joinedload(Submission.user)).where(Submission.id == submission_id)
+                    )
+                    if sub_row is None or (run_id is not None and sub_row.ai_eval_run_id != run_id):
+                        return
+                    sub_uid = int(sub_row.user_id)
+                    sub_acc = str(sub_row.user.account) if sub_row.user else ""
+                    sub_role = str(sub_row.user.role) if sub_row.user else "student"
                     if isinstance(exc, UpstreamQueueFullError):
                         fail_msg = "AI 评价并发繁忙，已保留服务端核验分，可稍后一键重试补全其余项。"
                     elif isinstance(exc, UpstreamHttpError):
@@ -1120,9 +1277,9 @@ async def run_auto_ai_evaluation(
                     else:
                         fail_msg = "自动 AI 评价暂未完成，已保留服务端核验分（若有），可由教师一键触发重试。"
 
-                    _persist_deterministic_fallback_if_needed(
+                    saved_fb = _persist_deterministic_fallback_if_needed(
                         db,
-                        submission=submission,
+                        submission=sub_row,
                         rubric_ver=rubric_ver,
                         deterministic_items=deterministic_items,
                         evidence_snapshot=evidence_snapshot_record or {
@@ -1133,16 +1290,21 @@ async def run_auto_ai_evaluation(
                         status_message=fail_msg,
                         expected_run_id=run_id,
                     )
-                    _record_audit(
-                        db,
-                        user=submission.user,
-                        action="auto_evaluate",
-                        chapter_id=ch_id,
-                        status_code=502,
-                        blocked_reason=type(exc).__name__[:64],
-                        provider="deepseek",
-                        latency_ms=int((time.monotonic() - t0) * 1000),
-                    )
+                    if saved_fb is not None or db.scalar(select(User.id).where(User.id == sub_uid)) is not None:
+                        _record_audit(
+                            db,
+                            user_id=sub_uid,
+                            user_account=sub_acc,
+                            user_role=sub_role,
+                            action="auto_evaluate",
+                            chapter_id=ch_id,
+                            status_code=502,
+                            blocked_reason=type(exc).__name__[:64],
+                            provider="deepseek",
+                            latency_ms=int((time.monotonic() - t0) * 1000),
+                        )
+
+            await run_in_threadpool(_phase3_auto_fail)
         except Exception as persist_exc:
             logger.warning(
                 "Auto AI eval failure-state write failed submission=%s err=%s",
@@ -1264,6 +1426,35 @@ async def ai_evaluate(
 
     # Phase 2: DB session is CLOSED — offload file extraction & perform outbound HTTP
     evidence_snapshot_record: Dict[str, Any] = {}
+    def _manual_eval_fail_persist(status_message: str, status_code: int, blocked_reason: Optional[str] = None):
+        with session_factory() as db:
+            sub_row = db.scalar(select(Submission).options(joinedload(Submission.user)).where(Submission.id == submission_id))
+            fallback_rec = None
+            if sub_row is not None and sub_row.ai_eval_run_id == run_id:
+                fallback_rec = _persist_deterministic_fallback_if_needed(
+                    db,
+                    submission=sub_row,
+                    rubric_ver=rubric_ver,
+                    deterministic_items=deterministic_items,
+                    evidence_snapshot=evidence_snapshot_record or {"evidenceBuilderVersion": "v3-deterministic-fallback"},
+                    supplement=eval_payload["supplement"],
+                    evaluator_user_id=user.id,
+                    status_message=status_message,
+                    expected_run_id=run_id,
+                )
+            _record_audit(
+                db,
+                user=user,
+                action="evaluate",
+                chapter_id=ch_id,
+                status_code=status_code,
+                blocked_reason=blocked_reason,
+                provider="deepseek",
+                model=eval_model,
+                latency_ms=int((time.monotonic() - t0) * 1000),
+            )
+            return fallback_rec
+
     try:
         attachment_summaries, vision_images = await _extract_attachments_async(
             db_inputs["frozen_files"],
@@ -1291,40 +1482,15 @@ async def ai_evaluate(
         )
     except UpstreamQueueFullError as exc:
         logger.warning("Manual AI eval queue full submission=%s run=%s", submission_id, (run_id or "")[:8])
-        with session_factory() as db:
-            sub_row = db.scalar(select(Submission).options(joinedload(Submission.user)).where(Submission.id == submission_id))
-            if sub_row is not None and sub_row.ai_eval_run_id == run_id:
-                _persist_deterministic_fallback_if_needed(
-                    db,
-                    submission=sub_row,
-                    rubric_ver=rubric_ver,
-                    deterministic_items=deterministic_items,
-                    evidence_snapshot=evidence_snapshot_record or {"evidenceBuilderVersion": "v3-deterministic-fallback"},
-                    supplement=eval_payload["supplement"],
-                    evaluator_user_id=user.id,
-                    status_message="AI 评价并发繁忙，已保留服务端核验得分，请稍后重试。",
-                    expected_run_id=run_id,
-                )
-            _record_audit(db, user=user, action="evaluate", chapter_id=ch_id, status_code=503, blocked_reason="QUEUE_FULL", provider="deepseek", model=eval_model, latency_ms=int((time.monotonic() - t0) * 1000))
+        await run_in_threadpool(_manual_eval_fail_persist, "AI 评价并发繁忙，已保留服务端核验得分，请稍后重试。", 503, "QUEUE_FULL")
         return JSONResponse(status_code=503, content={"ok": False, "error": "AI_BUSY", "message": str(exc)})
     except UpstreamHttpError as exc:
         logger.warning("Manual AI eval HTTP %s submission=%s run=%s", exc.code, submission_id, (run_id or "")[:8])
-        with session_factory() as db:
-            sub_row = db.scalar(select(Submission).options(joinedload(Submission.user)).where(Submission.id == submission_id))
-            fallback_rec = None
-            if sub_row is not None:
-                fallback_rec = _persist_deterministic_fallback_if_needed(
-                    db,
-                    submission=sub_row,
-                    rubric_ver=rubric_ver,
-                    deterministic_items=deterministic_items,
-                    evidence_snapshot=evidence_snapshot_record or {"evidenceBuilderVersion": "v3-deterministic-fallback"},
-                    supplement=eval_payload["supplement"],
-                    evaluator_user_id=user.id,
-                    status_message=f"DeepSeek 评价服务暂不可用（HTTP {exc.code}），已先保留服务端核验得分，请稍后重试。",
-                    expected_run_id=run_id,
-                )
-            _record_audit(db, user=user, action="evaluate", chapter_id=ch_id, status_code=502, provider="deepseek", model=eval_model, latency_ms=int((time.monotonic() - t0) * 1000))
+        fallback_rec = await run_in_threadpool(
+            _manual_eval_fail_persist,
+            f"DeepSeek 评价服务暂不可用（HTTP {exc.code}），已先保留服务端核验得分，请稍后重试。",
+            502,
+        )
         return JSONResponse(
             status_code=502,
             content={
@@ -1338,22 +1504,11 @@ async def ai_evaluate(
         )
     except (ValueError, TypeError, KeyError) as exc:
         logger.warning("Manual AI eval invalid reply submission=%s run=%s err=%s", submission_id, (run_id or "")[:8], type(exc).__name__)
-        with session_factory() as db:
-            sub_row = db.scalar(select(Submission).options(joinedload(Submission.user)).where(Submission.id == submission_id))
-            fallback_rec = None
-            if sub_row is not None:
-                fallback_rec = _persist_deterministic_fallback_if_needed(
-                    db,
-                    submission=sub_row,
-                    rubric_ver=rubric_ver,
-                    deterministic_items=deterministic_items,
-                    evidence_snapshot=evidence_snapshot_record or {"evidenceBuilderVersion": "v3-deterministic-fallback"},
-                    supplement=eval_payload["supplement"],
-                    evaluator_user_id=user.id,
-                    status_message="AI 模型返回结果未通过校验，已先保留服务端核验得分（门槛/规范阅读），请重试。",
-                    expected_run_id=run_id,
-                )
-            _record_audit(db, user=user, action="evaluate", chapter_id=ch_id, status_code=502, provider="deepseek", model=eval_model, latency_ms=int((time.monotonic() - t0) * 1000))
+        fallback_rec = await run_in_threadpool(
+            _manual_eval_fail_persist,
+            "AI 模型返回结果未通过校验，已先保留服务端核验得分（门槛/规范阅读），请重试。",
+            502,
+        )
         return JSONResponse(
             status_code=502,
             content={
@@ -1366,22 +1521,11 @@ async def ai_evaluate(
         )
     except Exception as exc:
         logger.warning("Manual AI eval error submission=%s run=%s err=%s", submission_id, (run_id or "")[:8], type(exc).__name__)
-        with session_factory() as db:
-            sub_row = db.scalar(select(Submission).options(joinedload(Submission.user)).where(Submission.id == submission_id))
-            fallback_rec = None
-            if sub_row is not None:
-                fallback_rec = _persist_deterministic_fallback_if_needed(
-                    db,
-                    submission=sub_row,
-                    rubric_ver=rubric_ver,
-                    deterministic_items=deterministic_items,
-                    evidence_snapshot=evidence_snapshot_record or {"evidenceBuilderVersion": "v3-deterministic-fallback"},
-                    supplement=eval_payload["supplement"],
-                    evaluator_user_id=user.id,
-                    status_message="DeepSeek 评价连接异常，已先保留服务端核验得分，请稍后重试。",
-                    expected_run_id=run_id,
-                )
-            _record_audit(db, user=user, action="evaluate", chapter_id=ch_id, status_code=502, provider="deepseek", model=eval_model, latency_ms=int((time.monotonic() - t0) * 1000))
+        fallback_rec = await run_in_threadpool(
+            _manual_eval_fail_persist,
+            "DeepSeek 评价连接异常，已先保留服务端核验得分，请稍后重试。",
+            502,
+        )
         return JSONResponse(
             status_code=502,
             content={
@@ -1393,49 +1537,55 @@ async def ai_evaluate(
             },
         )
 
-    # Phase 3: fresh DB session — verify run generation and persist result
-    with session_factory() as db:
-        sub_row = db.scalar(select(Submission).options(joinedload(Submission.user)).where(Submission.id == submission_id))
-        if sub_row is None:
-            return JSONResponse(status_code=404, content={"ok": False, "error": "NOT_FOUND", "message": "呈卷记录不存在。"})
-        saved_record = _upsert_ai_assessment(
-            db,
-            submission=sub_row,
-            rubric_ver=rubric_ver,
-            items=items,
-            model_used=model_used,
-            authoritative_process=evidence_snapshot_record,
-            supplement=eval_payload["supplement"],
-            evaluator_user_id=user.id,
-            ai_eval_status="completed",
-            ai_eval_message=(
-                "上游模型暂不支持图片直读，已自动降级为纯文本循证评价。"
-                if final_ctx.get("vision_fallback")
-                else None
-            ),
-            expected_run_id=run_id,
-        )
-        if saved_record is None:
-            still_exists = db.get(Submission, submission_id) is not None
-            if not still_exists:
-                return JSONResponse(status_code=404, content={"ok": False, "error": "NOT_FOUND", "message": "呈卷或学生账号已不存在。"})
-            return JSONResponse(
-                status_code=409,
-                content={
-                    "ok": False,
-                    "error": "EVAL_SUPERSEDED",
-                    "message": "本次评价已被更新的评价任务取代，请刷新查看最新结果。",
-                },
+    # Phase 3: fresh DB session off event loop — lock user, populate_existing, verify run generation & persist
+    def _phase3_manual():
+        with session_factory() as db:
+            sub_row = db.scalar(select(Submission).options(joinedload(Submission.user)).where(Submission.id == submission_id))
+            if sub_row is None:
+                return "not_found", None
+            saved_rec = _upsert_ai_assessment(
+                db,
+                submission=sub_row,
+                rubric_ver=rubric_ver,
+                items=items,
+                model_used=model_used,
+                authoritative_process=evidence_snapshot_record,
+                supplement=eval_payload["supplement"],
+                evaluator_user_id=user.id,
+                ai_eval_status="completed",
+                ai_eval_message=(
+                    "上游模型暂不支持图片直读，已自动降级为纯文本循证评价。"
+                    if final_ctx.get("vision_fallback")
+                    else None
+                ),
+                expected_run_id=run_id,
             )
-        _record_audit(
-            db,
-            user=user,
-            action="evaluate",
-            chapter_id=ch_id,
-            status_code=200,
-            provider="deepseek",
-            model=model_used,
-            latency_ms=int((time.monotonic() - t0) * 1000),
+            if saved_rec is None:
+                still_exists = db.get(Submission, submission_id) is not None
+                return ("superseded" if still_exists else "not_found"), None
+            _record_audit(
+                db,
+                user=user,
+                action="evaluate",
+                chapter_id=ch_id,
+                status_code=200,
+                provider="deepseek",
+                model=model_used,
+                latency_ms=int((time.monotonic() - t0) * 1000),
+            )
+            return "ok", saved_rec
+
+    p3_status, saved_record = await run_in_threadpool(_phase3_manual)
+    if p3_status == "not_found":
+        return JSONResponse(status_code=404, content={"ok": False, "error": "NOT_FOUND", "message": "呈卷或学生账号已不存在。"})
+    if p3_status == "superseded":
+        return JSONResponse(
+            status_code=409,
+            content={
+                "ok": False,
+                "error": "EVAL_SUPERSEDED",
+                "message": "本次评价已被更新的评价任务取代，请刷新查看最新结果。",
+            },
         )
 
     return {

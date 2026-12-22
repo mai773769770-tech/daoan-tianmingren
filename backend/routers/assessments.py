@@ -208,14 +208,17 @@ def save_assessment_seat(
             detail={"ok": False, "error": "INVALID_SEAT", "message": "该评价席位不可手动写入（AI 席位仅由循证评价接口写入）。"},
         )
 
-    sub = db.scalar(
-        select(Submission).options(joinedload(Submission.user)).where(Submission.id == submission_id)
-    )
-    if not sub:
+    sub_meta = db.execute(
+        select(Submission.id, Submission.user_id, Submission.chapter_id).where(Submission.id == submission_id)
+    ).first()
+    if not sub_meta:
         raise HTTPException(status_code=404, detail={"ok": False, "error": "NOT_FOUND", "message": "呈卷记录不存在。"})
 
+    target_student_id = int(sub_meta.user_id)
+    target_chapter_id = int(sub_meta.chapter_id)
+
     if seat == "self":
-        if user.role != "student" or sub.user_id != user.id:
+        if user.role != "student" or target_student_id != user.id:
             raise HTTPException(
                 status_code=403,
                 detail={"ok": False, "error": "FORBIDDEN", "message": "仅学生本人可提交自评席位。"},
@@ -243,26 +246,45 @@ def save_assessment_seat(
         "reflection": body.reflection,
     }
     try:
-        validate_review(sub.chapter_id, seat, review_obj)
+        validate_review(target_chapter_id, seat, review_obj)
     except ValueError as exc:
         raise HTTPException(
             status_code=400,
             detail={"ok": False, "error": "INVALID_REVIEW", "message": str(exc)},
         )
 
+    # Serialize with concurrent student deletion using the unified user-level row lock (users -> child tables)
+    locked_uid = db.scalar(select(User.id).where(User.id == target_student_id).with_for_update())
+    if locked_uid is None:
+        db.rollback()
+        raise HTTPException(status_code=404, detail={"ok": False, "error": "NOT_FOUND", "message": "呈卷或学生账号已不存在。"})
+
+    sub = db.scalar(
+        select(Submission)
+        .options(joinedload(Submission.user))
+        .where(Submission.id == submission_id)
+        .execution_options(populate_existing=True)
+    )
+    if not sub:
+        db.rollback()
+        raise HTTPException(status_code=404, detail={"ok": False, "error": "NOT_FOUND", "message": "呈卷记录不存在。"})
+
     existing = db.scalar(
-        select(Assessment).where(
+        select(Assessment)
+        .where(
             Assessment.user_id == sub.user_id,
             Assessment.chapter_id == sub.chapter_id,
             Assessment.submission_id == sub.id,
             Assessment.rubric_version == rubric_ver,
             Assessment.seat == seat,
         )
+        .execution_options(populate_existing=True)
     )
 
     now = utcnow()
     if existing:
         if seat == "self" and existing.status == "submitted":
+            db.rollback()
             raise HTTPException(
                 status_code=409,
                 detail={"ok": False, "error": "SELF_LOCKED", "message": "自评已正式提交并锁定，不可修改。"},
@@ -300,6 +322,16 @@ def save_assessment_seat(
         db.add(existing)
 
     try:
+        db.flush()
+        all_seats = db.scalars(
+            select(Assessment)
+            .where(
+                Assessment.submission_id == sub.id,
+                Assessment.rubric_version == rubric_ver,
+            )
+            .execution_options(populate_existing=True)
+        ).all()
+        record = build_submission_assessment_record(sub, all_seats, rubric_ver)
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -308,13 +340,6 @@ def save_assessment_seat(
             detail={"ok": False, "error": "ASSESSMENT_CONFLICT", "message": "评分并发写入冲突，请刷新后重试。"},
         )
 
-    all_seats = db.scalars(
-        select(Assessment).where(
-            Assessment.submission_id == sub.id,
-            Assessment.rubric_version == rubric_ver,
-        )
-    ).all()
-    record = build_submission_assessment_record(sub, all_seats, rubric_ver)
     return {"ok": True, "record": record}
 
 

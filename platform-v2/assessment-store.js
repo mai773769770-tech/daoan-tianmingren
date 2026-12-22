@@ -111,6 +111,7 @@
   function removeStudentCache(accounts) {
     const accSet = new Set((accounts || []).map(a => String(a ?? '')));
     if (!accSet.size) return;
+    const canonicalIds = new Set([...accSet].map(a => 'stu_' + a));
     for (const [subId, rec] of serverCache.entries()) {
       const exactAcc = rec?.studentAccount != null ? String(rec.studentAccount) : '';
       if (exactAcc) {
@@ -118,8 +119,7 @@
         continue;
       }
       const sid = String(rec?.studentId || '');
-      const stripped = sid.startsWith('stu_') ? sid.slice(4) : sid;
-      if (accSet.has(sid) || accSet.has(stripped)) serverCache.delete(subId);
+      if (canonicalIds.has(sid)) serverCache.delete(subId);
     }
   }
 

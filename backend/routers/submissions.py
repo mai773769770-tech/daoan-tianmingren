@@ -438,12 +438,28 @@ def mark_submission_viewed(
     staff: User = Depends(require_roles("teacher", "industry")),
     db: Session = Depends(get_db),
 ):
-    sub = db.get(Submission, submission_id)
-    if not sub:
+    sub_uid = db.scalar(select(Submission.user_id).where(Submission.id == submission_id))
+    if sub_uid is None:
         raise HTTPException(status_code=404, detail={"ok": False, "error": "NOT_FOUND", "message": "呈卷记录不存在。"})
+
+    # Serialize with concurrent student deletion using the unified user-level row lock
+    locked_uid = db.scalar(select(User.id).where(User.id == int(sub_uid)).with_for_update())
+    if locked_uid is None:
+        db.rollback()
+        raise HTTPException(status_code=404, detail={"ok": False, "error": "NOT_FOUND", "message": "呈卷或学生账号已不存在。"})
+
+    sub = db.scalar(
+        select(Submission)
+        .where(Submission.id == submission_id)
+        .execution_options(populate_existing=True)
+    )
+    if sub is None:
+        db.rollback()
+        raise HTTPException(status_code=404, detail={"ok": False, "error": "NOT_FOUND", "message": "呈卷记录不存在。"})
+
     if sub.viewed_at is None:
         sub.viewed_at = utcnow()
         sub.viewed_by = staff.id
-        db.commit()
-        db.refresh(sub)
-    return {"ok": True, "viewedAt": _iso_utc(sub.viewed_at)}
+    viewed_iso = _iso_utc(sub.viewed_at)
+    db.commit()
+    return {"ok": True, "viewedAt": viewed_iso}

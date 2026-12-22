@@ -4074,7 +4074,7 @@ def test_p0_3_p1_4_p2_1_concurrent_guards_and_failed_disk_reporting(app_ctx):
             status_code=200,
             prompt_preview="deleted student late audit",
         )
-        assert wrote is False
+        assert wrote == "user_deleted"
         assert db.query(AiAuditLog).filter(AiAuditLog.account == "2023080412").count() == 0
 
         # P1-4: _upsert_ai_assessment and _persist_deterministic_fallback_if_needed cancel cleanly without StaleDataError
@@ -4132,3 +4132,168 @@ def test_p0_3_p1_4_p2_1_concurrent_guards_and_failed_disk_reporting(app_ctx):
     assert r_race_up.status_code == 401, r_race_up.text
     assert len(captured_keys) == 1
     assert not app.state.storage.exists(captured_keys[0])
+
+
+def test_r2_strict_confirm_bool_chat_audit_fault_and_upload_logging(app_ctx, caplog):
+    """R2 fixes: strict bool confirm flags, chat audit DB-error vs deleted-student classification (no 500/false-401), and upload orphan error logging."""
+    import logging
+    from backend.routers.students_admin import _execute_students_delete
+
+    app, client, _settings = app_ctx
+    tea = _login_staff(client, "T202601")
+    ht = {"Authorization": f"Bearer {tea['token']}"}
+
+    # 1. Strict bool validation on batch-delete & conflicting flags on single/batch delete
+    for bad_confirm in (
+        {"accounts": ["2023080412"], "confirmWithSubmissions": 1},
+        {"accounts": ["2023080412"], "confirmWithSubmissions": 0},
+        {"accounts": ["2023080412"], "confirmWithSubmissions": "true"},
+        {"accounts": ["2023080412"], "confirm_with_submissions": 1},
+        {"accounts": ["2023080412"], "confirmWithSubmissions": True, "confirm_with_submissions": False},
+    ):
+        r = client.post("/api/admin/students/batch-delete", headers=ht, json=bad_confirm)
+        assert r.status_code == 400, (bad_confirm, r.status_code, r.text)
+        assert r.json()["error"] in ("INVALID_CONFIRM_FLAG", "CONFLICTING_CONFIRM_FLAGS")
+
+    r_single_conflict = client.delete(
+        "/api/admin/students/2023080412?confirmWithSubmissions=true&confirm_with_submissions=false",
+        headers=ht,
+    )
+    assert r_single_conflict.status_code == 400 and r_single_conflict.json()["error"] == "CONFLICTING_CONFIRM_FLAGS"
+
+    # 2. Chat audit non-delete DB error MUST NOT falsely return 401 to an active student
+    stu1 = _login_student(client, "2023080412", "陆青川", default_student_password("2023080412"))
+    h1 = {"Authorization": f"Bearer {stu1['token']}"}
+    assert _submit_gate(client, h1, 1).status_code == 200
+
+    with patch("backend.ai_service.load_env_deepseek_key", return_value="sk-r2-audit-test"), \
+            patch("backend.routers.ai.call_deepseek_chat_async", new_callable=AsyncMock, return_value=("正常回答", "deepseek-flash", None)), \
+            patch("backend.routers.ai._record_audit", return_value="db_error"):
+        r_chat_db_err = client.post(
+            "/api/ai/invoke",
+            headers=h1,
+            json={"message": "请解释路口视距", "context": {"chapterId": 1}},
+        )
+    assert r_chat_db_err.status_code == 200, r_chat_db_err.text
+    assert r_chat_db_err.json()["reply"] == "正常回答"
+
+    # 3. Chat when student is deleted during upstream LLM call MUST return clean 401 (no ObjectDeletedError 500) & 0 orphan audit rows
+    stu1_uid = stu1["user"]["id"]
+
+    async def _llm_then_delete_student(*args, **kwargs):
+        with app.state.session_factory() as db2:
+            _execute_students_delete(db2, app.state.storage, [stu1_uid], confirm_with_submissions=True)
+        return "回答已生成但用户已删", "deepseek-flash", None
+
+    with patch("backend.ai_service.load_env_deepseek_key", return_value="sk-r2-audit-test"), \
+            patch("backend.routers.ai.call_deepseek_chat_async", side_effect=_llm_then_delete_student):
+        r_chat_deleted = client.post(
+            "/api/ai/invoke",
+            headers=h1,
+            json={"message": "并发删号测试", "context": {"chapterId": 1}},
+        )
+    assert r_chat_deleted.status_code == 401, r_chat_deleted.text
+    with app.state.session_factory() as db:
+        assert db.query(AiAuditLog).filter(AiAuditLog.account == "2023080412").count() == 0
+
+    # 4. Upload late-delete cleanup failure logs explicit ERROR with storage_key (never silently swallowed)
+    stu2 = _login_student(client, "2023080419", "周牧野", default_student_password("2023080419"))
+    h2 = {"Authorization": f"Bearer {stu2['token']}"}
+    stu2_uid = stu2["user"]["id"]
+    orig_put_stream = app.state.storage.put_stream
+
+    async def _put_stream_then_delete_stu2(*args, **kwargs):
+        stored = await orig_put_stream(*args, **kwargs)
+        with app.state.session_factory() as db2:
+            _execute_students_delete(db2, app.state.storage, [stu2_uid], confirm_with_submissions=True)
+        return stored
+
+    with caplog.at_level(logging.ERROR, logger="backend.routers.files"), \
+            patch.object(app.state.storage, "put_stream", side_effect=_put_stream_then_delete_stu2), \
+            patch.object(app.state.storage, "delete_file", side_effect=PermissionError("unlink denied")):
+        r_up_fail_cleanup = client.post(
+            "/api/files/upload",
+            headers=h2,
+            data={"chapter_id": "1", "kind": "report"},
+            files={"file": ("orphan_log.pdf", b"%PDF-1.4\nOrphan Log\n", "application/pdf")},
+        )
+    assert r_up_fail_cleanup.status_code == 401
+    assert any("ORPHAN_DISK_FILE" in rec.message for rec in caplog.records)
+
+
+def test_r2_populate_existing_lease_guard_and_locked_assessment_view(app_ctx):
+    """R2 fixes: populate_existing=True prevents stale ORM run_id from overwriting a newer lease; assessments/view return clean 404 on deleted student."""
+    from backend.models import Assessment
+    from backend.routers.ai import _upsert_ai_assessment, run_auto_ai_evaluation
+    from backend.routers.students_admin import _execute_students_delete
+
+    app, client, settings = app_ctx
+    tea = _login_staff(client, "T202601")
+    ht = {"Authorization": f"Bearer {tea['token']}"}
+    stu = _login_student(client, "2023080412", "陆青川", default_student_password("2023080412"))
+    hs = {"Authorization": f"Bearer {stu['token']}"}
+    stu_uid = stu["user"]["id"]
+
+    assert _submit_gate(client, hs, 1).status_code == 200
+    with patch("backend.ai_service.load_env_deepseek_key", return_value=""):
+        sub_id = client.post("/api/submissions", headers=hs, json={"chapter_id": 1}).json()["submission"]["id"]
+
+    # 1. populate_existing=True lease guard: db1 loads stale run_id='run-A', db2 takes over with 'run-B'
+    with app.state.session_factory() as db1:
+        stale_sub = db1.get(Submission, sub_id)
+        stale_sub.ai_eval_run_id = "run-A"
+        db1.commit()
+        assert stale_sub.ai_eval_run_id == "run-A"
+
+        # Independent session db2 supersedes the lease to 'run-B'
+        with app.state.session_factory() as db2:
+            sub2 = db2.get(Submission, sub_id)
+            sub2.ai_eval_run_id = "run-B"
+            sub2.ai_eval_status = "running"
+            db2.commit()
+
+        # Without populate_existing=True, db1's identity map still holds stale 'run-A'.
+        # With populate_existing=True, _upsert_ai_assessment MUST detect 'run-B' and refuse to overwrite!
+        schema = engine.load_rubric_schema()
+        res_stale = _upsert_ai_assessment(
+            db1,
+            submission=stale_sub,
+            rubric_ver=schema["version"],
+            items={"c1-06": {"score": 9.0, "evidence": "stale write"}},
+            model_used="deepseek-flash",
+            authoritative_process={},
+            expected_run_id="run-A",
+        )
+        assert res_stale is None
+
+    with app.state.session_factory() as db_check:
+        fresh = db_check.get(Submission, sub_id)
+        assert fresh.ai_eval_run_id == "run-B"
+        assert fresh.ai_eval_status == "running"
+
+    # 2. mark_submission_viewed works normally and returns 404 cleanly after deletion
+    r_view_ok = client.post(f"/api/submissions/{sub_id}/view", headers=ht)
+    assert r_view_ok.status_code == 200 and r_view_ok.json()["viewedAt"]
+
+    # Delete student, then verify unconfigured auto-eval, assessment write, and view all exit cleanly (404 / no StaleDataError)
+    with app.state.session_factory() as db_del:
+        _execute_students_delete(db_del, app.state.storage, [stu_uid], confirm_with_submissions=True)
+
+    with patch("backend.ai_service.load_env_deepseek_key", return_value=""):
+        asyncio.run(
+            run_auto_ai_evaluation(
+                sub_id,
+                session_factory=app.state.session_factory,
+                settings=settings,
+                ai_cache=app.state.ai_cache,
+                storage=app.state.storage,
+            )
+        )
+    assert client.post(f"/api/submissions/{sub_id}/view", headers=ht).status_code == 404
+    assert client.put(
+        f"/api/assessments/{sub_id}/seat/teacher",
+        headers=ht,
+        json=_make_review(1, "teacher", 0.8),
+    ).status_code == 404
+    with app.state.session_factory() as db_final:
+        assert db_final.query(Assessment).filter(Assessment.submission_id == sub_id).count() == 0

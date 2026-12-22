@@ -740,31 +740,28 @@
   function reconcileRoster(roster, deletedAccounts = []) {
     const list = Array.isArray(roster) ? roster : [];
     const validNos = new Set(list.map(s => String(s.no || s.account || '')));
+    const validProfileIds = new Set(list.map(s => 'stu_' + String(s.no || s.account || '')));
     const deletedExact = new Set((deletedAccounts || []).map(a => String(a ?? '')));
+    const deletedCanonicalIds = new Set([...deletedExact].map(acc => 'stu_' + acc));
     if (selectedEvaluationStudent) {
-      const cleanEval = String(selectedEvaluationStudent);
-      const strippedEval = cleanEval.startsWith('stu_') ? cleanEval.slice(4) : cleanEval;
-      if ((!validNos.has(cleanEval) && !validNos.has(strippedEval)) || deletedExact.has(cleanEval) || deletedExact.has(strippedEval)) {
+      const curEval = String(selectedEvaluationStudent);
+      if (!validNos.has(curEval) || deletedExact.has(curEval)) {
         selectedEvaluationStudent = list[0]?.no || '';
         selectedSubmission = '';
       }
     }
     if (selectedProfileStudent) {
-      const cleanProf = String(selectedProfileStudent);
-      const strippedProf = cleanProf.startsWith('stu_') ? cleanProf.slice(4) : cleanProf;
-      if ((!validNos.has(cleanProf) && !validNos.has(strippedProf)) || deletedExact.has(cleanProf) || deletedExact.has(strippedProf)) {
+      const curProf = String(selectedProfileStudent);
+      if (!validProfileIds.has(curProf) || deletedCanonicalIds.has(curProf)) {
         selectedProfileStudent = list[0]?.no ? ('stu_' + list[0].no) : '';
       }
     }
-    if (deletedExact.size) {
-      const deletedStudentIds = new Set();
-      for (const acc of deletedExact) {
-        deletedStudentIds.add(acc);
-        deletedStudentIds.add('stu_' + acc);
-      }
+    if (deletedCanonicalIds.size) {
+      // Strictly match the unique canonical Store.key studentId format (`stu_${account}`),
+      // so deleting legacy `stu_101abc` (`stu_stu_101abc`) NEVER deletes `101abc`'s draft (`stu_101abc`).
       for (const k of [...drafts.keys()]) {
         const sid = extractDraftStudentId(k);
-        if (sid && deletedStudentIds.has(sid)) {
+        if (sid && deletedCanonicalIds.has(sid)) {
           drafts.delete(k);
         }
       }

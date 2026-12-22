@@ -2,18 +2,20 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import uuid
-from typing import AsyncIterator, Dict
+from typing import AsyncIterator, Dict, Optional
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from backend.config import Settings
-from backend.deps import get_app_settings, get_current_user, get_db, get_storage, require_roles
-from backend.models import SubmissionFile, User
+from backend.deps import get_app_settings, get_current_user, get_db, get_storage, require_roles, require_roles_no_session
+from backend.models import SubmissionFile, User, utcnow
 from backend.storage import (
     CANONICAL_MIME_BY_EXT,
     InvalidMagicError,
@@ -24,6 +26,7 @@ from backend.storage import (
     validate_upload_extension,
 )
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/files", tags=["files"])
 
 STREAM_CHUNK_BYTES = 128 * 1024  # 128 KiB chunks -> constant <1MB memory footprint on 2c2g
@@ -69,8 +72,7 @@ async def upload_file(
     file: UploadFile = File(...),
     chapter_id: int = Form(...),
     kind: str = Form("attachment"),
-    user: User = Depends(require_roles("student")),
-    db: Session = Depends(get_db),
+    user: User = Depends(require_roles_no_session("student")),
     storage: StorageBackend = Depends(get_storage),
     settings: Settings = Depends(get_app_settings),
 ):
@@ -112,51 +114,68 @@ async def upload_file(
 
     # Derive canonical safe MIME type from verified extension rather than trusting client Content-Type
     mime_type = CANONICAL_MIME_BY_EXT.get(ext, "application/octet-stream").split(";")[0]
+    prefix = _detect_api_prefix(request)
+    user_id = int(user.id)
+    session_factory = request.app.state.session_factory
 
-    rec = SubmissionFile(
-        id="file_" + uuid.uuid4().hex[:20],
-        user_id=user.id,
-        submission_id=None,
-        chapter_id=chapter_id,
-        kind=(kind or "attachment").strip()[:32],
-        original_name=original_name[:255],
-        storage_key=stored.storage_key,
-        mime_type=mime_type[:128],
-        size_bytes=stored.size_bytes,
-        sha256=stored.sha256,
-    )
-    try:
-        # Serialize with concurrent student deletion via user-level row lock (PostgreSQL FOR UPDATE)
-        locked_uid = db.scalar(
-            select(User.id)
-            .where(User.id == user.id, User.is_active.is_(True))
-            .with_for_update()
-        )
-        if locked_uid is None:
-            db.rollback()
-            try:
-                await asyncio.to_thread(storage.delete_file, stored.storage_key)
-            except Exception:
-                pass
-            raise HTTPException(
-                status_code=401,
-                detail={"ok": False, "error": "UNAUTHORIZED", "message": "账号已失效或已被删除，上传已取消。"},
+    def _persist_upload_row() -> Optional[Dict]:
+        with session_factory() as db:
+            # Serialize with concurrent student deletion via user-level row lock off the ASGI event loop
+            locked_uid = db.scalar(
+                select(User.id)
+                .where(User.id == user_id, User.is_active.is_(True))
+                .with_for_update()
             )
-        db.add(rec)
-        db.commit()
-        db.refresh(rec)
-    except HTTPException:
-        raise
-    except Exception:
-        db.rollback()
+            if locked_uid is None:
+                db.rollback()
+                return None
+            rec = SubmissionFile(
+                id="file_" + uuid.uuid4().hex[:20],
+                user_id=user_id,
+                submission_id=None,
+                chapter_id=chapter_id,
+                kind=(kind or "attachment").strip()[:32],
+                original_name=original_name[:255],
+                storage_key=stored.storage_key,
+                mime_type=mime_type[:128],
+                size_bytes=stored.size_bytes,
+                sha256=stored.sha256,
+                created_at=utcnow(),
+            )
+            db.add(rec)
+            db.flush()
+            # Serialize BEFORE commit so a concurrent post-commit delete cannot break a post-commit refresh()
+            payload = serialize_file(rec, prefix)
+            db.commit()
+            return payload
+
+    async def _cleanup_staged_disk_file(reason: str) -> None:
         try:
             await asyncio.to_thread(storage.delete_file, stored.storage_key)
-        except Exception:
+        except FileNotFoundError:
             pass
+        except Exception as cleanup_exc:
+            logger.error(
+                "ORPHAN_DISK_FILE: failed to unlink staged upload storage_key=%s (%s): %s",
+                stored.storage_key,
+                reason,
+                cleanup_exc,
+            )
+
+    try:
+        file_payload = await run_in_threadpool(_persist_upload_row)
+    except Exception:
+        await _cleanup_staged_disk_file("db_persist_error")
         raise
 
-    prefix = _detect_api_prefix(request)
-    return {"ok": True, "file": serialize_file(rec, prefix)}
+    if file_payload is None:
+        await _cleanup_staged_disk_file("user_deleted_during_upload")
+        raise HTTPException(
+            status_code=401,
+            detail={"ok": False, "error": "UNAUTHORIZED", "message": "账号已失效或已被删除，上传已取消。"},
+        )
+
+    return {"ok": True, "file": file_payload}
 
 
 @router.get("/{file_id}/download")

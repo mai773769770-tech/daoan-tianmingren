@@ -100,8 +100,8 @@ class BatchDeleteStudentsRequest(BaseModel):
     accounts: Optional[List[Any]] = None
     ids: Optional[List[Any]] = None
     studentIds: Optional[List[Any]] = None
-    confirmWithSubmissions: bool = False
-    confirm_with_submissions: Optional[bool] = None
+    confirmWithSubmissions: Any = None
+    confirm_with_submissions: Any = None
 
 
 def _initial_student_password(account: str, settings: Settings) -> str:
@@ -814,11 +814,38 @@ def admin_batch_delete_students(
         seen_resolved_ids.add(real_uid)
         resolved_ids.append(real_uid)
 
-    effective_confirm = (
-        bool(body.confirm_with_submissions)
-        if body.confirm_with_submissions is not None
-        else bool(body.confirmWithSubmissions)
-    )
+    # Strictly validate confirmWithSubmissions / confirm_with_submissions as explicit JSON booleans
+    c_camel = body.confirmWithSubmissions
+    c_snake = body.confirm_with_submissions
+    if c_camel is not None and not isinstance(c_camel, bool):
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "ok": False,
+                "error": "INVALID_CONFIRM_FLAG",
+                "message": "confirmWithSubmissions 必须为布尔值（true/false）。",
+            },
+        )
+    if c_snake is not None and not isinstance(c_snake, bool):
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "ok": False,
+                "error": "INVALID_CONFIRM_FLAG",
+                "message": "confirm_with_submissions 必须为布尔值（true/false）。",
+            },
+        )
+    if c_camel is not None and c_snake is not None and c_camel != c_snake:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "ok": False,
+                "error": "CONFLICTING_CONFIRM_FLAGS",
+                "message": "confirmWithSubmissions 与 confirm_with_submissions 取值不一致。",
+            },
+        )
+    effective_confirm = bool(c_camel) if c_camel is not None else (bool(c_snake) if c_snake is not None else False)
+
     return _execute_students_delete(
         db,
         storage,
@@ -830,13 +857,26 @@ def admin_batch_delete_students(
 @router.delete("/admin/students/{account}")
 def admin_delete_student(
     account: str,
-    confirm_with_submissions: bool = Query(False, alias="confirmWithSubmissions"),
+    confirm_with_submissions: Optional[bool] = Query(None, alias="confirmWithSubmissions"),
     confirm_with_submissions_snake: Optional[bool] = Query(None, alias="confirm_with_submissions"),
     expected_user_id: Optional[int] = Query(None, alias="expectedUserId"),
     _teacher: User = Depends(require_roles("teacher")),
     db: Session = Depends(get_db),
     storage: StorageBackend = Depends(get_storage),
 ):
+    if (
+        confirm_with_submissions is not None
+        and confirm_with_submissions_snake is not None
+        and confirm_with_submissions != confirm_with_submissions_snake
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "ok": False,
+                "error": "CONFLICTING_CONFIRM_FLAGS",
+                "message": "confirmWithSubmissions 与 confirm_with_submissions 取值不一致。",
+            },
+        )
     if not account or not account.strip() or account != account.strip():
         raise HTTPException(
             status_code=400,
@@ -884,9 +924,9 @@ def admin_delete_student(
         )
 
     effective_confirm = (
-        bool(confirm_with_submissions_snake)
-        if confirm_with_submissions_snake is not None
-        else bool(confirm_with_submissions)
+        bool(confirm_with_submissions)
+        if confirm_with_submissions is not None
+        else (bool(confirm_with_submissions_snake) if confirm_with_submissions_snake is not None else False)
     )
     return _execute_students_delete(
         db,
