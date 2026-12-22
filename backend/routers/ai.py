@@ -123,8 +123,14 @@ def _record_audit(
     model: Optional[str] = None,
     latency_ms: Optional[int] = None,
     prompt_preview: Optional[str] = None,
-) -> None:
+) -> bool:
     try:
+        if user is not None and user.role == "student":
+            # Serialize student audit writes with student deletion (PostgreSQL FOR UPDATE)
+            locked_uid = db.scalar(select(User.id).where(User.id == user.id).with_for_update())
+            if locked_uid is None:
+                db.rollback()
+                return False
         db.add(
             AiAuditLog(
                 user_id=user.id if user else None,
@@ -141,8 +147,10 @@ def _record_audit(
             )
         )
         db.commit()
+        return True
     except Exception:
         db.rollback()
+        return False
 
 
 def _enforce_ai_boundaries(
@@ -322,7 +330,7 @@ async def ai_invoke(
         return JSONResponse(status_code=502, content={"ok": False, "error": "UPSTREAM_ERROR", "message": "DeepSeek 网络连通异常，请稍后再试。"})
 
     latency_ms = int((time.monotonic() - t0) * 1000)
-    _record_audit(
+    recorded = _record_audit(
         db,
         user=user,
         action="invoke",
@@ -333,6 +341,11 @@ async def ai_invoke(
         latency_ms=latency_ms,
         prompt_preview=user_msg,
     )
+    if user.role == "student" and not recorded:
+        return JSONResponse(
+            status_code=401,
+            content={"ok": False, "error": "UNAUTHORIZED", "message": "账号已失效或已被删除。"},
+        )
     res_body: Dict[str, Any] = {
         "ok": True,
         "provider": "deepseek",
@@ -799,8 +812,18 @@ def _upsert_ai_assessment(
     ai_eval_message: Optional[str] = None,
     expected_run_id: Optional[str] = None,
 ) -> Optional[Dict[str, Any]]:
-    if expected_run_id is not None and submission.ai_eval_run_id != expected_run_id:
+    # Lock student's User row FIRST (consistent lock order: users -> child tables) to serialize with student delete
+    locked_uid = db.scalar(select(User.id).where(User.id == submission.user_id).with_for_update())
+    if locked_uid is None:
+        db.rollback()
         return None
+    fresh_sub = db.scalar(
+        select(Submission).options(joinedload(Submission.user)).where(Submission.id == submission.id)
+    )
+    if fresh_sub is None or (expected_run_id is not None and fresh_sub.ai_eval_run_id != expected_run_id):
+        db.rollback()
+        return None
+    submission = fresh_sub
     now = utcnow()
     existing = db.scalar(
         select(Assessment).where(
@@ -878,8 +901,17 @@ def _persist_deterministic_fallback_if_needed(
     expected_run_id: Optional[str] = None,
 ) -> Optional[Dict[str, Any]]:
     """Save deterministic gate/reading scores when LLM fails so stable scores are never lost."""
-    if expected_run_id is not None and submission.ai_eval_run_id != expected_run_id:
+    locked_uid = db.scalar(select(User.id).where(User.id == submission.user_id).with_for_update())
+    if locked_uid is None:
+        db.rollback()
         return None
+    fresh_sub = db.scalar(
+        select(Submission).options(joinedload(Submission.user)).where(Submission.id == submission.id)
+    )
+    if fresh_sub is None or (expected_run_id is not None and fresh_sub.ai_eval_run_id != expected_run_id):
+        db.rollback()
+        return None
+    submission = fresh_sub
     has_scored_det = any(v.get("score") is not None for v in deterministic_items.values())
     existing = db.scalar(
         select(Assessment).where(
@@ -1384,6 +1416,9 @@ async def ai_evaluate(
             expected_run_id=run_id,
         )
         if saved_record is None:
+            still_exists = db.get(Submission, submission_id) is not None
+            if not still_exists:
+                return JSONResponse(status_code=404, content={"ok": False, "error": "NOT_FOUND", "message": "呈卷或学生账号已不存在。"})
             return JSONResponse(
                 status_code=409,
                 content={

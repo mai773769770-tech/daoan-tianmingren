@@ -3718,8 +3718,16 @@ def test_student_delete_full_cascade_fk_on_and_disk_files(app_ctx):
     for k in stu1_keys + stu2_keys:
         assert app.state.storage.exists(k)
 
-    # Execute single delete of target student
-    del_resp = client.delete("/api/admin/students/2023080412", headers=ht)
+    # Without confirmWithSubmissions=true, deleting a student WITH submissions MUST be blocked with 409 and 0 deletion!
+    r_need_confirm = client.delete("/api/admin/students/2023080412", headers=ht)
+    assert r_need_confirm.status_code == 409, r_need_confirm.text
+    assert r_need_confirm.json()["code"] == "SUBMISSIONS_EXIST_RECONFIRM"
+    assert r_need_confirm.json()["studentsWithRecordsCount"] == 1
+    for k in stu1_keys:
+        assert app.state.storage.exists(k)
+
+    # Execute single delete of target student WITH explicit strong confirmation
+    del_resp = client.delete("/api/admin/students/2023080412?confirmWithSubmissions=true", headers=ht)
     assert del_resp.status_code == 200, del_resp.text
     data = del_resp.json()
     assert data["ok"] is True
@@ -3728,6 +3736,7 @@ def test_student_delete_full_cascade_fk_on_and_disk_files(app_ctx):
     assert data["deletedSubmissions"] == 2
     assert data["deletedFiles"] == 3
     assert data["deletedFileRecords"] == 3
+    assert data["failedFiles"] == 0
     assert data["deletedProgress"] >= 2
     assert data["deletedReadingRecords"] == 1
     assert data["deletedAssessments"] >= 2
@@ -3798,12 +3807,44 @@ def test_student_batch_delete_mixed_and_validation(app_ctx):
 
     # Empty list -> 400
     assert client.post("/api/admin/students/batch-delete", headers=ht, json={"accounts": []}).status_code == 400
-    assert client.post("/api/admin/students/batch-delete", headers=ht, json={"accounts": ["  ", ""]}).status_code == 400
 
-    # > 200 accounts -> 400 TOO_MANY_TARGETS
+    # P1-1: Blank, padded, or fullwidth-space entries -> atomic 400 INVALID_TARGET (0 deleted)
+    for bad_accs in (["  ", ""], ["2026990101", " "], ["2026990101", "\u3000"], [" 2026990101 "]):
+        r_bad = client.post("/api/admin/students/batch-delete", headers=ht, json={"accounts": bad_accs})
+        assert r_bad.status_code == 400 and r_bad.json()["error"] == "INVALID_TARGET"
+
+    # P1-1: Raw list > 200 (even with repeated accounts!) -> 400 TOO_MANY_TARGETS before deduplication
+    assert client.post(
+        "/api/admin/students/batch-delete",
+        headers=ht,
+        json={"accounts": ["2026990101"] * 201},
+    ).json()["error"] == "TOO_MANY_TARGETS"
     too_many = [f"202600{i:04d}" for i in range(201)]
     r_many = client.post("/api/admin/students/batch-delete", headers=ht, json={"accounts": too_many})
     assert r_many.status_code == 400 and r_many.json()["error"] == "TOO_MANY_TARGETS"
+
+    # P1-1: Duplicate accounts -> atomic 400 DUPLICATE_TARGETS (0 deleted)
+    r_dup = client.post(
+        "/api/admin/students/batch-delete",
+        headers=ht,
+        json={"accounts": ["2026990101", "2026990101"]},
+    )
+    assert r_dup.status_code == 400 and r_dup.json()["error"] == "DUPLICATE_TARGETS"
+
+    # P1-1: JSON boolean in ids / studentIds -> 400 INVALID_TARGET (never coerced to int 1/0)
+    for bad_id_payload in ({"ids": [True]}, {"studentIds": [False]}, {"ids": [0]}, {"ids": [-1]}):
+        r_bool = client.post("/api/admin/students/batch-delete", headers=ht, json=bad_id_payload)
+        assert r_bool.status_code == 400 and r_bool.json()["error"] == "INVALID_TARGET"
+
+    # P1-1: Cross-selector collision (accounts + ids pointing to same student) -> atomic 400 DUPLICATE_TARGETS
+    with app.state.session_factory() as db:
+        stu101_id = db.query(User).filter(User.account == "2026990101").one().id
+    r_cross = client.post(
+        "/api/admin/students/batch-delete",
+        headers=ht,
+        json={"accounts": ["2026990101"], "ids": [stu101_id]},
+    )
+    assert r_cross.status_code == 400 and r_cross.json()["error"] == "DUPLICATE_TARGETS"
 
     # Mixed valid + missing account -> 404 and NO partial deletion!
     r_miss = client.post(
@@ -3815,11 +3856,22 @@ def test_student_batch_delete_mixed_and_validation(app_ctx):
     remaining_accounts = {s["account"] for s in client.get("/api/admin/students", headers=ht).json()["students"]}
     assert "2026990101" in remaining_accounts
 
-    # Deduplicated mixed batch delete (0-sub + with-sub) via /daoan/api prefix
+    # P0-2: Mixed 0-sub + with-sub WITHOUT confirmWithSubmissions=true -> 409 SUBMISSIONS_EXIST_RECONFIRM (0 deleted)
+    r_409 = client.post(
+        "/daoan/api/admin/students/batch-delete",
+        headers=ht,
+        json={"accounts": ["2026990101", "2026990102", "2023080412"], "confirmWithSubmissions": False},
+    )
+    assert r_409.status_code == 409 and r_409.json()["code"] == "SUBMISSIONS_EXIST_RECONFIRM"
+    assert [x["account"] for x in r_409.json()["studentsWithRecords"]] == ["2023080412"]
+    still_there = {s["account"] for s in client.get("/api/admin/students", headers=ht).json()["students"]}
+    assert {"2026990101", "2026990102", "2023080412"}.issubset(still_there)
+
+    # Valid mixed batch delete WITH confirmWithSubmissions=true via /daoan/api prefix
     r_ok = client.post(
         "/daoan/api/admin/students/batch-delete",
         headers=ht,
-        json={"accounts": ["2026990101", "stu_2026990101", "2026990102", "2023080412"]},
+        json={"accounts": ["2026990101", "2026990102", "2023080412"], "confirmWithSubmissions": True},
     )
     assert r_ok.status_code == 200, r_ok.text
     res = r_ok.json()
@@ -3828,6 +3880,7 @@ def test_student_batch_delete_mixed_and_validation(app_ctx):
     assert set(res["deletedAccounts"]) == {"2026990101", "2026990102", "2023080412"}
     assert res["deletedSubmissions"] == 1
     assert res["deletedFiles"] == 1
+    assert res["failedFiles"] == 0
     assert not app.state.storage.exists(target_key)
 
     after_accounts = {s["account"] for s in client.get("/api/admin/students", headers=ht).json()["students"]}
@@ -3874,3 +3927,208 @@ def test_student_delete_rbac_and_staff_protection(app_ctx):
     with app.state.session_factory() as db:
         for acc in ("T202601", "E202608", "2023080412", "2023080419"):
             assert db.query(User).filter(User.account == acc).one_or_none() is not None
+
+
+def test_p0_1_stu_prefix_no_collision_and_create_rejects_stu_prefix(app_ctx):
+    """P0-1: Delete endpoints match exact users.account only (never strip stu_); create/import reject stu_ prefix."""
+    from backend.security import hash_password
+
+    app, client, _settings = app_ctx
+    tea = _login_staff(client, "T202601")
+    ht = {"Authorization": f"Bearer {tea['token']}"}
+
+    # Normal student created cleanly
+    assert client.post("/api/admin/students", headers=ht, json={"account": "20260001", "name": "正牌学生"}).status_code == 200
+    # Creating or importing stu_-prefixed accounts is blocked (400 / error row)
+    for bad in ("stu_20260001", "STU_20260001", "stu_stu_20260001"):
+        r_bad = client.post("/api/admin/students", headers=ht, json={"account": bad, "name": "前缀歧义生"})
+        assert r_bad.status_code == 400 and r_bad.json()["error"] == "INVALID_ACCOUNT"
+    r_imp = client.post("/api/admin/students/import", headers=ht, json={"csv_text": "stu_20260001,前缀导入生"})
+    assert r_imp.status_code == 200
+    assert r_imp.json()["createdCount"] == 0 and r_imp.json()["errorCount"] == 1
+
+    # Even if a legacy DB already contains BOTH '20260001' and 'stu_20260001', deleting 'stu_20260001' MUST NOT delete '20260001'!
+    with app.state.session_factory() as db:
+        db.add(
+            User(
+                account="stu_20260001",
+                name="历史前缀账号",
+                role="student",
+                password_hash=hash_password("legacy123456"),
+                must_change_password=False,
+                is_active=True,
+                token_version=1,
+            )
+        )
+        db.commit()
+
+    r_del_prefixed = client.delete("/api/admin/students/stu_20260001", headers=ht)
+    assert r_del_prefixed.status_code == 200
+    assert r_del_prefixed.json()["deletedAccounts"] == ["stu_20260001"]
+
+    with app.state.session_factory() as db:
+        assert db.query(User).filter(User.account == "stu_20260001").one_or_none() is None
+        assert db.query(User).filter(User.account == "20260001").one_or_none() is not None
+
+    # Deleting 'stu_20260001' again (single or batch) MUST 404 and NEVER strip prefix to delete '20260001'!
+    assert client.delete("/api/admin/students/stu_20260001", headers=ht).status_code == 404
+    assert client.post(
+        "/api/admin/students/batch-delete",
+        headers=ht,
+        json={"accounts": ["stu_20260001"]},
+    ).status_code == 404
+    with app.state.session_factory() as db:
+        assert db.query(User).filter(User.account == "20260001").one_or_none() is not None
+
+
+def test_p0_2_stale_snapshot_409_reconfirm_and_expected_user_id(app_ctx):
+    """P0-2: Fast delete (confirmWithSubmissions=false) is blocked with 409 if student submitted after roster snapshot."""
+    app, client, _settings = app_ctx
+    tea = _login_staff(client, "T202601")
+    ht = {"Authorization": f"Bearer {tea['token']}"}
+
+    c_res = client.post("/api/admin/students", headers=ht, json={"account": "2026990201", "name": "临时呈卷生"})
+    assert c_res.status_code == 200
+    uid = c_res.json()["student"]["id"]
+    init_pwd = c_res.json()["initialPassword"]
+
+    # Student activates account and submits Ch1 while teacher's fast-delete modal is already open
+    s_log = _login_student(client, "2026990201", "临时呈卷生", init_pwd)
+    chg = client.post(
+        "/api/auth/change-password",
+        headers={"Authorization": f"Bearer {s_log['token']}"},
+        json={"old_password": init_pwd, "new_password": "FreshSubmitPwd2026"},
+    )
+    hs = {"Authorization": f"Bearer {chg.json()['token']}"}
+    assert _submit_gate(client, hs, 1).status_code == 200
+    with patch("backend.ai_service.load_env_deepseek_key", return_value=""):
+        assert client.post("/api/submissions", headers=hs, json={"chapter_id": 1}).status_code == 200
+
+    # Stale fast-delete attempt (confirmWithSubmissions=false) MUST fail with 409 SUBMISSIONS_EXIST_RECONFIRM
+    r_stale = client.delete(
+        f"/api/admin/students/2026990201?confirmWithSubmissions=false&expectedUserId={uid}",
+        headers=ht,
+    )
+    assert r_stale.status_code == 409
+    assert r_stale.json()["code"] == "SUBMISSIONS_EXIST_RECONFIRM"
+    assert r_stale.json()["studentsWithRecords"][0]["submissionCount"] == 1
+
+    # Wrong expectedUserId -> 409 TARGET_MISMATCH
+    r_mismatch = client.delete(
+        "/api/admin/students/2026990201?confirmWithSubmissions=true&expectedUserId=999999",
+        headers=ht,
+    )
+    assert r_mismatch.status_code == 409 and r_mismatch.json()["error"] == "TARGET_MISMATCH"
+
+    # Re-confirmed with confirmWithSubmissions=true -> 200
+    r_ok = client.delete(
+        f"/api/admin/students/2026990201?confirmWithSubmissions=true&expectedUserId={uid}",
+        headers=ht,
+    )
+    assert r_ok.status_code == 200 and r_ok.json()["deletedSubmissions"] == 1
+
+
+def test_p0_3_p1_4_p2_1_concurrent_guards_and_failed_disk_reporting(app_ctx):
+    """P0-3, P1-4, P2-1: Deleted student's audit write/AI writeback/upload cancel cleanly with zero orphans; disk unlink errors report failedFiles honestly."""
+    from backend.models import Assessment, SubmissionFile
+    from backend.routers.ai import _persist_deterministic_fallback_if_needed, _record_audit, _upsert_ai_assessment
+
+    app, client, _settings = app_ctx
+    tea = _login_staff(client, "T202601")
+    ht = {"Authorization": f"Bearer {tea['token']}"}
+    stu = _login_student(client, "2023080412", "陆青川", default_student_password("2023080412"))
+    hs = {"Authorization": f"Bearer {stu['token']}"}
+
+    assert _submit_gate(client, hs, 1).status_code == 200
+    up = client.post(
+        "/api/files/upload",
+        headers=hs,
+        data={"chapter_id": "1", "kind": "report"},
+        files={"file": ("disk_fail_test.pdf", b"%PDF-1.4\nDisk Fail Test\n", "application/pdf")},
+    ).json()["file"]
+    with patch("backend.ai_service.load_env_deepseek_key", return_value=""):
+        sub_json = client.post("/api/submissions", headers=hs, json={"chapter_id": 1, "file_ids": [up["id"]]}).json()["submission"]
+
+    with app.state.session_factory() as db:
+        detached_user = db.query(User).filter(User.account == "2023080412").one()
+        detached_sub = db.get(Submission, sub_json["id"])
+        db.expunge(detached_user)
+        db.expunge(detached_sub)
+
+    # P2-1: Simulate disk unlink permission error during delete -> DB commits cleanly, response honestly reports failedFiles=1
+    with patch.object(app.state.storage, "delete_file", side_effect=PermissionError("disk readonly")):
+        r_del = client.delete("/api/admin/students/2023080412?confirmWithSubmissions=true", headers=ht)
+    assert r_del.status_code == 200, r_del.text
+    body = r_del.json()
+    assert body["deletedCount"] == 1
+    assert body["failedFiles"] == 1
+    assert "磁盘清理失败" in body["message"]
+
+    # P0-3: _record_audit for deleted student skips insertion cleanly (0 orphan AiAuditLog rows)
+    with app.state.session_factory() as db:
+        wrote = _record_audit(
+            db,
+            user=detached_user,
+            action="invoke",
+            chapter_id=1,
+            status_code=200,
+            prompt_preview="deleted student late audit",
+        )
+        assert wrote is False
+        assert db.query(AiAuditLog).filter(AiAuditLog.account == "2023080412").count() == 0
+
+        # P1-4: _upsert_ai_assessment and _persist_deterministic_fallback_if_needed cancel cleanly without StaleDataError
+        schema = engine.load_rubric_schema()
+        res_up = _upsert_ai_assessment(
+            db,
+            submission=detached_sub,
+            rubric_ver=schema["version"],
+            items={},
+            model_used="deepseek-flash",
+            authoritative_process={},
+            expected_run_id=None,
+        )
+        assert res_up is None
+        res_fb = _persist_deterministic_fallback_if_needed(
+            db,
+            submission=detached_sub,
+            rubric_ver=schema["version"],
+            deterministic_items={},
+            evidence_snapshot={},
+            supplement="",
+            evaluator_user_id=None,
+            status_message="late fail",
+            expected_run_id=None,
+        )
+        assert res_fb is None
+        assert db.query(Assessment).filter(Assessment.submission_id == detached_sub.id).count() == 0
+        assert db.query(SubmissionFile).filter(SubmissionFile.user_id == detached_user.id).count() == 0
+
+    # P0-3: Upload whose student is deleted after disk stream completes MUST clean up staged file and return 401
+    from backend.routers.students_admin import _execute_students_delete
+
+    stu2 = _login_student(client, "2023080419", "周牧野", default_student_password("2023080419"))
+    h2 = {"Authorization": f"Bearer {stu2['token']}"}
+    stu2_uid = stu2["user"]["id"]
+    orig_put_stream = app.state.storage.put_stream
+    captured_keys = []
+
+    async def _put_stream_then_delete_user(*args, **kwargs):
+        stored = await orig_put_stream(*args, **kwargs)
+        captured_keys.append(stored.storage_key)
+        # Simulate teacher deleting the student in a separate DB session right after upload finishes streaming to disk
+        with app.state.session_factory() as db2:
+            res = _execute_students_delete(db2, app.state.storage, [stu2_uid], confirm_with_submissions=True)
+            assert res["deletedCount"] == 1
+        return stored
+
+    with patch.object(app.state.storage, "put_stream", side_effect=_put_stream_then_delete_user):
+        r_race_up = client.post(
+            "/api/files/upload",
+            headers=h2,
+            data={"chapter_id": "1", "kind": "report"},
+            files={"file": ("race_upload.pdf", b"%PDF-1.4\nRace Upload\n", "application/pdf")},
+        )
+    assert r_race_up.status_code == 401, r_race_up.text
+    assert len(captured_keys) == 1
+    assert not app.state.storage.exists(captured_keys[0])

@@ -1975,12 +1975,13 @@ table .btn-primary {
   .stu-search-wrap { max-width: none; }
   .daoan-modal-body { padding: 14px 16px 18px; }
 }
+.teacher-only-nav[hidden] { display: none !important; }
 @media(max-width:1050px){.volumes {grid-template-columns:repeat(3,1fr)}.dim-grid,.form-grid-2{grid-template-columns:1fr}}
 </style>
 <link rel="stylesheet" href="assessment.css?v=20261222-ux3" />
 </head>
 <body>
-<div class="layout">
+<div class="layout" id="teacherAppShell">
 
   <aside class="sidebar">
     <div>
@@ -1999,9 +2000,9 @@ table .btn-primary {
         <button type="button" class="nav-btn" data-sec="submissions" data-teacher-nav="submissions"><span>学生成果</span></button>
         <button type="button" class="nav-btn" data-sec="analytics" data-teacher-nav="analytics"><span>学生个人画像</span></button>
 
-        <div class="nav-group-title teacher-only-nav" id="adminNavGroup">系统管理</div>
-        <button type="button" class="nav-btn teacher-only-nav" data-sec="students" data-teacher-nav="students"><span>学生账号管理</span></button>
-        <button type="button" class="nav-btn teacher-only-nav" data-sec="ai-settings" data-teacher-nav="ai-settings"><span>DeepSeek 配置</span></button>
+        <div class="nav-group-title teacher-only-nav" id="adminNavGroup" hidden>系统管理</div>
+        <button type="button" class="nav-btn teacher-only-nav" data-sec="students" data-teacher-nav="students" hidden><span>学生账号管理</span></button>
+        <button type="button" class="nav-btn teacher-only-nav" data-sec="ai-settings" data-teacher-nav="ai-settings" hidden><span>DeepSeek 配置</span></button>
       </nav>
     </div>
 
@@ -2041,17 +2042,17 @@ table .btn-primary {
   <div class="daoan-modal-dialog" id="studentModalDialog" role="dialog" aria-modal="true" aria-labelledby="studentModalTitle"></div>
 </div>
 
-<script src="api-client.js?v=20261222-del1"></script>
+<script src="api-client.js?v=20261222-ai2"></script>
 <script src="data.js?v=1181d2110bf2"></script>
 <script src="submission-store.js?v=20261222-ai2"></script>
 <script src="assessment-data.js?v=20261221-rubric-v3"></script>
 <script src="assessment-core.js?v=bb2870ef7d7b"></script>
-<script src="assessment-store.js?v=20261222-del1"></script>
-<script src="assessment-ui.js?v=20261222-del1"></script>
+<script src="assessment-store.js?v=20261222-del2"></script>
+<script src="assessment-ui.js?v=20261222-del2"></script>
 <script src="qualification-data.js?v=08354ab8a853"></script>
 <script src="qualification.js?v=20261222-ai2"></script>
 <script src="ch4-requirements.js?v=62fa937ffb1a"></script>
-<script src="teacher-submissions.js?v=20261222-del1"></script>
+<script src="teacher-submissions.js?v=20261222-del2"></script>
 <script>
 const D = window.DAOAN_DATA;
 let teacherSession = window.__DAOAN_TEACHER_SESSION__ || null;
@@ -2087,10 +2088,12 @@ const state = {
   studentSearch: '',
   studentFilter: 'all',
   selectedStudentAccounts: new Set(),
-  deleteModalState: null, // { mode: 'single'|'batch', students: [], confirmed: false, submitting: false }
+  deleteModalState: null, // { mode: 'single'|'batch', students: [], confirmed: false, submitting: false, upgradedReason: '' }
   studentModal: null, // null | 'single' | 'bulk' | 'reset' | 'delete'
   loadingData: true
 };
+let rosterLoadSeq = 0;
+let modalReturnFocusEl = null;
 
 const chapters = D.chapters.map((item, i) => ({ ...item, id: i + 1 }));
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -2122,7 +2125,9 @@ function setRole(role, opts) {
     ? '全课程统一视角 · 行业评价席位（15%）'
     : '全课程统一视角 · 教师评价席位（30%）与课程系统管理';
   document.querySelectorAll('.teacher-only-nav').forEach(el => {
-    el.style.display = role === 'teacher' ? '' : 'none';
+    const show = role === 'teacher';
+    el.hidden = !show;
+    el.style.display = show ? '' : 'none';
   });
   if (!(opts && opts.skipNav)) {
     openSec(role === 'dual' ? 'eval' : 'classes');
@@ -2130,11 +2135,15 @@ function setRole(role, opts) {
 }
 
 async function refreshServerData(silent = false) {
+  const mySeq = ++rosterLoadSeq;
   try {
     const [stuRes, ovRes] = await Promise.all([
       window.DaoanApi.get('/students', { portal: 'teacher' }),
       window.DaoanApi.get('/portraits/overview', { portal: 'teacher' })
     ]);
+    if (mySeq !== rosterLoadSeq) {
+      return { ok: true, stale: true };
+    }
     state.roster = (stuRes.students || []).map(s => ({
       ...s,
       no: s.account,
@@ -2144,19 +2153,27 @@ async function refreshServerData(silent = false) {
     if (isCampusTeacher()) {
       try {
         const aiRes = await window.DaoanApi.get('/settings/ai', { portal: 'teacher' });
-        state.aiConfig = aiRes.settings || null;
+        if (mySeq === rosterLoadSeq) state.aiConfig = aiRes.settings || null;
       } catch (_) {}
+    }
+    if (mySeq !== rosterLoadSeq) {
+      return { ok: true, stale: true };
     }
     state.loadingData = false;
     if (!silent) renderAll();
+    return { ok: true, stale: false };
   } catch (err) {
+    if (mySeq !== rosterLoadSeq) {
+      return { ok: true, stale: true };
+    }
     state.loadingData = false;
     if (err.status === 401) {
       window.DaoanApi.clearSession('teacher');
       window.location.replace('teacher-login.html');
-      return;
+      return { ok: false, error: err };
     }
-    notify(err.message || '服务端数据加载失败。');
+    if (!silent) notify(err.message || '服务端数据加载失败。');
+    return { ok: false, error: err };
   }
 }
 
@@ -2484,24 +2501,47 @@ function setStudentFilter(mode) {
   updateStudentRosterInPlace();
 }
 
+function setModalBackgroundInert(isOpen) {
+  const shell = document.getElementById('teacherAppShell');
+  if (!shell) return;
+  if (isOpen) {
+    shell.inert = true;
+    shell.setAttribute('aria-hidden', 'true');
+  } else {
+    shell.inert = false;
+    shell.removeAttribute('aria-hidden');
+  }
+}
+
+function getModalFocusableElements(container) {
+  if (!container) return [];
+  return [...container.querySelectorAll(
+    'button:not([disabled]), input:not([disabled]):not([type="hidden"]), textarea:not([disabled]), select:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+  )].filter(el => el.offsetParent !== null || el === document.activeElement);
+}
+
 function openDeleteStudentModal(mode, students) {
   if (!isCampusTeacher()) {
     notify('仅校内任课教师可执行删除学生操作。');
     return;
   }
-  const list = (students || []).filter(Boolean);
+  const list = (students || []).filter(Boolean).map(s => ({ ...s }));
   if (!list.length) {
     notify('请先选择需要删除的学生账号。');
     return;
+  }
+  if (!state.studentModal && document.activeElement instanceof HTMLElement) {
+    modalReturnFocusEl = document.activeElement;
   }
   state.deleteModalState = {
     mode: mode === 'batch' ? 'batch' : 'single',
     students: list,
     confirmed: false,
-    submitting: false
+    submitting: false,
+    upgradedReason: ''
   };
   state.studentModal = 'delete';
-  renderStudentModal();
+  renderStudentModal(true);
 }
 
 function copyTextToClipboard(text, successMsg = '已复制到剪贴板') {
@@ -2531,24 +2571,28 @@ function fallbackCopy(raw, successMsg) {
 }
 
 function openStudentModal(mode) {
+  if (!state.studentModal && document.activeElement instanceof HTMLElement) {
+    modalReturnFocusEl = document.activeElement;
+  }
   state.studentModal = mode || 'single';
   if (mode === 'single') state.singleAddResult = null;
   if (mode === 'bulk') state.importResult = null;
   if (mode !== 'delete') state.deleteModalState = null;
-  renderStudentModal();
+  renderStudentModal(true);
 }
 
 function switchStudentModalTab(tab) {
   if (!['single', 'bulk'].includes(tab)) return;
   state.studentModal = tab;
   state.deleteModalState = null;
-  renderStudentModal();
+  renderStudentModal(true);
 }
 
 function closeStudentModal(force = false) {
   if (!force && state.deleteModalState?.submitting) return;
   state.studentModal = null;
   state.deleteModalState = null;
+  setModalBackgroundInert(false);
   const backdrop = document.getElementById('studentModalBackdrop');
   const dialog = document.getElementById('studentModalDialog');
   if (dialog) {
@@ -2559,14 +2603,19 @@ function closeStudentModal(force = false) {
     backdrop.classList.remove('is-open');
     backdrop.setAttribute('aria-hidden', 'true');
   }
+  if (modalReturnFocusEl && modalReturnFocusEl.isConnected && typeof modalReturnFocusEl.focus === 'function') {
+    try { modalReturnFocusEl.focus(); } catch (_) {}
+  }
+  modalReturnFocusEl = null;
 }
 
-function renderStudentModal() {
+function renderStudentModal(focusInitial = false) {
   const backdrop = document.getElementById('studentModalBackdrop');
   const dialog = document.getElementById('studentModalDialog');
   if (!backdrop || !dialog) return;
   const mode = state.studentModal;
   if (!mode) {
+    setModalBackgroundInert(false);
     dialog.classList.remove('is-danger');
     backdrop.classList.remove('is-open');
     backdrop.setAttribute('aria-hidden', 'true');
@@ -2625,6 +2674,7 @@ function renderStudentModal() {
 
     const warningHtml = requiresStrongConfirm
       ? `<div class="daoan-danger-banner" role="alert">
+          ${dms.upgradedReason ? `<div style="margin-bottom:6px;"><strong>服务端最新状态变更：</strong>${esc(dms.upgradedReason)}</div>` : ''}
           <strong>不可恢复警告：</strong>本次删除包含 <strong>${withRecs.length}</strong> 名已有呈卷/评分记录的学生。确认后将一并彻底删除上述学生的账号、全部呈卷、评分记录、学习进度、阅读记录与已上传附件，且不可恢复。
         </div>
         <label class="daoan-danger-check" for="deleteStrongConfirmCheck">
@@ -2759,6 +2809,39 @@ function renderStudentModal() {
 
   backdrop.classList.add('is-open');
   backdrop.setAttribute('aria-hidden', 'false');
+  setModalBackgroundInert(true);
+  if (focusInitial) {
+    const focusables = getModalFocusableElements(dialog);
+    const preferred = dialog.querySelector('#deleteStrongConfirmCheck, #addStuAccount, #bulkCsvInput') || focusables[0];
+    if (preferred && typeof preferred.focus === 'function') {
+      try { preferred.focus(); } catch (_) {}
+    }
+  }
+}
+
+function applyLocalStudentRemoval(deletedAccounts) {
+  const delSet = new Set((deletedAccounts || []).map(a => String(a ?? '')));
+  if (!delSet.size) return;
+  // Advance sequence immediately so any earlier in-flight roster load is discarded
+  ++rosterLoadSeq;
+  state.roster = state.roster.filter(s => !delSet.has(String(s.account)));
+  if (state.overview && Array.isArray(state.overview.students)) {
+    state.overview = {
+      ...state.overview,
+      students: state.overview.students.filter(s => !delSet.has(String(s.account))),
+      totalStudents: state.roster.length
+    };
+  }
+  state.selectedStudentAccounts.clear();
+  window.DaoanAssessmentStore?.removeStudentCache?.([...delSet]);
+  window.DaoanAssessmentUI?.reconcileRoster?.(currentRoster(), [...delSet]);
+  window.DaoanTeacherSubmissions?.removeStudents?.([...delSet]);
+  updateNavBadge();
+  if (state.sec === 'students') {
+    updateStudentRosterInPlace();
+  } else {
+    renderAll();
+  }
 }
 
 async function handleConfirmDeleteStudents() {
@@ -2766,52 +2849,145 @@ async function handleConfirmDeleteStudents() {
   if (!dms || dms.submitting) return;
   const list = dms.students || [];
   if (!list.length) return;
-  const requiresStrongConfirm = list.some(s => studentHasRecords(s));
+
+  // Re-validate visibility and current roster snapshot immediately before sending request
+  const visibleMap = new Map(getFilteredStudents(currentRoster()).map(s => [String(s.account), s]));
+  const hiddenOrMissing = list.filter(s => !visibleMap.has(String(s.account)));
+  if (hiddenOrMissing.length > 0) {
+    pruneSelectedStudentsToVisible();
+    closeStudentModal(true);
+    updateStudentRosterInPlace();
+    notify('待删名单已随筛选条件或名册变化，本次未执行删除，请核对当前列表后重试。');
+    return;
+  }
+
+  // Re-check local live records against the modal's confirmation state
+  const liveTargets = list.map(s => ({ ...visibleMap.get(String(s.account)) }));
+  const snapshotRequiredStrong = list.some(s => studentHasRecords(s));
+  const liveRequiresStrong = liveTargets.some(s => studentHasRecords(s));
+  if (liveRequiresStrong && !snapshotRequiredStrong) {
+    dms.students = liveTargets;
+    dms.confirmed = false;
+    dms.upgradedReason = '名册已更新，检测到上述学生已有呈卷/评分记录，请勾选强确认后再执行删除。';
+    renderStudentModal(true);
+    notify(dms.upgradedReason);
+    return;
+  }
+
+  const requiresStrongConfirm = snapshotRequiredStrong || liveRequiresStrong;
   if (requiresStrongConfirm && !dms.confirmed) {
     notify('请先勾选强确认复选框后再执行彻底删除。');
     return;
   }
 
+  const confirmWithSubmissions = requiresStrongConfirm && !!dms.confirmed;
   dms.submitting = true;
   renderStudentModal();
 
   try {
     let res;
     if (dms.mode === 'batch') {
-      const accounts = list.map(s => String(s.account));
-      res = await window.DaoanApi.post('/admin/students/batch-delete', { accounts }, { portal: 'teacher' });
+      const accounts = liveTargets.map(s => String(s.account));
+      res = await window.DaoanApi.post(
+        '/admin/students/batch-delete',
+        { accounts, confirmWithSubmissions },
+        { portal: 'teacher' }
+      );
     } else {
-      const targetAcc = String(list[0].account);
-      res = await window.DaoanApi.del('/admin/students/' + encodeURIComponent(targetAcc), { portal: 'teacher' });
+      const target = liveTargets[0];
+      const targetAcc = String(target.account);
+      const qs = new URLSearchParams({ confirmWithSubmissions: confirmWithSubmissions ? 'true' : 'false' });
+      if (target.id != null) qs.set('expectedUserId', String(target.id));
+      res = await window.DaoanApi.del(
+        '/admin/students/' + encodeURIComponent(targetAcc) + '?' + qs.toString(),
+        { portal: 'teacher' }
+      );
     }
 
     const deletedAccounts = Array.isArray(res?.deletedAccounts)
       ? res.deletedAccounts.map(a => String(a))
-      : list.map(s => String(s.account));
-    state.selectedStudentAccounts.clear();
+      : liveTargets.map(s => String(s.account));
 
     closeStudentModal(true);
-    await refreshServerData(true);
-    window.DaoanAssessmentStore?.removeStudentCache?.(deletedAccounts);
-    window.DaoanAssessmentUI?.reconcileRoster?.(currentRoster(), deletedAccounts);
+    // Immediately reflect deletion locally BEFORE awaiting server refresh so refresh failures never resurrect deleted rows
+    applyLocalStudentRemoval(deletedAccounts);
+
+    const syncRes = await refreshServerData(true);
     window.DaoanTeacherSubmissions?.refresh?.();
-    updateNavBadge();
-    if (state.sec === 'students') {
-      updateStudentRosterInPlace();
-    } else {
-      renderAll();
+
+    if (syncRes && syncRes.ok && !syncRes.stale) {
+      window.DaoanAssessmentUI?.reconcileRoster?.(currentRoster(), deletedAccounts);
+      updateNavBadge();
+      if (state.sec === 'students') {
+        updateStudentRosterInPlace();
+      } else {
+        renderAll();
+      }
     }
-    notify(res?.message || `已彻底删除 ${deletedAccounts.length} 名学生账号。`);
+
+    const failedFiles = Number(res?.failedFiles || 0);
+    if (failedFiles > 0 && (!syncRes || !syncRes.ok)) {
+      notify(`已删除 ${deletedAccounts.length} 名学生账号，另有 ${failedFiles} 个附件磁盘清理失败（已记日志），且刷新列表失败，请点击「刷新」。`);
+    } else if (failedFiles > 0) {
+      notify(`账号已删，另有 ${failedFiles} 个附件磁盘清理失败，已记入服务端日志。`);
+    } else if (!syncRes || !syncRes.ok) {
+      notify('删除成功，但刷新列表失败，请点击「刷新」重试。');
+    } else {
+      notify(res?.message || `已彻底删除 ${deletedAccounts.length} 名学生账号。`);
+    }
   } catch (err) {
     dms.submitting = false;
+    if (err?.status === 409 && (err?.code === 'SUBMISSIONS_EXIST_RECONFIRM' || err?.data?.code === 'SUBMISSIONS_EXIST_RECONFIRM')) {
+      const freshByAcc = new Map((err.data?.studentsWithRecords || []).map(item => [String(item.account), item]));
+      dms.students = liveTargets.map(s => {
+        const fresh = freshByAcc.get(String(s.account));
+        return fresh ? { ...s, ...fresh } : s;
+      });
+      state.roster = state.roster.map(s => {
+        const fresh = freshByAcc.get(String(s.account));
+        return fresh ? { ...s, ...fresh } : s;
+      });
+      dms.confirmed = false;
+      dms.upgradedReason = err.message || '检测到学生刚提交了最新呈卷/评分记录，请核对最新呈卷数并勾选强确认后再彻底删除。';
+      updateStudentRosterInPlace();
+      renderStudentModal(true);
+      notify(dms.upgradedReason);
+      refreshServerData(true).then(syncRes => {
+        if (syncRes && syncRes.ok && !syncRes.stale && state.sec === 'students') {
+          updateStudentRosterInPlace();
+        }
+      });
+      return;
+    }
     renderStudentModal();
     notify(err?.message || '删除学生账号失败。');
   }
 }
 
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && state.studentModal) {
+  if (!state.studentModal) return;
+  if (e.key === 'Escape') {
     closeStudentModal();
+    return;
+  }
+  if (e.key === 'Tab') {
+    const dialog = document.getElementById('studentModalDialog');
+    const focusables = getModalFocusableElements(dialog);
+    if (!focusables.length) {
+      e.preventDefault();
+      return;
+    }
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (e.shiftKey) {
+      if (document.activeElement === first || !dialog.contains(document.activeElement)) {
+        e.preventDefault();
+        last.focus();
+      }
+    } else if (document.activeElement === last || !dialog.contains(document.activeElement)) {
+      e.preventDefault();
+      first.focus();
+    }
   }
 });
 

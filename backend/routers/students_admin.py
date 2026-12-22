@@ -12,7 +12,7 @@ import logging
 import re
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.orm import Session
@@ -97,15 +97,11 @@ class SetActiveRequest(BaseModel):
 
 
 class BatchDeleteStudentsRequest(BaseModel):
-    accounts: Optional[List[str]] = Field(None, max_length=2000)
-    ids: Optional[List[int]] = Field(None, max_length=2000)
-
-
-def _normalize_account(raw: str) -> str:
-    clean = str(raw or "").strip()
-    if clean.lower().startswith("stu_"):
-        clean = clean[4:].strip()
-    return clean
+    accounts: Optional[List[Any]] = None
+    ids: Optional[List[Any]] = None
+    studentIds: Optional[List[Any]] = None
+    confirmWithSubmissions: bool = False
+    confirm_with_submissions: Optional[bool] = None
 
 
 def _initial_student_password(account: str, settings: Settings) -> str:
@@ -202,7 +198,10 @@ def admin_create_student(
 ):
     account = body.account.strip()
     if account.lower().startswith("stu_"):
-        account = account[4:]
+        raise HTTPException(
+            status_code=400,
+            detail={"ok": False, "error": "INVALID_ACCOUNT", "message": "学号不能以系统保留前缀 stu_ 开头。"},
+        )
     name = body.name.strip()
     if not ACCOUNT_RE.match(account):
         raise HTTPException(
@@ -308,12 +307,13 @@ def admin_import_students(
 
     for item in candidates:
         account = item["account"]
-        if account.lower().startswith("stu_"):
-            account = account[4:]
         name = item["name"]
         line = item.get("line", "")
         if not account or not name:
             errors.append({"line": line, "account": account, "reason": "缺少学号或姓名"})
+            continue
+        if account.lower().startswith("stu_"):
+            errors.append({"line": line, "account": account, "reason": "学号不能以系统保留前缀 stu_ 开头"})
             continue
         if not ACCOUNT_RE.match(account):
             errors.append({"line": line, "account": account, "reason": "学号格式无效（需3~40位字母数字）"})
@@ -430,92 +430,170 @@ def admin_set_student_active(
 def _execute_students_delete(
     db: Session,
     storage: StorageBackend,
-    target_students: List[User],
+    target_user_ids: List[int],
+    *,
+    confirm_with_submissions: bool = False,
 ) -> Dict[str, Any]:
-    """Atomically purge student accounts, all related DB rows in strict FK order, and disk files post-commit."""
-    non_students = [u.account for u in target_students if u.role != "student"]
-    if non_students:
+    """Atomically lock target student users (id ASC FOR UPDATE), verify live submission state,
+    purge all related DB rows in strict FK order, collect deleted storage_keys via RETURNING,
+    commit, and clean up disk attachments with honest failure reporting."""
+    sorted_ids = sorted({int(uid) for uid in target_user_ids})
+    if not sorted_ids:
         raise HTTPException(
-            status_code=403,
-            detail={
-                "ok": False,
-                "error": "FORBIDDEN_TARGET_ROLE",
-                "message": f"操作已取消：禁止删除教职或行业导师账号（{'、'.join(non_students)}）。",
-            },
+            status_code=400,
+            detail={"ok": False, "error": "EMPTY_TARGETS", "message": "请至少选择一名要删除的学生账号。"},
         )
 
-    target_ids = [int(u.id) for u in target_students]
-    target_accounts = [str(u.account) for u in target_students]
-    deleted_meta = [{"account": str(u.account), "name": str(u.name)} for u in target_students]
-
     try:
+        # Step 1: Acquire deterministic row-level lock on target users (PostgreSQL FOR UPDATE; safe no-op on SQLite)
+        locked_users = list(
+            db.scalars(
+                select(User)
+                .where(User.id.in_(sorted_ids))
+                .order_by(User.id.asc())
+                .with_for_update()
+            ).all()
+        )
+        if len(locked_users) != len(sorted_ids):
+            db.rollback()
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "ok": False,
+                    "error": "CONCURRENT_DELETE",
+                    "message": "部分学生账号已被移除或状态变更，本次删除未执行，请刷新名单后重试。",
+                },
+            )
+
+        non_students = [u.account for u in locked_users if u.role != "student"]
+        if non_students:
+            db.rollback()
+            raise HTTPException(
+                status_code=403,
+                detail={
+                    "ok": False,
+                    "error": "FORBIDDEN_TARGET_ROLE",
+                    "forbiddenAccounts": non_students,
+                    "message": f"操作已取消：禁止删除教职或行业导师账号（{'、'.join(non_students)}）。",
+                },
+            )
+
+        # Step 2: Under the user lock, re-check authoritative live submissions & assessments for Scheme A strong confirm
+        sub_count_rows = db.execute(
+            select(
+                Submission.user_id,
+                func.count(Submission.id),
+                func.count(func.distinct(Submission.chapter_id)),
+            )
+            .where(Submission.user_id.in_(sorted_ids))
+            .group_by(Submission.user_id)
+        ).all()
+        sub_counts = {int(uid): int(cnt) for uid, cnt, _ in sub_count_rows}
+        ch_counts = {int(uid): int(ch_cnt) for uid, _, ch_cnt in sub_count_rows}
+
+        assess_count_rows = db.execute(
+            select(Assessment.user_id, func.count(Assessment.id))
+            .where(Assessment.user_id.in_(sorted_ids))
+            .group_by(Assessment.user_id)
+        ).all()
+        assess_counts = {int(uid): int(cnt) for uid, cnt in assess_count_rows}
+
+        students_with_records: List[Dict[str, Any]] = []
+        for u in locked_users:
+            sc = sub_counts.get(int(u.id), 0)
+            ac = assess_counts.get(int(u.id), 0)
+            if sc > 0 or ac > 0:
+                students_with_records.append(
+                    {
+                        "id": int(u.id),
+                        "account": str(u.account),
+                        "name": str(u.name),
+                        "completedCount": ch_counts.get(int(u.id), 0),
+                        "submissionCount": sc,
+                        "submittedSeatsCount": ac,
+                        "assessmentCount": ac,
+                    }
+                )
+
+        if students_with_records and not confirm_with_submissions:
+            db.rollback()
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "ok": False,
+                    "error": "SUBMISSIONS_EXIST_RECONFIRM",
+                    "code": "SUBMISSIONS_EXIST_RECONFIRM",
+                    "studentsWithRecords": students_with_records,
+                    "studentsWithRecordsCount": len(students_with_records),
+                    "message": f"检测到 {len(students_with_records)} 名学生存在最新呈卷或评分记录，请核对最新状态并勾选强确认后再执行彻底删除。",
+                },
+            )
+
+        target_accounts = [str(u.account) for u in locked_users]
+        deleted_meta = [{"id": int(u.id), "account": str(u.account), "name": str(u.name)} for u in locked_users]
+
         target_sub_ids = list(
-            db.scalars(select(Submission.id).where(Submission.user_id.in_(target_ids))).all()
+            db.scalars(select(Submission.id).where(Submission.user_id.in_(sorted_ids))).all()
+        )
+
+        # Step 3: Strict child-to-parent deletion under lock (PostgreSQL & SQLite PRAGMA foreign_keys=ON safe)
+        assess_cond = (
+            or_(Assessment.user_id.in_(sorted_ids), Assessment.submission_id.in_(target_sub_ids))
+            if target_sub_ids
+            else Assessment.user_id.in_(sorted_ids)
+        )
+        res_assess = db.execute(delete(Assessment).where(assess_cond))
+        db.execute(
+            update(Assessment)
+            .where(Assessment.evaluator_user_id.in_(sorted_ids))
+            .values(evaluator_user_id=None)
         )
 
         file_cond = (
-            or_(SubmissionFile.user_id.in_(target_ids), SubmissionFile.submission_id.in_(target_sub_ids))
+            or_(SubmissionFile.user_id.in_(sorted_ids), SubmissionFile.submission_id.in_(target_sub_ids))
             if target_sub_ids
-            else SubmissionFile.user_id.in_(target_ids)
+            else SubmissionFile.user_id.in_(sorted_ids)
         )
-        file_rows = list(
-            db.execute(select(SubmissionFile.id, SubmissionFile.storage_key).where(file_cond)).all()
+        deleted_key_rows = list(
+            db.scalars(delete(SubmissionFile).where(file_cond).returning(SubmissionFile.storage_key)).all()
         )
-        target_file_ids = [row[0] for row in file_rows]
-        candidate_keys = list(dict.fromkeys([row[1] for row in file_rows if row[1]]))
+        deleted_file_recs = len(deleted_key_rows)
+        candidate_keys = list(dict.fromkeys([k for k in deleted_key_rows if k]))
         if candidate_keys:
             retained_keys = set(
                 db.scalars(
-                    select(SubmissionFile.storage_key).where(
-                        SubmissionFile.storage_key.in_(candidate_keys),
-                        ~SubmissionFile.id.in_(target_file_ids),
-                    )
+                    select(SubmissionFile.storage_key).where(SubmissionFile.storage_key.in_(candidate_keys))
                 ).all()
             )
         else:
             retained_keys = set()
         keys_to_delete = [k for k in candidate_keys if k not in retained_keys]
 
-        # Strict child-to-parent deletion order (PostgreSQL & SQLite PRAGMA foreign_keys=ON safe)
-        assess_cond = (
-            or_(Assessment.user_id.in_(target_ids), Assessment.submission_id.in_(target_sub_ids))
-            if target_sub_ids
-            else Assessment.user_id.in_(target_ids)
-        )
-        res_assess = db.execute(delete(Assessment).where(assess_cond))
-        db.execute(
-            update(Assessment)
-            .where(Assessment.evaluator_user_id.in_(target_ids))
-            .values(evaluator_user_id=None)
-        )
-
-        res_files = db.execute(delete(SubmissionFile).where(file_cond))
-
         db.execute(
             update(Submission)
-            .where(Submission.viewed_by.in_(target_ids))
+            .where(Submission.viewed_by.in_(sorted_ids))
             .values(viewed_by=None)
         )
-        res_subs = db.execute(delete(Submission).where(Submission.user_id.in_(target_ids)))
+        res_subs = db.execute(delete(Submission).where(Submission.user_id.in_(sorted_ids)))
 
-        res_prog = db.execute(delete(ChapterProgress).where(ChapterProgress.user_id.in_(target_ids)))
-        res_reading = db.execute(delete(ReadingRecord).where(ReadingRecord.user_id.in_(target_ids)))
+        res_prog = db.execute(delete(ChapterProgress).where(ChapterProgress.user_id.in_(sorted_ids)))
+        res_reading = db.execute(delete(ReadingRecord).where(ReadingRecord.user_id.in_(sorted_ids)))
         res_audit = db.execute(
             delete(AiAuditLog).where(
                 or_(
-                    AiAuditLog.user_id.in_(target_ids),
+                    AiAuditLog.user_id.in_(sorted_ids),
                     and_(AiAuditLog.role == "student", AiAuditLog.account.in_(target_accounts)),
                 )
             )
         )
         db.execute(
             update(AiSetting)
-            .where(AiSetting.updated_by_id.in_(target_ids))
+            .where(AiSetting.updated_by_id.in_(sorted_ids))
             .values(updated_by_id=None)
         )
 
-        res_users = db.execute(delete(User).where(User.id.in_(target_ids), User.role == "student"))
-        if int(res_users.rowcount or 0) != len(target_ids):
+        res_users = db.execute(delete(User).where(User.id.in_(sorted_ids), User.role == "student"))
+        if int(res_users.rowcount or 0) != len(sorted_ids):
             db.rollback()
             raise HTTPException(
                 status_code=409,
@@ -532,8 +610,9 @@ def _execute_students_delete(
         db.rollback()
         raise
 
-    # Remove disk attachments ONLY AFTER transaction commit succeeds
+    # Step 4: Remove disk attachments ONLY AFTER DB commit succeeds, tracking any failures honestly
     deleted_disk_files = 0
+    failed_disk_keys: List[str] = []
     for key in keys_to_delete:
         try:
             if storage.delete_file(key):
@@ -541,20 +620,24 @@ def _execute_students_delete(
         except FileNotFoundError:
             pass
         except ValueError as exc:
+            failed_disk_keys.append(key)
             logger.warning("Blocked unsafe storage_key during student delete: %s (%s)", key, exc)
         except Exception as exc:
-            logger.warning("Failed to unlink disk attachment %s after commit: %s", key, exc)
+            failed_disk_keys.append(key)
+            logger.warning("Failed to unlink disk attachment %s after commit (needs retry): %s", key, exc)
 
     deleted_count = len(deleted_meta)
     deleted_subs = int(res_subs.rowcount or 0)
-    deleted_file_recs = int(res_files.rowcount or 0)
+    failed_files = len(failed_disk_keys)
     if deleted_count == 1:
         one = deleted_meta[0]
-        msg = f"已彻底删除学生 {one['name']}（{one['account']}）"
+        msg = f"已删除学生 {one['name']}（{one['account']}）"
     else:
-        msg = f"已批量彻底删除 {deleted_count} 名学生账号"
-    if deleted_subs > 0 or deleted_disk_files > 0:
-        msg += f"，同步清理 {deleted_subs} 份呈卷与 {deleted_disk_files} 个附件。"
+        msg = f"已批量删除 {deleted_count} 名学生账号"
+    if failed_files > 0:
+        msg += f"（同步清理 {deleted_subs} 份呈卷与 {deleted_disk_files} 个附件），另有 {failed_files} 个附件磁盘清理失败，已记入服务端日志。"
+    elif deleted_subs > 0 or deleted_disk_files > 0:
+        msg += f"，同步彻底清理 {deleted_subs} 份呈卷与 {deleted_disk_files} 个附件。"
     else:
         msg += "。"
 
@@ -570,6 +653,7 @@ def _execute_students_delete(
         "deletedAuditLogs": int(res_audit.rowcount or 0),
         "deletedFiles": deleted_disk_files,
         "deletedFileRecords": deleted_file_recs,
+        "failedFiles": failed_files,
         "message": msg,
     }
 
@@ -581,53 +665,88 @@ def admin_batch_delete_students(
     db: Session = Depends(get_db),
     storage: StorageBackend = Depends(get_storage),
 ):
-    raw_accounts = body.accounts or []
-    raw_ids = body.ids or []
+    raw_accounts_in = body.accounts if body.accounts is not None else []
+    raw_ids_in = (body.ids if body.ids is not None else []) + (body.studentIds if body.studentIds is not None else [])
 
-    dedup_accounts: List[str] = []
-    seen_acc: set[str] = set()
-    for item in raw_accounts:
-        acc = _normalize_account(item)
-        if acc and acc not in seen_acc:
-            seen_acc.add(acc)
-            dedup_accounts.append(acc)
-
-    dedup_ids: List[int] = []
-    seen_ids: set[int] = set()
-    for uid in raw_ids:
-        if isinstance(uid, bool):
-            continue
-        iv = int(uid)
-        if iv > 0 and iv not in seen_ids:
-            seen_ids.add(iv)
-            dedup_ids.append(iv)
-
-    total_requested = len(dedup_accounts) + len(dedup_ids)
-    if total_requested == 0:
+    # Strictly validate raw list length BEFORE any deduplication or resolution
+    raw_total = len(raw_accounts_in) + len(raw_ids_in)
+    if raw_total == 0:
         raise HTTPException(
             status_code=400,
             detail={"ok": False, "error": "EMPTY_TARGETS", "message": "请至少选择一名要删除的学生账号。"},
         )
-    if total_requested > MAX_BATCH_DELETE_COUNT:
+    if raw_total > MAX_BATCH_DELETE_COUNT:
         raise HTTPException(
             status_code=400,
             detail={
                 "ok": False,
                 "error": "TOO_MANY_TARGETS",
-                "message": f"单次批量删除最多支持 {MAX_BATCH_DELETE_COUNT} 名学生（当前 {total_requested} 名），请分批操作。",
+                "message": f"单次批量删除最多支持 {MAX_BATCH_DELETE_COUNT} 条目标（当前 {raw_total} 条），请分批操作。",
             },
         )
 
-    # Pre-validate ALL requested targets before deleting anything
+    # Strictly validate every account item: non-empty exact string, no whitespace padding, no duplicates
+    exact_accounts: List[str] = []
+    seen_accounts: set[str] = set()
+    for item in raw_accounts_in:
+        if not isinstance(item, str) or not item.strip() or item != item.strip():
+            raise HTTPException(
+                status_code=400,
+                detail={
+                    "ok": False,
+                    "error": "INVALID_TARGET",
+                    "message": "批量删除列表包含空白或首尾含空格的无效学号，本次操作已整体取消。",
+                },
+            )
+        if item in seen_accounts:
+            raise HTTPException(
+                status_code=400,
+                detail={
+                    "ok": False,
+                    "error": "DUPLICATE_TARGETS",
+                    "message": f"批量删除列表包含重复学号（{item}），本次操作已整体取消，请核对后重试。",
+                },
+            )
+        seen_accounts.add(item)
+        exact_accounts.append(item)
+
+    # Strictly validate every ID item: reject JSON booleans, non-ints, <=0, and duplicates
+    exact_ids: List[int] = []
+    seen_ids: set[int] = set()
+    for uid in raw_ids_in:
+        if isinstance(uid, bool) or not isinstance(uid, int) or uid <= 0:
+            raise HTTPException(
+                status_code=400,
+                detail={
+                    "ok": False,
+                    "error": "INVALID_TARGET",
+                    "message": "批量删除列表包含非正整数或布尔类型的无效学生 ID，本次操作已整体取消。",
+                },
+            )
+        if uid in seen_ids:
+            raise HTTPException(
+                status_code=400,
+                detail={
+                    "ok": False,
+                    "error": "DUPLICATE_TARGETS",
+                    "message": f"批量删除列表包含重复学生 ID（{uid}），本次操作已整体取消。",
+                },
+            )
+        seen_ids.add(uid)
+        exact_ids.append(uid)
+
+    # Pre-validate ALL requested targets atomically before deleting anything
     matched_by_account: Dict[str, User] = {}
     forbidden_staff: List[str] = []
 
-    if dedup_accounts:
-        exact_users = list(db.scalars(select(User).where(User.account.in_(dedup_accounts))).all())
+    if exact_accounts:
+        exact_users = list(db.scalars(select(User).where(User.account.in_(exact_accounts))).all())
         for u in exact_users:
             matched_by_account[u.account] = u
+            if u.role != "student" and u.account not in forbidden_staff:
+                forbidden_staff.append(u.account)
 
-        lower_targets = [a.lower() for a in dedup_accounts]
+        lower_targets = [a.lower() for a in exact_accounts]
         ci_staff = list(
             db.scalars(
                 select(User).where(
@@ -641,8 +760,8 @@ def admin_batch_delete_students(
                 forbidden_staff.append(u.account)
 
     matched_by_id: Dict[int, User] = {}
-    if dedup_ids:
-        id_users = list(db.scalars(select(User).where(User.id.in_(dedup_ids))).all())
+    if exact_ids:
+        id_users = list(db.scalars(select(User).where(User.id.in_(exact_ids))).all())
         for u in id_users:
             matched_by_id[int(u.id)] = u
             if u.role != "student" and u.account not in forbidden_staff:
@@ -659,8 +778,8 @@ def admin_batch_delete_students(
             },
         )
 
-    missing_accounts = [acc for acc in dedup_accounts if acc not in matched_by_account]
-    missing_ids = [uid for uid in dedup_ids if uid not in matched_by_id]
+    missing_accounts = [acc for acc in exact_accounts if acc not in matched_by_account]
+    missing_ids = [uid for uid in exact_ids if uid not in matched_by_id]
     if missing_accounts or missing_ids:
         missing_labels = missing_accounts + [f"ID:{uid}" for uid in missing_ids]
         raise HTTPException(
@@ -674,40 +793,61 @@ def admin_batch_delete_students(
             },
         )
 
-    resolved: List[User] = []
+    # Reject if different selectors (e.g., accounts + ids) resolve to the same user
+    resolved_ids: List[int] = []
     seen_resolved_ids: set[int] = set()
-    for acc in dedup_accounts:
-        u = matched_by_account[acc]
-        if u.id not in seen_resolved_ids:
-            seen_resolved_ids.add(u.id)
-            resolved.append(u)
-    for uid in dedup_ids:
-        u = matched_by_id[uid]
-        if u.id not in seen_resolved_ids:
-            seen_resolved_ids.add(u.id)
-            resolved.append(u)
+    for acc in exact_accounts:
+        uid = int(matched_by_account[acc].id)
+        seen_resolved_ids.add(uid)
+        resolved_ids.append(uid)
+    for uid in exact_ids:
+        real_uid = int(matched_by_id[uid].id)
+        if real_uid in seen_resolved_ids:
+            raise HTTPException(
+                status_code=400,
+                detail={
+                    "ok": False,
+                    "error": "DUPLICATE_TARGETS",
+                    "message": "批量删除列表中的学号与学生 ID 指向同一学生，本次操作已整体取消。",
+                },
+            )
+        seen_resolved_ids.add(real_uid)
+        resolved_ids.append(real_uid)
 
-    return _execute_students_delete(db, storage, resolved)
+    effective_confirm = (
+        bool(body.confirm_with_submissions)
+        if body.confirm_with_submissions is not None
+        else bool(body.confirmWithSubmissions)
+    )
+    return _execute_students_delete(
+        db,
+        storage,
+        resolved_ids,
+        confirm_with_submissions=effective_confirm,
+    )
 
 
 @router.delete("/admin/students/{account}")
 def admin_delete_student(
     account: str,
+    confirm_with_submissions: bool = Query(False, alias="confirmWithSubmissions"),
+    confirm_with_submissions_snake: Optional[bool] = Query(None, alias="confirm_with_submissions"),
+    expected_user_id: Optional[int] = Query(None, alias="expectedUserId"),
     _teacher: User = Depends(require_roles("teacher")),
     db: Session = Depends(get_db),
     storage: StorageBackend = Depends(get_storage),
 ):
-    clean_acc = _normalize_account(account)
-    if not clean_acc:
+    if not account or not account.strip() or account != account.strip():
         raise HTTPException(
             status_code=400,
-            detail={"ok": False, "error": "INVALID_ACCOUNT", "message": "学号不能为空。"},
+            detail={"ok": False, "error": "INVALID_ACCOUNT", "message": "学号不能为空或包含首尾空格。"},
         )
 
-    target = db.scalar(select(User).where(User.account == clean_acc))
+    # Exact match ONLY (NEVER strip stu_ prefix or rewrite account aliases)
+    target = db.scalar(select(User).where(User.account == account))
     if target is None:
         ci_staff = db.scalar(
-            select(User).where(User.role != "student", func.lower(User.account) == clean_acc.lower())
+            select(User).where(User.role != "student", func.lower(User.account) == account.lower())
         )
         if ci_staff is not None:
             raise HTTPException(
@@ -720,7 +860,7 @@ def admin_delete_student(
             )
         raise HTTPException(
             status_code=404,
-            detail={"ok": False, "error": "NOT_FOUND", "message": f"未找到学生账号 {clean_acc}。"},
+            detail={"ok": False, "error": "NOT_FOUND", "message": f"未找到学生账号 {account}。"},
         )
 
     if target.role != "student":
@@ -733,4 +873,24 @@ def admin_delete_student(
             },
         )
 
-    return _execute_students_delete(db, storage, [target])
+    if expected_user_id is not None and int(target.id) != int(expected_user_id):
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "ok": False,
+                "error": "TARGET_MISMATCH",
+                "message": "目标学生账号标识已变更，本次未执行删除，请刷新名单后重试。",
+            },
+        )
+
+    effective_confirm = (
+        bool(confirm_with_submissions_snake)
+        if confirm_with_submissions_snake is not None
+        else bool(confirm_with_submissions)
+    )
+    return _execute_students_delete(
+        db,
+        storage,
+        [int(target.id)],
+        confirm_with_submissions=effective_confirm,
+    )

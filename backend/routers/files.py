@@ -8,7 +8,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from backend.config import Settings
@@ -126,9 +126,27 @@ async def upload_file(
         sha256=stored.sha256,
     )
     try:
+        # Serialize with concurrent student deletion via user-level row lock (PostgreSQL FOR UPDATE)
+        locked_uid = db.scalar(
+            select(User.id)
+            .where(User.id == user.id, User.is_active.is_(True))
+            .with_for_update()
+        )
+        if locked_uid is None:
+            db.rollback()
+            try:
+                await asyncio.to_thread(storage.delete_file, stored.storage_key)
+            except Exception:
+                pass
+            raise HTTPException(
+                status_code=401,
+                detail={"ok": False, "error": "UNAUTHORIZED", "message": "账号已失效或已被删除，上传已取消。"},
+            )
         db.add(rec)
         db.commit()
         db.refresh(rec)
+    except HTTPException:
+        raise
     except Exception:
         db.rollback()
         try:

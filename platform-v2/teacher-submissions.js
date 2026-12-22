@@ -61,15 +61,15 @@
     return `<div class="submission-toolbar">
         <p class="note">实时汇集全部选课学生的六关正式呈卷与原文件（不按班级切割）。附件受角色鉴权保护，教师与行业导师均可下载查看。</p>
         <div class="actions" style="margin:0;">
-          <select class="input-box" style="width:140px;" aria-label="按卷次筛选" onchange="DaoanTeacherSubmissions.setFilter(this.value)">
+          <select class="input-box" style="width:140px;" aria-label="按卷次筛选" data-tsub-filter="chapter">
             <option value="all" ${chapterFilter === 'all' ? 'selected' : ''}>全部六卷</option>
             ${[1, 2, 3, 4, 5, 6].map(n => `<option value="${n}" ${String(chapterFilter) === String(n) ? 'selected' : ''}>卷${'一二三四五六'[n - 1]}</option>`).join('')}
           </select>
-          <button class="btn-outline" onclick="DaoanTeacherSubmissions.refresh()">刷新成果列表</button>
+          <button type="button" class="btn-outline" data-tsub-action="refresh">刷新成果列表</button>
         </div>
       </div>
-      ${loading ? '<p class="note">正在从服务端读取成果匣…</p>' : error ? `<p role="alert">${esc(error)}</p>` : !rows.length ? '<p class="note">当前筛选条件下尚未收到正式呈卷。学生完成关卡呈卷后，过程记录与附件会立即出现在这里。</p>' : `<div class="submission-table"><table><thead><tr><th>学生 / 学号</th><th>卷次 / 版本 / 提交时间</th><th>附件</th><th>查看状态</th><th>操作</th></tr></thead><tbody>${rows.map(r => `<tr><td><strong>${esc(r.studentName)}</strong><div class="note tabular">${esc(r.studentNo || r.studentAccount)}</div></td><td>${esc(r.chapterTitle)} · v${r.version || 1}<div class="note tabular">${esc(new Date(r.submittedAt).toLocaleString('zh-CN'))}</div></td><td>${(r.files || []).map(f => esc(f.name)).join('<br>') || '过程与原答记录'}</td><td><span class="pill ${r.viewedAt ? 'jade' : 'gold'}">${r.viewedAt ? '已查看' : '待查看'}</span></td><td><button class="btn-outline" onclick="DaoanTeacherSubmissions.select('${esc(r.id)}')">查看成果</button></td></tr>`).join('')}</tbody></table></div>`}
-      ${chosen ? `<article class="submission-detail"><div class="card-title"><span>${esc(chosen.studentName)}（${esc(chosen.studentNo || chosen.studentAccount)}）· ${esc(chosen.chapterTitle || '个人成果')} · v${chosen.version || 1}</span><span class="pill jade">${chosen.viewedAt ? '已查看' : '待查看'}</span></div><p class="note">保留学生原始附件与服务端过程快照；点击下方可下载原文件或直接跳转四方评价工作台评分。</p><div class="actions"><button class="btn-primary" onclick="openSec('eval','${esc(chosen.studentNo || chosen.studentAccount)}')">去四方评价工作台评分</button></div>${(chosen.files || []).map((f, i) => `<div class="submission-file"><div><strong>${esc(f.name)}</strong><p class="note">${kindLabel(f.kind)} · ${store.size(f.size || 0)}${f.sha256 ? ' · SHA256 ' + esc(f.sha256.slice(0, 10)) : ''}</p></div><button class="btn-outline" onclick="DaoanTeacherSubmissions.download(${i})">下载原文件</button>${f.kind === 'audio' ? `<button class="btn-outline" onclick="DaoanTeacherSubmissions.listen(${i})">播放讲解</button>` : ''}</div>`).join('')}<div id="submissionAudio"></div>${chosen.chapterId === 6 ? ch6Process(chosen.process) : chosen.chapterId === 4 ? ch4Process(chosen.process) : chosen.chapterId === 2 ? processView(chosen.process) : genericProcess(chosen.process)}</article>` : ''}`;
+      ${loading ? '<p class="note">正在从服务端读取成果匣…</p>' : error ? `<p role="alert">${esc(error)}</p>` : !rows.length ? '<p class="note">当前筛选条件下尚未收到正式呈卷。学生完成关卡呈卷后，过程记录与附件会立即出现在这里。</p>' : `<div class="submission-table"><table><thead><tr><th>学生 / 学号</th><th>卷次 / 版本 / 提交时间</th><th>附件</th><th>查看状态</th><th>操作</th></tr></thead><tbody>${rows.map(r => `<tr><td><strong>${esc(r.studentName)}</strong><div class="note tabular">${esc(r.studentNo || r.studentAccount)}</div></td><td>${esc(r.chapterTitle)} · v${r.version || 1}<div class="note tabular">${esc(new Date(r.submittedAt).toLocaleString('zh-CN'))}</div></td><td>${(r.files || []).map(f => esc(f.name)).join('<br>') || '过程与原答记录'}</td><td><span class="pill ${r.viewedAt ? 'jade' : 'gold'}">${r.viewedAt ? '已查看' : '待查看'}</span></td><td><button type="button" class="btn-outline" data-tsub-action="select" data-tsub-id="${esc(r.id)}">查看成果</button></td></tr>`).join('')}</tbody></table></div>`}
+      ${chosen ? `<article class="submission-detail"><div class="card-title"><span>${esc(chosen.studentName)}（${esc(chosen.studentNo || chosen.studentAccount)}）· ${esc(chosen.chapterTitle || '个人成果')} · v${chosen.version || 1}</span><span class="pill jade">${chosen.viewedAt ? '已查看' : '待查看'}</span></div><p class="note">保留学生原始附件与服务端过程快照；点击下方可下载原文件或直接跳转四方评价工作台评分。</p><div class="actions"><button type="button" class="btn-primary" data-tsub-action="goto-eval" data-tsub-account="${esc(chosen.studentNo || chosen.studentAccount)}">去四方评价工作台评分</button></div>${(chosen.files || []).map((f, i) => `<div class="submission-file"><div><strong>${esc(f.name)}</strong><p class="note">${kindLabel(f.kind)} · ${store.size(f.size || 0)}${f.sha256 ? ' · SHA256 ' + esc(f.sha256.slice(0, 10)) : ''}</p></div><button type="button" class="btn-outline" data-tsub-action="download" data-tsub-idx="${i}">下载原文件</button>${f.kind === 'audio' ? `<button type="button" class="btn-outline" data-tsub-action="listen" data-tsub-idx="${i}">播放讲解</button>` : ''}</div>`).join('')}<div id="submissionAudio"></div>${chosen.chapterId === 6 ? ch6Process(chosen.process) : chosen.chapterId === 4 ? ch4Process(chosen.process) : chosen.chapterId === 2 ? processView(chosen.process) : genericProcess(chosen.process)}</article>` : ''}`;
   }
 
   const urls = new Set();
@@ -87,6 +87,14 @@
   global.DaoanTeacherSubmissions = {
     refresh,
     render,
+    removeStudents(accounts) {
+      const delSet = new Set((accounts || []).map(a => String(a ?? '')));
+      if (!delSet.size) return;
+      ++refreshToken; // Invalidate any in-flight older list response
+      records = records.filter(r => !delSet.has(String(r.studentNo || r.studentAccount || '')));
+      if (selected && !records.some(r => r.id === selected)) selected = null;
+      if (active()?.sec === 'submissions') global.renderAll();
+    },
     setFilter(val) { chapterFilter = val; global.renderAll(); },
     async select(id) {
       selected = id;
@@ -125,6 +133,20 @@
       }
     }
   };
+  document.addEventListener('change', e => {
+    const sel = e.target && e.target.closest ? e.target.closest('select[data-tsub-filter="chapter"]') : null;
+    if (sel) global.DaoanTeacherSubmissions.setFilter(sel.value);
+  });
+  document.addEventListener('click', e => {
+    const btn = e.target && e.target.closest ? e.target.closest('button[data-tsub-action]') : null;
+    if (!btn) return;
+    const act = btn.getAttribute('data-tsub-action');
+    if (act === 'refresh') global.DaoanTeacherSubmissions.refresh();
+    else if (act === 'select') global.DaoanTeacherSubmissions.select(btn.getAttribute('data-tsub-id') || '');
+    else if (act === 'goto-eval') global.openSec?.('eval', btn.getAttribute('data-tsub-account') || '');
+    else if (act === 'download') global.DaoanTeacherSubmissions.download(Number(btn.getAttribute('data-tsub-idx')));
+    else if (act === 'listen') global.DaoanTeacherSubmissions.listen(Number(btn.getAttribute('data-tsub-idx')));
+  });
   store.subscribe(refresh);
   global.addEventListener('focus', refresh);
   global.addEventListener('pagehide', () => urls.forEach(url => URL.revokeObjectURL(url)));

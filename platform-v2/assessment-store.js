@@ -109,11 +109,17 @@
   }
 
   function removeStudentCache(accounts) {
-    const accSet = new Set((accounts || []).map(a => String(a || '').replace(/^stu_/, '')));
+    const accSet = new Set((accounts || []).map(a => String(a ?? '')));
     if (!accSet.size) return;
     for (const [subId, rec] of serverCache.entries()) {
-      const recAcc = String(rec?.studentAccount || rec?.studentId || '').replace(/^stu_/, '');
-      if (accSet.has(recAcc)) serverCache.delete(subId);
+      const exactAcc = rec?.studentAccount != null ? String(rec.studentAccount) : '';
+      if (exactAcc) {
+        if (accSet.has(exactAcc)) serverCache.delete(subId);
+        continue;
+      }
+      const sid = String(rec?.studentId || '');
+      const stripped = sid.startsWith('stu_') ? sid.slice(4) : sid;
+      if (accSet.has(sid) || accSet.has(stripped)) serverCache.delete(subId);
     }
   }
 

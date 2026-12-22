@@ -708,10 +708,10 @@
           <div class="as-toolbar-filters">
             <label class="as-select-field as-select-wide">
               <span>选择学生</span>
-              <select data-as="profile-student" onchange="DaoanAssessmentUI.selectProfile(this.value)">${members.map(s => `<option value="${esc(s.id)}" ${s.id === student?.id ? 'selected' : ''}>${esc(s.name)} · ${esc(s.no)}</option>`).join('')}</select>
+              <select data-as="profile-student">${members.map(s => `<option value="${esc(s.id)}" ${s.id === student?.id ? 'selected' : ''}>${esc(s.name)} · ${esc(s.no)}</option>`).join('')}</select>
             </label>
           </div>
-          ${student ? `<div class="as-toolbar-actions"><button type="button" class="as-btn-primary" onclick="DaoanAssessmentUI.openStudentEvaluation()">查看/评分该生成果 →</button></div>` : ''}
+          ${student ? `<div class="as-toolbar-actions"><button type="button" class="as-btn-primary" data-as="open-student-eval">查看/评分该生成果 →</button></div>` : ''}
         </div>
         ${courseDims.length ? `<div class="as-course-dims">${courseDims.map(d => `<div class="as-course-dim"><span>全体${esc(d.label)}</span><strong class="tabular">${d.display == null ? '待评' : d.display.toFixed(1)}</strong><small>${d.validSamples}/${d.totalStudents} 有效样本</small></div>`).join('')}</div>` : ''}
       </div>
@@ -729,36 +729,60 @@
   function openStudentEvaluation() { if (!profileContext) return; selectedChapter = 1; selectedSubmission = ''; openRole = profileContext.role === 'dual' ? 'industry' : 'teacher'; g.openSec('eval', selectedProfileStudent.replace(/^stu_/, '')); }
   function setEvaluationStudent(id = '') { selectedEvaluationStudent = id; }
   function getEvaluationStudent() { return selectedEvaluationStudent; }
+  function extractDraftStudentId(draftKey) {
+    const prefix = 'daoan.assessment.v1:';
+    if (!String(draftKey || '').startsWith(prefix)) return '';
+    const segments = String(draftKey).slice(prefix.length).split(':');
+    if (segments.length < 4) return '';
+    try { return decodeURIComponent(segments[3]); }
+    catch (_) { return segments[3]; }
+  }
   function reconcileRoster(roster, deletedAccounts = []) {
     const list = Array.isArray(roster) ? roster : [];
     const validNos = new Set(list.map(s => String(s.no || s.account || '')));
-    const deletedSet = new Set((deletedAccounts || []).map(a => String(a || '').replace(/^stu_/, '')));
+    const deletedExact = new Set((deletedAccounts || []).map(a => String(a ?? '')));
     if (selectedEvaluationStudent) {
-      const cleanEval = String(selectedEvaluationStudent).replace(/^stu_/, '');
-      if (!validNos.has(cleanEval) || deletedSet.has(cleanEval)) {
+      const cleanEval = String(selectedEvaluationStudent);
+      const strippedEval = cleanEval.startsWith('stu_') ? cleanEval.slice(4) : cleanEval;
+      if ((!validNos.has(cleanEval) && !validNos.has(strippedEval)) || deletedExact.has(cleanEval) || deletedExact.has(strippedEval)) {
         selectedEvaluationStudent = list[0]?.no || '';
         selectedSubmission = '';
       }
     }
     if (selectedProfileStudent) {
-      const cleanProf = String(selectedProfileStudent).replace(/^stu_/, '');
-      if (!validNos.has(cleanProf) || deletedSet.has(cleanProf)) {
+      const cleanProf = String(selectedProfileStudent);
+      const strippedProf = cleanProf.startsWith('stu_') ? cleanProf.slice(4) : cleanProf;
+      if ((!validNos.has(cleanProf) && !validNos.has(strippedProf)) || deletedExact.has(cleanProf) || deletedExact.has(strippedProf)) {
         selectedProfileStudent = list[0]?.no ? ('stu_' + list[0].no) : '';
       }
     }
-    if (deletedSet.size) {
+    if (deletedExact.size) {
+      const deletedStudentIds = new Set();
+      for (const acc of deletedExact) {
+        deletedStudentIds.add(acc);
+        deletedStudentIds.add('stu_' + acc);
+      }
       for (const k of [...drafts.keys()]) {
-        for (const acc of deletedSet) {
-          if (k.includes(encodeURIComponent('stu_' + acc)) || k.includes(encodeURIComponent(acc))) {
-            drafts.delete(k);
-            break;
-          }
+        const sid = extractDraftStudentId(k);
+        if (sid && deletedStudentIds.has(sid)) {
+          drafts.delete(k);
         }
       }
     }
     if (mounted && mounted.host && mounted.host.isConnected && mounted.context?.mode === 'teacher') {
       mount(mounted.host, { ...mounted.context, roster: list });
     }
+  }
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('change', e => {
+      const sel = e.target && e.target.closest ? e.target.closest('select[data-as="profile-student"]') : null;
+      if (sel) selectProfile(sel.value);
+    });
+    document.addEventListener('click', e => {
+      const btn = e.target && e.target.closest ? e.target.closest('button[data-as="open-student-eval"]') : null;
+      if (btn) openStudentEvaluation();
+    });
   }
 
   g.DaoanAssessmentUI = {
@@ -770,6 +794,7 @@
     setEvaluationStudent,
     getEvaluationStudent,
     reconcileRoster,
+    extractDraftStudentId,
     openSelfEvalTarget,
     getSelfEvalStatus,
     renderSelfEvalReminder

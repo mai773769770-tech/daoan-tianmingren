@@ -106,6 +106,19 @@ def create_submission(
 
     for attempt in range(3):
         try:
+            # Serialize with concurrent student deletion & strong-confirm check via user-level row lock
+            locked_uid = db.scalar(
+                select(User.id)
+                .where(User.id == user.id, User.is_active.is_(True))
+                .with_for_update()
+            )
+            if locked_uid is None:
+                db.rollback()
+                raise HTTPException(
+                    status_code=401,
+                    detail={"ok": False, "error": "UNAUTHORIZED", "message": "账号已失效或已被删除。"},
+                )
+
             max_ver = db.scalar(
                 select(func.max(Submission.version)).where(
                     Submission.user_id == user.id,
