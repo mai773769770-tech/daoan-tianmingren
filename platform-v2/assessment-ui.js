@@ -285,6 +285,14 @@
     if (!host.isConnected || host.assessmentToken !== token) return;
 
     const redraw = () => mount(host, context);
+    const roster = context.roster || [];
+    if (context.mode === 'teacher' && selectedEvaluationStudent) {
+      const stillExists = roster.some(s => [s.no, 'stu_' + s.no].includes(selectedEvaluationStudent));
+      if (!stillExists) {
+        selectedEvaluationStudent = roster[0]?.no || '';
+        selectedSubmission = '';
+      }
+    }
     const ch = C.chapter(selectedChapter);
     const candidates = rows.filter(r => r.chapterId === ch.id && (context.mode !== 'teacher' || matchesStudentFilter(r, selectedEvaluationStudent)));
     const row = candidates.find(r => r.submissionId === selectedSubmission) || candidates[0];
@@ -301,8 +309,8 @@
     let profile;
     if (backendMode) {
       try {
-        const targetAcc = context.mode === 'student' ? context.account : (row?.studentAccount || selectedEvaluationStudent || context.roster?.[0]?.no);
-        const portraitResp = await Store.fetchPortrait(targetAcc);
+        const targetAcc = context.mode === 'student' ? context.account : (row?.studentAccount || selectedEvaluationStudent || roster[0]?.no);
+        const portraitResp = targetAcc ? await Store.fetchPortrait(targetAcc) : null;
         profile = portraitResp?.profile || C.profile([]);
       } catch (_) {
         const people = row ? latestFor(rows, row) : [];
@@ -319,7 +327,6 @@
     const locked = role === 'self' && review?.status === 'submitted';
     const canEdit = editable && allowedRole === role && role !== 'ai' && !locked;
     const draft = scope ? draftFor(scope, role, record) : { items: {} };
-    const roster = context.roster || [];
     const selectedStudent = roster.find(s => [s.no, 'stu_' + s.no].includes(selectedEvaluationStudent));
     const doneSeats = SEAT_ORDER.filter(r => values.roles[r].value != null).length;
     const filledCount = rubricItems.filter(i => {
@@ -721,6 +728,38 @@
   function selectProfile(id) { selectedProfileStudent = id; if (profileContext) g.openSec('analytics'); }
   function openStudentEvaluation() { if (!profileContext) return; selectedChapter = 1; selectedSubmission = ''; openRole = profileContext.role === 'dual' ? 'industry' : 'teacher'; g.openSec('eval', selectedProfileStudent.replace(/^stu_/, '')); }
   function setEvaluationStudent(id = '') { selectedEvaluationStudent = id; }
+  function getEvaluationStudent() { return selectedEvaluationStudent; }
+  function reconcileRoster(roster, deletedAccounts = []) {
+    const list = Array.isArray(roster) ? roster : [];
+    const validNos = new Set(list.map(s => String(s.no || s.account || '')));
+    const deletedSet = new Set((deletedAccounts || []).map(a => String(a || '').replace(/^stu_/, '')));
+    if (selectedEvaluationStudent) {
+      const cleanEval = String(selectedEvaluationStudent).replace(/^stu_/, '');
+      if (!validNos.has(cleanEval) || deletedSet.has(cleanEval)) {
+        selectedEvaluationStudent = list[0]?.no || '';
+        selectedSubmission = '';
+      }
+    }
+    if (selectedProfileStudent) {
+      const cleanProf = String(selectedProfileStudent).replace(/^stu_/, '');
+      if (!validNos.has(cleanProf) || deletedSet.has(cleanProf)) {
+        selectedProfileStudent = list[0]?.no ? ('stu_' + list[0].no) : '';
+      }
+    }
+    if (deletedSet.size) {
+      for (const k of [...drafts.keys()]) {
+        for (const acc of deletedSet) {
+          if (k.includes(encodeURIComponent('stu_' + acc)) || k.includes(encodeURIComponent(acc))) {
+            drafts.delete(k);
+            break;
+          }
+        }
+      }
+    }
+    if (mounted && mounted.host && mounted.host.isConnected && mounted.context?.mode === 'teacher') {
+      mount(mounted.host, { ...mounted.context, roster: list });
+    }
+  }
 
   g.DaoanAssessmentUI = {
     mountStudent,
@@ -729,6 +768,8 @@
     selectProfile,
     openStudentEvaluation,
     setEvaluationStudent,
+    getEvaluationStudent,
+    reconcileRoster,
     openSelfEvalTarget,
     getSelfEvalStatus,
     renderSelfEvalReminder

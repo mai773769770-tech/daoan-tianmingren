@@ -14,6 +14,7 @@
       const all = await store.list();
       if (token !== refreshToken) return;
       records = all || [];
+      if (selected && !records.some(r => r.id === selected)) selected = null;
       error = '';
     } catch (err) {
       error = err?.message || '无法从服务端读取学生成果，请稍后刷新。';

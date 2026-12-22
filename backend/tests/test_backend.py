@@ -3564,3 +3564,313 @@ def test_p2_ch6_per_color_card_whitelist_and_dedup():
     ev_txt = json.dumps(ev6, ensure_ascii=False)
     assert "FAKE_ID" not in ev_txt
     assert "FAKE_BLUE" not in ev_txt
+
+
+def test_student_delete_zero_submission_and_jwt_revocation(app_ctx):
+    """Single delete of 0-submission student works on dual prefix and immediately revokes old JWT & cookie."""
+    app, client, settings = app_ctx
+    tea = _login_staff(client, "T202601")
+    ht = {"Authorization": f"Bearer {tea['token']}"}
+
+    # Create fresh 0-submission student
+    c_resp = client.post("/api/admin/students", headers=ht, json={"account": "2026990001", "name": "零卷测试生"})
+    assert c_resp.status_code == 200, c_resp.text
+    init_pwd = c_resp.json()["initialPassword"]
+
+    # Student logs in and changes initial password to obtain active session + cookie
+    stu_login = _login_student(client, "2026990001", "零卷测试生", init_pwd)
+    chg = client.post(
+        "/api/auth/change-password",
+        headers={"Authorization": f"Bearer {stu_login['token']}"},
+        json={"old_password": init_pwd, "new_password": "ZeroSubNewPwd2026"},
+    )
+    assert chg.status_code == 200, chg.text
+    stu_tok = chg.json()["token"]
+    stu_cookie = client.cookies.get(f"{settings.cookie_name}_student")
+    assert stu_cookie
+    hs = {"Authorization": f"Bearer {stu_tok}"}
+    assert client.get("/api/progress", headers=hs).status_code == 200
+
+    # Delete via /daoan/api prefix to verify dual-prefix mount
+    del_resp = client.delete("/daoan/api/admin/students/2026990001", headers=ht)
+    assert del_resp.status_code == 200, del_resp.text
+    payload = del_resp.json()
+    assert payload["ok"] is True
+    assert payload["deletedCount"] == 1
+    assert payload["deletedAccounts"] == ["2026990001"]
+    assert payload["deletedSubmissions"] == 0
+    assert payload["deletedFiles"] == 0
+    assert "password" not in json.dumps(payload, ensure_ascii=False).lower()
+
+    # Old Bearer JWT and old student cookie MUST immediately fail with 401
+    client.cookies.clear()
+    assert client.get("/api/progress", headers=hs).status_code == 401
+    assert client.get("/api/submissions", headers=hs).status_code == 401
+    assert client.get("/api/auth/me", headers=hs).json()["authenticated"] is False
+
+    client.cookies.set(f"{settings.cookie_name}_student", stu_cookie)
+    assert client.get("/api/progress", headers={"X-Daoan-Portal": "student"}).status_code == 401
+    client.cookies.clear()
+
+    # Deleting again returns 404
+    assert client.delete("/api/admin/students/2026990001", headers=ht).status_code == 404
+
+    # Creating a new student immediately after must NOT allow old deleted JWT to hijack the new account
+    c2 = client.post("/api/admin/students", headers=ht, json={"account": "2026990002", "name": "后续新生"})
+    assert c2.status_code == 200
+    assert client.get("/api/progress", headers=hs).status_code == 401
+
+
+def test_student_delete_full_cascade_fk_on_and_disk_files(app_ctx):
+    """Single delete purges progress, submissions, bound+draft disk files, assessments, reading & audit logs under FK=ON while keeping other students intact."""
+    from sqlalchemy import text
+    from backend.models import Assessment, SubmissionFile
+
+    app, client, settings = app_ctx
+    tea = _login_staff(client, "T202601")
+    ht = {"Authorization": f"Bearer {tea['token']}"}
+    stu1 = _login_student(client, "2023080412", "陆青川", default_student_password("2023080412"))
+    stu2 = _login_student(client, "2023080419", "周牧野", default_student_password("2023080419"))
+    h1 = {"Authorization": f"Bearer {stu1['token']}"}
+    h2 = {"Authorization": f"Bearer {stu2['token']}"}
+
+    # Confirm SQLite foreign_keys enforcement is ON (mirrors strict PostgreSQL FKs)
+    with app.state.session_factory() as db:
+        assert db.execute(text("PRAGMA foreign_keys")).scalar() == 1
+        uid1 = db.query(User).filter(User.account == "2023080412").one().id
+        uid2 = db.query(User).filter(User.account == "2023080419").one().id
+
+    # Seed rich data for BOTH target student (stu1) and bystander student (stu2)
+    png_bytes = _make_minimal_valid_png()
+    pdf_bytes = b"%PDF-1.4\nDaoan Full Cascade Delete Report\n"
+    schema = engine.load_rubric_schema()
+
+    def _populate_student(headers: dict, label: str):
+        assert _submit_gate(client, headers, 1).status_code == 200
+        assert _submit_gate(client, headers, 4).status_code == 200
+        assert client.put("/api/progress/1", headers=headers, json={"snapshot": {"note": label}}).status_code == 200
+        assert client.post(
+            "/api/reading/ch4/heartbeat",
+            headers=headers,
+            json={"delta_seconds": 10, "heartbeat_id": str(uuid.uuid4())},
+        ).status_code == 200
+        # Upload bound PDF (ch1), bound PNG (ch4), and unbound draft PNG (ch3)
+        f1 = client.post(
+            "/api/files/upload",
+            headers=headers,
+            data={"chapter_id": "1", "kind": "report"},
+            files={"file": (f"{label}_ch1.pdf", pdf_bytes, "application/pdf")},
+        ).json()["file"]
+        f4 = client.post(
+            "/api/files/upload",
+            headers=headers,
+            data={"chapter_id": "4", "kind": "image"},
+            files={"file": (f"{label}_ch4.png", png_bytes, "image/png")},
+        ).json()["file"]
+        f_draft = client.post(
+            "/api/files/upload",
+            headers=headers,
+            data={"chapter_id": "3", "kind": "mindmap"},
+            files={"file": (f"{label}_draft.png", png_bytes, "image/png")},
+        ).json()["file"]
+
+        with patch("backend.ai_service.load_env_deepseek_key", return_value=""):
+            sub1 = client.post(
+                "/api/submissions",
+                headers=headers,
+                json={"chapter_id": 1, "file_ids": [f1["id"]], "process_snapshot": {"notes": {"what": label}}},
+            ).json()["submission"]
+            sub4 = client.post(
+                "/api/submissions",
+                headers=headers,
+                json={"chapter_id": 4, "file_ids": [f4["id"]], "process_snapshot": {"site": {"location": label}}},
+            ).json()["submission"]
+
+        # Self + teacher assessments on sub1
+        assert client.put(
+            f"/api/assessments/{sub1['id']}/seat/self",
+            headers=headers,
+            json=_make_review(1, "self", 0.8),
+        ).status_code == 200
+        assert client.put(
+            f"/api/assessments/{sub1['id']}/seat/teacher",
+            headers=ht,
+            json=_make_review(1, "teacher", 0.9),
+        ).status_code == 200
+
+        # Student AI audit log
+        with patch("backend.ai_service.load_env_deepseek_key", return_value="sk-cascade-test-key"), \
+                patch("backend.routers.ai.call_deepseek_chat_async", new_callable=AsyncMock, return_value=("老猴子点拨", "deepseek-flash", None)):
+            assert client.post(
+                "/api/ai/invoke",
+                headers=headers,
+                json={"message": f"请辅导 {label}", "context": {"chapterId": 1}},
+            ).status_code == 200
+        return [f1, f4, f_draft], [sub1, sub4]
+
+    stu1_files, _stu1_subs = _populate_student(h1, "target")
+    stu2_files, _stu2_subs = _populate_student(h2, "bystander")
+
+    with app.state.session_factory() as db:
+        stu1_keys = [r.storage_key for r in db.query(SubmissionFile).filter(SubmissionFile.user_id == uid1).all()]
+        stu2_keys = [r.storage_key for r in db.query(SubmissionFile).filter(SubmissionFile.user_id == uid2).all()]
+    assert len(stu1_keys) == 3 and len(stu2_keys) == 3
+    for k in stu1_keys + stu2_keys:
+        assert app.state.storage.exists(k)
+
+    # Execute single delete of target student
+    del_resp = client.delete("/api/admin/students/2023080412", headers=ht)
+    assert del_resp.status_code == 200, del_resp.text
+    data = del_resp.json()
+    assert data["ok"] is True
+    assert data["deletedCount"] == 1
+    assert data["deletedAccounts"] == ["2023080412"]
+    assert data["deletedSubmissions"] == 2
+    assert data["deletedFiles"] == 3
+    assert data["deletedFileRecords"] == 3
+    assert data["deletedProgress"] >= 2
+    assert data["deletedReadingRecords"] == 1
+    assert data["deletedAssessments"] >= 2
+    assert data["deletedAuditLogs"] >= 1
+
+    # Verify ALL child tables + users row for target student are 0
+    with app.state.session_factory() as db:
+        assert db.get(User, uid1) is None
+        assert db.query(ChapterProgress).filter(ChapterProgress.user_id == uid1).count() == 0
+        assert db.query(Submission).filter(Submission.user_id == uid1).count() == 0
+        assert db.query(SubmissionFile).filter(SubmissionFile.user_id == uid1).count() == 0
+        assert db.query(ReadingRecord).filter(ReadingRecord.user_id == uid1).count() == 0
+        assert db.query(Assessment).filter(Assessment.user_id == uid1).count() == 0
+        assert db.query(AiAuditLog).filter(AiAuditLog.user_id == uid1).count() == 0
+        assert db.query(AiAuditLog).filter(AiAuditLog.account == "2023080412").count() == 0
+
+        # Verify bystander student's DB rows are 100% intact
+        assert db.get(User, uid2) is not None
+        assert db.query(ChapterProgress).filter(ChapterProgress.user_id == uid2).count() >= 2
+        assert db.query(Submission).filter(Submission.user_id == uid2).count() == 2
+        assert db.query(SubmissionFile).filter(SubmissionFile.user_id == uid2).count() == 3
+        assert db.query(ReadingRecord).filter(ReadingRecord.user_id == uid2).count() == 1
+        assert db.query(Assessment).filter(Assessment.user_id == uid2).count() >= 2
+        assert db.query(AiAuditLog).filter(AiAuditLog.user_id == uid2).count() >= 1
+
+    # Verify target disk files physically removed, bystander disk files 100% intact and downloadable
+    for k in stu1_keys:
+        assert not app.state.storage.exists(k)
+    for k in stu2_keys:
+        assert app.state.storage.exists(k)
+    assert client.get(stu2_files[0]["downloadUrl"], headers=ht).status_code == 200
+
+    # Deleted student's old JWT is immediately 401
+    client.cookies.clear()
+    assert client.get("/api/progress", headers=h1).status_code == 401
+
+
+def test_student_batch_delete_mixed_and_validation(app_ctx):
+    """Batch delete deduplicates, enforces non-empty and <=200 limit, validates missing accounts before deleting, and cleans mixed 0-sub + with-sub students."""
+    from backend.models import SubmissionFile
+
+    app, client, _settings = app_ctx
+    tea = _login_staff(client, "T202601")
+    ht = {"Authorization": f"Bearer {tea['token']}"}
+
+    # Create two 0-submission students
+    assert client.post("/api/admin/students", headers=ht, json={"account": "2026990101", "name": "批删甲"}).status_code == 200
+    assert client.post("/api/admin/students", headers=ht, json={"account": "2026990102", "name": "批删乙"}).status_code == 200
+
+    # Give 2023080412 a real submission + disk attachment
+    stu = _login_student(client, "2023080412", "陆青川", default_student_password("2023080412"))
+    hs = {"Authorization": f"Bearer {stu['token']}"}
+    assert _submit_gate(client, hs, 1).status_code == 200
+    up = client.post(
+        "/api/files/upload",
+        headers=hs,
+        data={"chapter_id": "1", "kind": "report"},
+        files={"file": ("batch_target.pdf", b"%PDF-1.4\nBatch Delete File\n", "application/pdf")},
+    ).json()["file"]
+    with patch("backend.ai_service.load_env_deepseek_key", return_value=""):
+        assert client.post("/api/submissions", headers=hs, json={"chapter_id": 1, "file_ids": [up["id"]]}).status_code == 200
+
+    with app.state.session_factory() as db:
+        rec = db.get(SubmissionFile, up["id"])
+        assert rec is not None
+        target_key = rec.storage_key
+    assert app.state.storage.exists(target_key)
+
+    # Empty list -> 400
+    assert client.post("/api/admin/students/batch-delete", headers=ht, json={"accounts": []}).status_code == 400
+    assert client.post("/api/admin/students/batch-delete", headers=ht, json={"accounts": ["  ", ""]}).status_code == 400
+
+    # > 200 accounts -> 400 TOO_MANY_TARGETS
+    too_many = [f"202600{i:04d}" for i in range(201)]
+    r_many = client.post("/api/admin/students/batch-delete", headers=ht, json={"accounts": too_many})
+    assert r_many.status_code == 400 and r_many.json()["error"] == "TOO_MANY_TARGETS"
+
+    # Mixed valid + missing account -> 404 and NO partial deletion!
+    r_miss = client.post(
+        "/api/admin/students/batch-delete",
+        headers=ht,
+        json={"accounts": ["2026990101", "NON_EXISTENT_999"]},
+    )
+    assert r_miss.status_code == 404 and r_miss.json()["error"] == "NOT_FOUND"
+    remaining_accounts = {s["account"] for s in client.get("/api/admin/students", headers=ht).json()["students"]}
+    assert "2026990101" in remaining_accounts
+
+    # Deduplicated mixed batch delete (0-sub + with-sub) via /daoan/api prefix
+    r_ok = client.post(
+        "/daoan/api/admin/students/batch-delete",
+        headers=ht,
+        json={"accounts": ["2026990101", "stu_2026990101", "2026990102", "2023080412"]},
+    )
+    assert r_ok.status_code == 200, r_ok.text
+    res = r_ok.json()
+    assert res["ok"] is True
+    assert res["deletedCount"] == 3
+    assert set(res["deletedAccounts"]) == {"2026990101", "2026990102", "2023080412"}
+    assert res["deletedSubmissions"] == 1
+    assert res["deletedFiles"] == 1
+    assert not app.state.storage.exists(target_key)
+
+    after_accounts = {s["account"] for s in client.get("/api/admin/students", headers=ht).json()["students"]}
+    assert "2026990101" not in after_accounts
+    assert "2026990102" not in after_accounts
+    assert "2023080412" not in after_accounts
+    assert "2023080419" in after_accounts  # bystander untouched
+
+
+def test_student_delete_rbac_and_staff_protection(app_ctx):
+    """Student & industry get 403; teacher cannot delete teacher/industry accounts either singly or mixed in batch."""
+    app, client, _settings = app_ctx
+    stu = _login_student(client, "2023080412", "陆青川", default_student_password("2023080412"))
+    ind = _login_staff(client, "E202608")
+    tea = _login_staff(client, "T202601")
+    hs = {"Authorization": f"Bearer {stu['token']}"}
+    hi = {"Authorization": f"Bearer {ind['token']}"}
+    ht = {"Authorization": f"Bearer {tea['token']}"}
+
+    # Student & industry blocked (403)
+    for hdrs in (hs, hi):
+        assert client.delete("/api/admin/students/2023080419", headers=hdrs).status_code == 403
+        assert client.post(
+            "/api/admin/students/batch-delete",
+            headers=hdrs,
+            json={"accounts": ["2023080419"]},
+        ).status_code == 403
+
+    # Single delete of teacher/industry accounts (including lowercase) -> 403 FORBIDDEN_TARGET_ROLE
+    for staff_acc in ("T202601", "t202601", "E202608", "e202608"):
+        r = client.delete(f"/api/admin/students/{staff_acc}", headers=ht)
+        assert r.status_code == 403 and r.json()["error"] == "FORBIDDEN_TARGET_ROLE"
+
+    # Batch delete mixing valid student with staff account -> 403 AND zero partial deletion!
+    for bad_batch in (
+        {"accounts": ["2023080412", "T202601"]},
+        {"accounts": ["2023080412", "e202608"]},
+        {"ids": [tea["user"]["id"], stu["user"]["id"]]},
+    ):
+        r = client.post("/api/admin/students/batch-delete", headers=ht, json=bad_batch)
+        assert r.status_code == 403 and r.json()["error"] == "FORBIDDEN_TARGET_ROLE"
+
+    # Confirm NONE of them were deleted
+    with app.state.session_factory() as db:
+        for acc in ("T202601", "E202608", "2023080412", "2023080419"):
+            assert db.query(User).filter(User.account == acc).one_or_none() is not None

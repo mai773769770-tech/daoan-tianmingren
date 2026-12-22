@@ -99,10 +99,22 @@
     const suffix = qs.toString() ? '?' + qs.toString() : '';
     const res = await g.DaoanApi.get('/assessments' + suffix, { portal: currentPortal() });
     const records = res.records || [];
+    if (!params.studentAccount && !params.chapterId && !params.submissionId) {
+      serverCache.clear();
+    }
     for (const rec of records) {
       serverCache.set(rec.submissionId, rec);
     }
     return records;
+  }
+
+  function removeStudentCache(accounts) {
+    const accSet = new Set((accounts || []).map(a => String(a || '').replace(/^stu_/, '')));
+    if (!accSet.size) return;
+    for (const [subId, rec] of serverCache.entries()) {
+      const recAcc = String(rec?.studentAccount || rec?.studentId || '').replace(/^stu_/, '');
+      if (accSet.has(recAcc)) serverCache.delete(subId);
+    }
   }
 
   async function saveAsync(scope, role, review) {
@@ -197,6 +209,6 @@
 
   g.DaoanAssessmentStore = {
     key, read, actor, create, save, all, plain, submissions,
-    hasBackend, syncServerRecords, saveAsync, evaluateAiAsync, fetchPortrait, fetchOverview
+    hasBackend, syncServerRecords, removeStudentCache, saveAsync, evaluateAiAsync, fetchPortrait, fetchOverview
   };
 })(window);

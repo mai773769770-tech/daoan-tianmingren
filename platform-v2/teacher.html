@@ -48,7 +48,7 @@
 
 html,
 body {
-  height: 100%;
+  min-height: 100%;
   background: var(--paper-bg);
   color: var(--ink);
   font-family: var(--sans);
@@ -1640,7 +1640,7 @@ table .btn-primary {
 }
 .stu-roster-table {
   width: 100%;
-  min-width: 620px;
+  min-width: 720px;
   table-layout: auto;
 }
 .stu-roster-table th {
@@ -1652,25 +1652,124 @@ table .btn-primary {
 .stu-roster-table td {
   padding: 13px 12px;
   vertical-align: middle;
+  white-space: nowrap;
+}
+.stu-col-check {
+  width: 44px;
+  text-align: center;
+  padding-left: 10px !important;
+  padding-right: 6px !important;
+}
+.stu-checkbox {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--celadon);
+  cursor: pointer;
+  vertical-align: middle;
+}
+.stu-roster-table tr.is-selected td {
+  background: rgba(168, 50, 38, 0.045);
+}
+.stu-roster-table tr.is-selected:hover td {
+  background: rgba(168, 50, 38, 0.075);
 }
 .stu-row-ops {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+.stu-row-ops .btn-outline,
+.stu-row-ops .btn-primary,
+.stu-row-ops .btn-stu-danger {
+  min-height: 32px;
+  padding: 4px 10px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.btn-stu-danger {
+  background: rgba(168, 50, 38, 0.04);
+  color: var(--cinnabar);
+  border: 1px solid rgba(168, 50, 38, 0.42);
+  padding: 8px 14px;
+  min-height: 38px;
+  font-size: 14px;
+  border-radius: 0;
+  line-height: 1.45;
+  cursor: pointer;
+  font-weight: 500;
+}
+.btn-stu-danger:hover:not(:disabled) {
+  background: var(--cinnabar);
+  border-color: var(--cinnabar);
+  color: #fbf8f1;
+}
+.btn-stu-danger-solid {
+  background: var(--cinnabar);
+  color: #fbf8f1;
+  border: 1px solid var(--cinnabar);
+  padding: 8px 16px;
+  min-height: 38px;
+  font-size: 14px;
+  border-radius: 0;
+  line-height: 1.45;
+  cursor: pointer;
+  font-weight: 600;
+}
+.btn-stu-danger-solid:hover:not(:disabled) {
+  background: #8f261b;
+  border-color: #8f261b;
+}
+.stu-batch-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  background: rgba(168, 50, 38, 0.055);
+  border: 1px solid rgba(168, 50, 38, 0.24);
+  border-left: 3px solid var(--cinnabar);
+}
+.stu-batch-bar[hidden] {
+  display: none;
+}
+.stu-batch-info {
+  font-size: 13px;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.stu-batch-info strong {
+  color: var(--cinnabar);
+  font-weight: 700;
+}
+.stu-batch-actions {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
 }
-.stu-row-ops .btn-outline,
-.stu-row-ops .btn-primary {
-  min-height: 32px;
-  padding: 4px 11px;
-  font-size: 12.5px;
-  white-space: nowrap;
+.stu-batch-actions .btn-stu-danger,
+.stu-batch-actions .btn-outline {
+  min-height: 34px;
+  padding: 5px 12px;
+  font-size: 13px;
 }
 
 /* 宣纸素雅弹窗 */
 .daoan-modal-backdrop {
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
   z-index: 90;
   background: rgba(24, 19, 15, 0.52);
   backdrop-filter: blur(2px);
@@ -1686,12 +1785,87 @@ table .btn-primary {
   width: 100%;
   max-width: 560px;
   max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
   overflow-y: auto;
   background: var(--paper-card);
   border: 1px solid var(--line-strong);
   border-top: 3px solid var(--celadon);
   box-shadow: 0 20px 48px rgba(18, 14, 10, 0.28);
   color: var(--ink);
+}
+.daoan-modal-dialog.is-danger {
+  border-top-color: var(--cinnabar);
+}
+.daoan-delete-summary {
+  padding: 13px 15px;
+  background: var(--paper-bg);
+  border: 1px solid var(--line);
+  margin-bottom: 14px;
+  font-size: 13.5px;
+  line-height: 1.75;
+  color: var(--ink);
+}
+.daoan-delete-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+}
+.daoan-delete-preview {
+  margin-top: 10px;
+  padding: 8px 10px;
+  max-height: 168px;
+  overflow-y: auto;
+  background: #fffdf8;
+  border: 1px solid var(--line);
+  font-size: 12.5px;
+  line-height: 1.8;
+}
+.daoan-delete-preview-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 3px 0;
+  border-bottom: 1px dashed rgba(31, 26, 22, 0.08);
+}
+.daoan-delete-preview-item:last-child {
+  border-bottom: none;
+}
+.daoan-danger-banner {
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  background: rgba(168, 50, 38, 0.08);
+  border: 1px solid rgba(168, 50, 38, 0.32);
+  border-left: 3px solid var(--cinnabar);
+  color: #7d1f16;
+  font-size: 13px;
+  line-height: 1.75;
+}
+.daoan-danger-banner strong {
+  color: var(--cinnabar);
+}
+.daoan-danger-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 13px;
+  margin-bottom: 16px;
+  background: #fffdf8;
+  border: 1px solid rgba(168, 50, 38, 0.34);
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink);
+  user-select: none;
+}
+.daoan-danger-check input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  margin-top: 2px;
+  flex-shrink: 0;
+  accent-color: var(--cinnabar);
+  cursor: pointer;
 }
 .daoan-modal-head {
   display: flex;
@@ -1820,21 +1994,21 @@ table .btn-primary {
 
       <nav class="side-nav" aria-label="教师工作台">
         <div class="nav-group-title">教学工作</div>
-        <button class="nav-btn" data-sec="classes" onclick="openSec('classes')"><span>教学总览</span></button>
-        <button class="nav-btn" data-sec="eval" onclick="openSec('eval')"><span>待评与评分</span><span class="nav-badge tabular" hidden></span></button>
-        <button class="nav-btn" data-sec="submissions" onclick="openSec('submissions')"><span>学生成果</span></button>
-        <button class="nav-btn" data-sec="analytics" onclick="openSec('analytics')"><span>学生个人画像</span></button>
+        <button type="button" class="nav-btn" data-sec="classes" data-teacher-nav="classes"><span>教学总览</span></button>
+        <button type="button" class="nav-btn" data-sec="eval" data-teacher-nav="eval"><span>待评与评分</span><span class="nav-badge tabular" hidden></span></button>
+        <button type="button" class="nav-btn" data-sec="submissions" data-teacher-nav="submissions"><span>学生成果</span></button>
+        <button type="button" class="nav-btn" data-sec="analytics" data-teacher-nav="analytics"><span>学生个人画像</span></button>
 
         <div class="nav-group-title teacher-only-nav" id="adminNavGroup">系统管理</div>
-        <button class="nav-btn teacher-only-nav" data-sec="students" onclick="openSec('students')"><span>学生账号管理</span></button>
-        <button class="nav-btn teacher-only-nav" data-sec="ai-settings" onclick="openSec('ai-settings')"><span>DeepSeek 配置</span></button>
+        <button type="button" class="nav-btn teacher-only-nav" data-sec="students" data-teacher-nav="students"><span>学生账号管理</span></button>
+        <button type="button" class="nav-btn teacher-only-nav" data-sec="ai-settings" data-teacher-nav="ai-settings"><span>DeepSeek 配置</span></button>
       </nav>
     </div>
 
     <div class="side-foot">
       <div id="sideRoleNote">仅评阅本人席位</div>
       <a href="student.html?preview=teacher">预览学生视角 ↗</a>
-      <button type="button" class="side-logout-btn" onclick="logoutTeacher()">退出登录</button>
+      <button type="button" class="side-logout-btn" data-teacher-action="logout">退出登录</button>
     </div>
   </aside>
 
@@ -1862,22 +2036,22 @@ table .btn-primary {
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<!-- 宣纸素雅弹窗宿主：添加/批量导入学生 & 重置密码回执 -->
-<div class="daoan-modal-backdrop" id="studentModalBackdrop" aria-hidden="true" onclick="if(event.target===this)closeStudentModal()">
+<!-- 宣纸素雅弹窗宿主：添加/批量导入学生、重置密码回执与删除强确认 -->
+<div class="daoan-modal-backdrop" id="studentModalBackdrop" aria-hidden="true">
   <div class="daoan-modal-dialog" id="studentModalDialog" role="dialog" aria-modal="true" aria-labelledby="studentModalTitle"></div>
 </div>
 
-<script src="api-client.js?v=20261222-ai2"></script>
+<script src="api-client.js?v=20261222-del1"></script>
 <script src="data.js?v=1181d2110bf2"></script>
 <script src="submission-store.js?v=20261222-ai2"></script>
 <script src="assessment-data.js?v=20261221-rubric-v3"></script>
 <script src="assessment-core.js?v=bb2870ef7d7b"></script>
-<script src="assessment-store.js?v=20261222-ux3"></script>
-<script src="assessment-ui.js?v=20261222-ai2"></script>
+<script src="assessment-store.js?v=20261222-del1"></script>
+<script src="assessment-ui.js?v=20261222-del1"></script>
 <script src="qualification-data.js?v=08354ab8a853"></script>
 <script src="qualification.js?v=20261222-ai2"></script>
 <script src="ch4-requirements.js?v=62fa937ffb1a"></script>
-<script src="teacher-submissions.js?v=20261221-fs1"></script>
+<script src="teacher-submissions.js?v=20261222-del1"></script>
 <script>
 const D = window.DAOAN_DATA;
 let teacherSession = window.__DAOAN_TEACHER_SESSION__ || null;
@@ -1912,7 +2086,9 @@ const state = {
   resetPwdResult: null,
   studentSearch: '',
   studentFilter: 'all',
-  studentModal: null, // null | 'single' | 'bulk' | 'reset'
+  selectedStudentAccounts: new Set(),
+  deleteModalState: null, // { mode: 'single'|'batch', students: [], confirmed: false, submitting: false }
+  studentModal: null, // null | 'single' | 'bulk' | 'reset' | 'delete'
   loadingData: true
 };
 
@@ -1923,8 +2099,18 @@ const currentRoster = () => state.roster;
 const head = (sub, actions = '') => `<div class="sec-head"><div>
   <h2>${esc(document.querySelector('.nav-btn.active span')?.textContent || '道安书院工作台')}</h2>${sub ? `<div class="sec-sub">${sub}</div>` : ''}</div>${actions}</div>`;
 const card = (title, body, extra = '') => `<div class="card"><div class="card-title"><span>${title}</span>${extra}</div>${body}</div>`;
-const button = (label, fn, primary = false, disabled = false) => `<button type="button" class="btn-${primary ? 'primary' : 'outline'}" onclick="${fn}" ${disabled ? 'disabled' : ''}>${label}</button>`;
+const actionBtn = (label, action, { primary = false, disabled = false, target = '' } = {}) =>
+  `<button type="button" class="btn-${primary ? 'primary' : 'outline'}" data-teacher-action="${esc(action)}"${target ? ` data-teacher-target="${esc(target)}"` : ''}${disabled ? ' disabled' : ''}>${esc(label)}</button>`;
 const pendingCount = () => state.overview ? Number(state.overview.pendingSubmissions || 0) : 0;
+
+function updateNavBadge() {
+  const badge = document.querySelector('.nav-badge');
+  const cnt = pendingCount();
+  if (badge) {
+    badge.hidden = !cnt;
+    badge.textContent = cnt + ' 待评';
+  }
+}
 
 function setRole(role, opts) {
   if (!['teacher', 'dual'].includes(role)) return;
@@ -1989,7 +2175,7 @@ function openSec(sec, studentNo) {
     notify('行业导师账号无权访问学生管理或 DeepSeek 配置。');
     sec = 'eval';
   }
-  if (sec === 'eval') DaoanAssessmentUI.setEvaluationStudent(studentNo || '');
+  if (sec === 'eval' && studentNo !== undefined) DaoanAssessmentUI.setEvaluationStudent(studentNo || '');
   state.sec = sec;
   history.replaceState(null, '', '#' + sec);
   document.querySelectorAll('.nav-btn').forEach(b => {
@@ -2020,11 +2206,9 @@ function renderAll() {
   if (!activeEl) return;
   activeEl.innerHTML = views[state.sec]() +
     `<div class="section-foot"><span>道安书院 · 第一阶段全栈教学工作台</span><span>服务端数据库持久存储 · 全课程统一视角</span></div>`;
-  const badge = document.querySelector('.nav-badge');
-  const cnt = pendingCount();
-  if (badge) {
-    badge.hidden = !cnt;
-    badge.textContent = cnt + ' 待评';
+  updateNavBadge();
+  if (state.sec === 'students') {
+    syncStudentSelectionUI();
   }
   if (state.sec === 'eval') {
     DaoanAssessmentUI.mountTeacher(document.getElementById('assessmentTeacherHost'), { roster: currentRoster(), role: state.role });
@@ -2043,7 +2227,7 @@ function renderClasses() {
   const courseAvg = ov?.courseAverage == null ? '待评' : ov.courseAverage.toFixed(1);
   return head(
     '汇总全部选课学生的六关呈卷进度、待评成果与课程整体四维画像（不按班级切割）。',
-    `<div class="actions" style="margin:0;">${button('刷新服务端数据', 'refreshServerData()', false)} ${button('查看学生个人画像', "openSec('analytics')")}</div>`
+    `<div class="actions" style="margin:0;">${actionBtn('刷新服务端数据', 'refresh')} ${actionBtn('查看学生个人画像', 'open-sec', { target: 'analytics' })}</div>`
   ) + kpis([
     ['选课学生总数', `${roster.length} 人`, '全体学生统一视图', 'jade'],
     ['累计正式呈卷', `${totalSubs} 份`, '六关跨端持久归档', ''],
@@ -2055,17 +2239,21 @@ function renderClasses() {
     <span class="tabular muted">${c.submittedCount} / ${roster.length} 人</span></div>`).join(''))}
     ${card('快捷操作', `<p class="narrative">任课教师与行业导师均面向全部学生，各自在本人独立席位评分，互不覆盖。四维画像由服务端实时核算，缺项保持待评。</p>
       <div class="actions">
-        ${button('进入待评与评分', "openSec('eval')", true)}
-        ${button('查看学生成果', "openSec('submissions')")}
-        ${isCampusTeacher() ? button('管理学生名单', "openSec('students')") : ''}
-        ${isCampusTeacher() ? button('配置 DeepSeek', "openSec('ai-settings')") : ''}
+        ${actionBtn('进入待评与评分', 'open-sec', { target: 'eval', primary: true })}
+        ${actionBtn('查看学生成果', 'open-sec', { target: 'submissions' })}
+        ${isCampusTeacher() ? actionBtn('管理学生名单', 'open-sec', { target: 'students' }) : ''}
+        ${isCampusTeacher() ? actionBtn('配置 DeepSeek', 'open-sec', { target: 'ai-settings' }) : ''}
       </div>`)}</div>`;
 }
 
-/* ======== 校内教师专属：学生账号管理（三段式宣纸素雅层级：紧凑操作头 + 名册主工作区 + 弹窗按需新增/导入/回执） ======== */
+/* ======== 校内教师专属：学生账号管理（三段式宣纸素雅层级：紧凑操作头 + 名册主工作区 + 弹窗按需新增/导入/回执/删除强确认） ======== */
+function studentHasRecords(s) {
+  return (Number(s?.completedCount) || 0) > 0 || (Number(s?.submissionCount) || 0) > 0 || (Number(s?.submittedSeatsCount) || 0) > 0;
+}
+
 function getStudentStats(roster) {
   const total = roster.length;
-  const submitted = roster.filter(s => (s.completedCount || 0) > 0 || (s.submissionCount || 0) > 0).length;
+  const submitted = roster.filter(s => studentHasRecords(s)).length;
   const pendingPwd = roster.filter(s => !!s.mustChangePassword).length;
   return { total, submitted, pendingPwd };
 }
@@ -2075,7 +2263,7 @@ function getFilteredStudents(roster) {
   const mode = state.studentFilter || 'all';
   return roster.filter(s => {
     if (mode === 'pending_pwd' && !s.mustChangePassword) return false;
-    if (mode === 'submitted' && !((s.completedCount || 0) > 0 || (s.submissionCount || 0) > 0)) return false;
+    if (mode === 'submitted' && !studentHasRecords(s)) return false;
     if (q) {
       const hay = `${s.account || ''} ${s.name || ''}`.toLowerCase();
       if (!hay.includes(q)) return false;
@@ -2084,25 +2272,43 @@ function getFilteredStudents(roster) {
   });
 }
 
+function pruneSelectedStudentsToVisible() {
+  const visible = new Set(getFilteredStudents(currentRoster()).map(s => String(s.account)));
+  for (const acc of [...state.selectedStudentAccounts]) {
+    if (!visible.has(acc)) state.selectedStudentAccounts.delete(acc);
+  }
+}
+
+function getSelectedVisibleStudents() {
+  pruneSelectedStudentsToVisible();
+  return getFilteredStudents(currentRoster()).filter(s => state.selectedStudentAccounts.has(String(s.account)));
+}
+
 function renderStudentRowsHtml(list) {
   if (!state.roster.length) {
-    return '<tr><td colspan="5" style="text-align:center;padding:34px 16px;color:var(--muted);">暂无学生账号，请点击右上角「+ 添加学生」或「批量导入」建立课程名册。</td></tr>';
+    return '<tr><td colspan="6" style="text-align:center;padding:34px 16px;color:var(--muted);">暂无学生账号，请点击右上角「+ 添加学生」或「批量导入」建立课程名册。</td></tr>';
   }
   if (!list.length) {
-    return '<tr><td colspan="5" style="text-align:center;padding:30px 16px;color:var(--muted);">未匹配到符合筛选条件的学生，请调整学号/姓名关键词或状态筛选。</td></tr>';
+    return '<tr><td colspan="6" style="text-align:center;padding:30px 16px;color:var(--muted);">未匹配到符合筛选条件的学生，请调整学号/姓名关键词或状态筛选。</td></tr>';
   }
   return list.map(s => {
     const chCnt = s.completedCount || 0;
     const subCnt = s.submissionCount || 0;
-    return `<tr>
-      <td class="tabular"><strong>${esc(s.account)}</strong></td>
+    const acc = String(s.account || '');
+    const checked = state.selectedStudentAccounts.has(acc);
+    return `<tr class="${checked ? 'is-selected' : ''}" data-student-row="${esc(acc)}">
+      <td class="stu-col-check">
+        <input type="checkbox" class="stu-checkbox" data-stu-check="row" data-student-account="${esc(acc)}" aria-label="选择学生 ${esc(s.name)}（${esc(acc)}）" ${checked ? 'checked' : ''} />
+      </td>
+      <td class="tabular"><strong>${esc(acc)}</strong></td>
       <td><strong>${esc(s.name)}</strong></td>
       <td class="tabular">${chCnt > 0 ? `<span class="pill jade">${chCnt} / 6 卷</span> <span class="muted">（${subCnt} 份记录）</span>` : '<span class="muted">0 / 6 卷（尚未呈卷）</span>'}</td>
       <td><span class="pill ${s.mustChangePassword ? 'gold' : 'jade'}">${s.mustChangePassword ? '待首次改密' : '正常'}</span></td>
       <td>
         <div class="stu-row-ops">
-          <button type="button" class="btn-outline" data-student-action="eval" data-student-account="${esc(s.account)}">查看评分</button>
-          <button type="button" class="btn-outline" data-student-action="reset" data-student-account="${esc(s.account)}">重置密码</button>
+          <button type="button" class="btn-outline" data-student-action="eval" data-student-account="${esc(acc)}">查看评分</button>
+          <button type="button" class="btn-outline" data-student-action="reset" data-student-account="${esc(acc)}">重置密码</button>
+          <button type="button" class="btn-stu-danger" data-student-action="delete" data-student-account="${esc(acc)}">删除</button>
         </div>
       </td>
     </tr>`;
@@ -2110,9 +2316,15 @@ function renderStudentRowsHtml(list) {
 }
 
 function renderStudentAdmin() {
+  if (!isCampusTeacher()) {
+    return card('权限受限', '<p class="note">仅校内任课教师可管理学生账号。</p>');
+  }
   const roster = currentRoster();
+  pruneSelectedStudentsToVisible();
   const stats = getStudentStats(roster);
   const filtered = getFilteredStudents(roster);
+  const selectedList = filtered.filter(s => state.selectedStudentAccounts.has(String(s.account)));
+  const selectedWithRecs = selectedList.filter(s => studentHasRecords(s)).length;
   const mode = state.studentFilter || 'all';
   const q = state.studentSearch || '';
 
@@ -2128,39 +2340,53 @@ function renderStudentAdmin() {
         </div>
       </div>
       <div class="stu-header-actions">
-        <button type="button" class="btn-primary" id="btnOpenAddStudent" onclick="openStudentModal('single')">+ 添加学生</button>
-        <button type="button" class="btn-outline" id="btnOpenBulkImport" onclick="openStudentModal('bulk')">批量导入</button>
-        <button type="button" class="btn-outline" id="btnRefreshStudents" onclick="refreshServerData()">刷新</button>
+        <button type="button" class="btn-primary" id="btnOpenAddStudent" data-stu-ui="open-single">+ 添加学生</button>
+        <button type="button" class="btn-outline" id="btnOpenBulkImport" data-stu-ui="open-bulk">批量导入</button>
+        <button type="button" class="btn-outline" id="btnRefreshStudents" data-stu-ui="refresh">刷新</button>
       </div>
     </header>
 
     <section class="stu-roster-card" aria-label="全部学生名册">
       <div class="stu-filter-bar">
         <div class="stu-search-wrap">
-          <input id="stuSearchInput" type="search" class="stu-search-input tabular" value="${esc(q)}" placeholder="搜索学号或姓名…" aria-label="按学号或姓名搜索学生" oninput="handleStudentSearchInput(this.value)" />
-          ${q ? '<button type="button" class="stu-search-clear" aria-label="清空搜索" onclick="handleStudentSearchInput(\'\', true)">×</button>' : ''}
+          <input id="stuSearchInput" type="search" class="stu-search-input tabular" value="${esc(q)}" placeholder="搜索学号或姓名…" aria-label="按学号或姓名搜索学生" data-stu-search="input" />
+          <button type="button" id="stuSearchClearBtn" class="stu-search-clear" aria-label="清空搜索" data-stu-ui="clear-search"${q ? '' : ' hidden'}>×</button>
         </div>
         <div class="stu-filter-tabs" role="tablist" aria-label="学生状态筛选">
-          <button type="button" role="tab" aria-selected="${mode === 'all'}" class="stu-filter-tab ${mode === 'all' ? 'active' : ''}" data-stu-filter="all" onclick="setStudentFilter('all')">全部（${stats.total}）</button>
-          <button type="button" role="tab" aria-selected="${mode === 'pending_pwd'}" class="stu-filter-tab ${mode === 'pending_pwd' ? 'active' : ''}" data-stu-filter="pending_pwd" onclick="setStudentFilter('pending_pwd')">待首次改密（${stats.pendingPwd}）</button>
-          <button type="button" role="tab" aria-selected="${mode === 'submitted'}" class="stu-filter-tab ${mode === 'submitted' ? 'active' : ''}" data-stu-filter="submitted" onclick="setStudentFilter('submitted')">已有呈卷（${stats.submitted}）</button>
+          <button type="button" role="tab" aria-selected="${mode === 'all'}" class="stu-filter-tab ${mode === 'all' ? 'active' : ''}" data-stu-filter="all">全部（${stats.total}）</button>
+          <button type="button" role="tab" aria-selected="${mode === 'pending_pwd'}" class="stu-filter-tab ${mode === 'pending_pwd' ? 'active' : ''}" data-stu-filter="pending_pwd">待首次改密（${stats.pendingPwd}）</button>
+          <button type="button" role="tab" aria-selected="${mode === 'submitted'}" class="stu-filter-tab ${mode === 'submitted' ? 'active' : ''}" data-stu-filter="submitted">已有呈卷（${stats.submitted}）</button>
+        </div>
+      </div>
+
+      <div class="stu-batch-bar" id="stuBatchBar" role="region" aria-label="批量学生账号操作"${selectedList.length ? '' : ' hidden'}>
+        <div class="stu-batch-info tabular" id="stuBatchInfo">
+          <span>已选 <strong>${selectedList.length}</strong> 人</span>
+          ${selectedWithRecs > 0 ? `<span class="muted">· 其中 ${selectedWithRecs} 人已有呈卷/评分记录</span>` : '<span class="muted">· 均尚未呈卷</span>'}
+        </div>
+        <div class="stu-batch-actions">
+          <button type="button" class="btn-stu-danger" id="btnBatchDeleteStudents" data-stu-ui="open-batch-delete">批量删除已选（${selectedList.length} 人）</button>
+          <button type="button" class="btn-outline" id="btnClearStudentSelection" data-stu-ui="clear-selection">取消选择</button>
         </div>
       </div>
 
       <div class="stu-roster-meta">
         <span id="stuRosterCountText" class="tabular">当前展示 ${filtered.length} / ${stats.total} 名学生</span>
-        <span>仅校内任课教师可管理账号 · 重置密码将立即失效旧登录会话</span>
+        <span>仅校内任课教师可管理账号 · 删除账号将同步清除登录态与关联数据</span>
       </div>
 
       <div class="stu-table-wrap">
         <table class="stu-roster-table">
           <thead>
             <tr>
-              <th style="width:18%;">学号</th>
-              <th style="width:16%;">姓名</th>
+              <th class="stu-col-check">
+                <input type="checkbox" id="stuSelectAll" class="stu-checkbox" data-stu-check="all" aria-label="全选或取消全选当前可见学生" />
+              </th>
+              <th style="width:16%;">学号</th>
+              <th style="width:14%;">姓名</th>
               <th style="width:24%;">已呈卷进度</th>
-              <th style="width:16%;">密码状态</th>
-              <th style="width:26%;">操作</th>
+              <th style="width:13%;">密码状态</th>
+              <th style="width:29%;">操作</th>
             </tr>
           </thead>
           <tbody id="stuRosterTbody">${renderStudentRowsHtml(filtered)}</tbody>
@@ -2169,8 +2395,51 @@ function renderStudentAdmin() {
     </section>`;
 }
 
+function syncStudentSelectionUI() {
+  if (state.sec !== 'students') return;
+  pruneSelectedStudentsToVisible();
+  const filtered = getFilteredStudents(currentRoster());
+  const visibleAccounts = filtered.map(s => String(s.account));
+  const selectedList = filtered.filter(s => state.selectedStudentAccounts.has(String(s.account)));
+  const selectedCnt = selectedList.length;
+  const selectedWithRecs = selectedList.filter(s => studentHasRecords(s)).length;
+
+  const selectAll = document.getElementById('stuSelectAll');
+  if (selectAll) {
+    if (!visibleAccounts.length) {
+      selectAll.checked = false;
+      selectAll.indeterminate = false;
+      selectAll.disabled = true;
+    } else {
+      selectAll.disabled = false;
+      selectAll.checked = selectedCnt === visibleAccounts.length;
+      selectAll.indeterminate = selectedCnt > 0 && selectedCnt < visibleAccounts.length;
+    }
+  }
+
+  document.querySelectorAll('input[data-stu-check="row"]').forEach(cb => {
+    const acc = cb.getAttribute('data-student-account') || '';
+    const isSel = state.selectedStudentAccounts.has(acc);
+    cb.checked = isSel;
+    const tr = cb.closest('tr');
+    if (tr) tr.classList.toggle('is-selected', isSel);
+  });
+
+  const batchBar = document.getElementById('stuBatchBar');
+  const batchInfo = document.getElementById('stuBatchInfo');
+  const batchBtn = document.getElementById('btnBatchDeleteStudents');
+  if (batchBar) batchBar.hidden = selectedCnt === 0;
+  if (batchInfo) {
+    batchInfo.innerHTML = `<span>已选 <strong>${selectedCnt}</strong> 人</span>${selectedWithRecs > 0 ? `<span class="muted">· 其中 ${selectedWithRecs} 人已有呈卷/评分记录</span>` : '<span class="muted">· 均尚未呈卷</span>'}`;
+  }
+  if (batchBtn) {
+    batchBtn.textContent = `批量删除已选（${selectedCnt} 人）`;
+  }
+}
+
 function updateStudentRosterInPlace() {
   if (state.sec !== 'students') return;
+  pruneSelectedStudentsToVisible();
   const roster = currentRoster();
   const stats = getStudentStats(roster);
   const filtered = getFilteredStudents(roster);
@@ -2178,6 +2447,8 @@ function updateStudentRosterInPlace() {
   if (tbody) tbody.innerHTML = renderStudentRowsHtml(filtered);
   const cntEl = document.getElementById('stuRosterCountText');
   if (cntEl) cntEl.textContent = `当前展示 ${filtered.length} / ${stats.total} 名学生`;
+  const clearBtn = document.getElementById('stuSearchClearBtn');
+  if (clearBtn) clearBtn.hidden = !state.studentSearch;
   const micro = document.getElementById('stuStatsMicro');
   if (micro) {
     micro.innerHTML = `<span>共 <strong>${stats.total}</strong> 人</span><span>·</span><span>已呈卷 <strong>${stats.submitted}</strong> 人</span><span>·</span><span>待首次改密 <strong>${stats.pendingPwd}</strong> 人</span>`;
@@ -2194,6 +2465,7 @@ function updateStudentRosterInPlace() {
     btn.classList.toggle('active', active);
     btn.setAttribute('aria-selected', String(active));
   });
+  syncStudentSelectionUI();
 }
 
 function handleStudentSearchInput(val, syncInput = false) {
@@ -2202,12 +2474,34 @@ function handleStudentSearchInput(val, syncInput = false) {
     const inp = document.getElementById('stuSearchInput');
     if (inp) { inp.value = state.studentSearch; inp.focus(); }
   }
+  pruneSelectedStudentsToVisible();
   updateStudentRosterInPlace();
 }
 
 function setStudentFilter(mode) {
   state.studentFilter = ['all', 'pending_pwd', 'submitted'].includes(mode) ? mode : 'all';
+  pruneSelectedStudentsToVisible();
   updateStudentRosterInPlace();
+}
+
+function openDeleteStudentModal(mode, students) {
+  if (!isCampusTeacher()) {
+    notify('仅校内任课教师可执行删除学生操作。');
+    return;
+  }
+  const list = (students || []).filter(Boolean);
+  if (!list.length) {
+    notify('请先选择需要删除的学生账号。');
+    return;
+  }
+  state.deleteModalState = {
+    mode: mode === 'batch' ? 'batch' : 'single',
+    students: list,
+    confirmed: false,
+    submitting: false
+  };
+  state.studentModal = 'delete';
+  renderStudentModal();
 }
 
 function copyTextToClipboard(text, successMsg = '已复制到剪贴板') {
@@ -2240,18 +2534,27 @@ function openStudentModal(mode) {
   state.studentModal = mode || 'single';
   if (mode === 'single') state.singleAddResult = null;
   if (mode === 'bulk') state.importResult = null;
+  if (mode !== 'delete') state.deleteModalState = null;
   renderStudentModal();
 }
 
 function switchStudentModalTab(tab) {
   if (!['single', 'bulk'].includes(tab)) return;
   state.studentModal = tab;
+  state.deleteModalState = null;
   renderStudentModal();
 }
 
-function closeStudentModal() {
+function closeStudentModal(force = false) {
+  if (!force && state.deleteModalState?.submitting) return;
   state.studentModal = null;
+  state.deleteModalState = null;
   const backdrop = document.getElementById('studentModalBackdrop');
+  const dialog = document.getElementById('studentModalDialog');
+  if (dialog) {
+    dialog.classList.remove('is-danger');
+    dialog.innerHTML = '';
+  }
   if (backdrop) {
     backdrop.classList.remove('is-open');
     backdrop.setAttribute('aria-hidden', 'true');
@@ -2264,19 +2567,92 @@ function renderStudentModal() {
   if (!backdrop || !dialog) return;
   const mode = state.studentModal;
   if (!mode) {
+    dialog.classList.remove('is-danger');
     backdrop.classList.remove('is-open');
     backdrop.setAttribute('aria-hidden', 'true');
     dialog.innerHTML = '';
     return;
   }
 
-  if (mode === 'reset' && state.resetPwdResult) {
+  dialog.classList.toggle('is-danger', mode === 'delete');
+
+  if (mode === 'delete' && state.deleteModalState) {
+    const dms = state.deleteModalState;
+    const list = dms.students || [];
+    const isBatch = dms.mode === 'batch';
+    const withRecs = list.filter(s => studentHasRecords(s));
+    const requiresStrongConfirm = withRecs.length > 0;
+    const canSubmit = !dms.submitting && (!requiresStrongConfirm || dms.confirmed);
+
+    let summaryHtml = '';
+    if (!isBatch) {
+      const stu = list[0];
+      const chCnt = Number(stu?.completedCount) || 0;
+      const subCnt = Number(stu?.submissionCount) || 0;
+      const seatsCnt = Number(stu?.submittedSeatsCount) || 0;
+      const progressText = studentHasRecords(stu)
+        ? `已呈卷 ${chCnt} / 6 卷（共 ${subCnt} 份呈卷${seatsCnt > 0 ? ` · ${seatsCnt} 条已提交评分` : ''}）`
+        : '0 / 6 卷（尚未呈卷）';
+      summaryHtml = `<div class="daoan-delete-summary">
+        <div class="daoan-delete-meta-row">
+          <span>学号：<strong class="tabular">${esc(stu?.account)}</strong></span>
+          <span>姓名：<strong>${esc(stu?.name)}</strong></span>
+        </div>
+        <div style="margin-top:6px;">当前呈卷：<span class="pill ${studentHasRecords(stu) ? 'red' : 'ink'} tabular">${esc(progressText)}</span></div>
+      </div>`;
+    } else {
+      const previewLimit = 8;
+      const previewItems = list.slice(0, previewLimit);
+      const remaining = Math.max(0, list.length - previewItems.length);
+      summaryHtml = `<div class="daoan-delete-summary">
+        <div class="daoan-delete-meta-row tabular">
+          <span>共选中 <strong>${list.length}</strong> 名学生</span>
+          <span>其中 <strong style="color:${withRecs.length ? 'var(--cinnabar)' : 'var(--celadon)'};">${withRecs.length}</strong> 人已有呈卷/评分记录</span>
+        </div>
+        <div class="daoan-delete-preview tabular">
+          ${previewItems.map(s => {
+            const chCnt = Number(s.completedCount) || 0;
+            const subCnt = Number(s.submissionCount) || 0;
+            return `<div class="daoan-delete-preview-item">
+              <span><strong>${esc(s.name)}</strong> · ${esc(s.account)}</span>
+              <span class="${studentHasRecords(s) ? 'pill red' : 'muted'}">${studentHasRecords(s) ? `已呈卷 ${chCnt}/6 卷（${subCnt} 份）` : '0 / 6 卷'}</span>
+            </div>`;
+          }).join('')}
+          ${remaining > 0 ? `<div class="muted" style="padding-top:4px;text-align:right;">等共 ${list.length} 人</div>` : ''}
+        </div>
+      </div>`;
+    }
+
+    const warningHtml = requiresStrongConfirm
+      ? `<div class="daoan-danger-banner" role="alert">
+          <strong>不可恢复警告：</strong>本次删除包含 <strong>${withRecs.length}</strong> 名已有呈卷/评分记录的学生。确认后将一并彻底删除上述学生的账号、全部呈卷、评分记录、学习进度、阅读记录与已上传附件，且不可恢复。
+        </div>
+        <label class="daoan-danger-check" for="deleteStrongConfirmCheck">
+          <input type="checkbox" id="deleteStrongConfirmCheck" data-stu-ui="toggle-delete-confirm"${dms.confirmed ? ' checked' : ''}${dms.submitting ? ' disabled' : ''} />
+          <span>我确认彻底删除以上学生及其全部呈卷与评分记录</span>
+        </label>`
+      : `<p class="note" style="margin-bottom:16px;">上述学生当前均尚未呈卷（0 份呈卷记录）。删除后账号与学习进度将永久清除且不可恢复，旧登录态将立即失效。</p>`;
+
+    dialog.innerHTML = `
+      <div class="daoan-modal-head">
+        <h3 id="studentModalTitle">${isBatch ? '批量删除学生账号确认' : '删除学生账号确认'}</h3>
+        <button type="button" class="daoan-modal-close" aria-label="关闭弹窗" data-modal-action="close"${dms.submitting ? ' disabled' : ''}>×</button>
+      </div>
+      <div class="daoan-modal-body">
+        ${summaryHtml}
+        ${warningHtml}
+        <div class="actions" style="justify-content:flex-end;margin-top:8px;">
+          <button type="button" class="btn-outline" id="btnCancelDeleteStudents" data-modal-action="close"${dms.submitting ? ' disabled' : ''}>取消</button>
+          <button type="button" class="btn-stu-danger-solid" id="btnConfirmDeleteStudents" data-modal-action="confirm-delete"${canSubmit ? '' : ' disabled'}>${dms.submitting ? '正在删除…' : (requiresStrongConfirm ? '确认彻底删除' : '确认删除')}</button>
+        </div>
+      </div>`;
+  } else if (mode === 'reset' && state.resetPwdResult) {
     const r = state.resetPwdResult;
     const copyPayload = `${r.name}（学号：${r.account}）一次性重置口令：${r.resetPassword}`;
     dialog.innerHTML = `
       <div class="daoan-modal-head">
         <h3 id="studentModalTitle">密码重置回执</h3>
-        <button type="button" class="daoan-modal-close" aria-label="关闭弹窗" onclick="closeStudentModal()">×</button>
+        <button type="button" class="daoan-modal-close" aria-label="关闭弹窗" data-modal-action="close">×</button>
       </div>
       <div class="daoan-modal-body">
         <p class="note">已重置 <strong>${esc(r.name)}</strong>（学号 <span class="tabular">${esc(r.account)}</span>）的登录密码，旧登录会话已全部失效，学生下次登录须修改密码。</p>
@@ -2288,7 +2664,7 @@ function renderStudentModal() {
           <div><span class="daoan-receipt-code tabular" id="resetPwdCode">${esc(r.resetPassword)}</span></div>
         </div>
         <div class="actions" style="justify-content:flex-end;margin-top:16px;">
-          <button type="button" class="btn-primary" onclick="closeStudentModal()">完成</button>
+          <button type="button" class="btn-primary" data-modal-action="close">完成</button>
         </div>
       </div>`;
     const copyResetBtn = document.getElementById('btnCopyResetPwd');
@@ -2308,15 +2684,15 @@ function renderStudentModal() {
     dialog.innerHTML = `
       <div class="daoan-modal-head">
         <h3 id="studentModalTitle">${isSingle ? '添加学生账号' : '批量导入学生名单'}</h3>
-        <button type="button" class="daoan-modal-close" aria-label="关闭弹窗" onclick="closeStudentModal()">×</button>
+        <button type="button" class="daoan-modal-close" aria-label="关闭弹窗" data-modal-action="close">×</button>
       </div>
       <div class="daoan-modal-tabs" role="tablist" aria-label="新增方式切换">
-        <button type="button" role="tab" aria-selected="${isSingle}" class="daoan-modal-tab ${isSingle ? 'active' : ''}" onclick="switchStudentModalTab('single')">单条添加</button>
-        <button type="button" role="tab" aria-selected="${!isSingle}" class="daoan-modal-tab ${!isSingle ? 'active' : ''}" onclick="switchStudentModalTab('bulk')">批量导入</button>
+        <button type="button" role="tab" aria-selected="${isSingle}" class="daoan-modal-tab ${isSingle ? 'active' : ''}" data-modal-tab="single">单条添加</button>
+        <button type="button" role="tab" aria-selected="${!isSingle}" class="daoan-modal-tab ${!isSingle ? 'active' : ''}" data-modal-tab="bulk">批量导入</button>
       </div>
       <div class="daoan-modal-body">
         ${isSingle ? `
-          <form id="modalAddStudentForm" onsubmit="handleAddStudent(event)">
+          <form id="modalAddStudentForm" data-modal-form="add-student">
             <div class="form-grid-2">
               <div class="form-field">
                 <label for="addStuAccount">学号</label>
@@ -2333,7 +2709,7 @@ function renderStudentModal() {
               <span class="form-hint">学生登录时须核验「学号 + 姓名 + 密码」三项一致；首次登录自动强制修改密码。</span>
             </div>
             <div class="actions" style="justify-content:flex-end;">
-              <button type="button" class="btn-outline" onclick="closeStudentModal()">取消</button>
+              <button type="button" class="btn-outline" data-modal-action="close">取消</button>
               <button type="submit" id="btnSubmitAddStudent" class="btn-primary">确认添加学生</button>
             </div>
           </form>
@@ -2345,16 +2721,16 @@ function renderStudentModal() {
             <div class="note">一次性初始密码：<span class="daoan-receipt-code tabular">${esc(singleRes.initialPassword)}</span></div>
           </div>` : ''}
         ` : `
-          <form id="modalBulkImportForm" onsubmit="handleBulkImport(event)">
+          <form id="modalBulkImportForm" data-modal-form="bulk-import">
             <div class="form-field">
               <label for="bulkCsvInput">粘贴名单（每行：学号,姓名 或 制表符分隔）或导入 CSV 文件</label>
               <textarea id="bulkCsvInput" class="textarea-box tabular" rows="5" placeholder="2026090201,林清禾&#10;2026090202,陈景明"></textarea>
               <span class="form-hint">支持逗号、中文逗号、制表符或空格分隔，自动跳过表头与重复学号，新建学生首次登录均须改密。</span>
             </div>
             <div class="actions" style="justify-content:space-between;">
-              <label class="btn-outline" style="display:inline-flex;align-items:center;cursor:pointer;">选择 CSV 文件<input type="file" accept=".csv,.txt" style="display:none;" onchange="loadCsvIntoTextarea(this.files[0])" /></label>
+              <label class="btn-outline" style="display:inline-flex;align-items:center;cursor:pointer;">选择 CSV 文件<input type="file" accept=".csv,.txt" style="display:none;" data-modal-file="csv" /></label>
               <div style="display:flex;gap:8px;">
-                <button type="button" class="btn-outline" onclick="closeStudentModal()">取消</button>
+                <button type="button" class="btn-outline" data-modal-action="close">取消</button>
                 <button type="submit" id="btnSubmitBulkImport" class="btn-primary">执行批量导入</button>
               </div>
             </div>
@@ -2385,24 +2761,194 @@ function renderStudentModal() {
   backdrop.setAttribute('aria-hidden', 'false');
 }
 
+async function handleConfirmDeleteStudents() {
+  const dms = state.deleteModalState;
+  if (!dms || dms.submitting) return;
+  const list = dms.students || [];
+  if (!list.length) return;
+  const requiresStrongConfirm = list.some(s => studentHasRecords(s));
+  if (requiresStrongConfirm && !dms.confirmed) {
+    notify('请先勾选强确认复选框后再执行彻底删除。');
+    return;
+  }
+
+  dms.submitting = true;
+  renderStudentModal();
+
+  try {
+    let res;
+    if (dms.mode === 'batch') {
+      const accounts = list.map(s => String(s.account));
+      res = await window.DaoanApi.post('/admin/students/batch-delete', { accounts }, { portal: 'teacher' });
+    } else {
+      const targetAcc = String(list[0].account);
+      res = await window.DaoanApi.del('/admin/students/' + encodeURIComponent(targetAcc), { portal: 'teacher' });
+    }
+
+    const deletedAccounts = Array.isArray(res?.deletedAccounts)
+      ? res.deletedAccounts.map(a => String(a))
+      : list.map(s => String(s.account));
+    state.selectedStudentAccounts.clear();
+
+    closeStudentModal(true);
+    await refreshServerData(true);
+    window.DaoanAssessmentStore?.removeStudentCache?.(deletedAccounts);
+    window.DaoanAssessmentUI?.reconcileRoster?.(currentRoster(), deletedAccounts);
+    window.DaoanTeacherSubmissions?.refresh?.();
+    updateNavBadge();
+    if (state.sec === 'students') {
+      updateStudentRosterInPlace();
+    } else {
+      renderAll();
+    }
+    notify(res?.message || `已彻底删除 ${deletedAccounts.length} 名学生账号。`);
+  } catch (err) {
+    dms.submitting = false;
+    renderStudentModal();
+    notify(err?.message || '删除学生账号失败。');
+  }
+}
+
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && state.studentModal) {
     closeStudentModal();
   }
 });
 
-// Delegated event listener for student roster actions (zero inline JS string interpolation)
+// Unified delegated event listeners (zero inline onclick / oninput / onchange / onsubmit)
 document.addEventListener('click', e => {
-  const btn = e.target.closest('button[data-student-action]');
-  if (!btn) return;
-  const action = btn.getAttribute('data-student-action');
-  const account = btn.getAttribute('data-student-account') || '';
+  if (e.target && e.target.id === 'studentModalBackdrop') {
+    closeStudentModal();
+    return;
+  }
+
+  const navBtn = e.target.closest('button[data-teacher-nav]');
+  if (navBtn) {
+    openSec(navBtn.getAttribute('data-teacher-nav') || 'classes');
+    return;
+  }
+
+  const teacherActBtn = e.target.closest('button[data-teacher-action]');
+  if (teacherActBtn) {
+    const act = teacherActBtn.getAttribute('data-teacher-action');
+    if (act === 'logout') logoutTeacher();
+    else if (act === 'refresh') refreshServerData();
+    else if (act === 'open-sec') openSec(teacherActBtn.getAttribute('data-teacher-target') || 'classes');
+    else if (act === 'test-ai') handleTestAiSettings();
+    else if (act === 'clear-db-key') handleClearDbKey();
+    return;
+  }
+
+  const filterBtn = e.target.closest('button[data-stu-filter]');
+  if (filterBtn) {
+    setStudentFilter(filterBtn.getAttribute('data-stu-filter') || 'all');
+    return;
+  }
+
+  const stuUiBtn = e.target.closest('button[data-stu-ui]');
+  if (stuUiBtn) {
+    const act = stuUiBtn.getAttribute('data-stu-ui');
+    if (act === 'open-single') openStudentModal('single');
+    else if (act === 'open-bulk') openStudentModal('bulk');
+    else if (act === 'refresh') refreshServerData();
+    else if (act === 'clear-search') handleStudentSearchInput('', true);
+    else if (act === 'clear-selection') {
+      state.selectedStudentAccounts.clear();
+      syncStudentSelectionUI();
+    } else if (act === 'open-batch-delete') {
+      const selected = getSelectedVisibleStudents();
+      openDeleteStudentModal('batch', selected);
+    }
+    return;
+  }
+
+  const modalTabBtn = e.target.closest('button[data-modal-tab]');
+  if (modalTabBtn) {
+    switchStudentModalTab(modalTabBtn.getAttribute('data-modal-tab') || 'single');
+    return;
+  }
+
+  const modalActBtn = e.target.closest('button[data-modal-action]');
+  if (modalActBtn) {
+    const act = modalActBtn.getAttribute('data-modal-action');
+    if (act === 'close') closeStudentModal();
+    else if (act === 'confirm-delete') handleConfirmDeleteStudents();
+    return;
+  }
+
+  const rowBtn = e.target.closest('button[data-student-action]');
+  if (!rowBtn) return;
+  const action = rowBtn.getAttribute('data-student-action');
+  const account = rowBtn.getAttribute('data-student-account') || '';
   if (!account) return;
   if (action === 'eval') {
     openSec('eval', account);
   } else if (action === 'reset') {
     const stu = currentRoster().find(item => String(item.account) === String(account));
     handleResetPassword(account, stu?.name || account);
+  } else if (action === 'delete') {
+    const stu = currentRoster().find(item => String(item.account) === String(account));
+    if (stu) openDeleteStudentModal('single', [stu]);
+  }
+});
+
+document.addEventListener('input', e => {
+  const searchInp = e.target.closest('input[data-stu-search="input"]');
+  if (searchInp) {
+    handleStudentSearchInput(searchInp.value, false);
+  }
+});
+
+document.addEventListener('change', e => {
+  const checkEl = e.target.closest('input[data-stu-check]');
+  if (checkEl) {
+    const kind = checkEl.getAttribute('data-stu-check');
+    if (kind === 'all') {
+      const filtered = getFilteredStudents(currentRoster());
+      if (checkEl.checked) {
+        filtered.forEach(s => state.selectedStudentAccounts.add(String(s.account)));
+      } else {
+        filtered.forEach(s => state.selectedStudentAccounts.delete(String(s.account)));
+      }
+      syncStudentSelectionUI();
+    } else if (kind === 'row') {
+      const acc = checkEl.getAttribute('data-student-account') || '';
+      if (acc) {
+        if (checkEl.checked) state.selectedStudentAccounts.add(acc);
+        else state.selectedStudentAccounts.delete(acc);
+      }
+      syncStudentSelectionUI();
+    }
+    return;
+  }
+
+  if (e.target && e.target.id === 'deleteStrongConfirmCheck') {
+    if (state.deleteModalState) {
+      state.deleteModalState.confirmed = !!e.target.checked;
+      const confirmBtn = document.getElementById('btnConfirmDeleteStudents');
+      if (confirmBtn) {
+        confirmBtn.disabled = !state.deleteModalState.confirmed || state.deleteModalState.submitting;
+      }
+    }
+    return;
+  }
+
+  const csvFile = e.target.closest('input[data-modal-file="csv"]');
+  if (csvFile && csvFile.files && csvFile.files[0]) {
+    loadCsvIntoTextarea(csvFile.files[0]);
+  }
+});
+
+document.addEventListener('submit', e => {
+  const form = e.target.closest('form[data-modal-form], form#aiSettingsForm');
+  if (!form) return;
+  const kind = form.getAttribute('data-modal-form');
+  if (kind === 'add-student') {
+    handleAddStudent(e);
+  } else if (kind === 'bulk-import') {
+    handleBulkImport(e);
+  } else if (form.id === 'aiSettingsForm') {
+    handleSaveAiSettings(e);
   }
 });
 
@@ -2518,7 +3064,7 @@ function renderAiSettings() {
 
   return head('仅校内任课教师可见可改（行业导师与学生严格 403）。API Key 在服务端加密落盘，前端仅展示脱敏打码，保存后即时热刷新。') +
     card('DeepSeek 服务端代理与模型参数', `${keyStatusAlert}
-      <form id="aiSettingsForm" onsubmit="handleSaveAiSettings(event)">
+      <form id="aiSettingsForm">
         <div class="toggle-row">
           <div>
             <strong>启用平台 DeepSeek 服务</strong>
@@ -2561,8 +3107,8 @@ function renderAiSettings() {
 
         <div class="actions">
           <button type="submit" id="saveAiBtn" class="btn-primary">保存配置并热刷新</button>
-          <button type="button" id="testAiBtn" class="btn-outline" onclick="handleTestAiSettings()">测试连通</button>
-          ${cfg.hasDbKey ? '<button type="button" class="btn-cinnabar" onclick="handleClearDbKey()">清空数据库 Key（回退环境兜底）</button>' : ''}
+          <button type="button" id="testAiBtn" class="btn-outline" data-teacher-action="test-ai">测试连通</button>
+          ${cfg.hasDbKey ? '<button type="button" class="btn-cinnabar" data-teacher-action="clear-db-key">清空数据库 Key（回退环境兜底）</button>' : ''}
         </div>
       </form>
       ${tst ? `<div class="status-banner ${tst.ok ? '' : 'error'}" role="status">${esc(tst.message || (tst.ok ? '连通成功' : '连通失败'))}</div>` : ''}

@@ -103,6 +103,8 @@ def _authenticate_optional_user(
         user = db.get(User, int(payload["uid"]))
         if not user or not user.is_active:
             continue
+        if payload.get("account") != user.account or payload.get("role") != user.role:
+            continue
         # Enforce token_version match so password changes/resets/disables revoke all prior sessions immediately
         token_tv = payload.get("tv")
         if token_tv is None or int(token_tv) != int(user.token_version or 1):
