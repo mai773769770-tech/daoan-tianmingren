@@ -815,27 +815,30 @@ def admin_batch_delete_students(
         resolved_ids.append(real_uid)
 
     # Strictly validate confirmWithSubmissions / confirm_with_submissions as explicit JSON booleans
-    c_camel = body.confirmWithSubmissions
-    c_snake = body.confirm_with_submissions
-    if c_camel is not None and not isinstance(c_camel, bool):
+    # (explicit JSON null is rejected with 400; omitted field defaults to False)
+    camel_provided = "confirmWithSubmissions" in body.model_fields_set
+    snake_provided = "confirm_with_submissions" in body.model_fields_set
+    c_camel = body.confirmWithSubmissions if camel_provided else None
+    c_snake = body.confirm_with_submissions if snake_provided else None
+    if camel_provided and not isinstance(c_camel, bool):
         raise HTTPException(
             status_code=400,
             detail={
                 "ok": False,
                 "error": "INVALID_CONFIRM_FLAG",
-                "message": "confirmWithSubmissions 必须为布尔值（true/false）。",
+                "message": "confirmWithSubmissions 必须为显式布尔值（true/false），不可为 null 或数字/字符串。",
             },
         )
-    if c_snake is not None and not isinstance(c_snake, bool):
+    if snake_provided and not isinstance(c_snake, bool):
         raise HTTPException(
             status_code=400,
             detail={
                 "ok": False,
                 "error": "INVALID_CONFIRM_FLAG",
-                "message": "confirm_with_submissions 必须为布尔值（true/false）。",
+                "message": "confirm_with_submissions 必须为显式布尔值（true/false），不可为 null 或数字/字符串。",
             },
         )
-    if c_camel is not None and c_snake is not None and c_camel != c_snake:
+    if camel_provided and snake_provided and c_camel != c_snake:
         raise HTTPException(
             status_code=400,
             detail={
@@ -844,7 +847,7 @@ def admin_batch_delete_students(
                 "message": "confirmWithSubmissions 与 confirm_with_submissions 取值不一致。",
             },
         )
-    effective_confirm = bool(c_camel) if c_camel is not None else (bool(c_snake) if c_snake is not None else False)
+    effective_confirm = bool(c_camel) if camel_provided else (bool(c_snake) if snake_provided else False)
 
     return _execute_students_delete(
         db,
@@ -854,16 +857,37 @@ def admin_batch_delete_students(
     )
 
 
+def _parse_strict_bool_query(raw: Optional[str], field_name: str) -> Optional[bool]:
+    if raw is None:
+        return None
+    if raw == "true":
+        return True
+    if raw == "false":
+        return False
+    raise HTTPException(
+        status_code=400,
+        detail={
+            "ok": False,
+            "error": "INVALID_CONFIRM_FLAG",
+            "message": f"{field_name} 仅接受严格的布尔字面量 true 或 false。",
+        },
+    )
+
+
 @router.delete("/admin/students/{account}")
 def admin_delete_student(
     account: str,
-    confirm_with_submissions: Optional[bool] = Query(None, alias="confirmWithSubmissions"),
-    confirm_with_submissions_snake: Optional[bool] = Query(None, alias="confirm_with_submissions"),
+    confirm_with_submissions_raw: Optional[str] = Query(None, alias="confirmWithSubmissions"),
+    confirm_with_submissions_snake_raw: Optional[str] = Query(None, alias="confirm_with_submissions"),
     expected_user_id: Optional[int] = Query(None, alias="expectedUserId"),
     _teacher: User = Depends(require_roles("teacher")),
     db: Session = Depends(get_db),
     storage: StorageBackend = Depends(get_storage),
 ):
+    confirm_with_submissions = _parse_strict_bool_query(confirm_with_submissions_raw, "confirmWithSubmissions")
+    confirm_with_submissions_snake = _parse_strict_bool_query(
+        confirm_with_submissions_snake_raw, "confirm_with_submissions"
+    )
     if (
         confirm_with_submissions is not None
         and confirm_with_submissions_snake is not None

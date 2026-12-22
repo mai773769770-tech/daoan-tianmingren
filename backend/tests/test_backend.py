@@ -4297,3 +4297,146 @@ def test_r2_populate_existing_lease_guard_and_locked_assessment_view(app_ctx):
     ).status_code == 404
     with app.state.session_factory() as db_final:
         assert db_final.query(Assessment).filter(Assessment.submission_id == sub_id).count() == 0
+
+
+def test_r3_strict_query_bool_and_batch_explicit_null_rejected(app_ctx):
+    """R3-3: Single-delete query accepts ONLY literal 'true'/'false'; batch-delete rejects explicit JSON null."""
+    app, client, _settings = app_ctx
+    tea = _login_staff(client, "T202601")
+    ht = {"Authorization": f"Bearer {tea['token']}"}
+    stu = _login_student(client, "2023080412", "陆青川", default_student_password("2023080412"))
+    hs = {"Authorization": f"Bearer {stu['token']}"}
+
+    # Give student a submission so any mistaken truthy coercion would delete real work
+    assert _submit_gate(client, hs, 1).status_code == 200
+    with patch("backend.ai_service.load_env_deepseek_key", return_value=""):
+        assert client.post("/api/submissions", headers=hs, json={"chapter_id": 1}).status_code == 200
+
+    # Single-delete non-literal query values MUST be rejected with 400 INVALID_CONFIRM_FLAG
+    for bad_qs in (
+        "confirmWithSubmissions=1",
+        "confirmWithSubmissions=0",
+        "confirmWithSubmissions=yes",
+        "confirmWithSubmissions=TRUE",
+        "confirmWithSubmissions=",
+        "confirm_with_submissions=1",
+        "confirm_with_submissions=no",
+    ):
+        r = client.delete(f"/api/admin/students/2023080412?{bad_qs}", headers=ht)
+        assert r.status_code == 400 and r.json()["error"] == "INVALID_CONFIRM_FLAG", (bad_qs, r.status_code, r.text)
+
+    # Batch-delete explicit JSON null MUST be rejected with 400 INVALID_CONFIRM_FLAG
+    for null_body in (
+        {"accounts": ["2023080412"], "confirmWithSubmissions": None},
+        {"accounts": ["2023080412"], "confirm_with_submissions": None},
+    ):
+        r = client.post("/api/admin/students/batch-delete", headers=ht, json=null_body)
+        assert r.status_code == 400 and r.json()["error"] == "INVALID_CONFIRM_FLAG", (null_body, r.status_code, r.text)
+
+    # Student still intact; omitted field still returns 409 SUBMISSIONS_EXIST_RECONFIRM
+    assert client.post("/api/admin/students/batch-delete", headers=ht, json={"accounts": ["2023080412"]}).status_code == 409
+    assert client.delete("/api/admin/students/2023080412?confirmWithSubmissions=false", headers=ht).status_code == 409
+    assert client.delete("/api/admin/students/2023080412?confirmWithSubmissions=true", headers=ht).status_code == 200
+
+
+def test_r3_chat_preflight_deleted_user_returns_401_uniformly(app_ctx):
+    """R3-2: Pre-flight audit detecting user_deleted returns uniform 401 UNAUTHORIZED across gate/disabled/unconfigured branches."""
+    app, client, _settings = app_ctx
+    stu = _login_student(client, "2023080412", "陆青川", default_student_password("2023080412"))
+    hs = {"Authorization": f"Bearer {stu['token']}"}
+
+    # 1. Gate-locked branch with concurrent deletion -> 401 UNAUTHORIZED (not 403 GATE_LOCKED)
+    with patch("backend.routers.ai._record_audit", return_value="user_deleted"):
+        r_gate = client.post("/api/ai/invoke", headers=hs, json={"message": "hello", "context": {"chapterId": 1}})
+    assert r_gate.status_code == 401 and r_gate.json()["error"] == "UNAUTHORIZED"
+
+    # Pass gate so we reach config checks
+    assert _submit_gate(client, hs, 1).status_code == 200
+
+    # 2. Unconfigured branch with concurrent deletion -> 401 UNAUTHORIZED (not 503 NOT_CONFIGURED)
+    with patch("backend.ai_service.load_env_deepseek_key", return_value=""), \
+            patch("backend.routers.ai._record_audit", return_value="user_deleted"):
+        r_unconf = client.post("/api/ai/invoke", headers=hs, json={"message": "hello", "context": {"chapterId": 1}})
+    assert r_unconf.status_code == 401 and r_unconf.json()["error"] == "UNAUTHORIZED"
+
+    # 3. Disabled branch with concurrent deletion -> 401 UNAUTHORIZED (not 503 AI_DISABLED)
+    tea = _login_staff(client, "T202601")
+    ht = {"Authorization": f"Bearer {tea['token']}"}
+    assert client.put("/api/settings/ai", headers=ht, json={"enabled": False}).status_code == 200
+    with patch("backend.routers.ai._record_audit", return_value="user_deleted"):
+        r_dis = client.post("/api/ai/invoke", headers=hs, json={"message": "hello", "context": {"chapterId": 1}})
+    assert r_dis.status_code == 401 and r_dis.json()["error"] == "UNAUTHORIZED"
+
+
+def test_r3_ai_claim_deleted_404_and_quick_exit_preserves_running_lease(app_ctx):
+    """R3-1: Manual eval returns 404 (not 409) when student deleted before claim; auto quick-exit never overwrites a newer running lease."""
+    from backend.routers.ai import _claim_ai_eval_run, resolve_ai_config as real_resolve_ai_config, run_auto_ai_evaluation
+    from backend.routers.students_admin import _execute_students_delete
+
+    app, client, settings = app_ctx
+    tea = _login_staff(client, "T202601")
+    ht = {"Authorization": f"Bearer {tea['token']}"}
+    stu = _login_student(client, "2023080412", "陆青川", default_student_password("2023080412"))
+    hs = {"Authorization": f"Bearer {stu['token']}"}
+    stu_uid = stu["user"]["id"]
+
+    assert _submit_gate(client, hs, 1).status_code == 200
+    with patch("backend.ai_service.load_env_deepseek_key", return_value=""):
+        sub_id = client.post("/api/submissions", headers=hs, json={"chapter_id": 1}).json()["submission"]["id"]
+
+    # 1. Quick-exit (unconfigured) MUST NOT overwrite a newer lease B claimed between config read and user lock
+    lease_b_id = None
+    lease_b_started = None
+
+    def _resolve_then_claim_b(db, stg):
+        nonlocal lease_b_id, lease_b_started
+        cfg = real_resolve_ai_config(db, stg)
+        # Task B claims a running lease in an independent session before task A enters the quick-exit lock!
+        with app.state.session_factory() as db_b:
+            status_b, run_b = _claim_ai_eval_run(
+                db_b,
+                sub_id,
+                allow_rerun_completed=True,
+                status_message="任务 B 正在评阅…",
+                user_id=stu_uid,
+            )
+            assert status_b == "claimed" and run_b
+            lease_b_id = run_b
+            lease_b_started = db_b.get(Submission, sub_id).ai_eval_started_at
+        return cfg
+
+    with patch("backend.ai_service.load_env_deepseek_key", return_value=""), \
+            patch("backend.routers.ai.resolve_ai_config", side_effect=_resolve_then_claim_b):
+        asyncio.run(
+            run_auto_ai_evaluation(
+                sub_id,
+                session_factory=app.state.session_factory,
+                settings=settings,
+                ai_cache=app.state.ai_cache,
+                storage=app.state.storage,
+            )
+        )
+
+    with app.state.session_factory() as db_check:
+        sub_after = db_check.get(Submission, sub_id)
+        assert sub_after.ai_eval_run_id == lease_b_id
+        assert sub_after.ai_eval_status == "running"
+        assert sub_after.ai_eval_started_at == lease_b_started
+
+    # 2. Manual /api/ai/evaluate when student is deleted right before _claim_ai_eval_run MUST return 404 (not 409)
+    orig_claim = _claim_ai_eval_run
+
+    def _delete_student_then_claim(db, sid, **kwargs):
+        with app.state.session_factory() as db_del:
+            _execute_students_delete(db_del, app.state.storage, [stu_uid], confirm_with_submissions=True)
+        return orig_claim(db, sid, **kwargs)
+
+    schema = engine.load_rubric_schema()
+    with patch("backend.ai_service.load_env_deepseek_key", return_value="sk-r3-eval-test"), \
+            patch("backend.routers.ai._claim_ai_eval_run", side_effect=_delete_student_then_claim):
+        r_eval = client.post(
+            "/api/ai/evaluate",
+            headers=ht,
+            json={"version": schema["version"], "chapterId": 1, "submissionId": sub_id},
+        )
+    assert r_eval.status_code == 404 and r_eval.json()["error"] == "NOT_FOUND"

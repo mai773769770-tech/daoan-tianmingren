@@ -189,41 +189,71 @@ def _enforce_ai_boundaries(
     for students, server-side ChapterProgress.meditation_active and ChapterProgress.gate_passed
     are strictly enforced regardless of client payload.
     """
+    u_role = str(user.role)
+
+    def _audit_or_401(status_code: int, blocked_reason: str, fallback: JSONResponse) -> JSONResponse:
+        audit_res = _record_audit(
+            db,
+            user=user,
+            action=action,
+            chapter_id=chapter_id,
+            status_code=status_code,
+            blocked_reason=blocked_reason,
+        )
+        if u_role == "student" and audit_res == "user_deleted":
+            return JSONResponse(
+                status_code=401,
+                content={"ok": False, "error": "UNAUTHORIZED", "message": "账号已失效或已被删除。"},
+            )
+        return fallback
+
     # 1. Client-side tightening: meditation lock
     if _is_truthy_flag(payload.get("noAiActive")):
-        _record_audit(db, user=user, action=action, chapter_id=chapter_id, status_code=403, blocked_reason="NO_AI_LOCKED")
-        return JSONResponse(
-            status_code=403,
-            content={"ok": False, "error": "NO_AI_LOCKED", "message": "打坐禁字诀生效中，法器暂封。"},
+        return _audit_or_401(
+            403,
+            "NO_AI_LOCKED",
+            JSONResponse(
+                status_code=403,
+                content={"ok": False, "error": "NO_AI_LOCKED", "message": "打坐禁字诀生效中，法器暂封。"},
+            ),
         )
 
     # 2. Server-side meditation lock for students across ALL chapters
-    if user.role == "student":
+    if u_role == "student":
         rows = db.scalars(select(ChapterProgress).where(ChapterProgress.user_id == user.id)).all()
         for row in rows:
             med = row.meditation_data or {}
             if row.meditation_active or med.get("noAiActive") is True or (med.get("started") and not med.get("sealed")):
-                _record_audit(db, user=user, action=action, chapter_id=chapter_id, status_code=403, blocked_reason="NO_AI_LOCKED")
-                return JSONResponse(
-                    status_code=403,
-                    content={"ok": False, "error": "NO_AI_LOCKED", "message": "打坐禁字诀生效中，服务端已封缄老猴子法器。"},
+                return _audit_or_401(
+                    403,
+                    "NO_AI_LOCKED",
+                    JSONResponse(
+                        status_code=403,
+                        content={"ok": False, "error": "NO_AI_LOCKED", "message": "打坐禁字诀生效中，服务端已封缄老猴子法器。"},
+                    ),
                 )
 
     # 3. Client-side tightening: gate lock
     if _is_truthy_flag(payload.get("gateLocked")):
-        _record_audit(db, user=user, action=action, chapter_id=chapter_id, status_code=403, blocked_reason="GATE_LOCKED")
-        return JSONResponse(
-            status_code=403,
-            content={"ok": False, "error": "GATE_LOCKED", "message": "资质门槛未通过，老猴子法器尚未启封。"},
+        return _audit_or_401(
+            403,
+            "GATE_LOCKED",
+            JSONResponse(
+                status_code=403,
+                content={"ok": False, "error": "GATE_LOCKED", "message": "资质门槛未通过，老猴子法器尚未启封。"},
+            ),
         )
 
     # 4. Server-side qualification gate enforcement for students on /ai/invoke
-    if user.role == "student" and action == "invoke":
+    if u_role == "student" and action == "invoke":
         if chapter_id is None or chapter_id not in range(1, 7):
-            _record_audit(db, user=user, action=action, chapter_id=chapter_id, status_code=403, blocked_reason="GATE_LOCKED")
-            return JSONResponse(
-                status_code=403,
-                content={"ok": False, "error": "GATE_LOCKED", "message": "请先在对应关卡通过 5 题资质门槛核验后启封老猴子法器。"},
+            return _audit_or_401(
+                403,
+                "GATE_LOCKED",
+                JSONResponse(
+                    status_code=403,
+                    content={"ok": False, "error": "GATE_LOCKED", "message": "请先在对应关卡通过 5 题资质门槛核验后启封老猴子法器。"},
+                ),
             )
         prog = db.scalar(
             select(ChapterProgress).where(
@@ -232,10 +262,13 @@ def _enforce_ai_boundaries(
             )
         )
         if prog is None or not prog.gate_passed or not is_authoritative_gate_record(prog):
-            _record_audit(db, user=user, action=action, chapter_id=chapter_id, status_code=403, blocked_reason="GATE_LOCKED")
-            return JSONResponse(
-                status_code=403,
-                content={"ok": False, "error": "GATE_LOCKED", "message": f"服务端核验：尚未通过卷{chapter_id}资质门槛（答对 ≥ 3 题解锁老猴子，每题 2 分），老猴子法器处于铜锁状态。"},
+            return _audit_or_401(
+                403,
+                "GATE_LOCKED",
+                JSONResponse(
+                    status_code=403,
+                    content={"ok": False, "error": "GATE_LOCKED", "message": f"服务端核验：尚未通过卷{chapter_id}资质门槛（答对 ≥ 3 题解锁老猴子，每题 2 分），老猴子法器处于铜锁状态。"},
+                ),
             )
 
     return None
@@ -311,7 +344,7 @@ async def ai_invoke(
 
             cfg_local = ai_cache.get(db, settings)
             if not cfg_local.enabled:
-                _record_audit(
+                audit_res = _record_audit(
                     db,
                     user_id=uid,
                     user_account=u_account,
@@ -321,6 +354,15 @@ async def ai_invoke(
                     status_code=503,
                     blocked_reason="AI_DISABLED",
                 )
+                if u_role == "student" and audit_res == "user_deleted":
+                    return (
+                        JSONResponse(
+                            status_code=401,
+                            content={"ok": False, "error": "UNAUTHORIZED", "message": "账号已失效或已被删除。"},
+                        ),
+                        None,
+                        None,
+                    )
                 return (
                     JSONResponse(
                         status_code=503,
@@ -330,7 +372,7 @@ async def ai_invoke(
                     None,
                 )
             if not cfg_local.api_key:
-                _record_audit(
+                audit_res = _record_audit(
                     db,
                     user_id=uid,
                     user_account=u_account,
@@ -340,6 +382,15 @@ async def ai_invoke(
                     status_code=503,
                     blocked_reason="NOT_CONFIGURED",
                 )
+                if u_role == "student" and audit_res == "user_deleted":
+                    return (
+                        JSONResponse(
+                            status_code=401,
+                            content={"ok": False, "error": "UNAUTHORIZED", "message": "账号已失效或已被删除。"},
+                        ),
+                        None,
+                        None,
+                    )
                 if cfg_local.key_status == "decrypt_failed_reenter_required":
                     msg_local = "数据库 AI 密钥解密失败，需教师重新录入 API Key。"
                 elif cfg_local.key_status == "env_key_url_mismatch":
@@ -849,8 +900,37 @@ def _claim_ai_eval_run(
     *,
     allow_rerun_completed: bool,
     status_message: str,
-) -> Optional[str]:
-    """Atomically claim exclusive execution lease for a submission's AI evaluation via conditional SQL UPDATE."""
+    user_id: Optional[int] = None,
+) -> Tuple[str, Optional[str]]:
+    """Atomically lock the student's User row (consistent lock order: users -> submissions)
+    and claim an exclusive AI evaluation execution lease.
+
+    Returns:
+    - ("claimed", run_id): lease acquired and committed
+    - ("not_found", None): student or submission no longer exists
+    - ("busy", None): active non-stale evaluation (or already completed when rerun disallowed)
+    """
+    uid = int(user_id) if user_id is not None else db.scalar(
+        select(Submission.user_id).where(Submission.id == submission_id)
+    )
+    if uid is None:
+        return "not_found", None
+
+    # Serialize lease acquisition with student deletion AND in-flight AI writebacks on the same student
+    locked_uid = db.scalar(select(User.id).where(User.id == int(uid)).with_for_update())
+    if locked_uid is None:
+        db.rollback()
+        return "not_found", None
+
+    exists_sub_id = db.scalar(
+        select(Submission.id)
+        .where(Submission.id == submission_id)
+        .execution_options(populate_existing=True)
+    )
+    if exists_sub_id is None:
+        db.rollback()
+        return "not_found", None
+
     run_id = uuid.uuid4().hex
     now = utcnow()
     stale_cutoff = now - timedelta(seconds=AI_EVAL_STALE_SECONDS)
@@ -885,8 +965,8 @@ def _claim_ai_eval_run(
     )
     db.commit()
     if res.rowcount != 1:
-        return None
-    return run_id
+        return "busy", None
+    return "claimed", run_id
 
 
 def _build_deterministic_only_items(
@@ -1115,12 +1195,13 @@ async def run_auto_ai_evaluation(
                     return None
                 local_ch_id = int(sub_row.chapter_id)
                 local_uid = int(sub_row.user_id)
+                expected_run_id = sub_row.ai_eval_run_id
                 schema = load_rubric_schema()
                 local_rubric_ver = schema["version"]
 
                 cfg = resolve_ai_config(db, settings)
                 if not cfg.enabled or not cfg.api_key:
-                    # Acquire user row lock + populate_existing before mutating quick-exit status (prevents StaleDataError)
+                    # Acquire user row lock + populate_existing and verify no newer lease took over
                     locked_uid = db.scalar(select(User.id).where(User.id == local_uid).with_for_update())
                     if locked_uid is None:
                         db.rollback()
@@ -1130,7 +1211,11 @@ async def run_auto_ai_evaluation(
                         .where(Submission.id == submission_id)
                         .execution_options(populate_existing=True)
                     )
-                    if fresh_sub is None:
+                    if (
+                        fresh_sub is None
+                        or fresh_sub.ai_eval_run_id != expected_run_id
+                        or fresh_sub.ai_eval_status == "running"
+                    ):
                         db.rollback()
                         return None
                     if not cfg.enabled:
@@ -1143,13 +1228,14 @@ async def run_auto_ai_evaluation(
                     db.commit()
                     return None
 
-                claimed_run_id = _claim_ai_eval_run(
+                claim_status, claimed_run_id = _claim_ai_eval_run(
                     db,
                     submission_id,
                     allow_rerun_completed=False,
                     status_message="正在执行 DeepSeek 自动循证评价…",
+                    user_id=local_uid,
                 )
-                if claimed_run_id is None:
+                if claim_status != "claimed" or claimed_run_id is None:
                     return None
 
                 inputs = _load_db_eval_inputs(
@@ -1337,92 +1423,132 @@ async def ai_evaluate(
             content={"ok": False, "error": "MISSING_SUBMISSION_ID", "message": "正式 AI 循证评价必须绑定已存在的呈卷记录 submissionId。"},
         )
 
-    # Phase 1: short-lived DB session — validate submission/boundaries/config, claim exclusive lease, freeze DB inputs
-    run_id: Optional[str] = None
-    with session_factory() as db:
-        submission = db.scalar(
-            select(Submission)
-            .options(joinedload(Submission.user), joinedload(Submission.files))
-            .where(Submission.id == submission_id)
-        )
-        if not submission:
-            return JSONResponse(status_code=404, content={"ok": False, "error": "NOT_FOUND", "message": "呈卷记录不存在。"})
+    # Phase 1: short-lived DB session off the ASGI event loop — validate, lock user & claim lease, freeze inputs
+    def _phase1_manual():
+        with session_factory() as db:
+            sub_row = db.scalar(
+                select(Submission)
+                .options(joinedload(Submission.user), joinedload(Submission.files))
+                .where(Submission.id == submission_id)
+            )
+            if not sub_row:
+                return JSONResponse(status_code=404, content={"ok": False, "error": "NOT_FOUND", "message": "呈卷记录不存在。"}), None
 
-        if payload.get("chapterId") is not None:
+            if payload.get("chapterId") is not None:
+                try:
+                    if int(payload.get("chapterId")) != int(sub_row.chapter_id):
+                        return (
+                            JSONResponse(
+                                status_code=400,
+                                content={"ok": False, "error": "CHAPTER_MISMATCH", "message": "请求卷次与数据库呈卷记录不一致。"},
+                            ),
+                            None,
+                        )
+                except (TypeError, ValueError):
+                    return JSONResponse(status_code=400, content={"ok": False, "error": "INVALID_CHAPTER", "message": "无效卷次。"}), None
+
+            blocked = _enforce_ai_boundaries(
+                db,
+                user=user,
+                chapter_id=sub_row.chapter_id,
+                payload=payload,
+                action="evaluate",
+            )
+            if blocked is not None:
+                return blocked, None
+
+            cfg = ai_cache.get(db, settings)
+            inputs = _load_db_eval_inputs(
+                db,
+                sub_row,
+                supplement=str(payload.get("supplement") or ""),
+                rubric_version=payload.get("version") or None,
+            )
+            # Validate rubric version / process structure before checking upstream or claiming run
             try:
-                if int(payload.get("chapterId")) != int(submission.chapter_id):
-                    return JSONResponse(
+                schema = inputs["schema"]
+                if inputs["eval_payload"].get("version") != schema["version"]:
+                    raise ValueError("评分量表版本不一致，请刷新页面。")
+                if not isinstance(inputs["eval_payload"].get("process"), dict) or not inputs["eval_payload"]["process"]:
+                    raise ValueError("尚无可读的过程证据，请补齐后评价。")
+            except (ValueError, TypeError, KeyError) as exc:
+                return (
+                    JSONResponse(
                         status_code=400,
-                        content={"ok": False, "error": "CHAPTER_MISMATCH", "message": "请求卷次与数据库呈卷记录不一致。"},
-                    )
-            except (TypeError, ValueError):
-                return JSONResponse(status_code=400, content={"ok": False, "error": "INVALID_CHAPTER", "message": "无效卷次。"})
+                        content={"ok": False, "error": "INVALID_EVALUATION", "message": str(exc) or "量表版本、卷次或过程证据无效，请刷新并核对。"},
+                    ),
+                    None,
+                )
 
-        blocked = _enforce_ai_boundaries(
-            db,
-            user=user,
-            chapter_id=submission.chapter_id,
-            payload=payload,
-            action="evaluate",
-        )
-        if blocked is not None:
-            return blocked
+            if not cfg.enabled:
+                return (
+                    JSONResponse(status_code=503, content={"ok": False, "error": "AI_DISABLED", "message": "教师已暂停平台 DeepSeek 服务，AI 评价保持待评。"}),
+                    None,
+                )
+            if not cfg.api_key:
+                if cfg.key_status == "decrypt_failed_reenter_required":
+                    msg_local = "数据库 AI 密钥解密失败，需教师重新录入 API Key，AI 评价保持待评。"
+                elif cfg.key_status == "env_key_url_mismatch":
+                    msg_local = "切换新 AI 地址后尚未配置对应的 API Key，已拒绝使用环境兜底密钥，AI 评价保持待评。"
+                else:
+                    msg_local = "服务端 DeepSeek 未配置，AI 评价保持待评。"
+                return (
+                    JSONResponse(status_code=503, content={"ok": False, "error": "NOT_CONFIGURED", "keyStatus": cfg.key_status, "message": msg_local}),
+                    None,
+                )
 
-        cfg = ai_cache.get(db, settings)
-        db_inputs = _load_db_eval_inputs(
-            db,
-            submission,
-            supplement=str(payload.get("supplement") or ""),
-            rubric_version=payload.get("version") or None,
-        )
-        # Validate rubric version / process structure before checking upstream or claiming run
-        try:
-            schema = db_inputs["schema"]
-            if db_inputs["eval_payload"].get("version") != schema["version"]:
-                raise ValueError("评分量表版本不一致，请刷新页面。")
-            if not isinstance(db_inputs["eval_payload"].get("process"), dict) or not db_inputs["eval_payload"]["process"]:
-                raise ValueError("尚无可读的过程证据，请补齐后评价。")
-        except (ValueError, TypeError, KeyError) as exc:
-            return JSONResponse(
-                status_code=400,
-                content={"ok": False, "error": "INVALID_EVALUATION", "message": str(exc) or "量表版本、卷次或过程证据无效，请刷新并核对。"},
+            claim_status, claimed_run_id = _claim_ai_eval_run(
+                db,
+                submission_id,
+                allow_rerun_completed=True,
+                status_message="教师已触发 DeepSeek 循证评价，正在执行…",
+                user_id=int(sub_row.user_id),
             )
+            if claim_status == "not_found":
+                return (
+                    JSONResponse(status_code=404, content={"ok": False, "error": "NOT_FOUND", "message": "呈卷或学生账号已不存在。"}),
+                    None,
+                )
+            if claim_status != "claimed" or claimed_run_id is None:
+                return (
+                    JSONResponse(
+                        status_code=409,
+                        content={
+                            "ok": False,
+                            "error": "EVAL_ALREADY_RUNNING",
+                            "message": "该份呈卷已有 AI 评价任务正在运行中，请稍候片刻刷新查看结果，避免重复调用。",
+                        },
+                    ),
+                    None,
+                )
 
-        if not cfg.enabled:
-            return JSONResponse(status_code=503, content={"ok": False, "error": "AI_DISABLED", "message": "教师已暂停平台 DeepSeek 服务，AI 评价保持待评。"})
-        if not cfg.api_key:
-            if cfg.key_status == "decrypt_failed_reenter_required":
-                msg = "数据库 AI 密钥解密失败，需教师重新录入 API Key，AI 评价保持待评。"
-            elif cfg.key_status == "env_key_url_mismatch":
-                msg = "切换新 AI 地址后尚未配置对应的 API Key，已拒绝使用环境兜底密钥，AI 评价保持待评。"
-            else:
-                msg = "服务端 DeepSeek 未配置，AI 评价保持待评。"
-            return JSONResponse(status_code=503, content={"ok": False, "error": "NOT_CONFIGURED", "keyStatus": cfg.key_status, "message": msg})
+            return None, {
+                "run_id": claimed_run_id,
+                "db_inputs": inputs,
+                "api_key": cfg.api_key,
+                "base_url": cfg.base_url,
+                "eval_model": cfg.eval_model,
+                "use_vision": model_supports_vision(cfg.eval_model, cfg.base_url),
+                "ch_id": inputs["chapter_id"],
+                "rubric_ver": inputs["rubric_ver"],
+                "deterministic_items": inputs["deterministic_items"],
+                "eval_payload": inputs["eval_payload"],
+            }
 
-        run_id = _claim_ai_eval_run(
-            db,
-            submission_id,
-            allow_rerun_completed=True,
-            status_message="教师已触发 DeepSeek 循证评价，正在执行…",
-        )
-        if run_id is None:
-            return JSONResponse(
-                status_code=409,
-                content={
-                    "ok": False,
-                    "error": "EVAL_ALREADY_RUNNING",
-                    "message": "该份呈卷已有 AI 评价任务正在运行中，请稍候片刻刷新查看结果，避免重复调用。",
-                },
-            )
+    p1_err, p1_data = await run_in_threadpool(_phase1_manual)
+    if p1_err is not None:
+        return p1_err
 
-        api_key = cfg.api_key
-        base_url = cfg.base_url
-        eval_model = cfg.eval_model
-        use_vision = model_supports_vision(eval_model, base_url)
-        ch_id = db_inputs["chapter_id"]
-        rubric_ver = db_inputs["rubric_ver"]
-        deterministic_items = db_inputs["deterministic_items"]
-        eval_payload = db_inputs["eval_payload"]
+    run_id = p1_data["run_id"]
+    db_inputs = p1_data["db_inputs"]
+    api_key = p1_data["api_key"]
+    base_url = p1_data["base_url"]
+    eval_model = p1_data["eval_model"]
+    use_vision = p1_data["use_vision"]
+    ch_id = p1_data["ch_id"]
+    rubric_ver = p1_data["rubric_ver"]
+    deterministic_items = p1_data["deterministic_items"]
+    eval_payload = p1_data["eval_payload"]
 
     # Phase 2: DB session is CLOSED — offload file extraction & perform outbound HTTP
     evidence_snapshot_record: Dict[str, Any] = {}
