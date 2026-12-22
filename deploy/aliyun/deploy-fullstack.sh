@@ -557,6 +557,8 @@ cp "${REPO_DIR}/deploy/aliyun/nginx-subpath.conf" "${NGINX_SNIPPET}"
 NGINX_MODIFIED=1
 nginx -t || fail_and_rollback "nginx -t failed after updating ${NGINX_SNIPPET}"
 systemctl reload nginx || fail_and_rollback "systemctl reload nginx failed"
+# Give Nginx master/workers a moment to finish graceful reload before probing
+sleep "${HEALTH_SLEEP}"
 
 echo "==> [8/8] Post-cutover verification (Daoan subpath + original socrates parity)..."
 DAOAN_PAGE_CODE=$(curl -s -o /dev/null -w '%{http_code}' "${NGINX_HOST_URL}/daoan/" 2>/dev/null || echo "000")
@@ -564,8 +566,17 @@ if [[ "${DAOAN_PAGE_CODE}" != "200" && "${DAOAN_PAGE_CODE}" != "301" && "${DAOAN
   fail_and_rollback "/daoan/ returned unexpected HTTP ${DAOAN_PAGE_CODE}"
 fi
 
-EXT_HEALTH=$(curl -fsS "${NGINX_HOST_URL}/daoan/api/health" 2>/dev/null || true)
-if ! candidate_health_json_ok "${EXT_HEALTH}"; then
+EXT_HEALTH=""
+EXT_HEALTH_OK=0
+for i in $(seq 1 "${HEALTH_RETRIES}"); do
+  EXT_HEALTH=$(curl -fsS "${NGINX_HOST_URL}/daoan/api/health" 2>/dev/null || true)
+  if candidate_health_json_ok "${EXT_HEALTH}"; then
+    EXT_HEALTH_OK=1
+    break
+  fi
+  sleep "${HEALTH_SLEEP}"
+done
+if [[ "${EXT_HEALTH_OK}" -ne 1 ]]; then
   fail_and_rollback "External ${NGINX_HOST_URL}/daoan/api/health failed deep check: ${EXT_HEALTH}"
 fi
 echo "    /daoan/ (HTTP ${DAOAN_PAGE_CODE}) & /daoan/api/health verified."
