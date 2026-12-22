@@ -51,37 +51,66 @@ def gate_points(chapter_id, process):
     return sum(answers[str(i)] == q['answer'] for i, q in enumerate(questions)) * 2
 
 
-def standard_reading_points(chapter_id, process):
-    """Chapter four's separate two-point national-standard reading task (supports both seconds and ms fields)."""
-    if chapter_id != 4:
-        return None
-    reading = process.get('readStandard')
-    if not isinstance(reading, dict) or not reading:
-        return None
-    if reading.get('recorded') is False or reading.get('has_record') is False or reading.get('hasRecord') is False:
-        return None
-    elapsed_ms = 0.0
-    found_time = False
+def _reading_elapsed_ms(reading):
     for sec_key in ('accumulatedSeconds', 'accumulated_seconds', 'effective_seconds', 'effectiveSeconds'):
         if sec_key in reading and reading.get(sec_key) is not None:
             try:
-                elapsed_ms = max(0.0, float(reading.get(sec_key) or 0) * 1000.0)
-                found_time = True
-                break
+                return max(0.0, float(reading.get(sec_key) or 0) * 1000.0)
             except (TypeError, ValueError):
-                elapsed_ms = 0.0
-    if not found_time:
-        for ms_key in ('accumulatedMs', 'accumulated_ms'):
-            if ms_key in reading and reading.get(ms_key) is not None:
-                try:
-                    elapsed_ms = max(0.0, float(reading.get(ms_key) or 0))
-                    found_time = True
-                    break
-                except (TypeError, ValueError):
-                    elapsed_ms = 0.0
-    is_confirmed = reading.get('completed') is True or bool(reading.get('confirmedAt') or reading.get('confirmed_at'))
-    if not found_time and not is_confirmed and 'completed' not in reading:
+                return 0.0
+    for ms_key in ('accumulatedMs', 'accumulated_ms'):
+        if ms_key in reading and reading.get(ms_key) is not None:
+            try:
+                return max(0.0, float(reading.get(ms_key) or 0))
+            except (TypeError, ValueError):
+                return 0.0
+    return 0.0
+
+
+def has_authoritative_reading_record(reading):
+    """Exact parity with backend.assessment_engine.has_authoritative_reading_record."""
+    if not isinstance(reading, dict) or not reading:
+        return False
+    is_verified = (
+        reading.get('serverVerified') is True
+        or reading.get('server_verified') is True
+        or reading.get('verified') is True
+    )
+    if not is_verified:
+        return False
+    if (
+        reading.get('recorded') is False
+        or reading.get('has_record') is False
+        or reading.get('hasRecord') is False
+    ):
+        return False
+    elapsed_ms = _reading_elapsed_ms(reading)
+    completed = reading.get('completed') is True
+    confirmed_at = reading.get('confirmedAt') or reading.get('confirmed_at')
+    started_at = (
+        reading.get('startedAt')
+        or reading.get('started_at')
+        or reading.get('session_started_at')
+        or reading.get('sessionStartedAt')
+    )
+    last_hb = reading.get('lastHeartbeatAt') or reading.get('last_heartbeat_at')
+    session_ended = reading.get('sessionEnded') is True or reading.get('session_ended') is True
+    if elapsed_ms <= 0 and not (completed or confirmed_at or started_at or last_hb or session_ended):
+        return False
+    return True
+
+
+def standard_reading_points(chapter_id, process):
+    """Chapter four's separate two-point national-standard reading task (synced with backend/assessment_engine.py)."""
+    if chapter_id != 4:
         return None
+    reading = process.get('readStandard') if isinstance(process, dict) else None
+    if not has_authoritative_reading_record(reading):
+        return None
+    elapsed_ms = _reading_elapsed_ms(reading)
+    is_confirmed = reading.get('completed') is True or bool(
+        reading.get('confirmedAt') or reading.get('confirmed_at')
+    )
     return 2 if is_confirmed and elapsed_ms >= 5 * 60 * 1000 else 0
 
 

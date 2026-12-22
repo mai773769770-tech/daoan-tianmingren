@@ -103,7 +103,13 @@
       } else if (review?.status === 'submitted' && roleVal.evaluated > 0 && roleVal.evaluated < roleVal.count) {
         const missingCnt = roleVal.count - roleVal.evaluated;
         scoreText = `已评 ${roleVal.evaluated}/${roleVal.count} 项`;
-        subTag = `${missingCnt} 项待补`;
+        if (aiStatus && !aiStatus.enabled) {
+          subTag = `${missingCnt} 项待补（AI 已暂停）`;
+        } else if (aiStatus && !aiStatus.configured) {
+          subTag = `${missingCnt} 项待补（未配置 AI）`;
+        } else {
+          subTag = `${missingCnt} 项待补`;
+        }
         stateCls = 'is-draft';
       } else if (aiStatus && !aiStatus.enabled) {
         subTag = '服务已暂停';
@@ -129,8 +135,8 @@
     if (!enabled) {
       return `<div class="as-ai-callout is-warn" role="status">
         <div class="as-ai-callout-copy">
-          <strong>平台 DeepSeek 服务已暂停，因此 AI 评分暂为待评</strong>
-          <p>${isCampusTeacher ? '如需启用自动与手动 AI 循证评价，请前往「DeepSeek 配置」开启服务开关。' : isStaff ? '仅校内任课教师可在「DeepSeek 配置」中启用 AI 服务。' : '教师暂未开启平台 DeepSeek 服务，不影响你完成本卷自评与通关。'}</p>
+          <strong>平台 DeepSeek 服务已暂停（服务端核验分已先行展示，其余主观项待补）</strong>
+          <p>${isCampusTeacher ? '如需启用自动与手动 AI 循证评价补全其余主观项，请前往「DeepSeek 配置」开启服务开关。' : isStaff ? '仅校内任课教师可在「DeepSeek 配置」中启用 AI 服务；服务端核验项（门槛/规范阅读）已直接展示。' : '教师暂未开启平台 DeepSeek 服务，服务端已核定门槛/规范阅读分已先行展示，不影响你完成本卷自评与通关。'}</p>
         </div>
         ${isCampusTeacher ? '<div class="as-ai-callout-ops"><button type="button" class="as-btn-primary" data-as="goto-ai-settings">前往 DeepSeek 配置 →</button></div>' : ''}
       </div>`;
@@ -139,17 +145,17 @@
     // 2. Unconfigured
     if (!configured) {
       const reasonDetail = keyStatus === 'decrypt_failed_reenter_required'
-        ? '数据库已存 API Key 解密失败，需校内任课教师重新录入并保存。'
+        ? '数据库已存 API Key 解密失败，需校内任课教师重新录入并保存；服务端已核定门槛/规范阅读分已先行展示。'
         : keyStatus === 'env_key_url_mismatch'
-          ? '当前网关地址尚未配置对应的 API Key，请先补全配置。'
+          ? '当前网关地址尚未配置对应的 API Key，请先补全配置；服务端已核定门槛/规范阅读分已先行展示。'
           : (isCampusTeacher
-            ? '配置 DeepSeek API Key 后，学生正式呈卷将自动触发后台 AI 循证评价，也可对历史呈卷一键补评。'
+            ? '服务端已核定门槛与卷四规范阅读分已先行落库展示；配置 DeepSeek API Key 后，即可自动及手动补评其余主观过程项。'
             : isStaff
-              ? '请由校内任课教师在「DeepSeek 配置」中填入 API Key；配置完成后即可一键执行 AI 循证评价。'
-              : '服务端尚未配置 DeepSeek API Key，因此 AI 评分暂为待评，不影响本卷自评与后续通关。');
+              ? '服务端已核定门槛与卷四规范阅读分已先行展示；请由校内任课教师在「DeepSeek 配置」中填入 API Key 后补评其余主观项。'
+              : '服务端已核定门槛与卷四规范阅读分已先行展示，其余主观项待服务端配置 DeepSeek API Key 后补评，不影响本卷自评与通关。');
       return `<div class="as-ai-callout is-warn" role="status">
         <div class="as-ai-callout-copy">
-          <strong>尚未配置 DeepSeek API Key，因此 AI 评分暂为待评</strong>
+          <strong>尚未配置 DeepSeek API Key（服务端核验分已先行展示，其余主观项待补）</strong>
           <p>${esc(reasonDetail)}</p>
         </div>
         ${isCampusTeacher ? '<div class="as-ai-callout-ops"><button type="button" class="as-btn-primary" data-as="goto-ai-settings">前往 DeepSeek 配置 →</button></div>' : ''}
@@ -339,8 +345,13 @@
 
     const roleVal = values.roles[role];
     const isAiPartial = role === 'ai' && review?.status === 'submitted' && roleVal.evaluated > 0 && roleVal.evaluated < roleVal.count;
+    const aiPartialSuffix = (aiStatus && !aiStatus.enabled)
+      ? '（AI 已暂停）'
+      : (aiStatus && !aiStatus.configured)
+        ? '（未配置 AI）'
+        : (review?.model && review.model !== 'server-deterministic' ? ' · ' + esc(review.model) : '');
     const wsStatusBadge = isAiPartial
-      ? `<span class="as-status-pill is-draft">已评 ${roleVal.evaluated}/${roleVal.count} 项 · ${roleVal.count - roleVal.evaluated} 项待补${review.model ? ' · ' + esc(review.model) : ''}</span>`
+      ? `<span class="as-status-pill is-draft">已评 ${roleVal.evaluated}/${roleVal.count} 项 · ${roleVal.count - roleVal.evaluated} 项待补${aiPartialSuffix}</span>`
       : review?.status === 'submitted'
         ? `<span class="as-status-pill is-done">已提交${review.at ? ' · ' + esc(new Date(review.at).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })) : ''}${review.model ? ' · ' + esc(review.model) : ''}</span>`
         : review?.status === 'draft'

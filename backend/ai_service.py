@@ -15,7 +15,16 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from backend.config import DEFAULT_EVAL_MODEL, OFFICIAL_DEEPSEEK_BASE_URL, Settings, load_env_deepseek_key
+from backend.config import (
+    DEFAULT_CHAT_MODEL,
+    DEFAULT_EVAL_MODEL,
+    OFFICIAL_DEEPSEEK_BASE_URL,
+    Settings,
+    is_official_deepseek_url,
+    load_env_deepseek_key,
+    migrate_official_deepseek_model,
+    normalize_ai_base_url,
+)
 from backend.models import AiSetting
 from backend.security import decrypt_secret_strict, mask_api_key
 
@@ -33,10 +42,11 @@ AI_CACHE_TTL_SECONDS = 5.0
 class UpstreamHttpError(Exception):
     """Raised when the upstream AI provider returns a non-2xx HTTP status."""
 
-    def __init__(self, status_code: int, message: str = "") -> None:
+    def __init__(self, status_code: int, message: str = "", response_body: str = "") -> None:
         super().__init__(message or f"Upstream HTTP {status_code}")
         self.code = status_code
         self.status_code = status_code
+        self.response_body = str(response_body or "")[:2048]
 
 
 class UpstreamQueueFullError(Exception):
@@ -192,21 +202,7 @@ def validate_upstream_base_url(
 
 def _normalize_base_url(raw_url: str) -> str:
     """Normalize an AI base URL (lowercase scheme/host, omit default :443, strip trailing slash)."""
-    cleaned = str(raw_url or "").strip().rstrip("/")
-    if not cleaned:
-        return OFFICIAL_DEEPSEEK_BASE_URL
-    parsed = urlparse(cleaned)
-    if parsed.scheme and parsed.hostname:
-        scheme = parsed.scheme.lower()
-        host = parsed.hostname.lower().rstrip(".")
-        try:
-            port = parsed.port
-        except ValueError:
-            port = None
-        netloc = host if (port is None or (scheme == "https" and port == 443)) else f"{host}:{port}"
-        path = (parsed.path or "").rstrip("/")
-        return f"{scheme}://{netloc}{path}"
-    return cleaned
+    return normalize_ai_base_url(raw_url)
 
 
 async def validate_upstream_base_url_async(
@@ -334,12 +330,20 @@ class AiConfigCache:
             key_status = "not_configured"
 
         updated_iso = row.updated_at.isoformat() if row and row.updated_at else None
+        raw_chat_model = row.chat_model if row and row.chat_model else settings.deepseek_default_chat_model
+        raw_eval_model = row.eval_model if row and row.eval_model else settings.deepseek_default_eval_model
+        resolved_chat_model = migrate_official_deepseek_model(
+            effective_base_url, raw_chat_model, fallback=DEFAULT_CHAT_MODEL
+        )
+        resolved_eval_model = migrate_official_deepseek_model(
+            effective_base_url, raw_eval_model, fallback=DEFAULT_EVAL_MODEL
+        )
         cfg = EffectiveAiConfig(
             enabled=row.enabled if row is not None else True,
             base_url=effective_base_url,
             api_key=effective_key,
-            chat_model=(row.chat_model if row and row.chat_model else settings.deepseek_default_chat_model),
-            eval_model=(row.eval_model if row and row.eval_model else settings.deepseek_default_eval_model),
+            chat_model=resolved_chat_model,
+            eval_model=resolved_eval_model,
             key_source=source,
             has_db_key=bool(db_key),
             has_env_fallback=bool(env_key and is_official_base),
@@ -447,13 +451,53 @@ def model_supports_vision(model: str, base_url: str = "") -> bool:
         return False
     if any(hint in m for hint in _VISION_MODEL_HINTS):
         return True
-    # Official DeepSeek default routing (non-reasoner) is allowed to attempt vision with automatic HTTP 400 text fallback
-    if _normalize_base_url(base_url) == OFFICIAL_DEEPSEEK_BASE_URL and m in (
+    if is_official_deepseek_url(base_url) and m in (
         DEFAULT_EVAL_MODEL.lower(),
         "deepseek-v4.1-flash",
         "deepseek-v4.1-flash-1214",
-        "deepseek-chat",
+        "deepseek-v4-pro",
     ):
+        return True
+    return False
+
+
+_VISION_UNSUPPORTED_DIRECT_PATTERNS = (
+    "image_url",
+    "multimodal",
+    "vision",
+    "does not support image",
+    "images are not supported",
+    "not support image",
+    "unsupported image",
+    "cannot process image",
+    "unknown variant `image",
+    "unknown variant image",
+    "invalid_image",
+)
+_VISION_CONTENT_TYPE_PATTERNS = (
+    "expected a string",
+    "must be a string",
+    "invalid type: sequence",
+    "invalid type: list",
+    "array",
+    "unsupported type",
+    "invalid content type",
+)
+
+
+def is_vision_unsupported_http400(status_code: int, response_body: str) -> bool:
+    """Precisely detect upstream HTTP 400 errors caused by unsupported multimodal/image_url inputs.
+
+    Returns False for unrelated HTTP 400 errors (e.g. invalid temperature/max_tokens/model) so we never blindly retry.
+    """
+    if int(status_code) != 400:
+        return False
+    body = str(response_body or "").lower()
+    if not body:
+        return False
+    if any(pat in body for pat in _VISION_UNSUPPORTED_DIRECT_PATTERNS):
+        return True
+    if "content" in body and any(pat in body for pat in _VISION_CONTENT_TYPE_PATTERNS):
         return True
     return False
 
@@ -506,8 +550,8 @@ async def call_deepseek_chat_async(
     api_key: str,
     messages: List[Dict[str, Any]],
     *,
-    base_url: str = "https://api.deepseek.com",
-    model: str = "deepseek-chat",
+    base_url: str = OFFICIAL_DEEPSEEK_BASE_URL,
+    model: str = DEFAULT_CHAT_MODEL,
     max_tokens: int = 1200,
     temperature: float = 0.4,
     timeout: float = 45.0,
@@ -585,11 +629,6 @@ async def call_deepseek_chat_async(
                 ),
             ) as client:
                 status_code, raw_bytes = await _send_once(client, url, messages)
-                # Graceful fallback: if upstream rejects multimodal image_url payload with HTTP 400,
-                # automatically downgrade to plain-text mode and retry once within the remaining deadline.
-                if status_code == 400 and has_multimodal and (deadline - time.monotonic()) > 0.15:
-                    text_only_messages = strip_multimodal_images(messages)
-                    status_code, raw_bytes = await _send_once(client, url, text_only_messages)
                 return status_code, raw_bytes
 
     try:
@@ -600,7 +639,8 @@ async def call_deepseek_chat_async(
     if 300 <= status_code < 400:
         raise UpstreamHttpError(status_code, "上游返回重定向响应，已按安全策略拦截。")
     if status_code >= 400:
-        raise UpstreamHttpError(status_code, f"Upstream HTTP {status_code}")
+        err_body = raw_bytes[:2048].decode("utf-8", errors="replace")
+        raise UpstreamHttpError(status_code, f"Upstream HTTP {status_code}", response_body=err_body)
 
     body = json.loads(raw_bytes.decode("utf-8"))
     choices = body.get("choices") or []

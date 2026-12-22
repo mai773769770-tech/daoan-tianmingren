@@ -106,6 +106,12 @@ health_json_ok() {
     && echo "${json}" | grep -q '"rubric":"ok"'
 }
 
+candidate_health_json_ok() {
+  local json="${1:-}"
+  health_json_ok "${json}" \
+    && echo "${json}" | grep -q '"evidenceData":"ok"'
+}
+
 url_status_and_sig() {
   local url="$1"
   local tmp_body tmp_hdr
@@ -424,11 +430,18 @@ fi
 echo "    Baseline socrates: '/' HTTP=${PRE_ROOT_CODE} loc='${PRE_ROOT_LOC}' (body=${PRE_ROOT_BODY_SIG:0:12}, static=${PRE_ROOT_BODY_STATIC}), '/api/' HTTP=${PRE_API_CODE} loc='${PRE_API_LOC}' (body=${PRE_API_BODY_SIG:0:12}, static=${PRE_API_BODY_STATIC})"
 
 echo "==> [3/8] Staging new FastAPI backend into ${BACKEND_RELEASE_DIR} (live untouched)..."
-mkdir -p "${BACKEND_RELEASE_DIR}/backend" "${BACKEND_RELEASE_DIR}/docs" "${BACKEND_RELEASE_DIR}/platform-v2"
+mkdir -p "${BACKEND_RELEASE_DIR}/backend" \
+  "${BACKEND_RELEASE_DIR}/docs" \
+  "${BACKEND_RELEASE_DIR}/platform-v2/ch1-guanlan" \
+  "${BACKEND_RELEASE_DIR}/platform-v2/ch5-jianwang"
 rsync -a --delete --exclude '.venv' --exclude 'data' --exclude '__pycache__' "${REPO_DIR}/backend/" "${BACKEND_RELEASE_DIR}/backend/"
 cp "${REPO_DIR}/docs/assessment-rubric.json" "${BACKEND_RELEASE_DIR}/docs/assessment-rubric.json"
 cp "${REPO_DIR}/platform-v2/gate-quiz-bank.js" "${BACKEND_RELEASE_DIR}/platform-v2/gate-quiz-bank.js"
 cp "${REPO_DIR}/platform-v2/qualification-data.js" "${BACKEND_RELEASE_DIR}/platform-v2/qualification-data.js"
+cp "${REPO_DIR}/platform-v2/ch1-country-archives-data.js" "${BACKEND_RELEASE_DIR}/platform-v2/ch1-country-archives-data.js"
+cp "${REPO_DIR}/platform-v2/ch1-guanlan/real-archives.js" "${BACKEND_RELEASE_DIR}/platform-v2/ch1-guanlan/real-archives.js"
+cp "${REPO_DIR}/platform-v2/ch5-jianwang/real-data.js" "${BACKEND_RELEASE_DIR}/platform-v2/ch5-jianwang/real-data.js"
+cp "${REPO_DIR}/platform-v2/ch6-shenhuan-data.js" "${BACKEND_RELEASE_DIR}/platform-v2/ch6-shenhuan-data.js"
 
 if [[ ! -x "${APP_DIR}/.venv/bin/python" ]]; then
   python3 -m venv "${APP_DIR}/.venv"
@@ -486,7 +499,7 @@ for i in $(seq 1 "${HEALTH_RETRIES}"); do
   fi
   C_H1=$(curl -fsS "http://127.0.0.1:${CANDIDATE_PORT}/api/health" 2>/dev/null || true)
   C_H2=$(curl -fsS "http://127.0.0.1:${CANDIDATE_PORT}/daoan/api/health" 2>/dev/null || true)
-  if health_json_ok "${C_H1}" && health_json_ok "${C_H2}"; then
+  if candidate_health_json_ok "${C_H1}" && candidate_health_json_ok "${C_H2}"; then
     CANDIDATE_OK=1
     echo "    Candidate backend health verified on attempt ${i}: ${C_H2}"
     break
@@ -525,7 +538,7 @@ systemctl restart daoan-api.service
 PROD_HEALTH_OK=0
 for i in $(seq 1 "${HEALTH_RETRIES}"); do
   HEALTH_JSON=$(curl -fsS "http://127.0.0.1:${PROD_PORT}/daoan/api/health" 2>/dev/null || true)
-  if health_json_ok "${HEALTH_JSON}"; then
+  if candidate_health_json_ok "${HEALTH_JSON}"; then
     PROD_HEALTH_OK=1
     echo "    Live daoan-api.service verified on attempt ${i}: ${HEALTH_JSON}"
     break
@@ -552,7 +565,7 @@ if [[ "${DAOAN_PAGE_CODE}" != "200" && "${DAOAN_PAGE_CODE}" != "301" && "${DAOAN
 fi
 
 EXT_HEALTH=$(curl -fsS "${NGINX_HOST_URL}/daoan/api/health" 2>/dev/null || true)
-if ! health_json_ok "${EXT_HEALTH}"; then
+if ! candidate_health_json_ok "${EXT_HEALTH}"; then
   fail_and_rollback "External ${NGINX_HOST_URL}/daoan/api/health failed deep check: ${EXT_HEALTH}"
 fi
 echo "    /daoan/ (HTTP ${DAOAN_PAGE_CODE}) & /daoan/api/health verified."

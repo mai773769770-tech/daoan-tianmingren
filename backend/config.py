@@ -5,6 +5,7 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional
+from urllib.parse import urlparse
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
 BACKEND_DIR = Path(__file__).resolve().parent
@@ -68,8 +69,46 @@ def _env_lookup(key: str, default: str = "") -> str:
 
 
 OFFICIAL_DEEPSEEK_BASE_URL = "https://api.deepseek.com"
-DEFAULT_CHAT_MODEL = "deepseek-chat"
+DEFAULT_CHAT_MODEL = "deepseek-flash"
 DEFAULT_EVAL_MODEL = "deepseek-flash"
+DEPRECATED_OFFICIAL_DEEPSEEK_MODELS = frozenset({"deepseek-chat", "deepseek-reasoner"})
+
+
+def normalize_ai_base_url(raw_url: Optional[str]) -> str:
+    """Normalize an AI base URL (lowercase scheme/host, omit default :443, strip trailing slash)."""
+    cleaned = str(raw_url or "").strip().rstrip("/")
+    if not cleaned:
+        return OFFICIAL_DEEPSEEK_BASE_URL
+    parsed = urlparse(cleaned)
+    if parsed.scheme and parsed.hostname:
+        scheme = parsed.scheme.lower()
+        host = parsed.hostname.lower().rstrip(".")
+        try:
+            port = parsed.port
+        except ValueError:
+            port = None
+        netloc = host if (port is None or (scheme == "https" and port == 443)) else f"{host}:{port}"
+        path = (parsed.path or "").rstrip("/")
+        return f"{scheme}://{netloc}{path}"
+    return cleaned
+
+
+def is_official_deepseek_url(raw_url: Optional[str]) -> bool:
+    return normalize_ai_base_url(raw_url) == OFFICIAL_DEEPSEEK_BASE_URL
+
+
+def migrate_official_deepseek_model(
+    base_url: Optional[str],
+    model_name: Optional[str],
+    fallback: str = DEFAULT_EVAL_MODEL,
+) -> str:
+    """Migrate discontinued official DeepSeek aliases to deepseek-flash while preserving custom gateway models."""
+    cleaned = str(model_name or "").strip()
+    if is_official_deepseek_url(base_url):
+        if not cleaned or cleaned.lower() in DEPRECATED_OFFICIAL_DEEPSEEK_MODELS:
+            return fallback
+        return cleaned
+    return cleaned or fallback
 
 
 def load_env_deepseek_base_url() -> str:
@@ -141,20 +180,19 @@ class Settings:
 
     @property
     def proxy_fake_ip_allowed(self) -> bool:
+        if self.is_production:
+            return False
         if self.allow_proxy_fake_ip is not None:
             return bool(self.allow_proxy_fake_ip)
-        return not self.is_production
+        return True
 
     @property
     def httpx_trust_env(self) -> bool:
+        if self.is_production:
+            return False
         if self.ai_trust_env is not None:
             return bool(self.ai_trust_env)
-        if not self.is_production:
-            return True
-        return any(
-            bool(os.environ.get(k, "").strip())
-            for k in ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy")
-        )
+        return True
 
     @property
     def app_secret_key(self) -> str:
@@ -248,21 +286,25 @@ def get_settings() -> Settings:
     skip_startup_migrations = _env_lookup("SKIP_STARTUP_MIGRATIONS", "false").lower() in ("1", "true", "yes")
     env_base_url = load_env_deepseek_base_url()
 
-    raw_fake_ip = _env_lookup("ALLOW_PROXY_FAKE_IP", "").lower()
-    if raw_fake_ip in ("1", "true", "yes"):
-        allow_proxy_fake_ip: Optional[bool] = True
-    elif raw_fake_ip in ("0", "false", "no"):
-        allow_proxy_fake_ip = False
+    if is_prod:
+        allow_proxy_fake_ip: Optional[bool] = False
+        ai_trust_env: Optional[bool] = False
     else:
-        allow_proxy_fake_ip = None
+        raw_fake_ip = _env_lookup("ALLOW_PROXY_FAKE_IP", "").lower()
+        if raw_fake_ip in ("1", "true", "yes"):
+            allow_proxy_fake_ip = True
+        elif raw_fake_ip in ("0", "false", "no"):
+            allow_proxy_fake_ip = False
+        else:
+            allow_proxy_fake_ip = None
 
-    raw_trust_env = _env_lookup("AI_TRUST_ENV", "").lower()
-    if raw_trust_env in ("1", "true", "yes"):
-        ai_trust_env: Optional[bool] = True
-    elif raw_trust_env in ("0", "false", "no"):
-        ai_trust_env = False
-    else:
-        ai_trust_env = None
+        raw_trust_env = _env_lookup("AI_TRUST_ENV", "").lower()
+        if raw_trust_env in ("1", "true", "yes"):
+            ai_trust_env = True
+        elif raw_trust_env in ("0", "false", "no"):
+            ai_trust_env = False
+        else:
+            ai_trust_env = None
 
     settings = Settings(
         database_url=db_url,

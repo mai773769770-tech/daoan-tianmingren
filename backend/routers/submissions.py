@@ -1,6 +1,7 @@
 """Formal versioned chapter submission endpoints (Chapters 1-6, no class isolation)."""
 from __future__ import annotations
 
+import logging
 import uuid
 from typing import Any, Dict, List, Optional
 
@@ -11,10 +12,18 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
 from backend.ai_service import AiConfigCache, resolve_ai_config
+from backend.assessment_engine import (
+    build_deterministic_ai_seat_items,
+    compute_deterministic_items,
+    gate_points,
+    load_rubric_schema,
+)
 from backend.config import Settings
 from backend.deps import get_ai_cache, get_app_settings, get_current_user, get_db, require_roles
-from backend.models import ChapterProgress, ReadingRecord, Submission, SubmissionFile, User, utcnow
+from backend.models import Assessment, ChapterProgress, ReadingRecord, Submission, SubmissionFile, User, utcnow
 from backend.routers.ai import run_auto_ai_evaluation
+
+logger = logging.getLogger(__name__)
 from backend.routers.files import _detect_api_prefix, serialize_file
 from backend.routers.progress import (
     CH4_STANDARD_CODE,
@@ -119,7 +128,9 @@ def create_submission(
                 )
                 process_data["readStandard"] = _serialize_reading(reading) if reading is not None else None
 
-            # Strictly seal authoritative gate evidence from server ChapterProgress (never trust client body override!)
+            # Strictly enforce Scheme A & seal authoritative gate evidence from server ChapterProgress
+            # (never trust client body override; low scores 0~2/5 are allowed to submit and scored faithfully,
+            #  but bypassing /gate-submit completely without any authoritative 5-question attempt is rejected).
             prog = db.scalar(
                 select(ChapterProgress).where(
                     ChapterProgress.user_id == user.id,
@@ -127,36 +138,46 @@ def create_submission(
                 )
             )
             has_server_gate = is_authoritative_gate_record(prog)
+            if not (has_server_gate and prog is not None and prog.gate_graded_at is not None):
+                raise HTTPException(
+                    status_code=400,
+                    detail={
+                        "ok": False,
+                        "error": "GATE_ATTEMPT_REQUIRED",
+                        "message": f"请先完成卷{body.chapter_id}的 5 题门槛资质测试并至少提交 1 次完整作答（低分亦可呈卷并按实分核算），再正式呈卷。",
+                    },
+                )
+
             if body.chapter_id in (2, 4, 6):
-                if has_server_gate and prog is not None and prog.gate_graded_at is not None:
-                    process_data["qualification"] = {
-                        **dict(prog.gate_data or {}),
-                        "passed": bool(prog.gate_passed),
-                        "serverScore": prog.gate_score,
-                        "serverVerified": True,
-                        "gateAuthoritySource": GATE_AUTHORITY_SOURCE,
-                        "gateGradedAt": _iso_utc(prog.gate_graded_at),
-                    }
-                    process_data["qualPassed"] = bool(prog.gate_passed)
-                else:
-                    # Strip any client-forged or legacy unverified qualification payload
-                    process_data.pop("qualification", None)
-                    process_data["qualPassed"] = False
+                process_data["qualification"] = {
+                    **dict(prog.gate_data or {}),
+                    "passed": bool(prog.gate_passed),
+                    "serverScore": prog.gate_score,
+                    "serverVerified": True,
+                    "gateAuthoritySource": GATE_AUTHORITY_SOURCE,
+                    "gateGradedAt": _iso_utc(prog.gate_graded_at),
+                }
+                process_data["qualPassed"] = bool(prog.gate_passed)
             else:
-                if has_server_gate and prog is not None and prog.gate_graded_at is not None:
-                    process_data["gate"] = {
-                        **dict(prog.gate_data or {}),
-                        "passed": bool(prog.gate_passed),
-                        "serverScore": prog.gate_score,
-                        "serverVerified": True,
-                        "gateAuthoritySource": GATE_AUTHORITY_SOURCE,
-                        "gateGradedAt": _iso_utc(prog.gate_graded_at),
-                    }
-                    process_data["gatePassed"] = bool(prog.gate_passed)
-                else:
-                    # Strip any client-forged or legacy unverified gate score/answers payload
-                    process_data.pop("gate", None)
-                    process_data["gatePassed"] = False
+                process_data["gate"] = {
+                    **dict(prog.gate_data or {}),
+                    "passed": bool(prog.gate_passed),
+                    "serverScore": prog.gate_score,
+                    "serverVerified": True,
+                    "gateAuthoritySource": GATE_AUTHORITY_SOURCE,
+                    "gateGradedAt": _iso_utc(prog.gate_graded_at),
+                }
+                process_data["gatePassed"] = bool(prog.gate_passed)
+
+            if gate_points(body.chapter_id, process_data) is None:
+                raise HTTPException(
+                    status_code=400,
+                    detail={
+                        "ok": False,
+                        "error": "GATE_ATTEMPT_REQUIRED",
+                        "message": f"卷{body.chapter_id}服务端门槛记录不完整或题库版本已更新，请重新提交 1 次完整 5 题门槛作答后再正式呈卷。",
+                    },
+                )
 
             if dedup_file_ids:
                 files_to_bind = list(
@@ -231,24 +252,75 @@ def create_submission(
                         },
                     )
 
-            db.commit()
-
-            # Trigger automatic background AI evidence-based evaluation if DeepSeek is configured & enabled.
-            # NEVER block or fail student submission if AI is unconfigured, disabled, or encounters an error.
+            # Determine AI runtime availability & persist deterministic gate/reading scores
+            # inside the SAME submission transaction so student/teacher workbenches immediately
+            # display server-verified scores even when DeepSeek is unconfigured or disabled.
+            should_enqueue_ai = False
             try:
                 cfg = resolve_ai_config(db, settings)
                 if not cfg.enabled:
                     sub.ai_eval_status = "disabled"
-                    sub.ai_eval_message = "教师已暂停平台 DeepSeek 服务，AI 评分暂为待评。"
-                    db.commit()
+                    sub.ai_eval_message = "教师已暂停平台 DeepSeek 服务；服务端核验分已先行落库，其余主观项暂为待补。"
+                    pending_item_ev = "教师已暂停平台 DeepSeek 服务，本项暂待恢复后补评（服务端核验项已先行落库）。"
                 elif not cfg.api_key:
                     sub.ai_eval_status = "unconfigured"
-                    sub.ai_eval_message = "尚未配置 DeepSeek API Key，因此 AI 评分暂为待评。"
-                    db.commit()
+                    sub.ai_eval_message = "尚未配置 DeepSeek API Key；服务端核验分已先行落库，其余主观项暂为待补。"
+                    pending_item_ev = "尚未配置 DeepSeek API Key，本项暂待配置后补评（服务端核验项已先行落库）。"
                 else:
                     sub.ai_eval_status = "queued"
-                    sub.ai_eval_message = "已自动提交 DeepSeek 后台循证评价，稍候刷新即可查看。"
-                    db.commit()
+                    sub.ai_eval_message = "服务端核验分已先行落库，已自动提交 DeepSeek 后台补评其余主观项。"
+                    pending_item_ev = "正在排队等待 DeepSeek 后台循证评定（服务端核验项已先行落库）。"
+                    should_enqueue_ai = True
+            except Exception as exc:
+                logger.warning("Failed to resolve AI config during submission %s: %s", sub.id, type(exc).__name__)
+                sub.ai_eval_status = "unconfigured"
+                sub.ai_eval_message = "AI 配置读取异常；服务端核验分已先行落库，其余主观项暂为待补。"
+                pending_item_ev = "AI 服务暂不可用，本项暂待补评（服务端核验项已先行落库）。"
+
+            schema = load_rubric_schema()
+            det_items = compute_deterministic_items(
+                body.chapter_id,
+                process_data,
+                server_reading=process_data.get("readStandard") if body.chapter_id == 4 else None,
+                gate_source="sealed",
+            )
+            if any(v.get("score") is not None for v in det_items.values()):
+                now_ts = utcnow()
+                initial_ai_items = build_deterministic_ai_seat_items(
+                    body.chapter_id,
+                    det_items,
+                    pending_evidence=pending_item_ev,
+                )
+                db.add(
+                    Assessment(
+                        user_id=sub.user_id,
+                        chapter_id=sub.chapter_id,
+                        submission_id=sub.id,
+                        submission_version=sub.version,
+                        rubric_version=schema["version"],
+                        seat="ai",
+                        status="submitted",
+                        items=initial_ai_items,
+                        reflection="",
+                        evaluator_user_id=None,
+                        evaluator_account="server",
+                        evaluator_name="服务端核验",
+                        ai_model="server-deterministic",
+                        evidence_snapshot={
+                            "evidenceBuilderVersion": "v3-deterministic-seed",
+                            "gateSource": "sealed",
+                        },
+                        supplement_text="",
+                        history=[],
+                        submitted_at=now_ts,
+                    )
+                )
+
+            db.commit()
+
+            # Trigger automatic background AI evidence-based evaluation after atomic commit.
+            if should_enqueue_ai:
+                try:
                     background_tasks.add_task(
                         run_auto_ai_evaluation,
                         sub.id,
@@ -257,8 +329,14 @@ def create_submission(
                         ai_cache=ai_cache,
                         storage=request.app.state.storage,
                     )
-            except Exception:
-                db.rollback()
+                except Exception as exc:
+                    logger.warning("Failed to enqueue auto AI eval for submission %s: %s", sub.id, type(exc).__name__)
+                    try:
+                        sub.ai_eval_status = "failed"
+                        sub.ai_eval_message = "后台 AI 任务入队失败，服务端核验分已保留，可由教师手动触发重试。"
+                        db.commit()
+                    except Exception:
+                        db.rollback()
 
             loaded = db.scalar(
                 select(Submission)

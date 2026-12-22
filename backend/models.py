@@ -85,6 +85,8 @@ class Submission(Base):
     viewed_by: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     ai_eval_status: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     ai_eval_message: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    ai_eval_run_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    ai_eval_started_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
     user: Mapped[User] = relationship("User", foreign_keys=[user_id])
     files: Mapped[List["SubmissionFile"]] = relationship(
@@ -180,7 +182,7 @@ class AiSetting(Base):
     enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     base_url: Mapped[str] = mapped_column(String(255), default="https://api.deepseek.com", nullable=False)
     encrypted_api_key: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    chat_model: Mapped[str] = mapped_column(String(100), default="deepseek-chat", nullable=False)
+    chat_model: Mapped[str] = mapped_column(String(100), default="deepseek-flash", nullable=False)
     eval_model: Mapped[str] = mapped_column(String(100), default="deepseek-flash", nullable=False)
     updated_by_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     updated_by_account: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)

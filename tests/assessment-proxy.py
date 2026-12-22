@@ -45,13 +45,27 @@ class AssessmentChecks(unittest.TestCase):
         with self.assertRaises(ValueError):rules.messages(p)
 
     def test_chapter4_standard_reading_is_two_points_only_after_completion(self):
-        self.assertEqual(rules.standard_reading_points(4, {'readStandard': {'completed': True, 'accumulatedMs': 5 * 60 * 1000}}), 2)
-        self.assertEqual(rules.standard_reading_points(4, {'readStandard': {'completed': False, 'accumulatedMs': 5 * 60 * 1000}}), 0)
-        self.assertEqual(rules.standard_reading_points(4, {'readStandard': {'completed': True, 'accumulatedMs': 4 * 60 * 1000 + 59 * 1000}}), 0)
+        import sys
+        if str(ROOT) not in sys.path:
+            sys.path.insert(0, str(ROOT))
+        from backend import assessment_engine as be_engine
+
+        cases = [
+            ({'readStandard': {'serverVerified': True, 'completed': True, 'accumulatedMs': 5 * 60 * 1000}}, 2),
+            ({'readStandard': {'serverVerified': True, 'completed': False, 'accumulatedMs': 5 * 60 * 1000}}, 0),
+            ({'readStandard': {'serverVerified': True, 'completed': True, 'accumulatedMs': 4 * 60 * 1000 + 59 * 1000}}, 0),
+            # Legacy synthesized empty snapshot MUST return None (pending) across BOTH local proxy and production backend
+            ({'readStandard': {'serverVerified': True, 'completed': False, 'accumulatedSeconds': 0, 'startedAt': None, 'lastHeartbeatAt': None, 'confirmedAt': None}}, None),
+            ({'readStandard': {'completed': True, 'accumulatedMs': 5 * 60 * 1000}}, None),
+            ({}, None),
+        ]
+        for proc, expected in cases:
+            self.assertEqual(rules.standard_reading_points(4, proc), expected)
+            self.assertEqual(be_engine.standard_reading_points(4, proc), expected)
 
     def test_chapter4_reading_item_is_overridden_deterministically(self):
         payload = dict(version=rules.schema()['version'], chapterId=4,
-                       process={'readStandard': {'completed': False, 'accumulatedMs': 0},
+                       process={'readStandard': {'serverVerified': True, 'startedAt': '2026-12-21T08:00:00Z', 'completed': False, 'accumulatedSeconds': 30},
                                 'qualification': {'version': 'qualification-20261216-1', 'attempts': []}})
         response = {'items': {i['id']: {'score': 2, 'evidence': '模型随意填写，服务器应覆盖。'}
                               for i in rules.schema()['chapters'][3]['items'] if i['block'] == 'process'}}

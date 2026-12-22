@@ -281,6 +281,65 @@ def _load_ch6_packet_labels() -> Dict[str, str]:
 
 
 @lru_cache(maxsize=1)
+def _load_ch6_color_card_ids() -> Dict[str, List[str]]:
+    pack = _load_ch6_pack()
+    out: Dict[str, List[str]] = {}
+    for pkt in (pack.get("packets") or []):
+        if not isinstance(pkt, dict) or not pkt.get("id"):
+            continue
+        pid = str(pkt["id"]).strip()
+        cids: List[str] = []
+        for c in (pkt.get("cards") or []):
+            if isinstance(c, dict) and c.get("id"):
+                cid = str(c["id"]).strip()
+                if cid and cid not in cids:
+                    cids.append(cid)
+        out[pid] = cids
+    return out
+
+
+def clear_evidence_data_caches() -> None:
+    """Clear LRU caches for reference evidence data loaders (useful for isolated layout tests)."""
+    for fn in (
+        _load_ch1_country_names,
+        _load_ch5_real_meta,
+        _load_ch6_pack,
+        _load_ch6_card_meta,
+        _load_ch6_color_card_ids,
+        _load_ch6_packet_labels,
+        _load_ch6_questions,
+        _load_ch6_measures,
+        _load_ch6_audit_elements,
+        _load_ch6_bands,
+    ):
+        fn.cache_clear()
+
+
+def check_evidence_reference_data() -> Dict[str, Any]:
+    """Verify Ch1/Ch5/Ch6 authoritative evidence reference datasets are loaded and non-empty."""
+    ch1_countries = len(_load_ch1_country_names())
+    ch5_meta = _load_ch5_real_meta()
+    ch5_yoy = len(ch5_meta.get("yoy") or [])
+    ch5_tables = len(ch5_meta.get("tables") or {})
+    ch6_cards = len(_load_ch6_card_meta())
+    ch6_questions = len(_load_ch6_questions())
+    ok = (
+        ch1_countries >= 43
+        and ch5_yoy >= 4
+        and ch6_cards >= 8
+        and ch6_questions >= 14
+    )
+    return {
+        "ok": ok,
+        "ch1Countries": ch1_countries,
+        "ch5Yoy": ch5_yoy,
+        "ch5Tables": ch5_tables,
+        "ch6Cards": ch6_cards,
+        "ch6Questions": ch6_questions,
+    }
+
+
+@lru_cache(maxsize=1)
 def _load_ch6_questions() -> Dict[str, Dict[str, str]]:
     pack = _load_ch6_pack()
     out: Dict[str, Dict[str, str]] = {}
@@ -960,19 +1019,42 @@ def _build_ch6_evidence(
     )
     srv_notes = med_info.pop("_sealedNotes", None) or {}
 
-    # Four-color evidence (authoritative labels + concise card title & source, no static full text dump!)
+    # Four-color evidence (authoritative per-color card whitelist + dedup + concise card title & source)
+    color_whitelist: Dict[str, List[str]] = {
+        k: list(v) for k, v in _load_ch6_color_card_ids().items()
+    }
+    for pkt in (mat_snap.get("packets") or []):
+        if isinstance(pkt, dict) and pkt.get("id"):
+            pid_snap = str(pkt["id"]).strip()
+            if not color_whitelist.get(pid_snap):
+                color_whitelist[pid_snap] = [
+                    str(c["id"]).strip()
+                    for c in (pkt.get("cards") or [])
+                    if isinstance(c, dict) and c.get("id")
+                ]
+
     evidence_raw = process.get("evidence") if isinstance(process.get("evidence"), dict) else {}
     four_color: Dict[str, Any] = {}
     sealed_colors = 0
     for pid in ("red", "blue", "green", "yellow"):
         plabel = packet_labels.get(pid, CH6_PACKET_LABELS[pid])
         ev = evidence_raw.get(pid) if isinstance(evidence_raw.get(pid), dict) else {}
-        cids = ev.get("cards") if isinstance(ev.get("cards"), list) else []
+        raw_cids = ev.get("cards") if isinstance(ev.get("cards"), list) else []
+        allowed_set = set(color_whitelist.get(pid) or [])
+        valid_cids: List[str] = []
+        seen_cids = set()
+        for raw_cid in raw_cids:
+            cid_str = str(raw_cid or "").strip()
+            if not cid_str or cid_str in seen_cids:
+                continue
+            if allowed_set and cid_str not in allowed_set:
+                continue
+            seen_cids.add(cid_str)
+            valid_cids.append(cid_str)
         card_entries = []
-        for raw_cid in cids:
-            cid_str = str(raw_cid)
+        for cid_str in valid_cids:
             cm = card_meta.get(cid_str) or {}
-            title = cm.get("title") or cid_str
+            title = cm.get("title") or "缺项卡片（未匹配权威名录）"
             entry: Dict[str, Any] = {"卡片名称": title}
             if cm.get("source"):
                 entry["简明出处"] = cm["source"]
@@ -980,10 +1062,10 @@ def _build_ch6_evidence(
                 entry["已知待核边界"] = _clip(cm["missing"], 120)
             card_entries.append(entry)
         saved_at = format_beijing_time(ev.get("savedAt"))
-        if len(cids) >= 1 and saved_at:
+        if len(valid_cids) >= 1 and saved_at:
             sealed_colors += 1
         four_color[plabel] = {
-            "已选有效卡片数": len(cids),
+            "已选有效卡片数": len(valid_cids),
             "核对材料卡": card_entries or ["未勾选"],
             "学生取证笔记": _clip(ev.get("note"), 500) or "（主要填写在下方随关问题中）",
             "封存时间(北京时间)": saved_at or "未封存",

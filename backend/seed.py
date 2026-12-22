@@ -6,7 +6,14 @@ import secrets
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from backend.config import Settings, get_settings
+from backend.config import (
+    DEFAULT_CHAT_MODEL,
+    DEFAULT_EVAL_MODEL,
+    Settings,
+    get_settings,
+    is_official_deepseek_url,
+    migrate_official_deepseek_model,
+)
 from backend.database import create_db_engine, create_session_factory, init_db
 from backend.models import AiSetting, User
 from backend.security import default_student_password, hash_password
@@ -30,17 +37,31 @@ DEFAULT_STUDENTS = [
 def ensure_ai_setting_row(db: Session, settings: Settings) -> None:
     ai_row = db.get(AiSetting, 1)
     if not ai_row:
+        base_url = settings.deepseek_default_base_url
         db.add(
             AiSetting(
                 id=1,
                 enabled=True,
-                base_url=settings.deepseek_default_base_url,
+                base_url=base_url,
                 encrypted_api_key=None,
-                chat_model=settings.deepseek_default_chat_model,
-                eval_model=settings.deepseek_default_eval_model,
+                chat_model=migrate_official_deepseek_model(
+                    base_url, settings.deepseek_default_chat_model, fallback=DEFAULT_CHAT_MODEL
+                ),
+                eval_model=migrate_official_deepseek_model(
+                    base_url, settings.deepseek_default_eval_model, fallback=DEFAULT_EVAL_MODEL
+                ),
             )
         )
         db.commit()
+        return
+
+    if is_official_deepseek_url(ai_row.base_url):
+        new_chat = migrate_official_deepseek_model(ai_row.base_url, ai_row.chat_model, fallback=DEFAULT_CHAT_MODEL)
+        new_eval = migrate_official_deepseek_model(ai_row.base_url, ai_row.eval_model, fallback=DEFAULT_EVAL_MODEL)
+        if new_chat != ai_row.chat_model or new_eval != ai_row.eval_model:
+            ai_row.chat_model = new_chat
+            ai_row.eval_model = new_eval
+            db.commit()
 
 
 def seed_defaults(db: Session, settings: Settings) -> dict:

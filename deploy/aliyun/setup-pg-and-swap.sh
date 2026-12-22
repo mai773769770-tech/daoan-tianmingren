@@ -146,8 +146,8 @@ SERVE_STATIC=false
 AI_ALLOWED_HOSTS=api.deepseek.com
 DEEPSEEK_BASE_URL=https://api.deepseek.com
 DEEPSEEK_ENV_BASE_URL=https://api.deepseek.com
-DEEPSEEK_CHAT_MODEL=deepseek-chat
-DEEPSEEK_EVAL_MODEL=deepseek-chat
+DEEPSEEK_CHAT_MODEL=deepseek-flash
+DEEPSEEK_EVAL_MODEL=deepseek-flash
 LOGIN_RATE_LIMIT_MAX=20
 LOGIN_RATE_LIMIT_WINDOW_SECONDS=300
 EOF

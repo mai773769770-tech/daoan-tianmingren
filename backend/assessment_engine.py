@@ -117,9 +117,12 @@ def score_gate_submission(
         raise ValueError("答题格式无效。")
 
     expected_ver = expected_gate_bank_version(chapter_id)
-    if bank_version is not None and str(bank_version).strip() and str(bank_version).strip() != expected_ver:
+    cleaned_ver = str(bank_version or "").strip()
+    if not cleaned_ver:
+        raise ValueError("缺少门槛题库版本号 bankVersion，请刷新页面后重新作答。")
+    if cleaned_ver != expected_ver:
         raise ValueError(
-            f"门槛题库版本不一致（客户端为 {str(bank_version).strip()}，服务端当前为 {expected_ver}），请刷新页面后重新作答。"
+            f"门槛题库版本不一致（客户端为 {cleaned_ver}，服务端当前为 {expected_ver}），请刷新页面后重新作答。"
         )
 
     if chapter_id in (2, 4, 6):
@@ -669,12 +672,33 @@ def compute_deterministic_items(
     return out
 
 
+def build_deterministic_ai_seat_items(
+    chapter_id: int,
+    deterministic_items: Dict[str, Dict[str, Any]],
+    *,
+    pending_evidence: str = "待 AI 模型循证评定（服务端核验项已先行落库）。",
+) -> Dict[str, Dict[str, Any]]:
+    """Build a full AI seat item map containing server-computed deterministic scores and null subjective items."""
+    out: Dict[str, Dict[str, Any]] = {}
+    for spec in items_for(chapter_id, "ai"):
+        iid = spec["id"]
+        if iid in deterministic_items:
+            out[iid] = deterministic_items[iid]
+        else:
+            out[iid] = {
+                "score": None,
+                "evidence": pending_evidence,
+            }
+    return out
+
+
 def build_eval_messages(
     payload: Dict[str, Any],
     server_reading: Optional[Dict[str, Any]] = None,
     structured_evidence: Optional[Dict[str, Any]] = None,
     vision_images: Optional[List[Dict[str, Any]]] = None,
     enable_vision: bool = False,
+    vision_fallback_notice: bool = False,
 ) -> List[Dict[str, Any]]:
     s = load_rubric_schema()
     if payload.get("version") != s["version"]:
@@ -741,6 +765,11 @@ def build_eval_messages(
             }
             for i, img in enumerate(valid_vision_images, start=1)
         ]
+    elif vision_fallback_notice:
+        user_payload["多模态降级说明"] = (
+            "当前上游评价模型暂不支持多模态图片直读，已自动降级为纯文本证据模式重发（未附任何图片）；"
+            "请仅依据结构化过程记录与可提取正文客观打分，若某指标高度依赖未见图片且无文字佐证，请将该项 score 置为 null 并写明待教师核图。"
+        )
     supplement = str(payload.get("supplement") or "").strip()[:20000]
     if supplement:
         user_payload["教师补充文字摘录"] = supplement

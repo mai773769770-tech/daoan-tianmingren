@@ -35,6 +35,36 @@ from backend.security import decrypt_secret, default_student_password
 from backend.seed import bootstrap_production_admin
 
 
+def _make_minimal_valid_png(width: int = 4, height: int = 4) -> bytes:
+    """Build a genuine, Pillow-verifiable minimal RGBA PNG in pure Python stdlib."""
+    import struct
+    import zlib
+
+    def _chunk(ctype: bytes, data: bytes) -> bytes:
+        crc = zlib.crc32(ctype + data) & 0xFFFFFFFF
+        return struct.pack(">I", len(data)) + ctype + data + struct.pack(">I", crc)
+
+    raw_rows = b"".join(b"\x00" + (b"\x20\x60\xa0\xff" * width) for _ in range(height))
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + _chunk(b"IHDR", ihdr)
+        + _chunk(b"IDAT", zlib.compress(raw_rows))
+        + _chunk(b"IEND", b"")
+    )
+
+
+def _submit_gate(client: TestClient, headers: dict, chapter_id: int, answers: dict | None = None):
+    return client.post(
+        f"/api/progress/chapters/{chapter_id}/gate-submit",
+        headers=headers,
+        json={
+            "answers": answers if answers is not None else _correct_gate_answers(chapter_id),
+            "bankVersion": engine.expected_gate_bank_version(chapter_id),
+        },
+    )
+
+
 def _make_settings(tmp_path: Path, **overrides) -> Settings:
     db_path = tmp_path / "test_daoan.db"
     upload_dir = tmp_path / "uploads"
@@ -53,8 +83,8 @@ def _make_settings(tmp_path: Path, **overrides) -> Settings:
         serve_static=True,
         auto_seed=True,
         deepseek_default_base_url="https://api.deepseek.com",
-        deepseek_default_chat_model="deepseek-chat",
-        deepseek_default_eval_model="deepseek-chat",
+        deepseek_default_chat_model="deepseek-flash",
+        deepseek_default_eval_model="deepseek-flash",
         oss_endpoint="",
         oss_bucket="",
         oss_prefix="daoan-uploads/",
@@ -428,12 +458,12 @@ def test_p0_2_server_side_ai_boundaries_gate_and_meditation(app_ctx):
         # 3. Student submits wrong answers to server gate-submit -> fails (<3/5), STILL 403!
         correct = _correct_gate_answers(1)
         wrong = {k: ("B" if v == "A" else "A") for k, v in correct.items()}
-        g_fail = client.post("/api/progress/chapters/1/gate-submit", headers=hs, json={"answers": wrong})
+        g_fail = _submit_gate(client, hs, 1, wrong)
         assert g_fail.status_code == 200 and g_fail.json()["passed"] is False
         assert client.post("/api/ai/invoke", headers=hs, json={"message": "after fail", "context": {"chapterId": 1}}).status_code == 403
 
         # 4. Student submits valid >=3/5 answers to server gate-submit -> unlocks!
-        g_pass = client.post("/api/progress/chapters/1/gate-submit", headers=hs, json={"answers": correct})
+        g_pass = _submit_gate(client, hs, 1, correct)
         assert g_pass.status_code == 200 and g_pass.json()["passed"] is True and g_pass.json()["points"] == 10
         ok_ai = client.post("/api/ai/invoke", headers=hs, json={"message": "请解释30天口径", "context": {"chapterId": 1}})
         assert ok_ai.status_code == 200 and ok_ai.json()["reply"] == "老猴子回复"
@@ -494,7 +524,7 @@ def test_p0_3_ssrf_url_validation_key_isolation_and_multiworker_cache(app_ctx):
         assert client.put("/api/settings/ai", headers=ht, json={"base_url": "http://127.0.0.1:8080"}).status_code == 400
         assert client.post("/api/settings/ai/test", headers=ht, json={"base_url": "https://evil.example.com", "api_key": fake_key}).status_code == 400
 
-        # Save valid config
+        # Save valid config (official DeepSeek defaults to deepseek-flash)
         save_resp = client.put(
             "/api/settings/ai",
             headers=ht,
@@ -502,8 +532,8 @@ def test_p0_3_ssrf_url_validation_key_isolation_and_multiworker_cache(app_ctx):
                 "enabled": True,
                 "base_url": "https://api.deepseek.com",
                 "api_key": fake_key,
-                "chat_model": "deepseek-chat",
-                "eval_model": "deepseek-chat",
+                "chat_model": "deepseek-flash",
+                "eval_model": "deepseek-flash",
             },
         )
         assert save_resp.status_code == 200
@@ -527,7 +557,7 @@ def test_p0_3_ssrf_url_validation_key_isolation_and_multiworker_cache(app_ctx):
         assert exfil.status_code == 400 and exfil.json()["error"] == "KEY_REQUIRED_FOR_NEW_URL"
 
         # Testing a NEW allowlisted base_url WITH an explicit new api_key is allowed
-        with patch("backend.ai_service.call_deepseek_chat_async", new_callable=AsyncMock, return_value=("连通正常", "deepseek-chat", None)):
+        with patch("backend.ai_service.call_deepseek_chat_async", new_callable=AsyncMock, return_value=("连通正常", "deepseek-flash", None)):
             ok_test = client.post(
                 "/api/settings/ai/test",
                 headers=ht,
@@ -539,16 +569,16 @@ def test_p0_3_ssrf_url_validation_key_isolation_and_multiworker_cache(app_ctx):
         worker_a = AiConfigCache(ttl_seconds=60.0)
         worker_b = AiConfigCache(ttl_seconds=60.0)
         with app.state.session_factory() as db:
-            assert worker_a.get(db, settings).chat_model == "deepseek-chat"
-            assert worker_b.get(db, settings).chat_model == "deepseek-chat"
+            assert worker_a.get(db, settings).chat_model == "deepseek-flash"
+            assert worker_b.get(db, settings).chat_model == "deepseek-flash"
 
         # Teacher updates model & disables AI via API (only invalidates app's cache, NOT worker_b)
-        upd = client.put("/api/settings/ai", headers=ht, json={"enabled": False, "chat_model": "deepseek-reasoner"})
+        upd = client.put("/api/settings/ai", headers=ht, json={"enabled": False, "chat_model": "deepseek-v4-pro"})
         assert upd.status_code == 200
         with app.state.session_factory() as db:
             cfg_b = worker_b.get(db, settings)
             assert cfg_b.enabled is False
-            assert cfg_b.chat_model == "deepseek-reasoner"
+            assert cfg_b.chat_model == "deepseek-v4-pro"
 
 
 def test_p0_6_streaming_upload_magic_bytes_no_svg_and_xss_headers(app_ctx):
@@ -674,7 +704,7 @@ def test_p0_8_reading_anticheat_and_db_bound_ai_evaluate(app_ctx):
 
     # 4. Student passes Ch4 gate via authoritative server endpoint, then submits Ch4 trying to forge readStandard={completed:true, accumulatedSeconds:999} -> server overwrites it!
     ch4_answers = _correct_gate_answers(4)
-    g4 = client.post("/api/progress/chapters/4/gate-submit", headers=hs, json={"answers": ch4_answers})
+    g4 = _submit_gate(client, hs, 4, ch4_answers)
     assert g4.status_code == 200 and g4.json()["passed"] is True
     sub = client.post(
         "/api/submissions",
@@ -741,6 +771,10 @@ def test_p1_3_p1_4_p1_5_p1_6_attachments_lengths_rate_limit_and_error_redaction(
         tea = _login_staff(client, "T202601")
         hs = {"Authorization": f"Bearer {stu['token']}"}
         ht = {"Authorization": f"Bearer {tea['token']}"}
+
+        # Scheme A: complete 5-question gate for Ch1 and Ch3 before submitting
+        assert _submit_gate(client, hs, 1).status_code == 200
+        assert _submit_gate(client, hs, 3).status_code == 200
 
         # P1-3: File uploaded for chapter 1 cannot be attached to chapter 3 submission
         up1 = client.post(
@@ -816,6 +850,7 @@ def test_submissions_four_seat_assessments_and_portraits(app_ctx):
     ht = {"Authorization": f"Bearer {tea['token']}"}
     hi = {"Authorization": f"Bearer {ind['token']}"}
 
+    assert _submit_gate(client, hs, 1).status_code == 200
     up = client.post(
         "/api/files/upload",
         headers=hs,
@@ -910,6 +945,7 @@ def test_r2_p0_2_ch4_reading_spam_defense_and_missing_record_is_null(app_ctx):
     # 3. Student with NO ReadingRecord row submits Ch4 -> readStandard MUST be None (NOT synthesized 0s!)
     assert client.get("/api/reading/ch4", headers=hs2).json()["reading"]["recorded"] is False
     assert client.get("/api/reading/ch4", headers=hs2).json()["reading"]["serverVerified"] is False
+    assert _submit_gate(client, hs2, 4).status_code == 200
 
     sub_noread = client.post(
         "/api/submissions",
@@ -998,9 +1034,9 @@ def test_r2_p0_5_meditation_and_gate_strict_state_machine(app_ctx):
     c_again = client.post("/api/progress/chapters/1/meditation/complete", headers=hs, json={"notes": {"what": "dup"}})
     assert c_again.status_code == 409 and c_again.json()["error"] == "MEDITATION_NOT_ACTIVE"
 
-    # 3. Forged gate answers in POST /submissions without /gate-submit MUST be stripped (c4-06 stays None)!
+    # 3. Forged gate answers in POST /submissions without /gate-submit MUST be rejected with 400 GATE_ATTEMPT_REQUIRED!
     ch4_answers = _correct_gate_answers(4)
-    forged_sub = client.post(
+    forged_resp = client.post(
         "/api/submissions",
         headers=hs,
         json={
@@ -1013,19 +1049,41 @@ def test_r2_p0_5_meditation_and_gate_strict_state_machine(app_ctx):
                 "site": {"location": "伪造测试"},
             },
         },
-    ).json()["submission"]
-    assert "qualification" not in forged_sub["process"]
-    assert forged_sub["process"]["qualPassed"] is False
+    )
+    assert forged_resp.status_code == 400 and forged_resp.json()["error"] == "GATE_ATTEMPT_REQUIRED"
+
+    # Legacy DB submission containing forged unverified qualification still evaluates c4-06 as None (pending)
+    with _app.state.session_factory() as db:
+        stu_row = db.query(User).filter(User.account == "2023080412").first()
+        legacy_forged = Submission(
+            id=f"ch4-forged-{uuid.uuid4().hex[:8]}",
+            user_id=stu_row.id,
+            chapter_id=4,
+            version=98,
+            chapter_title="卷四 · 把脉通衢",
+            submission_kind="chapter-work",
+            process_snapshot={
+                "qualification": {
+                    "version": "qualification-20261216-1",
+                    "attempts": [{"answers": ch4_answers, "score": 5}],
+                },
+                "site": {"location": "伪造测试"},
+            },
+            submitted_at=utcnow(),
+        )
+        db.add(legacy_forged)
+        db.commit()
+        legacy_forged_id = legacy_forged.id
 
     schema = engine.load_rubric_schema()
     ch4_items = [i for i in schema["chapters"][3]["items"] if i["block"] == "process"]
     fake_reply = json.dumps({"items": {i["id"]: {"score": 0, "evidence": "模型评估"} for i in ch4_items}})
     with patch("backend.ai_service.load_env_deepseek_key", return_value="sk-eval-test-0005"), \
-            patch("backend.routers.ai.call_deepseek_chat_async", new_callable=AsyncMock, return_value=(fake_reply, "deepseek-chat", None)):
+            patch("backend.routers.ai.call_deepseek_chat_async", new_callable=AsyncMock, return_value=(fake_reply, "deepseek-flash", None)):
         ev = client.post(
             "/api/ai/evaluate",
             headers=ht,
-            json={"version": schema["version"], "chapterId": 4, "submissionId": forged_sub["id"]},
+            json={"version": schema["version"], "chapterId": 4, "submissionId": legacy_forged_id},
         )
         assert ev.status_code == 200
         assert ev.json()["items"]["c4-06"]["score"] is None
@@ -1184,6 +1242,7 @@ def test_r2_p0_7_and_p1_prod_random_pwd_atomic_tv_idempotency_cookie_path_and_ip
         fid = up.json()["file"]["id"]
 
         # Submit twice with same idempotency_key -> returns SAME submission id & version=1!
+        assert _submit_gate(client, hs, 3).status_code == 200
         idem = "idem-ch3-test-0001"
         sub1 = client.post("/api/submissions", headers=hs, json={"chapter_id": 3, "idempotency_key": idem, "file_ids": [fid]})
         assert sub1.status_code == 200
@@ -1442,14 +1501,13 @@ def test_r3_p0_3_forged_legacy_gate_server_verified_isolated(app_ctx):
         assert cp.gate_graded_at is None
         assert "gateAuthoritySource" not in (cp.gate_data or {})
 
-    # 2. Formal submission sealing MUST NOT trust forged legacy gate_data
-    sub = client.post(
+    # 2. Formal submission sealing MUST reject forged legacy gate_data without server_gate_submit_v2 (400 GATE_ATTEMPT_REQUIRED)
+    bad_sub = client.post(
         "/api/submissions",
         headers=hs,
         json={"chapter_id": 4, "process_snapshot": {"site": {"location": "两路口"}, "qualification": forged_gate_payload}},
-    ).json()["submission"]
-    assert "qualification" not in sub["process"]
-    assert sub["process"]["qualPassed"] is False
+    )
+    assert bad_sub.status_code == 400 and bad_sub.json()["error"] == "GATE_ATTEMPT_REQUIRED"
 
     # Also seed a legacy Submission whose process_snapshot already contains forged serverVerified=True without v2 authority
     with app.state.session_factory() as db:
@@ -1468,23 +1526,22 @@ def test_r3_p0_3_forged_legacy_gate_server_verified_isolated(app_ctx):
         db.commit()
         legacy_sub_id = legacy_sub.id
 
-    # 3. /api/ai/evaluate on BOTH submissions MUST return c4-06 = None (pending), NEVER 10!
+    # 3. /api/ai/evaluate on legacy forged submission MUST return c4-06 = None (pending), NEVER 10!
     schema = engine.load_rubric_schema()
     ch4_items = [i for i in schema["chapters"][3]["items"] if i["block"] == "process"]
     fake_reply = json.dumps({"items": {i["id"]: {"score": 0, "evidence": "模型评估"} for i in ch4_items}})
     with patch("backend.ai_service.load_env_deepseek_key", return_value="sk-eval-r3-0003"), \
-            patch("backend.routers.ai.call_deepseek_chat_async", new_callable=AsyncMock, return_value=(fake_reply, "deepseek-chat", None)):
-        for sid in (sub["id"], legacy_sub_id):
-            ev = client.post(
-                "/api/ai/evaluate",
-                headers=ht,
-                json={"version": schema["version"], "chapterId": 4, "submissionId": sid},
-            )
-            assert ev.status_code == 200, ev.text
-            assert ev.json()["items"]["c4-06"]["score"] is None
+            patch("backend.routers.ai.call_deepseek_chat_async", new_callable=AsyncMock, return_value=(fake_reply, "deepseek-flash", None)):
+        ev = client.post(
+            "/api/ai/evaluate",
+            headers=ht,
+            json={"version": schema["version"], "chapterId": 4, "submissionId": legacy_sub_id},
+        )
+        assert ev.status_code == 200, ev.text
+        assert ev.json()["items"]["c4-06"]["score"] is None
 
     # 4. Only real server /gate-submit sets authority markers and enables 10.0 formal gate score
-    g4 = client.post("/api/progress/chapters/4/gate-submit", headers=hs, json={"answers": ch4_answers})
+    g4 = _submit_gate(client, hs, 4, ch4_answers)
     assert g4.status_code == 200
     assert g4.json()["progress"]["gateAuthoritySource"] == "server_gate_submit_v2"
     assert g4.json()["progress"]["gateGradedAt"] is not None
@@ -1655,10 +1712,13 @@ def test_proxy_fake_ip_allow_in_dev_and_reject_in_prod(tmp_path: Path, monkeypat
         demo_mode=False,
         auto_seed=False,
         allow_proxy_fake_ip=True,
+        ai_trust_env=True,
         app_jwt_secret="prod-jwt-secret-9283746510-strong-unique-key-x1",
         ai_settings_encryption_key="prod-ai-enc-secret-1056473829-strong-unique-y2",
     )
-    assert prod_explicit.proxy_fake_ip_allowed is True
+    # P1-3: Production HARD returns False regardless of explicit flags or proxy env vars
+    assert prod_explicit.proxy_fake_ip_allowed is False
+    assert prod_explicit.httpx_trust_env is False
 
     # 4. End-to-end HTTP check: dev app allows saving & testing https://api.deepseek.com when DNS returns 198.18.0.211
     dev_app = create_app(dev_settings)
@@ -1708,10 +1768,11 @@ def test_submission_auto_triggers_ai_evaluation_and_pending_when_unconfigured(ap
     ht = {"Authorization": f"Bearer {tea['token']}"}
 
     # Authoritative Ch1 gate pass
-    g1 = client.post("/api/progress/chapters/1/gate-submit", headers=hs, json={"answers": _correct_gate_answers(1)})
+    g1 = _submit_gate(client, hs, 1, _correct_gate_answers(1))
     assert g1.status_code == 200 and g1.json()["passed"] is True
 
-    # Case A: Unconfigured (no DB key, no env key) -> 200 submission, aiEvalStatus='unconfigured', no fake AI seat!
+    # Case A: Unconfigured (no DB key, no env key) -> 200 submission, aiEvalStatus='unconfigured',
+    # deterministic gate score (c1-07=10.0) IMMEDIATELY persisted in AI seat while subjective items stay None (P1-2)!
     with patch("backend.ai_service.load_env_deepseek_key", return_value=""):
         sub_unconf = client.post(
             "/api/submissions",
@@ -1723,8 +1784,15 @@ def test_submission_auto_triggers_ai_evaluation_and_pending_when_unconfigured(ap
         assert s_unconf["aiEvalStatus"] == "unconfigured"
         recs = client.get(f"/api/assessments?submission_id={s_unconf['id']}", headers=hs).json()["records"]
         assert len(recs) == 1
-        assert "ai" not in recs[0]["reviews"]
         assert recs[0]["aiEvalStatus"] == "unconfigured"
+        assert "ai" in recs[0]["reviews"]
+        assert recs[0]["reviews"]["ai"]["model"] == "server-deterministic"
+        assert recs[0]["reviews"]["ai"]["items"]["c1-07"]["score"] == 10.0
+        for subj_id in ("c1-06", "c1-08", "c1-09"):
+            assert recs[0]["reviews"]["ai"]["items"][subj_id]["score"] is None
+        assert recs[0]["computed"]["roles"]["ai"]["evaluated"] == 1
+        assert recs[0]["computed"]["roles"]["ai"]["count"] == 4
+        assert recs[0]["computed"]["roles"]["ai"]["value"] is None
 
     # Case B: DeepSeek configured & enabled -> student submission auto-evaluates in background & writes AI seat!
     schema = engine.load_rubric_schema()
@@ -2283,12 +2351,12 @@ def test_scheme_a_unified_six_chapter_gate_rules_and_eval(app_ctx):
 
             # 0. Incomplete (<5 answers) must be rejected with 400
             partial = dict(list(_gate_answers_with_n_correct(cid, 3).items())[:4])
-            r_inc = client.post(f"/api/progress/chapters/{cid}/gate-submit", headers=hs, json={"answers": partial})
+            r_inc = _submit_gate(client, hs, cid, partial)
             assert r_inc.status_code == 400 and r_inc.json().get("error") == "INVALID_GATE_ANSWERS"
 
             # 1. Submit complete 5 questions with 2/5 (4 points): AI stays locked (403), but real score 4.0 is sealed & evaluated!
             ans_2 = _gate_answers_with_n_correct(cid, 2)
-            r2 = client.post(f"/api/progress/chapters/{cid}/gate-submit", headers=hs, json={"answers": ans_2})
+            r2 = _submit_gate(client, hs, cid, ans_2)
             assert r2.status_code == 200, r2.text
             d2 = r2.json()
             assert d2["passed"] is False
@@ -2308,7 +2376,7 @@ def test_scheme_a_unified_six_chapter_gate_rules_and_eval(app_ctx):
             assert r_ai_locked.status_code == 403 and r_ai_locked.json()["error"] == "GATE_LOCKED"
 
             # Formal submission + AI evaluate -> gate item MUST be 4.0 (NEVER None!)
-            mock_ai.return_value = (_fake_eval_reply(cid), "deepseek-chat", None)
+            mock_ai.return_value = (_fake_eval_reply(cid), "deepseek-flash", None)
             sub_2 = client.post(
                 "/api/submissions",
                 headers=hs,
@@ -2326,7 +2394,7 @@ def test_scheme_a_unified_six_chapter_gate_rules_and_eval(app_ctx):
 
             # 2. Submit 3/5 (6 points): unlocks AI immediately & updates gate score to 6.0!
             ans_3 = _gate_answers_with_n_correct(cid, 3)
-            r3 = client.post(f"/api/progress/chapters/{cid}/gate-submit", headers=hs, json={"answers": ans_3})
+            r3 = _submit_gate(client, hs, cid, ans_3)
             assert r3.status_code == 200, r3.text
             d3 = r3.json()
             assert d3["passed"] is True
@@ -2336,7 +2404,7 @@ def test_scheme_a_unified_six_chapter_gate_rules_and_eval(app_ctx):
             assert d3["progress"]["gateScore"] == 6
 
             # AI invoke MUST succeed (200)
-            mock_ai.return_value = ("老猴子已启封答复", "deepseek-chat", None)
+            mock_ai.return_value = ("老猴子已启封答复", "deepseek-flash", None)
             r_ai_ok = client.post(
                 "/api/ai/invoke",
                 headers=hs,
@@ -2344,7 +2412,7 @@ def test_scheme_a_unified_six_chapter_gate_rules_and_eval(app_ctx):
             )
             assert r_ai_ok.status_code == 200 and r_ai_ok.json()["reply"] == "老猴子已启封答复"
 
-            mock_ai.return_value = (_fake_eval_reply(cid), "deepseek-chat", None)
+            mock_ai.return_value = (_fake_eval_reply(cid), "deepseek-flash", None)
             sub_3 = client.post(
                 "/api/submissions",
                 headers=hs,
@@ -2360,7 +2428,7 @@ def test_scheme_a_unified_six_chapter_gate_rules_and_eval(app_ctx):
 
             # 3. Retake for higher score -> 5/5 (10 points): authoritative score updates to 10.0!
             ans_5 = _gate_answers_with_n_correct(cid, 5)
-            r5 = client.post(f"/api/progress/chapters/{cid}/gate-submit", headers=hs, json={"answers": ans_5})
+            r5 = _submit_gate(client, hs, cid, ans_5)
             assert r5.status_code == 200, r5.text
             d5 = r5.json()
             assert d5["passed"] is True
@@ -2369,7 +2437,7 @@ def test_scheme_a_unified_six_chapter_gate_rules_and_eval(app_ctx):
             assert d5["points"] == 10
             assert d5["progress"]["gateScore"] == 10
 
-            mock_ai.return_value = (_fake_eval_reply(cid), "deepseek-chat", None)
+            mock_ai.return_value = (_fake_eval_reply(cid), "deepseek-flash", None)
             sub_5 = client.post(
                 "/api/submissions",
                 headers=hs,
@@ -2384,11 +2452,7 @@ def test_scheme_a_unified_six_chapter_gate_rules_and_eval(app_ctx):
             assert ev_5.json()["items"][gate_item_id]["score"] == 10.0
 
         # 4. Verify latest-attempt scoring on retake (e.g. Ch1 5/5 -> retake 4/5 => gateScore becomes 8 & AI stays unlocked)
-        r4 = client.post(
-            "/api/progress/chapters/1/gate-submit",
-            headers=hs,
-            json={"answers": _gate_answers_with_n_correct(1, 4)},
-        )
+        r4 = _submit_gate(client, hs, 1, _gate_answers_with_n_correct(1, 4))
         assert r4.status_code == 200
         assert r4.json()["gatePassed"] is True
         assert r4.json()["points"] == 8
@@ -2604,9 +2668,9 @@ def test_deepseek_flash_multimodal_vision_payload_and_http400_fallback(app_ctx, 
     assert model_supports_vision("qwen-vl-max", "https://gateway.example.edu") is True
     assert model_supports_vision("custom-text-only", "https://gateway.example.edu") is False
 
-    # 2. prepare_vision_images validates magic bytes, labels images, and guards >2.5MB without Pillow
+    # 2. prepare_vision_images validates magic bytes, full PNG structure, labels images, and guards oversize
     storage = LocalDiskStorage(tmp_path / "vision_store")
-    valid_png = b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDR" + b"\x00" * 64
+    valid_png = _make_minimal_valid_png(8, 8)
     stored_ok = storage.put_file(valid_png, "电动汽车ADAS总图.png", namespace="ch3")
     stored_fake = storage.put_file(b"NOT_A_PNG_FILE", "fake.png", namespace="ch3")
     stored_big = storage.put_file(valid_png, "huge.png", namespace="ch3")
@@ -2632,7 +2696,7 @@ def test_deepseek_flash_multimodal_vision_payload_and_http400_fallback(app_ctx, 
             id="img-big",
             original_name="huge.png",
             kind="mindmap",
-            size_bytes=3_000_000,  # > 2.5MB without Pillow -> image_too_large_for_inline
+            size_bytes=16_000_000,  # > 15MB Pillow read limit -> image_too_large_for_inline
             storage_key=stored_big.storage_key,
             chapter_id=3,
         ),
@@ -2661,7 +2725,9 @@ def test_deepseek_flash_multimodal_vision_payload_and_http400_fallback(app_ctx, 
     assert msgs[1]["content"][1]["type"] == "image_url"
     assert msgs[1]["content"][1]["image_url"]["url"].startswith("data:image/png;base64,")
 
-    # 4. call_deepseek_chat_async automatically downgrades multimodal -> plain text on HTTP 400 and succeeds!
+    # 4. P1-5: call_deepseek_chat_async raises UpstreamHttpError WITH response_body (no blind double-layer inner retry)
+    from backend.ai_service import UpstreamHttpError
+
     sent_payloads = []
 
     class _FakeResp:
@@ -2690,33 +2756,24 @@ def test_deepseek_flash_multimodal_vision_payload_and_http400_fallback(app_ctx, 
 
         def stream(self, method, url, json=None, headers=None):
             sent_payloads.append(json)
-            if len(sent_payloads) == 1:
-                return _FakeResp(400, b'{"error":{"message":"unknown variant image_url"}}')
-            ok_body = json_mod.dumps(
-                {"model": "custom-text-model", "choices": [{"message": {"content": '{"items":{}}'}}]}
-            ).encode("utf-8")
-            return _FakeResp(200, ok_body)
-
-    import json as json_mod
+            return _FakeResp(400, b'{"error":{"message":"unknown variant image_url"}}')
 
     with patch("backend.ai_service.validate_upstream_base_url", return_value="https://api.deepseek.com"), \
             patch("backend.ai_service.validate_upstream_base_url_async", new_callable=AsyncMock, return_value="https://api.deepseek.com"), \
             patch("backend.ai_service.httpx.AsyncClient", _FakeClient):
-        reply, used_model, _ = asyncio.run(
-            call_deepseek_chat_async(
-                "sk-test-fallback-key",
-                msgs,
-                base_url="https://api.deepseek.com",
-                model="custom-text-model",
-                timeout=15.0,
+        with pytest.raises(UpstreamHttpError) as exc_info:
+            asyncio.run(
+                call_deepseek_chat_async(
+                    "sk-test-fallback-key",
+                    msgs,
+                    base_url="https://api.deepseek.com",
+                    model="custom-text-model",
+                    timeout=15.0,
+                )
             )
-        )
-    assert reply == '{"items":{}}'
-    assert used_model == "custom-text-model"
-    assert len(sent_payloads) == 2
-    assert isinstance(sent_payloads[0]["messages"][1]["content"], list)
-    assert isinstance(sent_payloads[1]["messages"][1]["content"], str)
-    assert "自动降级为纯文本" in sent_payloads[1]["messages"][1]["content"]
+    assert exc_info.value.code == 400
+    assert "image_url" in exc_info.value.response_body
+    assert len(sent_payloads) == 1
 
     # 5. End-to-end /api/ai/evaluate with Ch3 PNG attachment sends multimodal payload and stores NO base64 in DB
     app, client, _settings = app_ctx
@@ -2731,11 +2788,7 @@ def test_deepseek_flash_multimodal_vision_payload_and_http400_fallback(app_ctx, 
         assert upd.status_code == 200
         assert upd.json()["settings"]["evalModel"] == "deepseek-flash"
 
-    assert client.post(
-        "/api/progress/chapters/3/gate-submit",
-        headers=hs,
-        json={"answers": _correct_gate_answers(3)},
-    ).status_code == 200
+    assert _submit_gate(client, hs, 3, _correct_gate_answers(3)).status_code == 200
 
     up = client.post(
         "/api/files/upload",
@@ -2963,3 +3016,551 @@ def test_six_chapter_aligned_chinese_evidence_and_rubric_contracts():
     assert "外部学习通平台参与确认" in ev6_txt
     for forbidden in ('"p1"', '"v1"', '"M1"', '"priority"', "R1·", "M1·"):
         assert forbidden not in ev6_txt, f"Unexpected internal key {forbidden} in Ch6 evidence"
+
+
+def test_p0_1_official_deepseek_flash_default_and_idempotent_migration(tmp_path: Path):
+    """P0-1: Official DeepSeek defaults & legacy rows migrate to deepseek-flash while custom gateways keep custom models."""
+    from backend.config import DEFAULT_CHAT_MODEL, DEFAULT_EVAL_MODEL, get_settings
+    from backend.database import create_db_engine, create_session_factory, run_migrations
+    from backend.seed import ensure_ai_setting_row
+
+    assert DEFAULT_CHAT_MODEL == "deepseek-flash"
+    assert DEFAULT_EVAL_MODEL == "deepseek-flash"
+    with patch.dict(os.environ, {"DEEPSEEK_CHAT_MODEL": "", "DEEPSEEK_EVAL_MODEL": ""}, clear=False):
+        fresh = get_settings()
+        assert fresh.deepseek_default_chat_model == "deepseek-flash"
+        assert fresh.deepseek_default_eval_model == "deepseek-flash"
+
+    # 1. Legacy DB row with official DeepSeek URL and deprecated deepseek-chat / deepseek-reasoner -> migrated to deepseek-flash
+    settings = _make_settings(tmp_path / "p0_official")
+    eng = create_db_engine(settings)
+    run_migrations(eng)
+    SessionLocal = create_session_factory(eng)
+    with SessionLocal() as db:
+        db.add(
+            AiSetting(
+                id=1,
+                enabled=True,
+                base_url="https://api.deepseek.com/",
+                encrypted_api_key=None,
+                chat_model="deepseek-chat",
+                eval_model="deepseek-reasoner",
+            )
+        )
+        db.commit()
+
+    # Re-run idempotent migrations -> MUST upgrade official deprecated aliases to deepseek-flash
+    run_migrations(eng)
+    with SessionLocal() as db:
+        row = db.get(AiSetting, 1)
+        assert row is not None
+        assert row.chat_model == "deepseek-flash"
+        assert row.eval_model == "deepseek-flash"
+        cfg = resolve_ai_config(db, settings)
+        assert cfg.chat_model == "deepseek-flash"
+        assert cfg.eval_model == "deepseek-flash"
+    eng.dispose()
+
+    # 2. Custom enterprise gateway row -> custom-model MUST remain untouched across migrations & seed!
+    gw_settings = _make_settings(
+        tmp_path / "p0_gateway",
+        ai_allowed_hosts=["api.deepseek.com", "gateway.example.edu"],
+    )
+    gw_eng = create_db_engine(gw_settings)
+    run_migrations(gw_eng)
+    GwSession = create_session_factory(gw_eng)
+    with GwSession() as db:
+        db.add(
+            AiSetting(
+                id=1,
+                enabled=True,
+                base_url="https://gateway.example.edu/v1",
+                encrypted_api_key=None,
+                chat_model="custom-model",
+                eval_model="custom-eval-model",
+            )
+        )
+        db.commit()
+
+    run_migrations(gw_eng)
+    with GwSession() as db:
+        ensure_ai_setting_row(db, gw_settings)
+        row = db.get(AiSetting, 1)
+        assert row is not None
+        assert row.chat_model == "custom-model"
+        assert row.eval_model == "custom-eval-model"
+        cfg = resolve_ai_config(db, gw_settings)
+        assert cfg.chat_model == "custom-model"
+        assert cfg.eval_model == "custom-eval-model"
+    gw_eng.dispose()
+
+
+def test_p1_1_deploy_release_layout_and_health_evidence_data_probe(app_ctx, tmp_path: Path):
+    """P1-1: Health checks expose checks.evidenceData and fail 503 when Ch1/Ch5/Ch6 reference data is missing."""
+    import shutil
+    import subprocess
+    import sys
+
+    _app, client, _settings = app_ctx
+
+    # 1. Both /api/health and /daoan/api/health report checks.evidenceData == "ok" with exact counts
+    for path in ("/api/health", "/daoan/api/health"):
+        r = client.get(path)
+        assert r.status_code == 200, r.text
+        data = r.json()
+        assert data["ok"] is True
+        assert data["checks"]["evidenceData"] == "ok"
+        counts = data["evidenceDataCounts"]
+        assert counts["ch1Countries"] >= 43
+        assert counts["ch5Yoy"] >= 4
+        assert counts["ch6Cards"] >= 8
+        assert counts["ch6Questions"] >= 14
+
+    # 2. Missing reference data degrades health immediately to 503
+    with patch(
+        "backend.main.check_evidence_reference_data",
+        return_value={"ok": False, "ch1Countries": 0, "ch5Yoy": 0, "ch5Tables": 0, "ch6Cards": 0, "ch6Questions": 0},
+    ):
+        r_bad = client.get("/api/health")
+        assert r_bad.status_code == 503
+        assert r_bad.json()["ok"] is False
+        assert r_bad.json()["checks"]["evidenceData"] == "error"
+
+    # 3. Simulate standalone staged backend release layout matching deploy-fullstack.sh
+    stage = tmp_path / "release_stage"
+    shutil.copytree(
+        ROOT_DIR / "backend",
+        stage / "backend",
+        ignore=shutil.ignore_patterns(".venv", "data", "__pycache__"),
+    )
+    (stage / "docs").mkdir(parents=True, exist_ok=True)
+    (stage / "platform-v2" / "ch1-guanlan").mkdir(parents=True, exist_ok=True)
+    (stage / "platform-v2" / "ch5-jianwang").mkdir(parents=True, exist_ok=True)
+    for rel in (
+        "docs/assessment-rubric.json",
+        "platform-v2/gate-quiz-bank.js",
+        "platform-v2/qualification-data.js",
+        "platform-v2/ch1-country-archives-data.js",
+        "platform-v2/ch1-guanlan/real-archives.js",
+        "platform-v2/ch5-jianwang/real-data.js",
+        "platform-v2/ch6-shenhuan-data.js",
+    ):
+        shutil.copy2(ROOT_DIR / rel, stage / rel)
+
+    smoke_code = (
+        "from backend import config, evidence_builder as eb\n"
+        "assert config.ROOT_DIR.resolve().name == 'release_stage'\n"
+        "probe = eb.check_evidence_reference_data()\n"
+        "assert probe['ok'] is True and probe['ch1Countries'] >= 43 and probe['ch5Yoy'] >= 4 and probe['ch6Cards'] >= 8 and probe['ch6Questions'] >= 14\n"
+    )
+    env = dict(os.environ, PYTHONPATH=str(stage))
+    proc = subprocess.run([sys.executable, "-c", smoke_code], cwd=str(stage), env=env, capture_output=True, text=True, check=False)
+    assert proc.returncode == 0, f"Release layout smoke test failed: {proc.stderr}\n{proc.stdout}"
+
+
+def test_p1_2_deterministic_scores_persisted_on_submission_without_ai(app_ctx):
+    """P1-2: Submitting without AI configured/enabled immediately persists deterministic gate (6 chs) & Ch4 reading scores."""
+    app, client, _settings = app_ctx
+    stu = _login_student(client, "2023080412", "陆青川", default_student_password("2023080412"))
+    tea = _login_staff(client, "T202601")
+    hs = {"Authorization": f"Bearer {stu['token']}"}
+    ht = {"Authorization": f"Bearer {tea['token']}"}
+
+    # Ch1: 2/5 gate (4.0 points) with DeepSeek unconfigured
+    assert _submit_gate(client, hs, 1, _gate_answers_with_n_correct(1, 2)).status_code == 200
+    with patch("backend.ai_service.load_env_deepseek_key", return_value=""):
+        s1 = client.post(
+            "/api/submissions",
+            headers=hs,
+            json={"chapter_id": 1, "process_snapshot": {"notes": {"what": "未配AI测试"}}},
+        )
+        assert s1.status_code == 200, s1.text
+        sid1 = s1.json()["submission"]["id"]
+        assert s1.json()["submission"]["aiEvalStatus"] == "unconfigured"
+
+    # Both student and teacher immediately see c1-07=4.0 and 1/4 evaluated!
+    for hdr in (hs, ht):
+        recs = client.get(f"/api/assessments?submission_id={sid1}", headers=hdr).json()["records"]
+        assert len(recs) == 1
+        ai_rev = recs[0]["reviews"]["ai"]
+        assert ai_rev["items"]["c1-07"]["score"] == 4.0
+        assert ai_rev["items"]["c1-06"]["score"] is None
+        assert recs[0]["computed"]["roles"]["ai"]["evaluated"] == 1
+        assert recs[0]["computed"]["roles"]["ai"]["count"] == 4
+        assert recs[0]["computed"]["roles"]["ai"]["value"] is None
+
+    # Ch4: 3/5 gate (6.0 points) + confirmed 320s reading (2.0 points) with AI disabled -> 2/5 evaluated immediately!
+    assert _submit_gate(client, hs, 4, _gate_answers_with_n_correct(4, 3)).status_code == 200
+    with app.state.session_factory() as db:
+        stu_row = db.query(User).filter(User.account == "2023080412").one()
+        now = utcnow()
+        db.add(
+            ReadingRecord(
+                user_id=stu_row.id,
+                chapter_id=4,
+                standard_code="JTG-B05-2015",
+                accumulated_seconds=320,
+                completed=True,
+                started_at=now - timedelta(seconds=330),
+                last_heartbeat_at=now - timedelta(seconds=5),
+                confirmed_at=now,
+            )
+        )
+        ai_row = db.get(AiSetting, 1)
+        if ai_row:
+            ai_row.enabled = False
+        db.commit()
+
+    s4 = client.post(
+        "/api/submissions",
+        headers=hs,
+        json={"chapter_id": 4, "process_snapshot": {"site": {"location": "菜园坝路口"}}},
+    )
+    assert s4.status_code == 200, s4.text
+    assert s4.json()["submission"]["aiEvalStatus"] == "disabled"
+    recs4 = client.get(f"/api/assessments?submission_id={s4.json()['submission']['id']}", headers=ht).json()["records"]
+    ai_rev4 = recs4[0]["reviews"]["ai"]
+    assert ai_rev4["items"]["c4-06"]["score"] == 6.0
+    assert ai_rev4["items"]["c4-07"]["score"] == 2.0
+    assert ai_rev4["items"]["c4-08"]["score"] is None
+    assert recs4[0]["computed"]["roles"]["ai"]["evaluated"] == 2
+    assert recs4[0]["computed"]["roles"]["ai"]["count"] == 5
+
+
+def test_p1_3_production_hard_false_proxy_fake_ip_and_trust_env(tmp_path: Path, monkeypatch):
+    """P1-3: Production ALWAYS hard-returns False for proxy_fake_ip_allowed and httpx_trust_env even with HTTPS_PROXY & flags."""
+    from backend.config import get_settings
+
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("APP_JWT_SECRET", "prod-jwt-secret-9283746510-strong-unique-key-p13")
+    monkeypatch.setenv("AI_SETTINGS_ENCRYPTION_KEY", "prod-ai-enc-secret-1056473829-strong-unique-p13")
+    monkeypatch.setenv("HTTPS_PROXY", "http://127.0.0.1:7890")
+    monkeypatch.setenv("HTTP_PROXY", "http://127.0.0.1:7890")
+    monkeypatch.setenv("ALLOW_PROXY_FAKE_IP", "true")
+    monkeypatch.setenv("AI_TRUST_ENV", "true")
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{(tmp_path / 'p13.db').as_posix()}")
+
+    prod = get_settings()
+    assert prod.is_production is True
+    assert prod.proxy_fake_ip_allowed is False
+    assert prod.httpx_trust_env is False
+
+
+def test_p1_4_extractor_budgets_vision_skip_and_decompression_bomb_guard(tmp_path: Path):
+    """P1-4 & P2-4: Strict char truncation, stop reading when char budget=0, skip decode when vision disabled, reject pixel bombs & truncated PNGs."""
+    import struct
+    import zlib
+    from types import SimpleNamespace
+    from backend.file_extractor import _truncate, extract_submission_files, prepare_vision_images
+    from backend.storage import LocalDiskStorage
+
+    # 1. P2-4: _truncate strictly respects small limits (limit=1 and limit=8)
+    long_sample = "这是一段足够长的学生测试文本内容，用于验证附件文字提取截断边界在各种预算下严格不超过上限，确保尾注也完全受控。" * 2
+    for lim in (1, 8, 12, 24, 50):
+        out, trunc = _truncate(long_sample, lim)
+        assert trunc is True
+        assert len(out) <= lim, f"limit={lim} exceeded: len={len(out)}"
+
+    # 2. When remaining char budget hits 0, subsequent files are NOT opened/read from storage
+    storage = LocalDiskStorage(tmp_path / "p14_store")
+    st1 = storage.put_file("第一份正文内容足够长以耗尽预算".encode("utf-8"), "doc1.txt", namespace="ch1")
+    st2 = storage.put_file("第二份不应该被读取".encode("utf-8"), "doc2.txt", namespace="ch1")
+    opened_keys = []
+    orig_open = storage.open_file
+
+    def _spy_open(key: str):
+        opened_keys.append(key)
+        return orig_open(key)
+
+    files_txt = [
+        SimpleNamespace(id="t1", original_name="doc1.txt", kind="report", size_bytes=st1.size_bytes, sha256=st1.sha256, storage_key=st1.storage_key, chapter_id=1),
+        SimpleNamespace(id="t2", original_name="doc2.txt", kind="report", size_bytes=st2.size_bytes, sha256=st2.sha256, storage_key=st2.storage_key, chapter_id=1),
+    ]
+    with patch.object(storage, "open_file", side_effect=_spy_open):
+        sums = extract_submission_files(files_txt, storage, max_per_file=5, max_total=5)
+    assert len(sums) == 2
+    assert len(sums[0]["previewText"]) <= 5
+    assert sums[1]["extractStatus"] == "budget_exhausted"
+    assert sums[1]["truncated"] is True
+    assert st2.storage_key not in opened_keys
+
+    # 3. vision_enabled=False skips ALL image disk reads & decoding
+    good_png = _make_minimal_valid_png(10, 10)
+    st_img = storage.put_file(good_png, "chart.png", namespace="ch5")
+    img_files = [
+        SimpleNamespace(id="i1", original_name="chart.png", kind="chart_01", size_bytes=st_img.size_bytes, storage_key=st_img.storage_key, chapter_id=5),
+    ]
+    img_statuses = {}
+    with patch.object(storage, "open_file", side_effect=AssertionError("MUST NOT read image when vision disabled")):
+        res_disabled = prepare_vision_images(img_files, storage, chapter_id=5, status_by_file_id=img_statuses, vision_enabled=False)
+    assert res_disabled == []
+    assert img_statuses["i1"]["visionStatus"] == "vision_disabled"
+
+    # 4. Pixel decompression bomb header (10000 x 10000 = 100M pixels > 20M cap) & truncated PNG rejected safely
+    def _chunk(ctype: bytes, data: bytes) -> bytes:
+        crc = zlib.crc32(ctype + data) & 0xFFFFFFFF
+        return struct.pack(">I", len(data)) + ctype + data + struct.pack(">I", crc)
+
+    bomb_ihdr = struct.pack(">IIBBBBB", 10000, 10000, 8, 6, 0, 0, 0)
+    bomb_png = b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", bomb_ihdr) + _chunk(b"IEND", b"")
+    trunc_png = b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", struct.pack(">IIBBBBB", 16, 16, 8, 6, 0, 0, 0))
+    st_bomb = storage.put_file(bomb_png, "bomb.png", namespace="ch3")
+    st_trunc = storage.put_file(trunc_png, "trunc.png", namespace="ch3")
+
+    bad_imgs = [
+        SimpleNamespace(id="bomb", original_name="bomb.png", kind="mindmap", size_bytes=st_bomb.size_bytes, storage_key=st_bomb.storage_key, chapter_id=3),
+        SimpleNamespace(id="trunc", original_name="trunc.png", kind="mindmap", size_bytes=st_trunc.size_bytes, storage_key=st_trunc.storage_key, chapter_id=3),
+    ]
+    bad_statuses = {}
+    res_bad = prepare_vision_images(bad_imgs, storage, chapter_id=3, status_by_file_id=bad_statuses, vision_enabled=True)
+    assert res_bad == []
+    assert bad_statuses["bomb"]["visionStatus"] == "image_pixels_exceeded"
+    assert bad_statuses["trunc"]["visionStatus"] == "invalid_image_structure"
+
+
+def test_p1_5_single_layer_http400_no_unrelated_retry_and_clean_text_rebuild(app_ctx):
+    """P1-5: Unrelated HTTP 400 does NOT retry; vision-unsupported HTTP 400 retries ONCE with cleanly rebuilt text prompt."""
+    from backend.ai_service import UpstreamHttpError, is_vision_unsupported_http400
+    from backend.models import Assessment
+
+    assert is_vision_unsupported_http400(400, '{"error":{"message":"invalid temperature value"}}') is False
+    assert is_vision_unsupported_http400(400, '{"error":{"message":"max_tokens out of range"}}') is False
+    assert is_vision_unsupported_http400(400, '{"error":{"message":"unknown variant `image_url`, expected `text`"}}') is True
+    assert is_vision_unsupported_http400(400, '{"error":{"message":"messages[1].content: expected a string"}}') is True
+
+    app, client, _settings = app_ctx
+    stu = _login_student(client, "2023080412", "陆青川", default_student_password("2023080412"))
+    tea = _login_staff(client, "T202601")
+    hs = {"Authorization": f"Bearer {stu['token']}"}
+    ht = {"Authorization": f"Bearer {tea['token']}"}
+    schema = engine.load_rubric_schema()
+
+    assert _submit_gate(client, hs, 3).status_code == 200
+    valid_png = _make_minimal_valid_png(12, 12)
+    up = client.post(
+        "/api/files/upload",
+        headers=hs,
+        data={"chapter_id": "3", "kind": "mindmap"},
+        files={"file": ("ch3-adas.png", valid_png, "image/png")},
+    )
+    assert up.status_code == 200
+    fid = up.json()["file"]["id"]
+    with patch("backend.ai_service.load_env_deepseek_key", return_value=""):
+        sub = client.post(
+            "/api/submissions",
+            headers=hs,
+            json={"chapter_id": 3, "file_ids": [fid], "process_snapshot": {"reflection": "ADAS架构与ODD边界反思"}},
+        ).json()["submission"]
+
+    # Case 1: Unrelated 400 (invalid temperature) -> MUST NOT retry (only 1 upstream call!)
+    unrelated_calls = []
+
+    async def _fake_unrelated_400(_key, messages, **kwargs):
+        unrelated_calls.append(messages)
+        raise UpstreamHttpError(400, "Upstream HTTP 400", response_body='{"error":{"message":"invalid temperature parameter"}}')
+
+    with patch("backend.ai_service.load_env_deepseek_key", return_value="sk-p15-test-key"), \
+            patch("backend.routers.ai.call_deepseek_chat_async", side_effect=_fake_unrelated_400):
+        r_unrel = client.post(
+            "/api/ai/evaluate",
+            headers=ht,
+            json={"version": schema["version"], "chapterId": 3, "submissionId": sub["id"]},
+        )
+        assert r_unrel.status_code == 502
+        assert len(unrelated_calls) == 1
+
+    # Case 2: Vision-unsupported 400 -> retries ONCE with fully rebuilt plain-text system & user prompt!
+    vision_calls = []
+
+    async def _fake_vision_fallback(_key, messages, **kwargs):
+        vision_calls.append(messages)
+        if len(vision_calls) == 1:
+            raise UpstreamHttpError(400, "Upstream HTTP 400", response_body='{"error":{"message":"unknown variant `image_url`, model does not support vision"}}')
+        reply = json.dumps(
+            {
+                "items": {
+                    "c3-07": {"score": 8.0, "evidence": "基于反思文本核验工况边界，图片暂待教师核看。"},
+                    "c3-08": {"score": None, "evidence": "当前模型不支持图片直读，导图原图待教师核看。"},
+                    "c3-09": {"score": 8.5, "evidence": "明确区分辅助驾驶与自动驾驶责任边界。"},
+                }
+            },
+            ensure_ascii=False,
+        )
+        return reply, "deepseek-flash", None
+
+    with patch("backend.ai_service.load_env_deepseek_key", return_value="sk-p15-test-key"), \
+            patch("backend.routers.ai.call_deepseek_chat_async", side_effect=_fake_vision_fallback):
+        r_ok = client.post(
+            "/api/ai/evaluate",
+            headers=ht,
+            json={"version": schema["version"], "chapterId": 3, "submissionId": sub["id"]},
+        )
+        assert r_ok.status_code == 200, r_ok.text
+        body = r_ok.json()
+        assert body["visionFallback"] is True
+        assert body["visionIncludedCount"] == 0
+
+    assert len(vision_calls) == 2
+    # 1st call had multimodal image_url
+    assert isinstance(vision_calls[0][1]["content"], list)
+    # 2nd call MUST be pure text with ZERO "已直接看到" and ZERO image_url blocks!
+    sys2 = vision_calls[1][0]["content"]
+    usr2 = vision_calls[1][1]["content"]
+    assert isinstance(usr2, str)
+    assert "已直接看到" not in sys2
+    assert "已直接看到" not in usr2
+    assert "image_url" not in usr2
+    assert "已直接送入多模态视觉评价" not in usr2
+
+    with app.state.session_factory() as db:
+        row = db.query(Assessment).filter(Assessment.submission_id == sub["id"], Assessment.seat == "ai").one()
+        assert row.evidence_snapshot["visionFallback"] is True
+        assert row.evidence_snapshot["visionIncludedCount"] == 0
+        assert row.evidence_snapshot["visionImages"] == []
+
+
+def test_p1_6_non_empty_bank_version_and_scheme_a_gate_required_before_submission(app_ctx):
+    """P1-6: Empty/missing bankVersion returns 400 GATE_VERSION_REQUIRED; submission without gate returns 400 GATE_ATTEMPT_REQUIRED; 0/5 still submits."""
+    _app, client, _settings = app_ctx
+    stu = _login_student(client, "2023080412", "陆青川", default_student_password("2023080412"))
+    hs = {"Authorization": f"Bearer {stu['token']}"}
+
+    # 1. Missing or blank bankVersion rejected with 400 GATE_VERSION_REQUIRED
+    for bad_payload in (
+        {"answers": _correct_gate_answers(1)},
+        {"answers": _correct_gate_answers(1), "bankVersion": ""},
+        {"answers": _correct_gate_answers(1), "bankVersion": "   "},
+    ):
+        r = client.post("/api/progress/chapters/1/gate-submit", headers=hs, json=bad_payload)
+        assert r.status_code == 400 and r.json()["error"] == "GATE_VERSION_REQUIRED"
+
+    # 2. Direct submission without any server gate attempt rejected with 400 GATE_ATTEMPT_REQUIRED
+    r_bypass = client.post(
+        "/api/submissions",
+        headers=hs,
+        json={"chapter_id": 1, "process_snapshot": {"notes": {"what": "绕过门槛测试"}}},
+    )
+    assert r_bypass.status_code == 400 and r_bypass.json()["error"] == "GATE_ATTEMPT_REQUIRED"
+
+    # 3. Submitting 0/5 complete answers with valid bankVersion -> allowed to submit & scored 0.0!
+    r_zero = _submit_gate(client, hs, 1, _gate_answers_with_n_correct(1, 0))
+    assert r_zero.status_code == 200 and r_zero.json()["points"] == 0
+    with patch("backend.ai_service.load_env_deepseek_key", return_value=""):
+        r_sub = client.post(
+            "/api/submissions",
+            headers=hs,
+            json={"chapter_id": 1, "process_snapshot": {"notes": {"what": "零分照常呈卷"}}},
+        )
+        assert r_sub.status_code == 200, r_sub.text
+        sid = r_sub.json()["submission"]["id"]
+        recs = client.get(f"/api/assessments?submission_id={sid}", headers=hs).json()["records"]
+        assert recs[0]["reviews"]["ai"]["items"]["c1-07"]["score"] == 0.0
+
+
+def test_p1_7_concurrent_auto_eval_dedup_atomic_claim_and_manual_conflict(app_ctx):
+    """P1-7: Concurrent auto AI evals for the same submission call upstream ONLY ONCE and create zero duplicate history."""
+    from backend.models import Assessment
+    from backend.routers.ai import run_auto_ai_evaluation
+
+    app, client, settings = app_ctx
+    stu = _login_student(client, "2023080412", "陆青川", default_student_password("2023080412"))
+    tea = _login_staff(client, "T202601")
+    hs = {"Authorization": f"Bearer {stu['token']}"}
+    ht = {"Authorization": f"Bearer {tea['token']}"}
+    schema = engine.load_rubric_schema()
+
+    assert _submit_gate(client, hs, 1).status_code == 200
+    with patch("backend.ai_service.load_env_deepseek_key", return_value=""):
+        sub = client.post(
+            "/api/submissions",
+            headers=hs,
+            json={"chapter_id": 1, "process_snapshot": {"notes": {"what": "并发去重测试"}}},
+        ).json()["submission"]
+    sid = sub["id"]
+
+    upstream_calls = 0
+
+    async def _slow_mock_upstream(*args, **kwargs):
+        nonlocal upstream_calls
+        upstream_calls += 1
+        await asyncio.sleep(0.15)
+        reply = json.dumps(
+            {
+                "items": {
+                    "c1-06": {"score": 8.0, "evidence": "独立思考记录完整。"},
+                    "c1-08": {"score": 7.5, "evidence": "原件查证规范。"},
+                    "c1-09": {"score": 9.0, "evidence": "多国对照逻辑清晰。"},
+                }
+            },
+            ensure_ascii=False,
+        )
+        return reply, "deepseek-flash", None
+
+    async def _run_both():
+        await asyncio.gather(
+            run_auto_ai_evaluation(
+                sid,
+                session_factory=app.state.session_factory,
+                settings=settings,
+                ai_cache=app.state.ai_cache,
+                storage=app.state.storage,
+            ),
+            run_auto_ai_evaluation(
+                sid,
+                session_factory=app.state.session_factory,
+                settings=settings,
+                ai_cache=app.state.ai_cache,
+                storage=app.state.storage,
+            ),
+        )
+
+    with patch("backend.ai_service.load_env_deepseek_key", return_value="sk-p17-dedup-key"), \
+            patch("backend.routers.ai.call_deepseek_chat_async", side_effect=_slow_mock_upstream):
+        asyncio.run(_run_both())
+
+    assert upstream_calls == 1
+    with app.state.session_factory() as db:
+        row = db.query(Assessment).filter(Assessment.submission_id == sid, Assessment.seat == "ai").one()
+        assert row.ai_model == "deepseek-flash"
+        assert len(row.history or []) == 0
+        sub_row = db.get(Submission, sid)
+        assert sub_row.ai_eval_status == "completed"
+
+        # Simulate active running lease -> manual /api/ai/evaluate returns 409 EVAL_ALREADY_RUNNING
+        sub_row.ai_eval_status = "running"
+        sub_row.ai_eval_started_at = utcnow()
+        db.commit()
+
+    with patch("backend.ai_service.load_env_deepseek_key", return_value="sk-p17-dedup-key"):
+        r_busy = client.post(
+            "/api/ai/evaluate",
+            headers=ht,
+            json={"version": schema["version"], "chapterId": 1, "submissionId": sid},
+        )
+        assert r_busy.status_code == 409 and r_busy.json()["error"] == "EVAL_ALREADY_RUNNING"
+
+
+def test_p2_ch6_per_color_card_whitelist_and_dedup():
+    """P2-3: Ch6 evidence builder filters cards by per-color authoritative whitelist and deduplicates."""
+    from backend.evidence_builder import build_structured_evidence
+
+    ev6 = build_structured_evidence(
+        6,
+        {
+            "evidence": {
+                "red": {"cards": ["R1", "R1", "B1", "FAKE_ID"], "savedAt": "2026-12-21T10:00:00+00:00"},
+                "blue": {"cards": ["FAKE_BLUE"], "savedAt": "2026-12-21T10:05:00+00:00"},
+                "green": {"cards": ["G1"], "savedAt": "2026-12-21T10:10:00+00:00"},
+                "yellow": {"cards": ["Y1", "Y2"], "savedAt": "2026-12-21T10:15:00+00:00"},
+            }
+        },
+    )
+    four_blk = ev6["个人四色取证完整性（对应c6-07）"]["四色卷宗核对记录"]
+    assert four_blk["朱砂卷（事故数据碎片）"]["已选有效卡片数"] == 1
+    assert four_blk["青黛卷（匝道线形设计碎片）"]["已选有效卡片数"] == 0
+    assert four_blk["松绿卷（交通标志改善方案碎片）"]["已选有效卡片数"] == 1
+    assert four_blk["赭金卷（标线与被动安全设施方案碎片）"]["已选有效卡片数"] == 2
+    assert "3/4 色" in ev6["个人四色取证完整性（对应c6-07）"]["四色取证达标判定"]
+    ev_txt = json.dumps(ev6, ensure_ascii=False)
+    assert "FAKE_ID" not in ev_txt
+    assert "FAKE_BLUE" not in ev_txt

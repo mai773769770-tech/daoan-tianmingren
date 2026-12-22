@@ -86,10 +86,10 @@ def _candidate_tokens(request: Request, settings: Settings) -> list[tuple[str, b
     return candidates
 
 
-def get_optional_user(
+def _authenticate_optional_user(
     request: Request,
-    db: Session = Depends(get_db),
-    settings: Settings = Depends(get_app_settings),
+    db: Session,
+    settings: Settings,
 ) -> Optional[User]:
     portal = _request_portal(request)
     seen: set[str] = set()
@@ -111,6 +111,14 @@ def get_optional_user(
             continue
         return user
     return None
+
+
+def get_optional_user(
+    request: Request,
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_app_settings),
+) -> Optional[User]:
+    return _authenticate_optional_user(request, db, settings)
 
 
 def get_current_user_allow_pwd_change(user: Optional[User] = Depends(get_optional_user)) -> User:
@@ -145,6 +153,37 @@ def require_roles(*allowed_roles: str) -> Callable:
                 detail={"ok": False, "error": "FORBIDDEN", "message": "当前角色无权执行此操作。"},
             )
         return user
+
+    return _dep
+
+
+def require_roles_no_session(*allowed_roles: str) -> Callable:
+    """Authenticate and authorize using a short-lived DB session closed immediately before endpoint execution."""
+
+    def _dep(request: Request, settings: Settings = Depends(get_app_settings)) -> User:
+        with request.app.state.session_factory() as db:
+            user = _authenticate_optional_user(request, db, settings)
+            if user is None:
+                raise HTTPException(
+                    status_code=401,
+                    detail={"ok": False, "error": "UNAUTHORIZED", "message": "请先登录账号。"},
+                )
+            if user.must_change_password:
+                raise HTTPException(
+                    status_code=403,
+                    detail={
+                        "ok": False,
+                        "error": "PASSWORD_CHANGE_REQUIRED",
+                        "message": "首次登录或密码已重置，请先修改密码后再继续使用平台。",
+                    },
+                )
+            if user.role not in allowed_roles:
+                raise HTTPException(
+                    status_code=403,
+                    detail={"ok": False, "error": "FORBIDDEN", "message": "当前角色无权执行此操作。"},
+                )
+            db.expunge(user)
+            return user
 
     return _dep
 

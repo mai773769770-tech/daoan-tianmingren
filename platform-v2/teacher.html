@@ -2101,8 +2101,8 @@ function renderStudentRowsHtml(list) {
       <td><span class="pill ${s.mustChangePassword ? 'gold' : 'jade'}">${s.mustChangePassword ? '待首次改密' : '正常'}</span></td>
       <td>
         <div class="stu-row-ops">
-          <button type="button" class="btn-outline" onclick="openSec('eval','${esc(s.account)}')">查看评分</button>
-          <button type="button" class="btn-outline" onclick="handleResetPassword('${esc(s.account)}','${esc(s.name)}')">重置密码</button>
+          <button type="button" class="btn-outline" data-student-action="eval" data-student-account="${esc(s.account)}">查看评分</button>
+          <button type="button" class="btn-outline" data-student-action="reset" data-student-account="${esc(s.account)}">重置密码</button>
         </div>
       </td>
     </tr>`;
@@ -2283,7 +2283,7 @@ function renderStudentModal() {
         <div class="daoan-receipt-box">
           <div class="daoan-receipt-head">
             <strong>一次性新口令</strong>
-            <button type="button" class="btn-outline" id="btnCopyResetPwd" onclick="copyTextToClipboard('${esc(copyPayload)}', '已复制学号与重置口令')">一键复制</button>
+            <button type="button" class="btn-outline" id="btnCopyResetPwd">一键复制</button>
           </div>
           <div><span class="daoan-receipt-code tabular" id="resetPwdCode">${esc(r.resetPassword)}</span></div>
         </div>
@@ -2291,9 +2291,16 @@ function renderStudentModal() {
           <button type="button" class="btn-primary" onclick="closeStudentModal()">完成</button>
         </div>
       </div>`;
+    const copyResetBtn = document.getElementById('btnCopyResetPwd');
+    if (copyResetBtn) {
+      copyResetBtn.addEventListener('click', () => copyTextToClipboard(copyPayload, '已复制学号与重置口令'));
+    }
   } else {
     const isSingle = mode === 'single';
     const singleRes = state.singleAddResult;
+    const singleCopyText = singleRes
+      ? `${singleRes.account}\t${singleRes.name}\t${singleRes.initialPassword}`
+      : '';
     const imp = state.importResult;
     const bulkCopyText = imp?.created?.length
       ? imp.created.map(c => `${c.account}\t${c.name}\t${c.initialPassword}`).join('\n')
@@ -2333,7 +2340,7 @@ function renderStudentModal() {
           ${singleRes ? `<div class="daoan-receipt-box" role="status" id="singleAddReceipt">
             <div class="daoan-receipt-head">
               <strong>新建账号成功 · ${esc(singleRes.name)}（${esc(singleRes.account)}）</strong>
-              <button type="button" class="btn-outline" onclick="copyTextToClipboard('${esc(singleRes.account + '\\t' + singleRes.name + '\\t' + singleRes.initialPassword)}', '已复制新建账号与初始口令')">一键复制</button>
+              <button type="button" class="btn-outline" id="btnCopySinglePwd">一键复制</button>
             </div>
             <div class="note">一次性初始密码：<span class="daoan-receipt-code tabular">${esc(singleRes.initialPassword)}</span></div>
           </div>` : ''}
@@ -2362,9 +2369,15 @@ function renderStudentModal() {
           </div>` : ''}
         `}
       </div>`;
+    if (isSingle && singleCopyText) {
+      const copySingleBtn = document.getElementById('btnCopySinglePwd');
+      if (copySingleBtn) {
+        copySingleBtn.addEventListener('click', () => copyTextToClipboard(singleCopyText, '已复制新建账号与初始口令'));
+      }
+    }
     if (!isSingle && bulkCopyText) {
       const copyBtn = document.getElementById('btnCopyBulkPwd');
-      if (copyBtn) copyBtn.onclick = () => copyTextToClipboard(bulkCopyText, `已复制 ${imp.created.length} 条账号与初始口令`);
+      if (copyBtn) copyBtn.addEventListener('click', () => copyTextToClipboard(bulkCopyText, `已复制 ${imp.created.length} 条账号与初始口令`));
     }
   }
 
@@ -2375,6 +2388,21 @@ function renderStudentModal() {
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && state.studentModal) {
     closeStudentModal();
+  }
+});
+
+// Delegated event listener for student roster actions (zero inline JS string interpolation)
+document.addEventListener('click', e => {
+  const btn = e.target.closest('button[data-student-action]');
+  if (!btn) return;
+  const action = btn.getAttribute('data-student-action');
+  const account = btn.getAttribute('data-student-account') || '';
+  if (!account) return;
+  if (action === 'eval') {
+    openSec('eval', account);
+  } else if (action === 'reset') {
+    const stu = currentRoster().find(item => String(item.account) === String(account));
+    handleResetPassword(account, stu?.name || account);
   }
 });
 
@@ -2521,7 +2549,8 @@ function renderAiSettings() {
         <div class="form-grid-2">
           <div class="form-field">
             <label for="aiChatModelInput">老猴子对话模型（chat_model）</label>
-            <input id="aiChatModelInput" class="input-box tabular" value="${esc(cfg.chatModel || 'deepseek-chat')}" placeholder="deepseek-chat" required />
+            <input id="aiChatModelInput" class="input-box tabular" value="${esc(cfg.chatModel || 'deepseek-flash')}" placeholder="deepseek-flash" required />
+            <span class="form-hint">官方 DeepSeek 推荐统一使用 <code>deepseek-flash</code>（已停用的 <code>deepseek-chat</code> 会自动迁移）。</span>
           </div>
           <div class="form-field">
             <label for="aiEvalModelInput">循证评价模型（eval_model）</label>

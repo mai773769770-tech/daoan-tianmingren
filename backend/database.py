@@ -8,7 +8,13 @@ from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
-from backend.config import Settings
+from backend.config import (
+    DEFAULT_CHAT_MODEL,
+    DEFAULT_EVAL_MODEL,
+    Settings,
+    is_official_deepseek_url,
+    migrate_official_deepseek_model,
+)
 from backend.models import Base
 
 
@@ -72,6 +78,8 @@ def _ensure_additive_columns(engine: Engine) -> None:
             ("idempotency_key", "VARCHAR(80)"),
             ("ai_eval_status", "VARCHAR(32)"),
             ("ai_eval_message", "VARCHAR(255)"),
+            ("ai_eval_run_id", "VARCHAR(64)"),
+            ("ai_eval_started_at", ts_type),
         ],
         "reading_records": [
             ("last_heartbeat_at", ts_type),
@@ -100,10 +108,41 @@ def _ensure_additive_columns(engine: Engine) -> None:
             )
 
 
+def _migrate_official_deepseek_models(engine: Engine) -> None:
+    """Idempotently migrate discontinued official DeepSeek model aliases to deepseek-flash.
+
+    Strictly preserves custom models configured against third-party/enterprise gateways.
+    """
+    insp = inspect(engine)
+    if "ai_settings" not in set(insp.get_table_names()):
+        return
+    with engine.begin() as conn:
+        rows = conn.execute(
+            text("SELECT id, base_url, chat_model, eval_model FROM ai_settings")
+        ).mappings().all()
+        for row in rows:
+            base_url = row["base_url"]
+            if not is_official_deepseek_url(base_url):
+                continue
+            cur_chat = row["chat_model"]
+            cur_eval = row["eval_model"]
+            new_chat = migrate_official_deepseek_model(base_url, cur_chat, fallback=DEFAULT_CHAT_MODEL)
+            new_eval = migrate_official_deepseek_model(base_url, cur_eval, fallback=DEFAULT_EVAL_MODEL)
+            if new_chat != cur_chat or new_eval != cur_eval:
+                conn.execute(
+                    text(
+                        "UPDATE ai_settings SET chat_model = :chat_model, eval_model = :eval_model "
+                        "WHERE id = :id"
+                    ),
+                    {"id": row["id"], "chat_model": new_chat, "eval_model": new_eval},
+                )
+
+
 def run_migrations(engine: Engine) -> None:
     """Standalone idempotent schema creation and additive migration entrypoint (safe to run once before multi-worker startup)."""
     Base.metadata.create_all(bind=engine)
     _ensure_additive_columns(engine)
+    _migrate_official_deepseek_models(engine)
 
 
 def init_db(engine: Engine) -> None:

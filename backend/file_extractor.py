@@ -15,6 +15,7 @@ import base64
 import io
 import json
 import re
+import struct
 import threading
 import time
 import xml.etree.ElementTree as ET
@@ -25,7 +26,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from backend.storage import StorageBackend
 
-PARSER_VERSION = "v2"
+PARSER_VERSION = "v3"
 DEFAULT_MAX_PER_FILE = 3500
 DEFAULT_MAX_TOTAL = 10000
 MAX_READ_BYTES = 20 * 1024 * 1024  # 20 MB read ceiling
@@ -37,6 +38,8 @@ VISION_IMAGE_EXTS = {"png", "jpg", "jpeg", "webp"}
 VISION_NO_PILLOW_HARD_LIMIT_BYTES = 2_500_000  # 2.5 MB ceiling when Pillow is not installed
 VISION_PILLOW_READ_LIMIT_BYTES = 15 * 1024 * 1024  # 15 MB ceiling before Pillow resize
 VISION_MAX_LONG_EDGE = 1600
+VISION_MAX_IMAGE_PIXELS = 20_000_000  # 20M pixel decompression-bomb safety cap
+VISION_MAX_DIMENSION = 12_000  # Hard single-edge safety cap
 
 _CACHE_LOCK = threading.Lock()
 _EXTRACT_CACHE: "OrderedDict[Tuple[str, str, str, int], Dict[str, Any]]" = OrderedDict()
@@ -77,12 +80,18 @@ def _clean_text(text: str) -> str:
     return "\n".join(out).strip()
 
 
+_TRUNC_SUFFIX = "\n…（正文已按长度上限截断）"
+
+
 def _truncate(text: str, limit: int) -> Tuple[str, bool]:
     if limit <= 0:
         return "", bool(text)
     if len(text) <= limit:
         return text, False
-    return text[: max(0, limit - 24)].rstrip() + "\n…（正文已按长度上限截断）", True
+    if limit <= len(_TRUNC_SUFFIX):
+        return text[:limit], True
+    keep = limit - len(_TRUNC_SUFFIX)
+    return text[:keep].rstrip() + _TRUNC_SUFFIX, True
 
 
 def _safe_decode_bytes(data: bytes) -> str:
@@ -443,7 +452,7 @@ def _extract_mm(raw_bytes: bytes) -> str:
     return _clean_text("【思维导图结构（FreeMind .mm）】\n" + "\n".join(lines))
 
 
-def _extract_pdf(raw_bytes: bytes) -> Tuple[str, str]:
+def _extract_pdf(raw_bytes: bytes, *, deadline: Optional[float] = None) -> Tuple[str, str]:
     """Extract text layer from PDF using pypdf (or optional fallbacks).
 
     Explicitly distinguishes 4 statuses:
@@ -475,6 +484,8 @@ def _extract_pdf(raw_bytes: bytes) -> Tuple[str, str]:
                     continue
             pages_txt: List[str] = []
             for p_idx, page in enumerate(reader.pages[:30], start=1):
+                if deadline is not None and time.monotonic() > deadline:
+                    break
                 txt = (page.extract_text() or "").strip()
                 if txt:
                     pages_txt.append(f"【第 {p_idx} 页】\n{txt}")
@@ -499,6 +510,8 @@ def _extract_pdf(raw_bytes: bytes) -> Tuple[str, str]:
                 else:
                     pages_txt = []
                     for p_idx in range(min(30, len(doc))):
+                        if deadline is not None and time.monotonic() > deadline:
+                            break
                         txt = (doc[p_idx].get_text("text") or "").strip()
                         if txt:
                             pages_txt.append(f"【第 {p_idx + 1} 页】\n{txt}")
@@ -522,6 +535,8 @@ def _extract_pdf(raw_bytes: bytes) -> Tuple[str, str]:
             with pdfplumber.open(io.BytesIO(raw_bytes)) as pdf:
                 pages_txt = []
                 for p_idx, page in enumerate(pdf.pages[:30], start=1):
+                    if deadline is not None and time.monotonic() > deadline:
+                        break
                     txt = (page.extract_text() or "").strip()
                     if txt:
                         pages_txt.append(f"【第 {p_idx} 页】\n{txt}")
@@ -552,6 +567,7 @@ def extract_file_bytes(
     sha256: str = "",
     max_chars: int = DEFAULT_MAX_PER_FILE,
     meta_note: str = "",
+    deadline: Optional[float] = None,
 ) -> Dict[str, Any]:
     """Safely extract readable text/structure from raw attachment bytes."""
     clean_ext = (ext or Path(name or "").suffix).lower().lstrip(".")
@@ -606,7 +622,7 @@ def extract_file_bytes(
             elif clean_ext == "mm":
                 extracted = _extract_mm(raw_bytes)
             elif clean_ext == "pdf":
-                status, extracted = _extract_pdf(raw_bytes)
+                status, extracted = _extract_pdf(raw_bytes, deadline=deadline)
             else:
                 status = "binary_media"
 
@@ -670,6 +686,7 @@ def extract_submission_files(
         return []
 
     t_start = time.monotonic()
+    deadline = t_start + EXTRACT_TIME_BUDGET_SECONDS
     remaining_chars = max(0, int(max_total))
     notes_map = meta_notes_by_file_id or {}
     summaries: List[Dict[str, Any]] = []
@@ -701,7 +718,25 @@ def extract_submission_files(
             )
             continue
 
-        if time.monotonic() - t_start > EXTRACT_TIME_BUDGET_SECONDS:
+        # Stop immediately when total character budget is exhausted (never read or parse remaining files)
+        if remaining_chars <= 0:
+            summaries.append(
+                {
+                    "fileId": fid,
+                    "name": name,
+                    "kind": kind,
+                    "ext": ext,
+                    "sizeBytes": size_bytes,
+                    "extractStatus": "budget_exhausted",
+                    "statusLabel": "已达本卷附件文字提取总预算上限，仅保留元数据（未再读取正文）",
+                    "previewText": "",
+                    "truncated": True,
+                    **({"metaNote": meta_note} if meta_note else {}),
+                }
+            )
+            continue
+
+        if time.monotonic() > deadline:
             summaries.append(
                 {
                     "fileId": fid,
@@ -712,7 +747,7 @@ def extract_submission_files(
                     "extractStatus": "timeout_skipped",
                     "statusLabel": "附件解析超时已跳过",
                     "previewText": "",
-                    "truncated": False,
+                    "truncated": True,
                     **({"metaNote": meta_note} if meta_note else {}),
                 }
             )
@@ -765,6 +800,7 @@ def extract_submission_files(
                 sha256=sha256,
                 max_chars=per_file_cap,
                 meta_note=meta_note,
+                deadline=deadline,
             )
             if item.get("previewText"):
                 remaining_chars = max(0, remaining_chars - len(item["previewText"]))
@@ -801,19 +837,99 @@ def _detect_raster_mime(header: bytes) -> Optional[str]:
     return None
 
 
-def _try_resize_image_with_pillow(
+def _inspect_raster_dimensions_no_pillow(raw: bytes, mime_type: str) -> Optional[Tuple[int, int]]:
+    """Lightweight header-only dimension parser for PNG/JPEG/WebP when Pillow is absent."""
+    try:
+        if mime_type == "image/png":
+            if len(raw) >= 24 and raw[12:16] == b"IHDR":
+                w, h = struct.unpack(">II", raw[16:24])
+                return (int(w), int(h)) if (w > 0 and h > 0) else None
+            return None
+        if mime_type == "image/jpeg":
+            i = 2
+            n = len(raw)
+            while i + 4 <= n:
+                while i < n and raw[i] == 0xFF:
+                    i += 1
+                if i >= n:
+                    break
+                marker = raw[i]
+                i += 1
+                if marker in (0xD8, 0xD9, 0x01) or (0xD0 <= marker <= 0xD7):
+                    continue
+                if i + 2 > n:
+                    break
+                seg_len = struct.unpack(">H", raw[i : i + 2])[0]
+                if seg_len < 2 or i + seg_len > n:
+                    break
+                if marker in (0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF):
+                    if seg_len >= 7:
+                        h, w = struct.unpack(">HH", raw[i + 3 : i + 7])
+                        return (int(w), int(h)) if (w > 0 and h > 0) else None
+                i += seg_len
+            return None
+        if mime_type == "image/webp" and len(raw) >= 30:
+            chunk = raw[12:16]
+            if chunk == b"VP8X":
+                w = 1 + int.from_bytes(raw[24:27], "little")
+                h = 1 + int.from_bytes(raw[27:30], "little")
+                return (w, h)
+            if chunk == b"VP8 " and len(raw) >= 30 and raw[23:26] == b"\x9d\x01\x2a":
+                w = struct.unpack("<H", raw[26:28])[0] & 0x3FFF
+                h = struct.unpack("<H", raw[28:30])[0] & 0x3FFF
+                return (w, h) if (w > 0 and h > 0) else None
+            if chunk == b"VP8L" and len(raw) >= 25 and raw[20] == 0x2F:
+                bits = struct.unpack("<I", raw[21:25])[0]
+                w = (bits & 0x3FFF) + 1
+                h = ((bits >> 14) & 0x3FFF) + 1
+                return (w, h)
+    except Exception:
+        return None
+    return None
+
+
+def _check_raster_structure_no_pillow(raw: bytes, mime_type: str) -> Tuple[bool, str]:
+    """Validate raster header dimensions and end-of-file structure when Pillow is not installed."""
+    dims = _inspect_raster_dimensions_no_pillow(raw, mime_type)
+    if dims is None:
+        return False, "invalid_image_structure"
+    w, h = dims
+    if w <= 0 or h <= 0 or w > VISION_MAX_DIMENSION or h > VISION_MAX_DIMENSION or (w * h) > VISION_MAX_IMAGE_PIXELS:
+        return False, "image_pixels_exceeded"
+    if mime_type == "image/png" and b"IEND" not in raw[-32:]:
+        return False, "invalid_image_structure"
+    if mime_type == "image/jpeg" and b"\xff\xd9" not in raw[-64:]:
+        return False, "invalid_image_structure"
+    return True, "ok"
+
+
+def _validate_and_resize_image_with_pillow(
     raw: bytes,
     orig_mime: str,
     max_single_bytes: int,
     max_long_edge: int = VISION_MAX_LONG_EDGE,
-) -> Optional[Tuple[bytes, str]]:
-    """If Pillow is available, proportionally downscale oversized images to <=1600px long edge."""
+) -> Tuple[Optional[Tuple[bytes, str]], str]:
+    """Header-check dimensions against decompression bomb cap, verify full structure, and downscale if needed."""
     try:
         from PIL import Image  # type: ignore
     except ImportError:
-        return None
+        return None, "no_pillow"
 
+    Image.MAX_IMAGE_PIXELS = VISION_MAX_IMAGE_PIXELS
     try:
+        # 1. Header-only lazy open: check pixel dimensions BEFORE decoding pixels
+        with Image.open(io.BytesIO(raw)) as im_hdr:
+            w, h = im_hdr.size
+            if w <= 0 or h <= 0 or w > VISION_MAX_DIMENSION or h > VISION_MAX_DIMENSION or (w * h) > VISION_MAX_IMAGE_PIXELS:
+                return None, "image_pixels_exceeded"
+            # Full bitmap structure verification (rejects truncated/corrupt files with valid magic prefix)
+            im_hdr.verify()
+
+        # 2. If already compact and within edge limits, avoid needless re-encoding
+        if len(raw) <= max_single_bytes and max(w, h) <= max_long_edge:
+            return (raw, orig_mime), "ok"
+
+        # 3. Reopen verified image, decode & resize safely
         with Image.open(io.BytesIO(raw)) as im:
             im.load()
             w, h = im.size
@@ -829,7 +945,7 @@ def _try_resize_image_with_pillow(
                 im.save(png_buf, format="PNG", optimize=True)
                 png_bytes = png_buf.getvalue()
                 if len(png_bytes) <= max_single_bytes:
-                    return png_bytes, "image/png"
+                    return (png_bytes, "image/png"), "ok"
 
             rgb = im.convert("RGB")
             for quality in (82, 70, 58):
@@ -837,10 +953,25 @@ def _try_resize_image_with_pillow(
                 rgb.save(jpg_buf, format="JPEG", quality=quality, optimize=True)
                 jpg_bytes = jpg_buf.getvalue()
                 if len(jpg_bytes) <= max_single_bytes or quality == 58:
-                    return jpg_bytes, "image/jpeg"
-    except Exception:
-        return None
-    return None
+                    if len(jpg_bytes) <= VISION_NO_PILLOW_HARD_LIMIT_BYTES:
+                        return (jpg_bytes, "image/jpeg"), "ok"
+                    return None, "image_too_large_for_inline"
+    except Exception as exc:
+        if "DecompressionBomb" in type(exc).__name__:
+            return None, "image_pixels_exceeded"
+        return None, "invalid_image_structure"
+    return None, "invalid_image_structure"
+
+
+def _try_resize_image_with_pillow(
+    raw: bytes,
+    orig_mime: str,
+    max_single_bytes: int,
+    max_long_edge: int = VISION_MAX_LONG_EDGE,
+) -> Optional[Tuple[bytes, str]]:
+    """Backward-compatible wrapper around _validate_and_resize_image_with_pillow."""
+    res, _reason = _validate_and_resize_image_with_pillow(raw, orig_mime, max_single_bytes, max_long_edge)
+    return res
 
 
 def _build_vision_image_label(
@@ -875,16 +1006,32 @@ def prepare_vision_images(
     *,
     chapter_id: Optional[int] = None,
     status_by_file_id: Optional[Dict[str, Dict[str, Any]]] = None,
+    vision_enabled: bool = True,
+    time_budget_seconds: float = EXTRACT_TIME_BUDGET_SECONDS,
 ) -> List[Dict[str, Any]]:
     """Safely prepare bounded Base64 data-URLs for raster images bound to a submission.
 
     Guards 2c2g memory:
-    - Verifies real PNG/JPEG/WebP magic bytes before encoding.
-    - When Pillow is installed and single image > max_single_bytes, proportionally downscales long edge <= 1600px.
+    - When vision_enabled=False, skips ALL disk reads and image decoding immediately.
+    - Verifies real PNG/JPEG/WebP magic bytes, header dimensions (<= 20M pixels), and full bitmap structure.
+    - When Pillow is installed, proportionally downscales oversized images to <=1600px long edge.
     - When Pillow is NOT installed and single image > 2.5MB, skips safely with visionStatus='image_too_large_for_inline'.
-    - Caps both total image count (default 5) and total raw bytes (default 4.5MB).
+    - Caps image count (default 5), total raw bytes (default 4.5MB), and total time budget.
     """
-    if not files or storage is None:
+    statuses = status_by_file_id if status_by_file_id is not None else {}
+    if not files:
+        return []
+
+    if not vision_enabled:
+        for f in files:
+            fid = str(getattr(f, "id", "") or "")
+            name = str(getattr(f, "original_name", "") or "")
+            ext = Path(name).suffix.lower().lstrip(".")
+            if ext in VISION_IMAGE_EXTS:
+                statuses[fid] = {"visionStatus": "vision_disabled"}
+        return []
+
+    if storage is None:
         return []
 
     try:
@@ -896,7 +1043,7 @@ def prepare_vision_images(
 
     selected: List[Dict[str, Any]] = []
     total_bytes = 0
-    statuses = status_by_file_id if status_by_file_id is not None else {}
+    deadline = time.monotonic() + max(0.5, float(time_budget_seconds))
 
     for f in files:
         fid = str(getattr(f, "id", "") or "")
@@ -908,6 +1055,10 @@ def prepare_vision_images(
         ch_id = chapter_id if chapter_id is not None else getattr(f, "chapter_id", None)
 
         if ext not in VISION_IMAGE_EXTS:
+            continue
+
+        if time.monotonic() > deadline:
+            statuses[fid] = {"visionStatus": "timeout_skipped"}
             continue
 
         if len(selected) >= max_images:
@@ -943,17 +1094,21 @@ def prepare_vision_images(
             statuses[fid] = {"visionStatus": "invalid_image_magic"}
             continue
 
-        img_bytes = raw
-        if len(img_bytes) > max_single_bytes:
-            if has_pillow:
-                resized = _try_resize_image_with_pillow(img_bytes, mime_type, max_single_bytes)
-                if resized is None or len(resized[0]) > VISION_NO_PILLOW_HARD_LIMIT_BYTES:
-                    statuses[fid] = {"visionStatus": "image_too_large_for_inline"}
-                    continue
-                img_bytes, mime_type = resized
-            elif len(img_bytes) > VISION_NO_PILLOW_HARD_LIMIT_BYTES:
+        if has_pillow:
+            prepared, reason = _validate_and_resize_image_with_pillow(raw, mime_type, max_single_bytes)
+            if prepared is None:
+                statuses[fid] = {"visionStatus": reason}
+                continue
+            img_bytes, mime_type = prepared
+        else:
+            ok_struct, reason = _check_raster_structure_no_pillow(raw, mime_type)
+            if not ok_struct:
+                statuses[fid] = {"visionStatus": reason}
+                continue
+            if len(raw) > VISION_NO_PILLOW_HARD_LIMIT_BYTES:
                 statuses[fid] = {"visionStatus": "image_too_large_for_inline"}
                 continue
+            img_bytes = raw
 
         if total_bytes + len(img_bytes) > max_total_bytes:
             statuses[fid] = {"visionStatus": "total_vision_budget_exceeded"}
@@ -1008,7 +1163,21 @@ def apply_vision_statuses_to_summaries(
             if vision_enabled:
                 item["statusLabel"] = f"图片附件（已直接送入多模态视觉评价：{vlabel}）"
             else:
+                item.pop("visionLabel", None)
+                item["visionStatus"] = "vision_disabled"
                 item["statusLabel"] = "图片附件（当前评价模型未启用视觉直读，请结合文字记录评分并由教师核看原图）"
+        elif vstatus == "vision_disabled":
+            item.pop("visionLabel", None)
+            item["statusLabel"] = "图片附件（当前评价模型未启用视觉直读，已跳过图像解码，请由教师核看原图）"
+        elif vstatus == "vision_fallback_omitted":
+            item.pop("visionLabel", None)
+            item["statusLabel"] = "图片附件（上游模型暂不支持视觉直读，已降级为纯文本评价且未传图，请由教师核看原图）"
+        elif vstatus == "image_pixels_exceeded":
+            item["statusLabel"] = "图片附件（分辨率像素超出安全上限，已安全跳过识图，请由教师核看原图）"
+        elif vstatus == "invalid_image_structure":
+            item["statusLabel"] = "图片附件（图像结构损坏或截断，已安全跳过识图）"
+        elif vstatus == "timeout_skipped":
+            item["statusLabel"] = "图片附件（图像解析超时已安全跳过）"
         elif vstatus == "image_too_large_for_inline":
             item["statusLabel"] = "图片附件（单图体积超过在线识图上限，未内联传图，请由教师核看原图）"
         elif vstatus == "total_vision_budget_exceeded":

@@ -27,6 +27,7 @@ from sqlalchemy import text
 from backend.ai_service import AiConfigCache
 from backend.config import ROOT_DIR, Settings, get_settings, validate_settings
 from backend.database import create_db_engine, create_session_factory, init_db
+from backend.evidence_builder import check_evidence_reference_data
 from backend.routers import ai, ai_settings, assessments, auth, files, progress, students_admin, submissions
 from backend.seed import ensure_ai_setting_row, seed_defaults
 from backend.storage import LocalDiskStorage, build_storage
@@ -86,7 +87,7 @@ def _sanitize_validation_errors(errors: Any) -> list:
 
 def _check_health(app: FastAPI) -> tuple[bool, dict]:
     settings: Settings = app.state.settings
-    checks = {"db": "ok", "storage": "ok", "rubric": "ok"}
+    checks = {"db": "ok", "storage": "ok", "rubric": "ok", "evidenceData": "ok"}
     ok = True
 
     # 1. Database connectivity
@@ -118,6 +119,17 @@ def _check_health(app: FastAPI) -> tuple[bool, dict]:
         checks["rubric"] = "error"
         ok = False
 
+    # 4. Authoritative evidence reference datasets (Ch1 43 countries, Ch5 Table 13 YoY, Ch6 8 cards + 14 questions)
+    try:
+        ev_probe = check_evidence_reference_data()
+        if not ev_probe.get("ok"):
+            checks["evidenceData"] = "error"
+            ok = False
+    except Exception:
+        ev_probe = {"ok": False, "ch1Countries": 0, "ch5Yoy": 0, "ch5Tables": 0, "ch6Cards": 0, "ch6Questions": 0}
+        checks["evidenceData"] = "error"
+        ok = False
+
     return ok, {
         "ok": ok,
         "service": "daoan-api",
@@ -125,6 +137,7 @@ def _check_health(app: FastAPI) -> tuple[bool, dict]:
         "appEnv": settings.app_env,
         "demoMode": settings.demo_mode,
         "checks": checks,
+        "evidenceDataCounts": ev_probe,
     }
 
 

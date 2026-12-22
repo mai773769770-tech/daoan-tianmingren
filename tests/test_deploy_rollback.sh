@@ -216,20 +216,20 @@ emit() {
 
 if [[ "\${URL}" == *":18898/"* ]]; then
   if [[ "\${MODE}" == "candidate_fail" ]]; then
-    emit 503 '{"ok":false,"checks":{"db":"error"}}'
+    emit 503 '{"ok":false,"checks":{"db":"error","evidenceData":"error"}}'
     exit 22
   else
-    emit 200 '{"ok":true,"checks":{"db":"ok","storage":"ok","rubric":"ok"}}'
+    emit 200 '{"ok":true,"checks":{"db":"ok","storage":"ok","rubric":"ok","evidenceData":"ok"}}'
     exit 0
   fi
 elif [[ "\${URL}" == *":8898/daoan/api/health" ]]; then
-  emit 200 '{"ok":true,"checks":{"db":"ok","storage":"ok","rubric":"ok"}}'
+  emit 200 '{"ok":true,"checks":{"db":"ok","storage":"ok","rubric":"ok","evidenceData":"ok"}}'
   exit 0
 elif [[ "\${URL}" == *"/daoan/.env" ]]; then
   emit 404 '' 'text/plain' || true
   exit 0
 elif [[ "\${URL}" == *"/daoan/api/health" ]]; then
-  emit 200 '{"ok":true,"checks":{"db":"ok","storage":"ok","rubric":"ok"}}'
+  emit 200 '{"ok":true,"checks":{"db":"ok","storage":"ok","rubric":"ok","evidenceData":"ok"}}'
   exit 0
 elif [[ "\${URL}" == *"/daoan/" ]]; then
   emit 200 '<html>daoan</html>' 'text/html'
@@ -580,4 +580,47 @@ fi
 echo "${OUT7}" | grep -q "requires APP_ENV=production" || { echo "[FAIL] Case 7 missing APP_ENV rejection message"; echo "${OUT7}"; exit 1; }
 [[ ! -f "${C7}/systemctl.log" ]] || { echo "[FAIL] Case 7 touched systemctl despite primary APP_ENV=development!"; exit 1; }
 echo "[PASS] Case 7 verified."
+
+echo "=== Case 8 (P1-1 Release Layout Smoke Test): Backend release includes Ch1/Ch5/Ch6 evidence data (43/43, 4/4, 8 cards, 14 questions) ==="
+REL_STAGE="${WORK}/staged-backend-release"
+mkdir -p "${REL_STAGE}/backend" "${REL_STAGE}/docs" "${REL_STAGE}/platform-v2/ch1-guanlan" "${REL_STAGE}/platform-v2/ch5-jianwang"
+rsync -a --delete --exclude '.venv' --exclude 'data' --exclude '__pycache__' "${REPO_DIR}/backend/" "${REL_STAGE}/backend/"
+cp "${REPO_DIR}/docs/assessment-rubric.json" "${REL_STAGE}/docs/assessment-rubric.json"
+cp "${REPO_DIR}/platform-v2/gate-quiz-bank.js" "${REL_STAGE}/platform-v2/gate-quiz-bank.js"
+cp "${REPO_DIR}/platform-v2/qualification-data.js" "${REL_STAGE}/platform-v2/qualification-data.js"
+cp "${REPO_DIR}/platform-v2/ch1-country-archives-data.js" "${REL_STAGE}/platform-v2/ch1-country-archives-data.js"
+cp "${REPO_DIR}/platform-v2/ch1-guanlan/real-archives.js" "${REL_STAGE}/platform-v2/ch1-guanlan/real-archives.js"
+cp "${REPO_DIR}/platform-v2/ch5-jianwang/real-data.js" "${REL_STAGE}/platform-v2/ch5-jianwang/real-data.js"
+cp "${REPO_DIR}/platform-v2/ch6-shenhuan-data.js" "${REL_STAGE}/platform-v2/ch6-shenhuan-data.js"
+
+for req_ref in \
+  "platform-v2/ch1-country-archives-data.js" \
+  "platform-v2/ch1-guanlan/real-archives.js" \
+  "platform-v2/ch5-jianwang/real-data.js" \
+  "platform-v2/ch6-shenhuan-data.js"; do
+  grep -q "${req_ref}" "${DEPLOY_SCRIPT}" || { echo "[FAIL] Case 8: deploy-fullstack.sh missing ${req_ref}" >&2; exit 1; }
+done
+
+PY_BIN="${REPO_DIR}/backend/.venv/bin/python"
+if [[ ! -x "${PY_BIN}" ]]; then
+  PY_BIN="python3"
+fi
+(
+  cd "${REL_STAGE}"
+  PYTHONPATH="${REL_STAGE}" "${PY_BIN}" - <<'PY'
+from backend import config, evidence_builder as eb
+
+assert config.ROOT_DIR.resolve().name == "staged-backend-release", config.ROOT_DIR
+eb.clear_evidence_data_caches()
+probe = eb.check_evidence_reference_data()
+assert probe["ok"] is True, probe
+assert probe["ch1Countries"] >= 43, probe
+assert probe["ch5Yoy"] >= 4, probe
+assert probe["ch5Tables"] >= 21, probe
+assert probe["ch6Cards"] >= 8, probe
+assert probe["ch6Questions"] >= 14, probe
+print("[PASS] Staged release layout verified:", probe)
+PY
+)
+echo "[PASS] Case 8 verified."
 echo "ALL_DEPLOY_ROLLBACK_TESTS_PASSED"

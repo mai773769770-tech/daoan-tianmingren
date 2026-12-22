@@ -65,7 +65,6 @@ const fresh = () => ({
   notes: {},
   cleared: [],
   revealed: false,
-  china: false,
   file: null,
   done: null,
   log: [],
@@ -2930,20 +2929,19 @@ function flyPieceToSlot(cid, originRect, onLand) {
     onLand(dest);
     return;
   }
-  const isCn = cid === 'cn';
   const isOwn = cid === s.id;
-  const iso = isCn ? 'CHN' : C(cid)?.iso;
+  const iso = C(cid)?.iso;
   if (!iso) { onLand(dest); return; }
   const vb = PIECE_VBOX[cid] || '0 0 1000 420';
   const ghost = document.createElement('div');
-  ghost.className = `flyingPiece ${isCn ? 'isCn' : isOwn ? 'isOwn' : ''}`;
+  ghost.className = `flyingPiece ${isOwn ? 'isOwn' : ''}`;
   const startW = Math.max(46, Math.min(72, originRect.width || 56));
   const startH = Math.max(36, Math.min(58, originRect.height || 44));
   ghost.style.left = (originRect.left + originRect.width / 2 - startW / 2) + 'px';
   ghost.style.top = (originRect.top + originRect.height / 2 - startH / 2) + 'px';
   ghost.style.width = startW + 'px';
   ghost.style.height = startH + 'px';
-  ghost.innerHTML = `<svg viewBox="${vb}" width="100%" height="100%"><path d="${countryShapeD(iso)}" class="flyPath ${isCn ? 'isCn' : isOwn ? 'isOwn' : ''}"/></svg>`;
+  ghost.innerHTML = `<svg viewBox="${vb}" width="100%" height="100%"><path d="${countryShapeD(iso)}" class="flyPath ${isOwn ? 'isOwn' : ''}"/></svg>`;
   document.body.appendChild(ghost);
 
   const dx = dest.cx - (originRect.left + originRect.width / 2);
@@ -2989,27 +2987,6 @@ function lockCountryPiece(cid, originRect) {
   } else {
     flyPieceToSlot(cid, originRect, commit);
   }
-}
-
-function lockChinaStar(originRect) {
-  if (s.done) return;
-  atlasDrawer = '';
-  const commit = dest => {
-    s.china = true;
-    atlasJustLocked = 'cn';
-    clearTimeout(atlasLockTimer);
-    atlasLockTimer = setTimeout(() => {
-      atlasJustLocked = '';
-      $('#atlasMapSvg .mapSlot[data-slot="cn"]')?.classList.remove('justLocked');
-    }, 950);
-    SFX.play('puzzleLock');
-    if (dest && !s.low) {
-      FX.cinnabarBurst(dest.cx, dest.cy, 24);
-    }
-    save('阅知并标记神州（中国）待定对照槽位');
-    redraw('pieceChina');
-  };
-  flyPieceToSlot('cn', originRect, commit);
 }
 
 function openAtlasDrawer(cid) {
@@ -4594,8 +4571,7 @@ main.addEventListener('pointerdown', e => {
   const pieceEl = e.target.closest('.pieceCard[data-piece-id]');
   if (pieceEl && s.scene === 'atlas' && s.sealed) {
     const pid = pieceEl.dataset.pieceId;
-    const isDone = pid === 'cn' ? !!s.china : s.cleared.includes(pid);
-    if (!isDone) {
+    if (C(pid) && !s.cleared.includes(pid)) {
       puzzleDrag = {
         el: pieceEl,
         pid,
@@ -4650,13 +4626,14 @@ document.addEventListener('pointermove', e => {
     const dist = Math.hypot(e.clientX - puzzleDrag.startX, e.clientY - puzzleDrag.startY);
     if (!puzzleDrag.moved && dist > 8) {
       puzzleDrag.moved = true;
-      const isCn = puzzleDrag.pid === 'cn';
       const isOwn = puzzleDrag.pid === s.id;
-      const iso = isCn ? 'CHN' : C(puzzleDrag.pid).iso;
+      const country = C(puzzleDrag.pid);
+      if (!country) return;
+      const iso = country.iso;
       const vb = PIECE_VBOX[puzzleDrag.pid] || '0 0 1000 420';
       const g = document.createElement('div');
-      g.className = `puzzleDragGhost ${isCn ? 'isCn' : isOwn ? 'isOwn' : ''}`;
-      g.innerHTML = `<svg viewBox="${vb}" width="46" height="40"><path d="${countryShapeD(iso)}" class="flyPath ${isCn ? 'isCn' : isOwn ? 'isOwn' : ''}"/></svg><span>${isCn ? '神州中国' : C(puzzleDrag.pid).name}</span>`;
+      g.className = `puzzleDragGhost ${isOwn ? 'isOwn' : ''}`;
+      g.innerHTML = `<svg viewBox="${vb}" width="46" height="40"><path d="${countryShapeD(iso)}" class="flyPath ${isOwn ? 'isOwn' : ''}"/></svg><span>${country.name}</span>`;
       document.body.appendChild(g);
       puzzleDrag.ghost = g;
       $(`#atlasMapSvg .mapSlot[data-slot="${puzzleDrag.pid}"]`)?.classList.add('dragTarget');
@@ -5436,11 +5413,6 @@ document.addEventListener('click', e => {
   if (s.done && (a === 'piece' || a === 'slot' || a === 'country')) {
     if (performance.now() < suppressAtlasClickUntil) return;
     if (C(key)) openAtlasDrawer(key);
-    return;
-  }
-  if (s.done && (a === 'pieceChina' || a === 'slotChina')) {
-    if (performance.now() < suppressAtlasClickUntil) return;
-    openAtlasDrawer('cn');
     return;
   }
 

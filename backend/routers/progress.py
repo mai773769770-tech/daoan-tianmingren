@@ -351,11 +351,27 @@ def submit_chapter_gate(
     """Authoritative server-side grading for the 5-question qualification gate."""
     if chapter_id not in range(1, 7):
         raise HTTPException(status_code=400, detail={"ok": False, "error": "INVALID_CHAPTER", "message": "无效卷次。"})
+    cleaned_bank_ver = str(body.bank_version or "").strip()
+    if not cleaned_bank_ver:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "ok": False,
+                "error": "GATE_VERSION_REQUIRED",
+                "message": "提交门槛作答必须携带非空题库版本号 bankVersion，请刷新页面后重新提交。",
+            },
+        )
     try:
-        graded = score_gate_submission(chapter_id, body.answers, bank_version=body.bank_version)
+        graded = score_gate_submission(chapter_id, body.answers, bank_version=cleaned_bank_ver)
     except ValueError as exc:
-        err_code = "GATE_VERSION_MISMATCH" if "题库版本不一致" in str(exc) else "INVALID_GATE_ANSWERS"
-        raise HTTPException(status_code=400, detail={"ok": False, "error": err_code, "message": str(exc)})
+        err_msg = str(exc)
+        if "缺少门槛题库版本号" in err_msg:
+            err_code = "GATE_VERSION_REQUIRED"
+        elif "题库版本不一致" in err_msg:
+            err_code = "GATE_VERSION_MISMATCH"
+        else:
+            err_code = "INVALID_GATE_ANSWERS"
+        raise HTTPException(status_code=400, detail={"ok": False, "error": err_code, "message": err_msg})
 
     row = _get_or_create_progress(db, user.id, chapter_id)
     now = utcnow()
