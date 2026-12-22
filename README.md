@@ -91,7 +91,7 @@ python scripts/dev-server.py --port 8898
 | **学生端** | 陆青川（交通工程 2023 级 01 班） | `2023080412` | `daoan2026` | `student.html` |
 | **学生端** | 沈知微（交通工程 2023 级 01 班） | `2023080403` | `daoan2026` | `student.html` |
 | **学生端** | 陈思远（交通工程 2026 试跑班） | `2026090101` | `daoan2026` | `student.html` |
-| **教师工作台** | 任课教师 · 陈明远 | `T202601` | `shuyuan2026` | `teacher.html#classes` |
+| **教师工作台** | 任课教师 · 吴佩洁 | `T202601` | `shuyuan2026` | `teacher.html#classes` |
 | **教师工作台** | 行业导师 · 周正衡 | `E202608` | `shuyuan2026` | `teacher.html#eval` |
 
 ---

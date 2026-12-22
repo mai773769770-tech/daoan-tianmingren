@@ -19,7 +19,7 @@ from backend.models import AiSetting, User
 from backend.security import default_student_password, hash_password
 
 DEFAULT_STAFF = [
-    ("T202601", "陈明远", "teacher", "shuyuan2026"),
+    ("T202601", "吴佩洁", "teacher", "shuyuan2026"),
     ("E202608", "周正衡", "industry", "shuyuan2026"),
 ]
 

@@ -6,7 +6,7 @@ window.DAOAN_DATA = {
     term: "2026 秋季学期",
     className: "交通工程 2023 级 01 班",
     version: "教学发布版 v2.1",
-    teacher: "陈明远 教授",
+    teacher: "吴佩洁",
     coTeacher: "林致远（市交研院总工 · 行业双师）",
     studentCount: 42
   },
@@ -284,7 +284,7 @@ window.DAOAN_DATA = {
       { id: "JOB-8915", type: "国标规范库索引重建", target: "JTG B05-2015 v2", time: "11:05:33", status: "已完成", retryable: false }
     ],
     auditLogs: [
-      { time: "16:45", actor: "陈明远（任课教师）", action: "发布教学配置版本 v2.1", detail: "按章节配置必做打坐点与个人教学包版本，提交即解锁下一章" },
+      { time: "16:45", actor: "吴佩洁（任课教师）", action: "发布教学配置版本 v2.1", detail: "按章节配置必做打坐点与个人教学包版本，提交即解锁下一章" },
       { time: "16:12", actor: "DeepSeek 边界网关", action: "拦截打坐（禁字诀）无 AI 调用", detail: "周牧野在打坐（禁字诀）无 AI 环节请求 DeepSeek，服务端已 403 硬拦截" },
       { time: "15:30", actor: "林致远（行业双师）", action: "提交行业双师席评分", detail: "温书瑶卷三行业双师席评 88 分，已与任课教师席自动取均值合成双师 60%" },
       { time: "13:10", actor: "平台管理员", action: "巡检单一 DeepSeek 网关", detail: "DeepSeek 老猴子网关代理健康，配额与无 AI 封禁裁决正常" }
