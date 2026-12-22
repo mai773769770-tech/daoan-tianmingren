@@ -11,6 +11,7 @@ Design invariants:
 """
 from __future__ import annotations
 
+import base64
 import io
 import json
 import re
@@ -24,13 +25,18 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from backend.storage import StorageBackend
 
-PARSER_VERSION = "v1"
+PARSER_VERSION = "v2"
 DEFAULT_MAX_PER_FILE = 3500
 DEFAULT_MAX_TOTAL = 10000
 MAX_READ_BYTES = 20 * 1024 * 1024  # 20 MB read ceiling
 MAX_ZIP_MEMBER_BYTES = 8 * 1024 * 1024  # 8 MB per member decompression ceiling
 MAX_CACHE_ENTRIES = 256
 EXTRACT_TIME_BUDGET_SECONDS = 5.0
+
+VISION_IMAGE_EXTS = {"png", "jpg", "jpeg", "webp"}
+VISION_NO_PILLOW_HARD_LIMIT_BYTES = 2_500_000  # 2.5 MB ceiling when Pillow is not installed
+VISION_PILLOW_READ_LIMIT_BYTES = 15 * 1024 * 1024  # 15 MB ceiling before Pillow resize
+VISION_MAX_LONG_EDGE = 1600
 
 _CACHE_LOCK = threading.Lock()
 _EXTRACT_CACHE: "OrderedDict[Tuple[str, str, str, int], Dict[str, Any]]" = OrderedDict()
@@ -303,6 +309,20 @@ def _extract_xlsx(raw_bytes: bytes) -> str:
         return _clean_text("\n\n".join(out_sheets))
 
 
+def _format_mindmap_node_line(indent: str, title: str, note_plain: str = "", href: str = "") -> str:
+    extras: List[str] = []
+    if note_plain:
+        short_note = re.sub(r"\s+", " ", note_plain).strip()[:160]
+        if short_note:
+            extras.append(f"备注：{short_note}")
+    clean_href = re.sub(r"\s+", "", str(href or "")).strip()[:240]
+    if clean_href and not clean_href.lower().startswith("xmind:#"):
+        extras.append(f"来源链接：{clean_href}")
+    if extras:
+        return f"{indent}- {title}（{'；'.join(extras)}）"
+    return f"{indent}- {title}"
+
+
 def _walk_xmind_json_topic(topic: Any, depth: int, lines: List[str], max_lines: int = 300) -> None:
     if not isinstance(topic, dict) or len(lines) >= max_lines or depth > 12:
         return
@@ -315,13 +335,11 @@ def _walk_xmind_json_topic(topic: Any, depth: int, lines: List[str], max_lines: 
             note_plain = str(plain.get("content") or "").strip()
         elif isinstance(plain, str):
             note_plain = plain.strip()
+    href = str(topic.get("href") or "").strip()
     if title:
-        indent = "  " * depth
-        if note_plain:
-            short_note = re.sub(r"\s+", " ", note_plain)[:120]
-            lines.append(f"{indent}- {title}（备注：{short_note}）")
-        else:
-            lines.append(f"{indent}- {title}")
+        lines.append(_format_mindmap_node_line("  " * depth, title, note_plain, href))
+    elif href:
+        lines.append(_format_mindmap_node_line("  " * depth, "参考节点", note_plain, href))
     children = topic.get("children")
     if isinstance(children, dict):
         for group_key in ("attached", "detached", "summary"):
@@ -339,8 +357,21 @@ def _walk_xmind_xml_topic(topic_el: ET.Element, depth: int, lines: List[str], ma
         return
     title_el = next((c for c in topic_el if _local_tag(c.tag) == "title"), None)
     title = (title_el.text or "").strip() if title_el is not None else ""
+    href = ""
+    for attr_k, attr_v in topic_el.attrib.items():
+        if attr_k == "href" or attr_k.endswith("}href") or attr_k == "xlink:href":
+            href = str(attr_v or "").strip()
+            break
+    note_plain = ""
+    notes_el = next((c for c in topic_el if _local_tag(c.tag) == "notes"), None)
+    if notes_el is not None:
+        plain_el = next((c for c in notes_el if _local_tag(c.tag) == "plain"), None)
+        if plain_el is not None and plain_el.text:
+            note_plain = plain_el.text.strip()
     if title:
-        lines.append(f"{'  ' * depth}- {title}")
+        lines.append(_format_mindmap_node_line("  " * depth, title, note_plain, href))
+    elif href:
+        lines.append(_format_mindmap_node_line("  " * depth, "参考节点", note_plain, href))
     for child in topic_el:
         if _local_tag(child.tag) == "children":
             for topics_group in child:
@@ -393,8 +424,9 @@ def _walk_mm_node(node_el: ET.Element, depth: int, lines: List[str], max_lines: 
     if len(lines) >= max_lines or depth > 12:
         return
     txt = str(node_el.attrib.get("TEXT") or "").strip()
+    link = str(node_el.attrib.get("LINK") or "").strip()
     if txt:
-        lines.append(f"{'  ' * depth}- {txt}")
+        lines.append(_format_mindmap_node_line("  " * depth, txt, "", link))
     for child in node_el:
         if _local_tag(child.tag) == "node":
             _walk_mm_node(child, depth + 1, lines, max_lines)
@@ -412,12 +444,35 @@ def _extract_mm(raw_bytes: bytes) -> str:
 
 
 def _extract_pdf(raw_bytes: bytes) -> Tuple[str, str]:
-    """Try optional PDF text extractors if installed; cleanly signal scan/unreadable PDF otherwise."""
+    """Extract text layer from PDF using pypdf (or optional fallbacks).
+
+    Explicitly distinguishes 4 statuses:
+    - "ok": text layer extracted successfully
+    - "image_or_scan_pdf": valid PDF parsed with 0 extractable characters (image/scanned PDF)
+    - "missing_parser": no PDF parser library available in runtime environment
+    - "extract_error": encrypted or corrupt PDF that failed parsing
+    """
+    parser_available = False
+    had_parse_error = False
+
     # 1. pypdf / PyPDF2
     for mod_name in ("pypdf", "PyPDF2"):
         try:
             mod = __import__(mod_name)
+        except ImportError:
+            continue
+        parser_available = True
+        try:
             reader = mod.PdfReader(io.BytesIO(raw_bytes))
+            if getattr(reader, "is_encrypted", False):
+                try:
+                    dec = reader.decrypt("")
+                    if not dec:
+                        had_parse_error = True
+                        continue
+                except Exception:
+                    had_parse_error = True
+                    continue
             pages_txt: List[str] = []
             for p_idx, page in enumerate(reader.pages[:30], start=1):
                 txt = (page.extract_text() or "").strip()
@@ -425,54 +480,64 @@ def _extract_pdf(raw_bytes: bytes) -> Tuple[str, str]:
                     pages_txt.append(f"【第 {p_idx} 页】\n{txt}")
             joined = _clean_text("\n\n".join(pages_txt))
             if joined:
-                return "extracted", joined
+                return "ok", joined
             return "image_or_scan_pdf", ""
-        except ImportError:
-            continue
         except Exception:
+            had_parse_error = True
             continue
 
     # 2. PyMuPDF (fitz)
     try:
         import fitz  # type: ignore
 
-        doc = fitz.open(stream=raw_bytes, filetype="pdf")
+        parser_available = True
         try:
-            pages_txt = []
-            for p_idx in range(min(30, len(doc))):
-                txt = (doc[p_idx].get_text("text") or "").strip()
-                if txt:
-                    pages_txt.append(f"【第 {p_idx + 1} 页】\n{txt}")
-            joined = _clean_text("\n\n".join(pages_txt))
-            if joined:
-                return "extracted", joined
-            return "image_or_scan_pdf", ""
-        finally:
-            doc.close()
+            doc = fitz.open(stream=raw_bytes, filetype="pdf")
+            try:
+                if getattr(doc, "needs_pass", False):
+                    had_parse_error = True
+                else:
+                    pages_txt = []
+                    for p_idx in range(min(30, len(doc))):
+                        txt = (doc[p_idx].get_text("text") or "").strip()
+                        if txt:
+                            pages_txt.append(f"【第 {p_idx + 1} 页】\n{txt}")
+                    joined = _clean_text("\n\n".join(pages_txt))
+                    if joined:
+                        return "ok", joined
+                    return "image_or_scan_pdf", ""
+            finally:
+                doc.close()
+        except Exception:
+            had_parse_error = True
     except ImportError:
-        pass
-    except Exception:
         pass
 
     # 3. pdfplumber
     try:
         import pdfplumber  # type: ignore
 
-        with pdfplumber.open(io.BytesIO(raw_bytes)) as pdf:
-            pages_txt = []
-            for p_idx, page in enumerate(pdf.pages[:30], start=1):
-                txt = (page.extract_text() or "").strip()
-                if txt:
-                    pages_txt.append(f"【第 {p_idx} 页】\n{txt}")
-            joined = _clean_text("\n\n".join(pages_txt))
-            if joined:
-                return "extracted", joined
-            return "image_or_scan_pdf", ""
+        parser_available = True
+        try:
+            with pdfplumber.open(io.BytesIO(raw_bytes)) as pdf:
+                pages_txt = []
+                for p_idx, page in enumerate(pdf.pages[:30], start=1):
+                    txt = (page.extract_text() or "").strip()
+                    if txt:
+                        pages_txt.append(f"【第 {p_idx} 页】\n{txt}")
+                joined = _clean_text("\n\n".join(pages_txt))
+                if joined:
+                    return "ok", joined
+                return "image_or_scan_pdf", ""
+        except Exception:
+            had_parse_error = True
     except ImportError:
         pass
-    except Exception:
-        pass
 
+    if not parser_available:
+        return "missing_parser", ""
+    if had_parse_error:
+        return "extract_error", ""
     return "image_or_scan_pdf", ""
 
 
@@ -545,9 +610,23 @@ def extract_file_bytes(
             else:
                 status = "binary_media"
 
-            if status == "image_or_scan_pdf":
+            if status == "ok":
+                clipped, was_trunc = _truncate(extracted, max_chars)
+                base["extractStatus"] = "ok"
+                base["statusLabel"] = "已提取PDF文字层正文" + ("（已按上限节选）" if was_trunc else "")
+                base["previewText"] = clipped
+                base["truncated"] = was_trunc
+            elif status == "image_or_scan_pdf":
                 base["extractStatus"] = "image_or_scan_pdf"
-                base["statusLabel"] = "PDF 扫描件或当前环境未提取出可复制文字层"
+                base["statusLabel"] = "PDF 扫描件/纯图版（解析成功但无内置可复制文字层）"
+                base["previewText"] = ""
+            elif status == "missing_parser":
+                base["extractStatus"] = "missing_parser"
+                base["statusLabel"] = "服务端缺少 PDF 文字解析库（未提取正文）"
+                base["previewText"] = ""
+            elif status == "extract_error":
+                base["extractStatus"] = "extract_error"
+                base["statusLabel"] = "PDF 损坏或受密码加密，无法提取正文（已安全跳过）"
                 base["previewText"] = ""
             elif status == "binary_media":
                 base["extractStatus"] = "binary_media"
@@ -707,3 +786,235 @@ def extract_submission_files(
             )
 
     return summaries
+
+
+def _detect_raster_mime(header: bytes) -> Optional[str]:
+    """Verify real raster image magic bytes (PNG/JPEG/WebP); return canonical MIME or None."""
+    if not header or len(header) < 4:
+        return None
+    if header.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if header.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if len(header) >= 12 and header[:4] == b"RIFF" and header[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
+def _try_resize_image_with_pillow(
+    raw: bytes,
+    orig_mime: str,
+    max_single_bytes: int,
+    max_long_edge: int = VISION_MAX_LONG_EDGE,
+) -> Optional[Tuple[bytes, str]]:
+    """If Pillow is available, proportionally downscale oversized images to <=1600px long edge."""
+    try:
+        from PIL import Image  # type: ignore
+    except ImportError:
+        return None
+
+    try:
+        with Image.open(io.BytesIO(raw)) as im:
+            im.load()
+            w, h = im.size
+            if max(w, h) > max_long_edge:
+                scale = max_long_edge / float(max(w, h))
+                new_size = (max(1, int(round(w * scale))), max(1, int(round(h * scale))))
+                resample = getattr(getattr(Image, "Resampling", Image), "LANCZOS", Image.BICUBIC)
+                im = im.resize(new_size, resample=resample)
+
+            # Try PNG first if original was PNG and compact enough, else JPEG
+            if orig_mime == "image/png":
+                png_buf = io.BytesIO()
+                im.save(png_buf, format="PNG", optimize=True)
+                png_bytes = png_buf.getvalue()
+                if len(png_bytes) <= max_single_bytes:
+                    return png_bytes, "image/png"
+
+            rgb = im.convert("RGB")
+            for quality in (82, 70, 58):
+                jpg_buf = io.BytesIO()
+                rgb.save(jpg_buf, format="JPEG", quality=quality, optimize=True)
+                jpg_bytes = jpg_buf.getvalue()
+                if len(jpg_bytes) <= max_single_bytes or quality == 58:
+                    return jpg_bytes, "image/jpeg"
+    except Exception:
+        return None
+    return None
+
+
+def _build_vision_image_label(
+    idx: int,
+    name: str,
+    kind: str,
+    chapter_id: Optional[int] = None,
+) -> str:
+    clean_name = str(name or "未命名图片").strip()
+    clean_kind = str(kind or "").strip()
+    m = re.fullmatch(r"chart_(\d+)", clean_kind, re.IGNORECASE)
+    if m:
+        return f"[视觉图 {idx}] 卷五表{m.group(1).zfill(2)} Excel图证：{clean_name}"
+    if chapter_id == 3 or clean_kind == "mindmap":
+        return f"[视觉图 {idx}] 卷三导图：{clean_name}"
+    if chapter_id == 4 or clean_kind in ("photo", "site_photo"):
+        return f"[视觉图 {idx}] 卷四现场图：{clean_name}"
+    if chapter_id == 5:
+        return f"[视觉图 {idx}] 卷五Excel图证：{clean_name}"
+    if chapter_id in range(1, 7):
+        cn_vol = ("一", "二", "三", "四", "五", "六")[chapter_id - 1]
+        return f"[视觉图 {idx}] 卷{cn_vol}图片附件：{clean_name}"
+    return f"[视觉图 {idx}] 附件图片：{clean_name}"
+
+
+def prepare_vision_images(
+    files: List[Any],
+    storage: Optional[StorageBackend],
+    max_images: int = 5,
+    max_single_bytes: int = 1_500_000,
+    max_total_bytes: int = 4_500_000,
+    *,
+    chapter_id: Optional[int] = None,
+    status_by_file_id: Optional[Dict[str, Dict[str, Any]]] = None,
+) -> List[Dict[str, Any]]:
+    """Safely prepare bounded Base64 data-URLs for raster images bound to a submission.
+
+    Guards 2c2g memory:
+    - Verifies real PNG/JPEG/WebP magic bytes before encoding.
+    - When Pillow is installed and single image > max_single_bytes, proportionally downscales long edge <= 1600px.
+    - When Pillow is NOT installed and single image > 2.5MB, skips safely with visionStatus='image_too_large_for_inline'.
+    - Caps both total image count (default 5) and total raw bytes (default 4.5MB).
+    """
+    if not files or storage is None:
+        return []
+
+    try:
+        import PIL.Image  # type: ignore  # noqa: F401
+
+        has_pillow = True
+    except ImportError:
+        has_pillow = False
+
+    selected: List[Dict[str, Any]] = []
+    total_bytes = 0
+    statuses = status_by_file_id if status_by_file_id is not None else {}
+
+    for f in files:
+        fid = str(getattr(f, "id", "") or "")
+        name = str(getattr(f, "original_name", "") or "未命名图片")
+        kind = str(getattr(f, "kind", "") or "attachment")
+        ext = Path(name).suffix.lower().lstrip(".")
+        size_bytes = int(getattr(f, "size_bytes", 0) or 0)
+        storage_key = str(getattr(f, "storage_key", "") or "")
+        ch_id = chapter_id if chapter_id is not None else getattr(f, "chapter_id", None)
+
+        if ext not in VISION_IMAGE_EXTS:
+            continue
+
+        if len(selected) >= max_images:
+            statuses[fid] = {"visionStatus": "max_images_exceeded"}
+            continue
+
+        if not storage_key or not storage.exists(storage_key):
+            statuses[fid] = {"visionStatus": "missing_file"}
+            continue
+
+        # Fast size guard before reading large files into RAM
+        if not has_pillow and size_bytes > VISION_NO_PILLOW_HARD_LIMIT_BYTES:
+            statuses[fid] = {"visionStatus": "image_too_large_for_inline"}
+            continue
+        if has_pillow and size_bytes > VISION_PILLOW_READ_LIMIT_BYTES:
+            statuses[fid] = {"visionStatus": "image_too_large_for_inline"}
+            continue
+
+        read_limit = VISION_PILLOW_READ_LIMIT_BYTES if has_pillow else VISION_NO_PILLOW_HARD_LIMIT_BYTES
+        try:
+            with storage.open_file(storage_key) as fp:
+                raw = fp.read(read_limit + 1)
+        except Exception:
+            statuses[fid] = {"visionStatus": "read_failed"}
+            continue
+
+        if len(raw) > read_limit:
+            statuses[fid] = {"visionStatus": "image_too_large_for_inline"}
+            continue
+
+        mime_type = _detect_raster_mime(raw[:16])
+        if not mime_type:
+            statuses[fid] = {"visionStatus": "invalid_image_magic"}
+            continue
+
+        img_bytes = raw
+        if len(img_bytes) > max_single_bytes:
+            if has_pillow:
+                resized = _try_resize_image_with_pillow(img_bytes, mime_type, max_single_bytes)
+                if resized is None or len(resized[0]) > VISION_NO_PILLOW_HARD_LIMIT_BYTES:
+                    statuses[fid] = {"visionStatus": "image_too_large_for_inline"}
+                    continue
+                img_bytes, mime_type = resized
+            elif len(img_bytes) > VISION_NO_PILLOW_HARD_LIMIT_BYTES:
+                statuses[fid] = {"visionStatus": "image_too_large_for_inline"}
+                continue
+
+        if total_bytes + len(img_bytes) > max_total_bytes:
+            statuses[fid] = {"visionStatus": "total_vision_budget_exceeded"}
+            continue
+
+        idx = len(selected) + 1
+        label = _build_vision_image_label(idx, name, kind, chapter_id=int(ch_id) if ch_id else None)
+        b64 = base64.b64encode(img_bytes).decode("ascii")
+        data_url = f"data:{mime_type};base64,{b64}"
+
+        item = {
+            "fileId": fid,
+            "index": idx,
+            "label": label,
+            "mimeType": mime_type,
+            "dataUrl": data_url,
+            "sizeBytes": len(img_bytes),
+            "visionStatus": "included",
+        }
+        selected.append(item)
+        total_bytes += len(img_bytes)
+        statuses[fid] = {
+            "visionStatus": "included",
+            "visionIndex": idx,
+            "visionLabel": label,
+            "visionSizeBytes": len(img_bytes),
+            "visionMimeType": mime_type,
+        }
+
+    return selected
+
+
+def apply_vision_statuses_to_summaries(
+    attachment_summaries: List[Dict[str, Any]],
+    status_by_file_id: Dict[str, Dict[str, Any]],
+    *,
+    vision_enabled: bool = True,
+) -> List[Dict[str, Any]]:
+    """Annotate attachment summaries with [视觉图 N] labels or explicit skip statuses (never storing base64)."""
+    if not attachment_summaries or not status_by_file_id:
+        return attachment_summaries
+    for item in attachment_summaries:
+        fid = str(item.get("fileId") or "")
+        st = status_by_file_id.get(fid)
+        if not st:
+            continue
+        vstatus = st.get("visionStatus") or ""
+        item["visionStatus"] = vstatus
+        if vstatus == "included":
+            vlabel = st.get("visionLabel") or ""
+            item["visionLabel"] = vlabel
+            if vision_enabled:
+                item["statusLabel"] = f"图片附件（已直接送入多模态视觉评价：{vlabel}）"
+            else:
+                item["statusLabel"] = "图片附件（当前评价模型未启用视觉直读，请结合文字记录评分并由教师核看原图）"
+        elif vstatus == "image_too_large_for_inline":
+            item["statusLabel"] = "图片附件（单图体积超过在线识图上限，未内联传图，请由教师核看原图）"
+        elif vstatus == "total_vision_budget_exceeded":
+            item["statusLabel"] = "图片附件（本卷图片总体积超过多模态预算上限，未内联传图）"
+        elif vstatus == "max_images_exceeded":
+            item["statusLabel"] = "图片附件（超过单次多模态最多5张图上限，未内联传图）"
+        elif vstatus == "invalid_image_magic":
+            item["statusLabel"] = "图片附件（文件头魔数校验未通过，已安全跳过识图）"
+    return attachment_summaries

@@ -15,7 +15,7 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from backend.config import OFFICIAL_DEEPSEEK_BASE_URL, Settings, load_env_deepseek_key
+from backend.config import DEFAULT_EVAL_MODEL, OFFICIAL_DEEPSEEK_BASE_URL, Settings, load_env_deepseek_key
 from backend.models import AiSetting
 from backend.security import decrypt_secret_strict, mask_api_key
 
@@ -437,6 +437,64 @@ def sanitize_history(raw_history: Any, current_message: str) -> List[Dict[str, s
     return cleaned[-10:]
 
 
+_VISION_MODEL_HINTS = ("flash", "vision", "vl", "4o", "gpt-4", "gemini", "claude")
+
+
+def model_supports_vision(model: str, base_url: str = "") -> bool:
+    """Return True when the configured model/route supports OpenAI-compatible image_url multimodal input."""
+    m = str(model or "").strip().lower()
+    if not m:
+        return False
+    if any(hint in m for hint in _VISION_MODEL_HINTS):
+        return True
+    # Official DeepSeek default routing (non-reasoner) is allowed to attempt vision with automatic HTTP 400 text fallback
+    if _normalize_base_url(base_url) == OFFICIAL_DEEPSEEK_BASE_URL and m in (
+        DEFAULT_EVAL_MODEL.lower(),
+        "deepseek-v4.1-flash",
+        "deepseek-v4.1-flash-1214",
+        "deepseek-chat",
+    ):
+        return True
+    return False
+
+
+def messages_have_image_parts(messages: List[Dict[str, Any]]) -> bool:
+    for m in messages or []:
+        content = m.get("content") if isinstance(m, dict) else None
+        if isinstance(content, list):
+            for part in content:
+                if isinstance(part, dict) and part.get("type") == "image_url":
+                    return True
+    return False
+
+
+def strip_multimodal_images(messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Downgrade OpenAI-style multimodal content arrays to plain text for graceful HTTP 400 fallback."""
+    out: List[Dict[str, Any]] = []
+    for m in messages or []:
+        if not isinstance(m, dict):
+            continue
+        role = str(m.get("role") or "user")
+        content = m.get("content")
+        if isinstance(content, list):
+            text_parts = [
+                str(p.get("text") or "")
+                for p in content
+                if isinstance(p, dict) and p.get("type") == "text" and p.get("text")
+            ]
+            img_count = sum(1 for p in content if isinstance(p, dict) and p.get("type") == "image_url")
+            joined = "\n".join(text_parts).strip()
+            if img_count > 0:
+                joined += (
+                    f"\n\n【系统降级说明】当前上游模型暂不支持多模态图片直读（已安全省略 {img_count} 张图片附件），"
+                    "本次已自动降级为纯文本证据模式重发；请结合结构化过程记录与文字摘录客观评分，受图片不可见影响的子项请如实说明。"
+                )
+            out.append({"role": role, "content": joined})
+        else:
+            out.append({"role": role, "content": str(content or "")})
+    return out
+
+
 def build_completions_url(base_url: str) -> str:
     clean = (base_url or "https://api.deepseek.com").strip().rstrip("/")
     if clean.endswith("/chat/completions"):
@@ -446,7 +504,7 @@ def build_completions_url(base_url: str) -> str:
 
 async def call_deepseek_chat_async(
     api_key: str,
-    messages: List[Dict[str, str]],
+    messages: List[Dict[str, Any]],
     *,
     base_url: str = "https://api.deepseek.com",
     model: str = "deepseek-chat",
@@ -464,22 +522,45 @@ async def call_deepseek_chat_async(
         check_dns=False,
         allow_proxy_fake_ip=allow_proxy_fake_ip,
     )
-    payload = {
-        "model": model,
-        "temperature": temperature,
-        "max_tokens": max_tokens,
-        "messages": messages,
-    }
+    has_multimodal = messages_have_image_parts(messages)
     headers = {
         "Content-Type": "application/json",
         "Accept": "application/json",
         "Authorization": f"Bearer {api_key}",
-        "User-Agent": "DaoanTianmingren-API/1.2",
+        "User-Agent": "DaoanTianmingren-API/1.3",
     }
     total_timeout = max(0.05, float(timeout))
     deadline = time.monotonic() + total_timeout
     lid, sem = _get_loop_semaphore()
     _acquire_queue_slot(lid)
+
+    async def _send_once(client: httpx.AsyncClient, url: str, req_messages: List[Dict[str, Any]]) -> Tuple[int, bytes]:
+        payload = {
+            "model": model,
+            "temperature": temperature,
+            "max_tokens": max_tokens,
+            "messages": req_messages,
+        }
+        async with client.stream("POST", url, json=payload, headers=headers) as resp:
+            if 300 <= resp.status_code < 400:
+                return resp.status_code, b""
+            if resp.status_code >= 400:
+                err_buf = bytearray()
+                async for chunk in resp.aiter_bytes(4096):
+                    if not chunk:
+                        continue
+                    err_buf.extend(chunk)
+                    if len(err_buf) >= 4096:
+                        break
+                return resp.status_code, bytes(err_buf[:4096])
+            buf = bytearray()
+            async for chunk in resp.aiter_bytes(65536):
+                if not chunk:
+                    continue
+                buf.extend(chunk)
+                if len(buf) > MAX_UPSTREAM_RESPONSE_BYTES:
+                    raise ValueError("上游 AI 响应体积超过 1 MiB 安全上限。")
+            return resp.status_code, bytes(buf)
 
     async def _do_request() -> Tuple[int, bytes]:
         # DNS validation runs inside total_timeout deadline so slow DNS cannot exceed request timeout
@@ -490,32 +571,26 @@ async def call_deepseek_chat_async(
             allow_proxy_fake_ip=allow_proxy_fake_ip,
         )
         url = build_completions_url(safe_base)
-        remaining = max(0.05, deadline - time.monotonic())
         async with sem:
             remaining = max(0.05, deadline - time.monotonic())
+            write_timeout = min(30.0 if has_multimodal else 15.0, remaining)
             async with httpx.AsyncClient(
                 follow_redirects=False,
                 trust_env=trust_env,
                 timeout=httpx.Timeout(
                     connect=min(10.0, remaining),
                     read=remaining,
-                    write=min(15.0, remaining),
+                    write=write_timeout,
                     pool=min(10.0, remaining),
                 ),
             ) as client:
-                async with client.stream("POST", url, json=payload, headers=headers) as resp:
-                    if 300 <= resp.status_code < 400:
-                        return resp.status_code, b""
-                    if resp.status_code >= 400:
-                        return resp.status_code, b""
-                    buf = bytearray()
-                    async for chunk in resp.aiter_bytes(65536):
-                        if not chunk:
-                            continue
-                        buf.extend(chunk)
-                        if len(buf) > MAX_UPSTREAM_RESPONSE_BYTES:
-                            raise ValueError("上游 AI 响应体积超过 1 MiB 安全上限。")
-                    return resp.status_code, bytes(buf)
+                status_code, raw_bytes = await _send_once(client, url, messages)
+                # Graceful fallback: if upstream rejects multimodal image_url payload with HTTP 400,
+                # automatically downgrade to plain-text mode and retry once within the remaining deadline.
+                if status_code == 400 and has_multimodal and (deadline - time.monotonic()) > 0.15:
+                    text_only_messages = strip_multimodal_images(messages)
+                    status_code, raw_bytes = await _send_once(client, url, text_only_messages)
+                return status_code, raw_bytes
 
     try:
         status_code, raw_bytes = await asyncio.wait_for(_do_request(), timeout=total_timeout)

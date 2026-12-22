@@ -2468,7 +2468,7 @@ function renderAiSettings() {
     enabled: true,
     baseUrl: 'https://api.deepseek.com',
     chatModel: 'deepseek-chat',
-    evalModel: 'deepseek-chat',
+    evalModel: 'deepseek-flash',
     configured: false,
     hasDbKey: false,
     hasEnvFallback: false,
@@ -2525,7 +2525,8 @@ function renderAiSettings() {
           </div>
           <div class="form-field">
             <label for="aiEvalModelInput">循证评价模型（eval_model）</label>
-            <input id="aiEvalModelInput" class="input-box tabular" value="${esc(cfg.evalModel || 'deepseek-chat')}" placeholder="deepseek-chat" required />
+            <input id="aiEvalModelInput" class="input-box tabular" value="${esc(cfg.evalModel || 'deepseek-flash')}" placeholder="deepseek-flash" required />
+            <span class="form-hint">推荐 <code>deepseek-flash</code>（DeepSeek-V4.1-Flash），原生支持直接看懂卷三导图截图、卷五 Excel 图证与卷四现场照。${cfg.evalModel && cfg.evalModel !== 'deepseek-flash' ? ` 当前为 <code>${esc(cfg.evalModel)}</code>，可随时切为 <code>deepseek-flash</code> 启用原生多模态识图。` : ''}</span>
           </div>
         </div>
 

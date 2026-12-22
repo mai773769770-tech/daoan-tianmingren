@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 import asyncio
+import io
 import json
+import os
+import re
 import time
 import uuid
 from datetime import timedelta
@@ -1927,9 +1930,20 @@ def test_file_extractor_all_formats():
     assert "【工作表：表13对照】" in xlsx_res["previewText"]
     assert "指标 | 事故数" in xlsx_res["previewText"] and "2025 | 149" in xlsx_res["previewText"]
 
-    # 7. Scan PDF & PNG gracefully flagged without errors
+    # 7. Corrupt PDF -> extract_error, valid blank scan PDF -> image_or_scan_pdf, PNG -> binary_media
+    pdf_corrupt = extract_file_bytes(
+        b"%PDF-1.4\n%%EOF", file_id="f-pdf-bad", name="corrupt.pdf", kind="report", ext="pdf", size_bytes=14, sha256="sha-pdf-bad"
+    )
+    assert pdf_corrupt["extractStatus"] == "extract_error"
+    import pypdf
+
+    blank_writer = pypdf.PdfWriter()
+    blank_writer.add_blank_page(width=200, height=200)
+    blank_buf = io.BytesIO()
+    blank_writer.write(blank_buf)
+    blank_bytes = blank_buf.getvalue()
     pdf_res = extract_file_bytes(
-        b"%PDF-1.4\n%%EOF", file_id="f-pdf", name="scan.pdf", kind="report", ext="pdf", size_bytes=14, sha256="sha-pdf-1"
+        blank_bytes, file_id="f-pdf", name="scan.pdf", kind="report", ext="pdf", size_bytes=len(blank_bytes), sha256="sha-pdf-1"
     )
     assert pdf_res["extractStatus"] == "image_or_scan_pdf"
     png_res = extract_file_bytes(
@@ -2224,7 +2238,8 @@ def test_six_chapter_structured_evidence_builder_cleaning_and_ch5_yoy():
     )
     ev6_txt = json.dumps(ev6, ensure_ascii=False)
     assert len(ev6_txt) < 5000
-    assert "R1·I匝道事故线索" in ev6_txt
+    assert "I匝道事故线索" in ev6_txt
+    assert "R1·" not in ev6_txt
     assert "每一条设计线都关乎生命安全" in ev6_txt
 
 
@@ -2378,3 +2393,573 @@ def test_scheme_a_unified_six_chapter_gate_rules_and_eval(app_ctx):
         assert r4.json()["gatePassed"] is True
         assert r4.json()["points"] == 8
         assert r4.json()["progress"]["gateScore"] == 8
+
+
+def _build_in_memory_text_pdf(text: str) -> bytes:
+    """Build a valid single-page PDF with /ToUnicode CMap supporting both Chinese and English text."""
+    cmap_lines = []
+    encoded_hex = []
+    char_to_code = {}
+    for ch in text:
+        if ch not in char_to_code:
+            code = 0x21 + len(char_to_code)
+            char_to_code[ch] = code
+            cmap_lines.append(f"<{code:02X}> <{ord(ch):04X}>")
+        encoded_hex.append(f"{char_to_code[ch]:02X}")
+
+    cmap_stream = (
+        "/CIDInit /ProcSet findresource begin\n"
+        "12 dict begin\n"
+        "begincmap\n"
+        "/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n"
+        "/CMapName /Adobe-Identity-UCS def\n"
+        "/CMapType 2 def\n"
+        "1 begincodespacerange\n"
+        "<00> <FF>\n"
+        "endcodespacerange\n"
+        f"{len(cmap_lines)} beginbfchar\n"
+        + "\n".join(cmap_lines)
+        + "\nendbfchar\nendcmap\n"
+        "CMapName currentdict /CMap defineresource pop\n"
+        "end\nend\n"
+    ).encode("ascii")
+
+    content_stream = f"BT /F1 12 Tf 72 720 Td <{''.join(encoded_hex)}> Tj ET\n".encode("ascii")
+    objs = [
+        b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
+        b"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
+        b"3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 6 0 R >>\nendobj\n",
+        b"4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 5 0 R >>\nendobj\n",
+        f"5 0 obj\n<< /Length {len(cmap_stream)} >>\nstream\n".encode("ascii") + cmap_stream + b"endstream\nendobj\n",
+        f"6 0 obj\n<< /Length {len(content_stream)} >>\nstream\n".encode("ascii") + content_stream + b"endstream\nendobj\n",
+    ]
+    buf = io.BytesIO()
+    buf.write(b"%PDF-1.4\n")
+    offsets = [0]
+    for obj in objs:
+        offsets.append(buf.tell())
+        buf.write(obj)
+    xref_pos = buf.tell()
+    buf.write(f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode("ascii"))
+    for off in offsets[1:]:
+        buf.write(f"{off:010d} 00000 n \n".encode("ascii"))
+    buf.write(f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n".encode("ascii"))
+    return buf.getvalue()
+
+
+def test_pypdf_text_extraction_four_states_and_xmind_href_links():
+    """Verify pypdf extracts real Chinese+English PDF text (status=='ok'), distinguishes all 4 PDF statuses,
+    and preserves XMind content.json href & content.xml xlink:href source links."""
+    import builtins
+    import pypdf
+    from backend.file_extractor import extract_file_bytes
+
+    # 1. Real text-layer PDF (Chinese + English) -> extractStatus == "ok"
+    sample_text = "Road Safety 2026 道路交通安全报告对比"
+    pdf_ok_bytes = _build_in_memory_text_pdf(sample_text)
+    res_ok = extract_file_bytes(
+        pdf_ok_bytes,
+        file_id="f-pdf-ok",
+        name="report-text.pdf",
+        kind="report",
+        ext="pdf",
+        size_bytes=len(pdf_ok_bytes),
+        sha256="sha-pdf-ok-v2",
+    )
+    assert res_ok["extractStatus"] == "ok"
+    assert "Road Safety 2026" in res_ok["previewText"]
+    assert "道路交通安全报告对比" in res_ok["previewText"]
+
+    # 2. Valid blank/scan PDF -> "image_or_scan_pdf"
+    writer = pypdf.PdfWriter()
+    writer.add_blank_page(width=300, height=300)
+    buf = io.BytesIO()
+    writer.write(buf)
+    scan_bytes = buf.getvalue()
+    res_scan = extract_file_bytes(
+        scan_bytes,
+        file_id="f-pdf-scan",
+        name="scan-only.pdf",
+        kind="report",
+        ext="pdf",
+        size_bytes=len(scan_bytes),
+        sha256="sha-pdf-scan-v2",
+    )
+    assert res_scan["extractStatus"] == "image_or_scan_pdf"
+    assert res_scan["previewText"] == ""
+
+    # 3. Corrupt PDF -> "extract_error"
+    res_err = extract_file_bytes(
+        b"%PDF-1.4\nCORRUPT-DATA\n%%EOF",
+        file_id="f-pdf-err",
+        name="broken.pdf",
+        kind="report",
+        ext="pdf",
+        size_bytes=27,
+        sha256="sha-pdf-err-v2",
+    )
+    assert res_err["extractStatus"] == "extract_error"
+
+    # 4. Missing parser -> "missing_parser"
+    real_import = builtins.__import__
+
+    def _no_pdf_import(name, *args, **kwargs):
+        if name in ("pypdf", "PyPDF2", "fitz", "pdfplumber"):
+            raise ImportError(f"mock missing {name}")
+        return real_import(name, *args, **kwargs)
+
+    with patch("builtins.__import__", side_effect=_no_pdf_import):
+        res_missing = extract_file_bytes(
+            pdf_ok_bytes,
+            file_id="f-pdf-missing",
+            name="no-lib.pdf",
+            kind="report",
+            ext="pdf",
+            size_bytes=len(pdf_ok_bytes),
+            sha256="sha-pdf-missing-v2",
+        )
+    assert res_missing["extractStatus"] == "missing_parser"
+
+    # 5. XMind content.json href preserved alongside notes
+    xmind_json = json.dumps(
+        [
+            {
+                "title": "卷三ADAS导图",
+                "rootTopic": {
+                    "title": "自动紧急制动AEB",
+                    "children": {
+                        "attached": [
+                            {
+                                "title": "C-NCAP测评规程",
+                                "href": "https://www.c-ncap.org.cn/aeb-spec",
+                                "notes": {"plain": {"content": "含夜间行人工况"}},
+                            },
+                            {
+                                "title": "车企宣传核查",
+                                "href": "https://example.org/adas-claim",
+                            },
+                        ]
+                    },
+                },
+            }
+        ],
+        ensure_ascii=False,
+    ).encode("utf-8")
+    xm_json_bytes = _build_minimal_zip({"content.json": xmind_json})
+    xm_json_res = extract_file_bytes(
+        xm_json_bytes,
+        file_id="f-xm-href",
+        name="adas-href.xmind",
+        kind="mindmap",
+        ext="xmind",
+        size_bytes=len(xm_json_bytes),
+        sha256="sha-xm-href-1",
+    )
+    assert xm_json_res["extractStatus"] == "extracted"
+    assert "来源链接：https://www.c-ncap.org.cn/aeb-spec" in xm_json_res["previewText"]
+    assert "备注：含夜间行人工况" in xm_json_res["previewText"]
+    assert "来源链接：https://example.org/adas-claim" in xm_json_res["previewText"]
+
+    # 6. XMind legacy content.xml xlink:href preserved
+    xmind_xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<xmap-content xmlns="urn:xmind:xmap:xmlns:content:2.0" xmlns:xlink="http://www.w3.org/1999/xlink">'
+        '<sheet id="s1"><title>XML导图</title>'
+        '<topic id="t1"><title>L2辅助驾驶边界</title>'
+        '<children><topics type="attached">'
+        '<topic id="t2" xlink:href="https://www.itf-oecd.org/adas-report"><title>ITF权威来源</title></topic>'
+        '</topics></children></topic></sheet></xmap-content>'
+    ).encode("utf-8")
+    xm_xml_bytes = _build_minimal_zip({"content.xml": xmind_xml})
+    xm_xml_res = extract_file_bytes(
+        xm_xml_bytes,
+        file_id="f-xm-xml-href",
+        name="legacy-href.xmind",
+        kind="mindmap",
+        ext="xmind",
+        size_bytes=len(xm_xml_bytes),
+        sha256="sha-xm-xml-1",
+    )
+    assert xm_xml_res["extractStatus"] == "extracted"
+    assert "来源链接：https://www.itf-oecd.org/adas-report" in xm_xml_res["previewText"]
+
+
+def test_deepseek_flash_multimodal_vision_payload_and_http400_fallback(app_ctx, tmp_path: Path):
+    """Verify default deepseek-flash model, multimodal image_url payload construction,
+    oversized image guard, and automatic HTTP 400 plain-text downgrade retry."""
+    import asyncio
+    from types import SimpleNamespace
+    from backend.ai_service import call_deepseek_chat_async, model_supports_vision
+    from backend.config import DEFAULT_EVAL_MODEL, get_settings
+    from backend.file_extractor import prepare_vision_images
+    from backend.storage import LocalDiskStorage
+
+    # 1. Default eval model is deepseek-flash & supports vision
+    assert DEFAULT_EVAL_MODEL == "deepseek-flash"
+    with patch.dict(os.environ, {"DEEPSEEK_EVAL_MODEL": ""}, clear=False):
+        fresh_settings = get_settings()
+        assert fresh_settings.deepseek_default_eval_model == "deepseek-flash"
+    assert model_supports_vision("deepseek-flash", "https://api.deepseek.com") is True
+    assert model_supports_vision("gpt-4o", "https://gateway.example.edu") is True
+    assert model_supports_vision("qwen-vl-max", "https://gateway.example.edu") is True
+    assert model_supports_vision("custom-text-only", "https://gateway.example.edu") is False
+
+    # 2. prepare_vision_images validates magic bytes, labels images, and guards >2.5MB without Pillow
+    storage = LocalDiskStorage(tmp_path / "vision_store")
+    valid_png = b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDR" + b"\x00" * 64
+    stored_ok = storage.put_file(valid_png, "电动汽车ADAS总图.png", namespace="ch3")
+    stored_fake = storage.put_file(b"NOT_A_PNG_FILE", "fake.png", namespace="ch3")
+    stored_big = storage.put_file(valid_png, "huge.png", namespace="ch3")
+
+    fake_files = [
+        SimpleNamespace(
+            id="img-1",
+            original_name="电动汽车ADAS总图.png",
+            kind="mindmap",
+            size_bytes=stored_ok.size_bytes,
+            storage_key=stored_ok.storage_key,
+            chapter_id=3,
+        ),
+        SimpleNamespace(
+            id="img-fake",
+            original_name="fake.png",
+            kind="mindmap",
+            size_bytes=stored_fake.size_bytes,
+            storage_key=stored_fake.storage_key,
+            chapter_id=3,
+        ),
+        SimpleNamespace(
+            id="img-big",
+            original_name="huge.png",
+            kind="mindmap",
+            size_bytes=3_000_000,  # > 2.5MB without Pillow -> image_too_large_for_inline
+            storage_key=stored_big.storage_key,
+            chapter_id=3,
+        ),
+    ]
+    statuses = {}
+    vision_imgs = prepare_vision_images(fake_files, storage, chapter_id=3, status_by_file_id=statuses)
+    assert len(vision_imgs) == 1
+    assert vision_imgs[0]["fileId"] == "img-1"
+    assert vision_imgs[0]["mimeType"] == "image/png"
+    assert vision_imgs[0]["dataUrl"].startswith("data:image/png;base64,")
+    assert "[视觉图 1] 卷三导图：电动汽车ADAS总图.png" == vision_imgs[0]["label"]
+    assert statuses["img-fake"]["visionStatus"] == "invalid_image_magic"
+    assert statuses["img-big"]["visionStatus"] == "image_too_large_for_inline"
+
+    # 3. build_eval_messages builds standard OpenAI-compatible multimodal content array
+    schema = engine.load_rubric_schema()
+    msgs = engine.build_eval_messages(
+        {"version": schema["version"], "chapterId": 3, "process": {"reflection": "ADAS功能与边界调研反思"}},
+        vision_images=vision_imgs,
+        enable_vision=True,
+    )
+    assert isinstance(msgs[1]["content"], list)
+    assert msgs[1]["content"][0]["type"] == "text"
+    assert "你已直接看到上述学生上传的图片附件" in msgs[1]["content"][0]["text"]
+    assert "[视觉图 1] 卷三导图：电动汽车ADAS总图.png" in msgs[1]["content"][0]["text"]
+    assert msgs[1]["content"][1]["type"] == "image_url"
+    assert msgs[1]["content"][1]["image_url"]["url"].startswith("data:image/png;base64,")
+
+    # 4. call_deepseek_chat_async automatically downgrades multimodal -> plain text on HTTP 400 and succeeds!
+    sent_payloads = []
+
+    class _FakeResp:
+        def __init__(self, status_code: int, body: bytes):
+            self.status_code = status_code
+            self._body = body
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def aiter_bytes(self, _chunk_size=65536):
+            yield self._body
+
+    class _FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        def stream(self, method, url, json=None, headers=None):
+            sent_payloads.append(json)
+            if len(sent_payloads) == 1:
+                return _FakeResp(400, b'{"error":{"message":"unknown variant image_url"}}')
+            ok_body = json_mod.dumps(
+                {"model": "custom-text-model", "choices": [{"message": {"content": '{"items":{}}'}}]}
+            ).encode("utf-8")
+            return _FakeResp(200, ok_body)
+
+    import json as json_mod
+
+    with patch("backend.ai_service.validate_upstream_base_url", return_value="https://api.deepseek.com"), \
+            patch("backend.ai_service.validate_upstream_base_url_async", new_callable=AsyncMock, return_value="https://api.deepseek.com"), \
+            patch("backend.ai_service.httpx.AsyncClient", _FakeClient):
+        reply, used_model, _ = asyncio.run(
+            call_deepseek_chat_async(
+                "sk-test-fallback-key",
+                msgs,
+                base_url="https://api.deepseek.com",
+                model="custom-text-model",
+                timeout=15.0,
+            )
+        )
+    assert reply == '{"items":{}}'
+    assert used_model == "custom-text-model"
+    assert len(sent_payloads) == 2
+    assert isinstance(sent_payloads[0]["messages"][1]["content"], list)
+    assert isinstance(sent_payloads[1]["messages"][1]["content"], str)
+    assert "自动降级为纯文本" in sent_payloads[1]["messages"][1]["content"]
+
+    # 5. End-to-end /api/ai/evaluate with Ch3 PNG attachment sends multimodal payload and stores NO base64 in DB
+    app, client, _settings = app_ctx
+    stu = _login_student(client, "2023080412", "陆青川", default_student_password("2023080412"))
+    tea = _login_staff(client, "T202601")
+    hs = {"Authorization": f"Bearer {stu['token']}"}
+    ht = {"Authorization": f"Bearer {tea['token']}"}
+
+    # Switch eval_model to deepseek-flash via teacher settings endpoint
+    with patch("backend.routers.ai_settings.validate_upstream_base_url_async", new_callable=AsyncMock, return_value="https://api.deepseek.com"):
+        upd = client.put("/api/settings/ai", headers=ht, json={"eval_model": "deepseek-flash"})
+        assert upd.status_code == 200
+        assert upd.json()["settings"]["evalModel"] == "deepseek-flash"
+
+    assert client.post(
+        "/api/progress/chapters/3/gate-submit",
+        headers=hs,
+        json={"answers": _correct_gate_answers(3)},
+    ).status_code == 200
+
+    up = client.post(
+        "/api/files/upload",
+        headers=hs,
+        data={"chapter_id": "3", "kind": "mindmap"},
+        files={"file": ("adas-mindmap.png", valid_png, "image/png")},
+    )
+    assert up.status_code == 200
+    fid = up.json()["file"]["id"]
+
+    with patch("backend.ai_service.load_env_deepseek_key", return_value=""):
+        sub = client.post(
+            "/api/submissions",
+            headers=hs,
+            json={"chapter_id": 3, "file_ids": [fid], "process_snapshot": {"reflection": "ADAS架构与伦理边界反思"}},
+        ).json()["submission"]
+
+    captured = []
+
+    async def _fake_flash_eval(_key, messages, **kwargs):
+        captured.append((messages, kwargs.get("model")))
+        reply = json.dumps(
+            {
+                "items": {
+                    "c3-07": {"score": 11.0, "evidence": "结合视觉图 1 可见宣传依据与工况边界标注清晰。"},
+                    "c3-08": {"score": 7.5, "evidence": "导图结构分层明确，来源关联完整。"},
+                    "c3-09": {"score": 9.0, "evidence": "明确区分L2辅助驾驶与自动驾驶责任。"},
+                }
+            },
+            ensure_ascii=False,
+        )
+        return reply, "deepseek-flash", None
+
+    with patch("backend.ai_service.load_env_deepseek_key", return_value="sk-flash-e2e-key"), \
+            patch("backend.routers.ai.call_deepseek_chat_async", side_effect=_fake_flash_eval):
+        ev = client.post(
+            "/api/ai/evaluate",
+            headers=ht,
+            json={"version": schema["version"], "chapterId": 3, "submissionId": sub["id"]},
+        )
+        assert ev.status_code == 200, ev.text
+        body = ev.json()
+        assert body["model"] == "deepseek-flash"
+        assert body["items"]["c3-06"]["score"] == 10.0
+        assert body["items"]["c3-07"]["score"] == 11.0
+        assert body["attachmentSummaries"][0]["visionStatus"] == "included"
+        assert "[视觉图 1]" in body["attachmentSummaries"][0]["visionLabel"]
+
+    assert len(captured) == 1
+    assert captured[0][1] == "deepseek-flash"
+    assert isinstance(captured[0][0][1]["content"], list)
+    assert captured[0][0][1]["content"][1]["type"] == "image_url"
+
+    # Ensure DB assessment evidence_snapshot never persists raw base64 dataUrl
+    with app.state.session_factory() as db:
+        from backend.models import Assessment
+
+        row = db.query(Assessment).filter(Assessment.submission_id == sub["id"], Assessment.seat == "ai").one()
+        snap_str = json.dumps(row.evidence_snapshot or {}, ensure_ascii=False)
+        assert "data:image/png;base64," not in snap_str
+        assert "[视觉图 1]" in snap_str
+
+
+def test_six_chapter_aligned_chinese_evidence_and_rubric_contracts():
+    """Verify full 6-chapter evidence & rubric alignment against the mismatch audit checklist."""
+    from backend.evidence_builder import _load_ch1_country_names, build_structured_evidence
+
+    # 0. Rubric invariants: 40/60 split, 6-chapter weights 15/15/15/15/20/20, calibrated descriptions
+    schema = engine.load_rubric_schema()
+    assert [c["weight"] for c in schema["chapters"]] == [15, 15, 15, 15, 20, 20]
+    for c in schema["chapters"]:
+        assert sum(i["max"] for i in c["items"] if i["block"] == "process") == 40
+        assert sum(i["max"] for i in c["items"] if i["block"] == "work") == 60
+    ch1_items = {i["id"]: i for i in schema["chapters"][0]["items"]}
+    assert "最低" in ch1_items["c1-06"]["criterion"] and "最高风险国家" not in ch1_items["c1-06"]["criterion"]
+    assert "2分" in ch1_items["c1-09"]["criterion"] and "5分" in ch1_items["c1-09"]["criterion"] and "3分" in ch1_items["c1-09"]["criterion"]
+    ch2_items = {i["id"]: i for i in schema["chapters"][1]["items"]}
+    assert "无需上传MP4" in ch2_items["c2-05"]["criterion"]
+
+    # 1. Ch1: 43/43 countries map to Chinese, zero china boolean, apac -> 亚太, scaleWork+weighings accurate
+    names = _load_ch1_country_names()
+    ra = (ROOT_DIR / "platform-v2" / "ch1-guanlan" / "real-archives.js").read_text(encoding="utf-8")
+    geo_block = ra.split("const GEO_43 = {", 1)[1].split("};", 1)[0]
+    geo_ids = re.findall(r"^\s*([a-z]{2})\s*:\s*\{", geo_block, re.MULTILINE)
+    assert len(geo_ids) == 43
+    for cid in geo_ids:
+        assert cid in names and re.search(r"[\u4e00-\u9fff]", names[cid]), f"Missing Chinese name for {cid}"
+    assert "柬埔寨" in names["kh"]
+
+    ev1 = build_structured_evidence(
+        1,
+        {
+            "id": "kh",
+            "prediction": "apac",
+            "cleared": ["kh"],
+            "china": False,
+            "scaleWork": {
+                "selectedMetric": "veh10k",
+                "numInput": "1761",
+                "denInput": "450",
+                "factorInput": "10000",
+                "calcInput": "3.91",
+            },
+            "weighings": [
+                {
+                    "metric": "veh10k",
+                    "selectedMetricTitle": "每万辆机动车死亡率",
+                    "numInput": "1761",
+                    "denInput": "450",
+                    "factorInput": "10000",
+                    "calcInput": "3.91",
+                    "unit": "人 / 万辆车",
+                    "summary": "统一尺子（每万辆机动车死亡率）· 亲手换算 3.91 人 / 万辆车",
+                    "at": 1766338499740,
+                }
+            ],
+            "notes": {"what": "柬埔寨摩托车伤亡占比高", "why": "混行与头盔佩戴不足", "reason": "亚太对比", "analysis": "柬埔寨与中国数据对比核心摘要"},
+        },
+    )
+    ev1_txt = json.dumps(ev1, ensure_ascii=False)
+    assert "是否完成中国数据对照标记" not in ev1_txt
+    assert "中国对照标记" not in ev1_txt
+    assert "亚太（东亚 / 大洋洲）" in ev1_txt
+    assert "柬埔寨" in ev1["本局研读国家"]
+    assert "星图已达标" in ev1["个人星图拼图与多国比较（对应c1-09）"]["星图揭榜状态"]
+    scale_blk = ev1["AI协作与原件来源核查（对应c1-08）"]["归一换算留痕"]
+    assert scale_blk["所选换算指标"] == "每万辆机动车死亡率"
+    assert scale_blk["分子输入"] == "1761"
+    assert scale_blk["分母输入"] == "450"
+    assert "3.91" in scale_blk["学生手算结果"]
+    assert "calcValue" not in ev1_txt and "selectedMetricTitle" not in ev1_txt
+
+    # 2. Ch2: pure Chinese card names without P1/W1 prefixes
+    ev2 = build_structured_evidence(
+        2,
+        {
+            "decisions": {"P1": "fact", "W1": "verify", "W2": "exclude"},
+            "assignments": {"0": ["P1", "W1"]},
+            "chain": {"event": "碰撞经过", "gap": "待核轨迹"},
+            "judgment": "暂不定主责",
+            "rationale": "证据尚缺",
+            "thoughtDone": True,
+        },
+    )
+    ev2_txt = json.dumps(ev2, ensure_ascii=False)
+    assert "P1" not in ev2_txt and "W1" not in ev2_txt and "W2" not in ev2_txt
+    assert "事故经过（警方通报）" in ev2_txt
+
+    # 3. Ch4: zero deprecated history count, zero c4-07 reading duration inside c4-10
+    ev4 = build_structured_evidence(
+        4,
+        {
+            "site": {"location": "重庆南岸某信号交叉口", "standards": "JTG B05-2015 第4章", "survey": "右转视距受遮挡"},
+            "prescription": {"measures": "增设凸面镜与右转礼让标线，由交警与市政复核"},
+            "history": [],
+        },
+        server_reading={"accumulatedSeconds": 120, "completed": False},
+    )
+    ev4_txt = json.dumps(ev4, ensure_ascii=False)
+    assert "过程修订留痕条数" not in ev4_txt
+    assert "国标阅读后台核验概况" not in ev4_txt
+    assert "120 秒" not in ev4_txt
+    assert "c4-07" in ev4["规范查证诚信与来源核对（对应c4-10）"]["评分边界说明"]
+
+    # 4. Ch5: zero legacy "存疑" count, zero "consequence"/"frequency"/"chart_XX" leaks
+    ev5 = build_structured_evidence(
+        5,
+        {
+            "submission": {
+                "prediction": {"answers": {"angle": "consequence", "causes": ["坠车单起最致命"], "text": "预判理由"}},
+                "audits": {"01": {"status": "入链"}, "02": {"status": "存疑"}},
+                "charts": {"01": {"title": "统计月对比", "note": "月度波动"}},
+                "links": [{"a": "01", "b": "13", "clue": "collision"}],
+                "caseBoards": {"collision": {"reasoning": "跨表推论"}},
+                "yoy": {"accidents": {"value": "130"}, "deaths": {"value": "46"}, "injuries": {"value": "199"}, "loss": {"value": "854532"}},
+                "reflection": "复盘",
+                "suggestion": "建议",
+            }
+        },
+        attachment_summaries=[
+            {"fileId": "f1", "name": "统计月.png", "kind": "chart_01", "ext": "png", "sizeBytes": 1024, "statusLabel": "已加载视觉图"}
+        ],
+    )
+    ev5_txt = json.dumps(ev5, ensure_ascii=False)
+    assert "存疑" not in ev5_txt
+    assert "consequence" not in ev5_txt
+    assert "chart_01" not in ev5_txt
+    assert "按单起事故致死严重程度" in ev5_txt
+    assert "表01 Excel 图证" in ev5_txt
+
+    # 5. Ch6: 4-color packet labels match ch6-shenhuan-data.js 100%, zero p1/v1/M1/priority exposed
+    ev6 = build_structured_evidence(
+        6,
+        {
+            "meditation": {"notes": {"what": "优先排查I匝道与F匝道", "why": "坠车风险高", "reason": "缺审计报告"}},
+            "evidence": {
+                "red": {"cards": ["R1"], "note": "核对事故数", "savedAt": "2026-12-21T10:00:00+00:00"},
+                "blue": {"cards": ["B1"], "note": "核对范围", "savedAt": "2026-12-21T10:05:00+00:00"},
+                "green": {"cards": ["G1"], "note": "核对标志类别", "savedAt": "2026-12-21T10:10:00+00:00"},
+                "yellow": {"cards": ["Y2"], "note": "核对护栏边界", "savedAt": "2026-12-21T10:15:00+00:00"},
+            },
+            "chainAnswers": {
+                "p1": "3起坠车3起翻车2死4伤",
+                "v1": "防撞缓冲设施体现道路宽容度",
+            },
+            "verdicts": {
+                "M1": {"band": "A", "category": "priority", "reason": "F匝道小半径优先诱导防护"},
+            },
+            "citations": [{"title": "公路项目安全性评价规范", "source": "学习通", "selfReported": True}],
+            "solemn": {"completed": True},
+            "soul": "守护每一位交通参与者的生命安全。",
+        },
+    )
+    ev6_txt = json.dumps(ev6, ensure_ascii=False)
+    four_blk = ev6["个人四色取证完整性（对应c6-07）"]["四色卷宗核对记录"]
+    assert "朱砂卷（事故数据碎片）" in four_blk
+    assert "青黛卷（匝道线形设计碎片）" in four_blk
+    assert "松绿卷（交通标志改善方案碎片）" in four_blk
+    assert "赭金卷（标线与被动安全设施方案碎片）" in four_blk
+    assert "标志与诱导设施类别" in json.dumps(four_blk["松绿卷（交通标志改善方案碎片）"], ensure_ascii=False)
+    assert "被动防护与缓冲" in json.dumps(four_blk["赭金卷（标线与被动安全设施方案碎片）"], ensure_ascii=False)
+    assert "F匝道优先防护方案" in ev6_txt
+    assert "A档·立即实施（通过）" in ev6_txt
+    assert "F匝道优先改善" in ev6_txt
+    assert "外部学习通平台参与确认" in ev6_txt
+    for forbidden in ('"p1"', '"v1"', '"M1"', '"priority"', "R1·", "M1·"):
+        assert forbidden not in ev6_txt, f"Unexpected internal key {forbidden} in Ch6 evidence"

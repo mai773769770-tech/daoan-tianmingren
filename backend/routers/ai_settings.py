@@ -13,7 +13,7 @@ from backend.ai_service import (
     test_deepseek_connectivity_async,
     validate_upstream_base_url_async,
 )
-from backend.config import Settings
+from backend.config import DEFAULT_EVAL_MODEL, Settings
 from backend.deps import get_ai_cache, get_app_settings, get_db, require_roles
 from backend.models import AiAuditLog, AiSetting, User, utcnow
 from backend.security import encrypt_secret
@@ -44,6 +44,7 @@ def _format_settings_response(cfg) -> dict:
             "baseUrl": cfg.base_url,
             "chatModel": cfg.chat_model,
             "evalModel": cfg.eval_model,
+            "recommendedEvalModel": DEFAULT_EVAL_MODEL,
             "configured": cfg.configured,
             "hasDbKey": cfg.has_db_key,
             "hasEnvFallback": cfg.has_env_fallback,

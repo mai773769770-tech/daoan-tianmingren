@@ -25,8 +25,11 @@ from backend.ai_service import (
     UpstreamQueueFullError,
     build_monkey_system_prompt,
     call_deepseek_chat_async,
+    messages_have_image_parts,
+    model_supports_vision,
     resolve_ai_config,
     sanitize_history,
+    strip_multimodal_images,
 )
 from backend.assessment_engine import (
     build_eval_messages,
@@ -43,7 +46,11 @@ from backend.evidence_builder import (
     build_structured_evidence,
     summarize_platform_ai_audit,
 )
-from backend.file_extractor import extract_submission_files
+from backend.file_extractor import (
+    apply_vision_statuses_to_summaries,
+    extract_submission_files,
+    prepare_vision_images,
+)
 from backend.models import AiAuditLog, Assessment, ChapterProgress, ReadingRecord, Submission, User, utcnow
 from backend.routers.assessments import _seat_to_review_dict, build_submission_assessment_record
 from backend.routers.progress import (
@@ -306,6 +313,7 @@ def _prepare_authoritative_eval_context(
     storage: Optional[StorageBackend] = None,
     supplement: str = "",
     rubric_version: Optional[str] = None,
+    vision_enabled: bool = True,
 ) -> Dict[str, Any]:
     """Assemble authoritative evidence strictly from DB & storage for both manual and auto AI evaluation."""
     authoritative_process: Dict[str, Any] = dict(submission.process_snapshot or {})
@@ -364,12 +372,25 @@ def _prepare_authoritative_eval_context(
         until_dt=submission.submitted_at,
     )
 
-    # 2. Safely extract readable text/structure from bound submission_files
+    # 2. Safely extract readable text/structure AND bounded multimodal vision images from bound submission_files
+    bound_files = list(submission.files or [])
     chart_notes = build_ch5_chart_meta_notes(authoritative_process) if int(submission.chapter_id) == 5 else {}
     attachment_summaries = extract_submission_files(
-        list(submission.files or []),
+        bound_files,
         storage,
         meta_notes_by_file_id=chart_notes,
+    )
+    vision_status_by_file_id: Dict[str, Dict[str, Any]] = {}
+    vision_images = prepare_vision_images(
+        bound_files,
+        storage,
+        chapter_id=int(submission.chapter_id),
+        status_by_file_id=vision_status_by_file_id,
+    )
+    apply_vision_statuses_to_summaries(
+        attachment_summaries,
+        vision_status_by_file_id,
+        vision_enabled=vision_enabled,
     )
 
     # 3. Build clean, Chinese-labeled structured evidence package (replaces raw messy snapshot dump)
@@ -399,7 +420,7 @@ def _prepare_authoritative_eval_context(
         "supplement": str(supplement or "")[:20000],
     }
 
-    # Compact sanitized evidence snapshot to persist on Assessment row (bounded preview, no raw secrets)
+    # Compact sanitized evidence snapshot to persist on Assessment row (NEVER store raw base64 dataUrl in DB!)
     sanitized_attachments = [
         {
             "fileId": a.get("fileId"),
@@ -411,14 +432,28 @@ def _prepare_authoritative_eval_context(
             "statusLabel": a.get("statusLabel"),
             "previewText": str(a.get("previewText") or "")[:1200],
             "truncated": bool(a.get("truncated")),
+            **({"visionStatus": a.get("visionStatus")} if a.get("visionStatus") else {}),
+            **({"visionLabel": a.get("visionLabel")} if a.get("visionLabel") else {}),
         }
         for a in attachment_summaries
     ]
+    vision_meta = [
+        {
+            "fileId": img.get("fileId"),
+            "index": img.get("index"),
+            "label": img.get("label"),
+            "mimeType": img.get("mimeType"),
+            "sizeBytes": img.get("sizeBytes"),
+            "visionStatus": img.get("visionStatus"),
+        }
+        for img in vision_images
+    ]
     evidence_snapshot_record = {
-        "evidenceBuilderVersion": "v2-structured",
+        "evidenceBuilderVersion": "v3-multimodal-aligned",
         "gateSource": gate_source,
         "platformAiAudit": ai_audit_summary,
         "attachmentSummaries": sanitized_attachments,
+        "visionImages": vision_meta,
         "structuredEvidence": structured_evidence,
     }
     return {
@@ -427,6 +462,7 @@ def _prepare_authoritative_eval_context(
         "gate_source": gate_source,
         "ai_audit_summary": ai_audit_summary,
         "attachment_summaries": attachment_summaries,
+        "vision_images": vision_images,
         "structured_evidence": structured_evidence,
         "deterministic_items": deterministic_items,
         "evidence_snapshot_record": evidence_snapshot_record,
@@ -621,13 +657,20 @@ async def run_auto_ai_evaluation(
                 db.commit()
                 return
 
+            use_vision = model_supports_vision(cfg.eval_model, cfg.base_url)
             ctx = _prepare_authoritative_eval_context(
-                db, submission, storage=storage, supplement="", rubric_version=rubric_ver
+                db,
+                submission,
+                storage=storage,
+                supplement="",
+                rubric_version=rubric_ver,
+                vision_enabled=use_vision,
             )
             server_reading = ctx["server_reading"]
             gate_source = ctx["gate_source"]
             eval_payload = ctx["eval_payload"]
             structured_evidence = ctx["structured_evidence"]
+            vision_images = ctx["vision_images"]
             deterministic_items = ctx["deterministic_items"]
             evidence_snapshot_record = ctx["evidence_snapshot_record"]
 
@@ -635,6 +678,8 @@ async def run_auto_ai_evaluation(
                 eval_payload,
                 server_reading=server_reading,
                 structured_evidence=structured_evidence,
+                vision_images=vision_images,
+                enable_vision=use_vision,
             )
             submission.ai_eval_status = "running"
             submission.ai_eval_message = "正在执行 DeepSeek 自动循证评价…"
@@ -644,20 +689,38 @@ async def run_auto_ai_evaluation(
             api_key = cfg.api_key
             base_url = cfg.base_url
             eval_model = cfg.eval_model
+            eval_timeout = 75.0 if messages_have_image_parts(messages) else 60.0
 
         # Perform upstream network call without holding a DB session open
-        reply, model_used, _usage = await call_deepseek_chat_async(
-            api_key,
-            messages,
-            base_url=base_url,
-            model=eval_model,
-            temperature=0.2,
-            max_tokens=1600,
-            timeout=60.0,
-            allowed_hosts=settings.ai_allowed_hosts,
-            allow_proxy_fake_ip=settings.proxy_fake_ip_allowed,
-            trust_env=settings.httpx_trust_env,
-        )
+        try:
+            reply, model_used, _usage = await call_deepseek_chat_async(
+                api_key,
+                messages,
+                base_url=base_url,
+                model=eval_model,
+                temperature=0.2,
+                max_tokens=1600,
+                timeout=eval_timeout,
+                allowed_hosts=settings.ai_allowed_hosts,
+                allow_proxy_fake_ip=settings.proxy_fake_ip_allowed,
+                trust_env=settings.httpx_trust_env,
+            )
+        except UpstreamHttpError as exc:
+            if exc.code == 400 and messages_have_image_parts(messages):
+                reply, model_used, _usage = await call_deepseek_chat_async(
+                    api_key,
+                    strip_multimodal_images(messages),
+                    base_url=base_url,
+                    model=eval_model,
+                    temperature=0.2,
+                    max_tokens=1600,
+                    timeout=60.0,
+                    allowed_hosts=settings.ai_allowed_hosts,
+                    allow_proxy_fake_ip=settings.proxy_fake_ip_allowed,
+                    trust_env=settings.httpx_trust_env,
+                )
+            else:
+                raise
         items = validate_ai_eval_reply(
             reply,
             eval_payload,
@@ -787,17 +850,22 @@ async def ai_evaluate(
     if blocked is not None:
         return blocked
 
+    cfg = ai_cache.get(db, settings)
+    use_vision = model_supports_vision(cfg.eval_model, cfg.base_url)
+
     ctx = _prepare_authoritative_eval_context(
         db,
         submission,
         storage=storage,
         supplement=str(payload.get("supplement") or ""),
         rubric_version=payload.get("version") or None,
+        vision_enabled=use_vision,
     )
     server_reading = ctx["server_reading"]
     gate_source = ctx["gate_source"]
     eval_payload = ctx["eval_payload"]
     structured_evidence = ctx["structured_evidence"]
+    vision_images = ctx["vision_images"]
     deterministic_items = ctx["deterministic_items"]
     evidence_snapshot_record = ctx["evidence_snapshot_record"]
     schema = ctx["schema"]
@@ -808,6 +876,8 @@ async def ai_evaluate(
             eval_payload,
             server_reading=server_reading,
             structured_evidence=structured_evidence,
+            vision_images=vision_images,
+            enable_vision=use_vision,
         )
     except (ValueError, TypeError, KeyError) as exc:
         return JSONResponse(
@@ -815,7 +885,6 @@ async def ai_evaluate(
             content={"ok": False, "error": "INVALID_EVALUATION", "message": str(exc) or "量表版本、卷次或过程证据无效，请刷新并核对。"},
         )
 
-    cfg = ai_cache.get(db, settings)
     if not cfg.enabled:
         return JSONResponse(status_code=503, content={"ok": False, "error": "AI_DISABLED", "message": "教师已暂停平台 DeepSeek 服务，AI 评价保持待评。"})
     if not cfg.api_key:
@@ -828,19 +897,37 @@ async def ai_evaluate(
         return JSONResponse(status_code=503, content={"ok": False, "error": "NOT_CONFIGURED", "keyStatus": cfg.key_status, "message": msg})
 
     ch_id = int(submission.chapter_id)
+    eval_timeout = 75.0 if messages_have_image_parts(messages) else 60.0
     try:
-        reply, model_used, _usage = await call_deepseek_chat_async(
-            cfg.api_key,
-            messages,
-            base_url=cfg.base_url,
-            model=cfg.eval_model,
-            temperature=0.2,
-            max_tokens=1600,
-            timeout=60.0,
-            allowed_hosts=settings.ai_allowed_hosts,
-            allow_proxy_fake_ip=settings.proxy_fake_ip_allowed,
-            trust_env=settings.httpx_trust_env,
-        )
+        try:
+            reply, model_used, _usage = await call_deepseek_chat_async(
+                cfg.api_key,
+                messages,
+                base_url=cfg.base_url,
+                model=cfg.eval_model,
+                temperature=0.2,
+                max_tokens=1600,
+                timeout=eval_timeout,
+                allowed_hosts=settings.ai_allowed_hosts,
+                allow_proxy_fake_ip=settings.proxy_fake_ip_allowed,
+                trust_env=settings.httpx_trust_env,
+            )
+        except UpstreamHttpError as exc:
+            if exc.code == 400 and messages_have_image_parts(messages):
+                reply, model_used, _usage = await call_deepseek_chat_async(
+                    cfg.api_key,
+                    strip_multimodal_images(messages),
+                    base_url=cfg.base_url,
+                    model=cfg.eval_model,
+                    temperature=0.2,
+                    max_tokens=1600,
+                    timeout=60.0,
+                    allowed_hosts=settings.ai_allowed_hosts,
+                    allow_proxy_fake_ip=settings.proxy_fake_ip_allowed,
+                    trust_env=settings.httpx_trust_env,
+                )
+            else:
+                raise
         items = validate_ai_eval_reply(
             reply,
             eval_payload,

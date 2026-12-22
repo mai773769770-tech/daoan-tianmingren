@@ -68,6 +68,8 @@ def _env_lookup(key: str, default: str = "") -> str:
 
 
 OFFICIAL_DEEPSEEK_BASE_URL = "https://api.deepseek.com"
+DEFAULT_CHAT_MODEL = "deepseek-chat"
+DEFAULT_EVAL_MODEL = "deepseek-flash"
 
 
 def load_env_deepseek_base_url() -> str:
@@ -277,8 +279,8 @@ def get_settings() -> Settings:
         serve_static=serve_static,
         auto_seed=auto_seed,
         deepseek_default_base_url=_env_lookup("DEEPSEEK_BASE_URL", "https://api.deepseek.com").rstrip("/"),
-        deepseek_default_chat_model=_env_lookup("DEEPSEEK_CHAT_MODEL", "deepseek-chat"),
-        deepseek_default_eval_model=_env_lookup("DEEPSEEK_EVAL_MODEL", "deepseek-chat"),
+        deepseek_default_chat_model=_env_lookup("DEEPSEEK_CHAT_MODEL", DEFAULT_CHAT_MODEL),
+        deepseek_default_eval_model=_env_lookup("DEEPSEEK_EVAL_MODEL", DEFAULT_EVAL_MODEL),
         oss_endpoint=_env_lookup("ALIYUN_OSS_ENDPOINT", ""),
         oss_bucket=_env_lookup("ALIYUN_OSS_BUCKET", ""),
         oss_prefix=_env_lookup("ALIYUN_OSS_PREFIX", "daoan-uploads/"),

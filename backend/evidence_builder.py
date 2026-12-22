@@ -57,11 +57,30 @@ CH2_CARDS = {
 }
 
 CH1_PREDICTION_LABELS = {
-    "europe": "欧洲高收入国家梯队（每十万人死亡率相对最低）",
-    "asia": "亚洲国家梯队",
-    "americas": "美洲国家梯队",
-    "africa": "非洲国家梯队",
-    "oceania": "大洋洲国家梯队",
+    "europe": "欧洲（北欧 / 西欧）",
+    "americas": "美洲（北美 / 拉美）",
+    "apac": "亚太（东亚 / 大洋洲）",
+    "africa": "非洲（北非 / 撒哈拉以南）",
+    "asia": "亚太（亚洲）",
+    "oceania": "亚太（大洋洲）",
+}
+
+CH1_TREND_DIR_LABELS = {
+    "down": "整体下降",
+    "rebound": "先降后反弹",
+    "up": "波动上升",
+    "flat": "高位/平台波动",
+}
+
+CH1_METRIC_LABELS = {
+    "pop100k": "每十万人口死亡率（人 / 10万人）",
+    "pop": "每十万人口死亡率（人 / 10万人）",
+    "veh10k": "每万辆机动车死亡率（人 / 万辆车）",
+    "veh": "每万辆机动车死亡率（人 / 万辆车）",
+    "vehicles": "每万辆机动车死亡率（人 / 万辆车）",
+    "vkt100m": "每亿车公里死亡率（人 / 亿车公里）",
+    "vkm": "每亿车公里死亡率（人 / 亿车公里）",
+    "dist": "里程率 / 十年变化",
 }
 
 CH5_METRIC_LABELS = {
@@ -71,6 +90,14 @@ CH5_METRIC_LABELS = {
     "loss": ("直接财产损失", "元"),
 }
 
+CH5_ANGLE_LABELS = {
+    "consequence": "按单起事故致死严重程度（单起死亡人数）",
+    "frequency": "按事故发生频数（全年事故起数）",
+    "severity": "按单起事故致死严重程度（单起死亡人数）",
+    "deaths": "按死亡人数规模",
+    "loss": "按直接财产损失",
+}
+
 CH5_CLUE_LABELS = {
     "collision": "案情一·频数与致死背离",
     "fall": "案情二·初查与认定为何差5起",
@@ -78,11 +105,12 @@ CH5_CLUE_LABELS = {
     "transport": "案情四·无隔离与重点人车画像",
 }
 
+# Authoritative fallback aligned 100% with platform-v2/ch6-shenhuan-data.js
 CH6_PACKET_LABELS = {
-    "red": "红卷（事故与伤亡线索）",
-    "blue": "蓝卷（线形与几何参数）",
-    "green": "绿卷（设施与护栏条件）",
-    "yellow": "黄卷（交通运行与管理方案）",
+    "red": "朱砂卷（事故数据碎片）",
+    "blue": "青黛卷（匝道线形设计碎片）",
+    "green": "松绿卷（交通标志改善方案碎片）",
+    "yellow": "赭金卷（标线与被动安全设施方案碎片）",
 }
 
 
@@ -131,22 +159,40 @@ def format_beijing_time(value: Any) -> Optional[str]:
 
 @lru_cache(maxsize=1)
 def _load_ch1_country_names() -> Dict[str, str]:
-    """Extract {country_id: '中文名 (English)'} from ch1-country-archives-data.js without eval."""
+    """Extract {country_id: '中文名（English）'} from ch1-country-archives-data.js (real fields: id + label + englishNames)."""
     path = ROOT_DIR / "platform-v2" / "ch1-country-archives-data.js"
     if not path.is_file():
         return {}
     try:
         text = path.read_text(encoding="utf-8")
-        # Quick regex extraction for "id":"xx", ... "name":"...", "en":"..."
         mapping: Dict[str, str] = {}
+        # Fast exact JSON slice of the top-level "countries":[...] array (avoids parsing 4.5MB entries)
+        marker = '"countries":['
+        start = text.find(marker)
+        if start != -1:
+            arr_start = start + len('"countries":')
+            end = text.find('],"entries":', arr_start)
+            if end != -1:
+                countries_list = json.loads(text[arr_start : end + 1])
+                for item in countries_list:
+                    if not isinstance(item, dict):
+                        continue
+                    cid = str(item.get("id") or "").strip().lower()
+                    label = str(item.get("label") or item.get("name") or "").strip()
+                    en_list = item.get("englishNames")
+                    en = str(en_list[0]).strip() if isinstance(en_list, list) and en_list else ""
+                    if cid and label:
+                        mapping[cid] = f"{label}（{en}）" if en else label
+        if mapping:
+            return mapping
+        # Regex fallback for id + label
         for m in re.finditer(
-            r'"id"\s*:\s*"([a-z0-9_-]{2,20})".{0,260}?"name"\s*:\s*"([^"]{1,40})"(?:.{0,120}?"en"\s*:\s*"([^"]{1,60})")?',
+            r'"id"\s*:\s*"([a-z0-9_-]{2,20})"\s*,\s*"label"\s*:\s*"([^"]{1,40})"',
             text,
-            re.DOTALL,
         ):
-            cid, zh, en = m.group(1), m.group(2), m.group(3)
+            cid, zh = m.group(1).lower(), m.group(2)
             if cid not in mapping:
-                mapping[cid] = f"{zh}（{en}）" if en else zh
+                mapping[cid] = zh
         return mapping
     except Exception:
         return {}
@@ -178,20 +224,119 @@ def _load_ch5_real_meta() -> Dict[str, Any]:
 
 
 @lru_cache(maxsize=1)
-def _load_ch6_card_titles() -> Dict[str, str]:
+def _load_ch6_pack() -> Dict[str, Any]:
+    """Parse authoritative Ch6 teaching package directly from platform-v2/ch6-shenhuan-data.js."""
     path = ROOT_DIR / "platform-v2" / "ch6-shenhuan-data.js"
     if not path.is_file():
         return {}
     try:
         text = path.read_text(encoding="utf-8")
-        mapping: Dict[str, str] = {}
-        for m in re.finditer(r"id\s*:\s*'([A-Za-z0-9_-]{1,12})'[^}]{0,120}?title\s*:\s*'([^']{1,60})'", text):
-            mapping[m.group(1)] = m.group(2)
-        for m in re.finditer(r'"id"\s*:\s*"([A-Za-z0-9_-]{1,12})"[^}]{0,120}?"title"\s*:\s*"([^"]{1,60})"', text):
-            mapping[m.group(1)] = m.group(2)
-        return mapping
+        marker = "global.DAOAN_CH6_DATA="
+        idx = text.find(marker)
+        if idx == -1:
+            return {}
+        raw = text[idx + len(marker) :].strip()
+        end_idx = raw.rfind("};")
+        if end_idx != -1:
+            raw = raw[: end_idx + 1]
+        data = json.loads(raw)
+        return data if isinstance(data, dict) else {}
     except Exception:
         return {}
+
+
+@lru_cache(maxsize=1)
+def _load_ch6_card_meta() -> Dict[str, Dict[str, str]]:
+    pack = _load_ch6_pack()
+    out: Dict[str, Dict[str, str]] = {}
+    for pkt in (pack.get("packets") or []):
+        if not isinstance(pkt, dict):
+            continue
+        for c in (pkt.get("cards") or []):
+            if not isinstance(c, dict) or not c.get("id"):
+                continue
+            out[str(c["id"])] = {
+                "title": str(c.get("title") or "").strip(),
+                "source": str(c.get("source") or "").strip(),
+                "ramp": str(c.get("ramp") or "").strip(),
+                "missing": str(c.get("missing") or "").strip(),
+            }
+    return out
+
+
+@lru_cache(maxsize=1)
+def _load_ch6_packet_labels() -> Dict[str, str]:
+    pack = _load_ch6_pack()
+    labels = dict(CH6_PACKET_LABELS)
+    for pkt in (pack.get("packets") or []):
+        if isinstance(pkt, dict) and pkt.get("id"):
+            pid = str(pkt["id"])
+            name = str(pkt.get("name") or "").strip()
+            lbl = str(pkt.get("label") or "").strip()
+            if name and lbl:
+                labels[pid] = f"{name}（{lbl}）"
+            elif name or lbl:
+                labels[pid] = name or lbl
+    return labels
+
+
+@lru_cache(maxsize=1)
+def _load_ch6_questions() -> Dict[str, Dict[str, str]]:
+    pack = _load_ch6_pack()
+    out: Dict[str, Dict[str, str]] = {}
+    for chain in (pack.get("questionChains") or []):
+        if not isinstance(chain, dict):
+            continue
+        layer = str(chain.get("title") or "").strip()
+        for q in (chain.get("questions") or []):
+            if not isinstance(q, dict) or not q.get("id"):
+                continue
+            out[str(q["id"])] = {
+                "layer": layer,
+                "text": str(q.get("text") or "").strip(),
+                "source": str(q.get("source") or "").strip(),
+            }
+    return out
+
+
+@lru_cache(maxsize=1)
+def _load_ch6_measures() -> Dict[str, str]:
+    pack = _load_ch6_pack()
+    return {
+        str(m["id"]): str(m.get("title") or m["id"]).strip()
+        for m in (pack.get("measures") or [])
+        if isinstance(m, dict) and m.get("id")
+    }
+
+
+@lru_cache(maxsize=1)
+def _load_ch6_audit_elements() -> Dict[str, str]:
+    pack = _load_ch6_pack()
+    return {
+        str(a["id"]): str(a.get("title") or a["id"]).strip()
+        for a in (pack.get("auditElements") or [])
+        if isinstance(a, dict) and a.get("id")
+    }
+
+
+@lru_cache(maxsize=1)
+def _load_ch6_bands() -> Dict[str, str]:
+    pack = _load_ch6_pack()
+    out: Dict[str, str] = {}
+    for b in (pack.get("bands") or []):
+        if isinstance(b, list) and len(b) >= 2:
+            code = str(b[0]).strip()
+            lbl = str(b[1]).strip()
+            sub = str(b[2]).strip() if len(b) >= 3 else ""
+            out[code] = f"{code}档·{lbl}（{sub}）" if sub else f"{code}档·{lbl}"
+    if not out:
+        out = {
+            "A": "A档·立即实施（通过）",
+            "B": "B档·同步实施（通过）",
+            "C": "C档·后期实施（有条件通过）",
+            "D": "D档·暂缓 / 否决（须说明理由）",
+        }
+    return out
 
 
 def verify_ch5_yoy(student_yoy: Any) -> Dict[str, Any]:
@@ -319,16 +464,36 @@ def _clip(text: Any, limit: int = 1200) -> str:
     return s[: max(0, limit - 12)].rstrip() + "…（略）"
 
 
+def _localize_attachment_kind(kind: Any) -> str:
+    k = str(kind or "").strip()
+    m = re.fullmatch(r"chart_(\d+)", k, re.IGNORECASE)
+    if m:
+        return f"表{m.group(1).zfill(2)} Excel 图证"
+    mapping = {
+        "report": "专题报告",
+        "slides": "PPT 汇报",
+        "audio": "音频讲解",
+        "mindmap": "思维导图",
+        "photo": "现场图片",
+        "site_photo": "路口现场图",
+        "image": "图片附件",
+        "attachment": "通用附件",
+    }
+    return mapping.get(k.lower(), k or "通用附件")
+
+
 def _format_attachments_for_prompt(attachment_summaries: Optional[List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
     out: List[Dict[str, Any]] = []
     for item in (attachment_summaries or []):
         entry: Dict[str, Any] = {
             "文件名": item.get("name") or "未命名附件",
-            "附件类别": item.get("kind") or "attachment",
+            "附件类别": _localize_attachment_kind(item.get("kind")),
             "格式": item.get("ext") or "",
             "大小(字节)": item.get("sizeBytes") or 0,
             "解析状态": item.get("statusLabel") or item.get("extractStatus") or "",
         }
+        if item.get("visionLabel"):
+            entry["多模态视觉图编号"] = str(item["visionLabel"])
         if item.get("metaNote"):
             entry["附件关联说明"] = _clip(item["metaNote"], 400)
         preview = str(item.get("previewText") or "").strip()
@@ -420,11 +585,11 @@ def _build_ch1_evidence(
     meditation_block = {
         **med_info,
         "封签状态": "已封签" if (process.get("sealed") or (server_progress and server_progress.meditation_sealed_at)) else "未封签",
-        "风险梯队预判": CH1_PREDICTION_LABELS.get(pred_key, pred_key or "未选择"),
+        "每十万人口死亡率最低标杆梯队洲域预判": CH1_PREDICTION_LABELS.get(pred_key.lower(), pred_key or "未选择"),
         "打坐封签原答_国家事故特点": med_what or "未填写",
         "打坐封签原答_成因分析": med_why or "未填写",
         "打坐封签原答_预判依据": med_reason or "未填写",
-        "严格边界提示": "以上仅含打坐封签原答，绝对不含后来提交的呈卷反思。",
+        "严格边界提示": "以上仅含打坐封签原答（对应每十万人口死亡率最低标杆梯队洲域预判），绝对不含后来提交的呈卷反思。",
     }
 
     # Proof work & scale work
@@ -432,10 +597,12 @@ def _build_ch1_evidence(
     own_pw = proof_work.get(own_id) if isinstance(proof_work.get(own_id), dict) else {}
     proof_entries: List[Dict[str, Any]] = []
     if own_pw:
+        raw_dir = str(own_pw.get("trendDir") or "").strip()
+        dir_label = CH1_TREND_DIR_LABELS.get(raw_dir.lower(), raw_dir or "未选")
         proof_entries.append(
             {
                 "国家": own_name,
-                "近十年走势摘录": f"{own_pw.get('trendStart') or '未填'} → {own_pw.get('trendEnd') or '未填'}（趋势：{own_pw.get('trendDir') or '未选'}）",
+                "近十年走势摘录": f"{own_pw.get('trendStart') or '未填'} → {own_pw.get('trendEnd') or '未填'}（趋势：{dir_label}）",
                 "查证来源注记": _clip(own_pw.get("trendSource"), 300) or "未填",
                 "统计口径与定义笔记": _clip(own_pw.get("scopeNote"), 600) or "未填",
                 "突出事故特点归纳": _clip(own_pw.get("featuresNote"), 600) or "未填",
@@ -449,31 +616,72 @@ def _build_ch1_evidence(
 
     scale_work = process.get("scaleWork") if isinstance(process.get("scaleWork"), dict) else {}
     weighings = process.get("weighings") if isinstance(process.get("weighings"), list) else []
-    scale_block: Dict[str, Any] = {
-        "称衡次数": len(weighings),
-    }
-    if scale_work:
-        scale_block.update(
-            {
-                "所选指标": scale_work.get("metric") or scale_work.get("mode") or "每十万人死亡率",
-                "分子输入": scale_work.get("numInput") or "未填",
-                "分母输入": scale_work.get("denInput") or "未填",
-                "倍率选择": scale_work.get("factorInput") or "未填",
-                "学生手算结果": scale_work.get("result") or scale_work.get("answer") or "未填",
-            }
+    last_w = weighings[-1] if (weighings and isinstance(weighings[-1], dict)) else {}
+
+    raw_metric_key = str(
+        last_w.get("metric")
+        or scale_work.get("selectedMetric")
+        or scale_work.get("metric")
+        or scale_work.get("mode")
+        or ""
+    ).strip()
+    metric_label = (
+        str(last_w.get("selectedMetricTitle") or "").strip()
+        or CH1_METRIC_LABELS.get(raw_metric_key.lower(), raw_metric_key)
+        or "每十万人口死亡率（人 / 10万人）"
+    )
+    num_val = last_w.get("numInput") if last_w.get("numInput") not in (None, "") else scale_work.get("numInput")
+    den_val = last_w.get("denInput") if last_w.get("denInput") not in (None, "") else scale_work.get("denInput")
+    factor_val = last_w.get("factorInput") if last_w.get("factorInput") not in (None, "") else scale_work.get("factorInput")
+    calc_raw = (
+        last_w.get("calcInput")
+        if last_w.get("calcInput") not in (None, "")
+        else (
+            last_w.get("calcValue")
+            if last_w.get("calcValue") not in (None, "")
+            else (
+                scale_work.get("calcInput")
+                if scale_work.get("calcInput") not in (None, "")
+                else (scale_work.get("result") or scale_work.get("answer"))
+            )
         )
-    if weighings:
-        last_w = weighings[-1] if isinstance(weighings[-1], dict) else {}
-        if last_w:
-            scale_block["最近一次称衡记录"] = {
-                k: v for k, v in last_w.items() if k not in ("at", "ts", "time")
-            }
+    )
+    unit_txt = str(last_w.get("unit") or "").strip()
+    calc_display = f"{calc_raw} {unit_txt}".strip() if calc_raw not in (None, "") else "未填"
+
+    scale_block: Dict[str, Any] = {
+        "正式称衡次数": len(weighings),
+        "所选换算指标": metric_label,
+        "分子输入": str(num_val).strip() if num_val not in (None, "") else "未填",
+        "分母输入": str(den_val).strip() if den_val not in (None, "") else "未填",
+        "换算倍率": str(factor_val).strip() if factor_val not in (None, "") else "未填",
+        "学生手算结果": calc_display,
+    }
+    if last_w.get("summary"):
+        scale_block["最近正式称衡摘要"] = _clip(last_w.get("summary"), 240)
+    weighed_at = format_beijing_time(last_w.get("at") or scale_work.get("weighedAt"))
+    if weighed_at:
+        scale_block["最近称衡时间(北京时间)"] = weighed_at
 
     ai_usage = process.get("aiUsage") if isinstance(process.get("aiUsage"), dict) else {}
     opened_docs = ai_usage.get("docs") if isinstance(ai_usage.get("docs"), list) else []
 
-    cleared_ids = [str(x) for x in (process.get("cleared") or []) if str(x).strip()]
+    cleared_ids = [str(x).strip().lower() for x in (process.get("cleared") or []) if str(x).strip()]
     cleared_names = [country_names.get(cid, cid) for cid in cleared_ids]
+    analysis_summary = _clip(notes.get("analysis"), 1800)
+    formatted_atts = _format_attachments_for_prompt(attachment_summaries)
+
+    if len(cleared_ids) >= 1:
+        atlas_status = f"星图已达标（已点亮 {len(cleared_ids)} 国；玩法仅要求点亮 ≥1 国即满足揭榜条件，不要求点满 43 国）"
+    else:
+        atlas_status = "尚未点亮星图国家（玩法要求至少点亮 1 国）"
+
+    if formatted_atts:
+        atts_value: Any = formatted_atts
+    elif analysis_summary:
+        atts_value = ["未另附报告文件（学生以核心摘要直交，按现行玩法完全有效，请直接依据上方报告核心摘要评分）"]
+    else:
+        atts_value = ["未上传报告附件且未填核心摘要"]
 
     return {
         "本局研读国家": own_name,
@@ -486,11 +694,12 @@ def _build_ch1_evidence(
             "归一换算留痕": scale_block,
         },
         "个人星图拼图与多国比较（对应c1-09）": {
-            "散云星图已点亮国家数": f"{len(cleared_ids)} / 43 国",
-            "已点亮国家清单": cleared_names[:20],
-            "是否完成中国数据对照标记": bool(process.get("china")),
-            "报告核心摘要": _clip(notes.get("analysis"), 1800) or "未在网页摘要栏填写（请同步核查下方专题报告附件正文）",
-            "上传专题报告与附件提取": _format_attachments_for_prompt(attachment_summaries) or ["未上传报告附件"],
+            "星图揭榜状态": atlas_status,
+            "已点亮国家清单": cleared_names[:20] or ["尚未点亮"],
+            "星图与中国对照边界说明": "本平台星图仅涵盖 43 个国际附件国家，星图本身无中国节点或中国勾选标记；中国数据由学生在专题报告或核心摘要中自行查证对比，严禁因星图无中国标记或未点满 43 国扣分。",
+            "呈卷材料口径说明": "正式呈卷支持上传完整专题报告附件或直接填写核心摘要二选一（亦可同时提交），均属有效交付。",
+            "报告核心摘要": analysis_summary or "未在网页摘要栏填写（请同步核查下方专题报告附件正文）",
+            "上传专题报告与附件提取": atts_value,
         },
         "呈卷反思（独立于打坐原答）": _clip(notes.get("reflection"), 1200) or "未填写",
     }
@@ -516,7 +725,7 @@ def _build_ch2_evidence(
         stu_choice = decisions.get(cid)
         decision_rows.append(
             {
-                "线索卡": f"{cid} · {meta['title']}",
+                "线索卡": meta["title"],
                 "学生分类": CH2_DECISION_LABELS.get(str(stu_choice), "未辨认"),
                 "参考类别": meta["ref"],
             }
@@ -526,7 +735,7 @@ def _build_ch2_evidence(
     role_links = {}
     for r_idx, r_name in CH2_ROLES.items():
         cids = assignments.get(r_idx) or assignments.get(int(r_idx)) or []
-        labeled = [f"{cid}({CH2_CARDS[cid]['title']})" if cid in CH2_CARDS else str(cid) for cid in cids]
+        labeled = [CH2_CARDS[cid]["title"] if cid in CH2_CARDS else str(cid) for cid in cids]
         role_links[r_name] = labeled or ["未关联"]
 
     chain = process.get("chain") if isinstance(process.get("chain"), dict) else {}
@@ -551,6 +760,7 @@ def _build_ch2_evidence(
             "待核链（缺失待查信息）": _clip(chain.get("gap"), 1200) or "未填写",
         },
         "审慎归责与三维分析及附件对策（对应c2-09）": {
+            "音频核评边界说明": "本项基于独立首判、待核链、三类参与者三维人因分析与 PPT 提取正文评分；音频附件未转写，音频表达由教师核听，严禁因音频无文字误判内容缺失。",
             "三类参与者三维人因分析": analysis_readable,
             "平台老猴子调用观测": ai_audit_summary["summaryText"],
             "PPT与音频附件提取": _format_attachments_for_prompt(attachment_summaries) or ["未上传附件"],
@@ -569,6 +779,7 @@ def _build_ch3_evidence(
     if isinstance(sub.get("fileNames"), list):
         file_names = [str(x) for x in sub["fileNames"] if str(x).strip()]
     return {
+        "可读证据口径说明": "c3-07、c3-08、c3-09 均接受导图视觉原图、XMind/MM/PDF/DOCX 提取正文或学生调研反思中的任一可读证据，请结合直接看到的导图画面与文本记录按子项拆分客观打分。",
         "上传导图与调研附件提取（对应c3-07/c3-08/c3-09）": _format_attachments_for_prompt(attachment_summaries)
         or ([{"文件名列表": file_names, "说明": "附件未提取到文本层"}] if file_names else ["未上传附件"]),
         "学生调研反思与组织说明": _clip(process.get("reflection"), 2000) or "未填写",
@@ -588,11 +799,6 @@ def _build_ch4_evidence(
 ) -> Dict[str, Any]:
     site = process.get("site") if isinstance(process.get("site"), dict) else {}
     prescription = process.get("prescription") if isinstance(process.get("prescription"), dict) else {}
-    reading_summary = "无服务端阅读记录"
-    if isinstance(server_reading, dict) and server_reading:
-        secs = int(server_reading.get("accumulatedSeconds") or 0)
-        done = bool(server_reading.get("completed"))
-        reading_summary = f"已累计有效阅读 {secs} 秒，{'已确认完整阅读' if done else '未确认完整阅读'}"
 
     return {
         "路口选点与个人独立诊断（对应c4-08）": {
@@ -601,11 +807,11 @@ def _build_ch4_evidence(
         },
         "分析到整改处方的过程完整性（对应c4-09）": {
             "整改建议、实施主体与复核措施": _clip(prescription.get("measures"), 2000) or "未填写",
-            "过程修订留痕条数": len(process.get("history") or []) if isinstance(process.get("history"), list) else 0,
+            "评分口径说明": "本关现行表单不设历史改稿次数要求，首稿逻辑完整即可得高分；重点核对诊断证据与标准对应（4分）、整改处方针对性（4分）及复核办法（2分）。",
         },
         "规范查证诚信与来源核对（对应c4-10）": {
+            "评分边界说明": "《公路项目安全性评价规范》阅读时长与确认已由 c4-07 服务端独立计分，本项仅聚焦规范出处、版本、适用范围与待核诚实边界，切勿因阅读时长重复扣分。",
             "参考国家标准与条款清单": _clip(site.get("standards"), 1500) or "未填写",
-            "国标阅读后台核验概况": reading_summary,
             "学生AI使用声明": _student_ai_declaration_text(process),
             "平台老猴子调用观测": ai_audit_summary["summaryText"],
         },
@@ -638,10 +844,9 @@ def _build_ch5_evidence(
     )
     med_info.pop("_sealedNotes", None)
 
-    # 2. Audits summary (21 tables)
+    # 2. Audits summary (21 tables — drop legacy removed "存疑" count)
     audits = src.get("audits") if isinstance(src.get("audits"), dict) else {}
     in_chain = sum(1 for a in audits.values() if isinstance(a, dict) and a.get("status") == "入链")
-    doubt_cnt = sum(1 for a in audits.values() if isinstance(a, dict) and a.get("status") == "存疑")
 
     # 3. Valid charts ONLY (from sealed submission.charts)
     charts_dict = src.get("charts") if isinstance(src.get("charts"), dict) else {}
@@ -682,11 +887,14 @@ def _build_ch5_evidence(
     # 5. Authoritative server recalculation of Table 13 YoY
     yoy_check = verify_ch5_yoy(src.get("yoy"))
 
+    raw_angle = str(pred_answers.get("angle") or "").strip()
+    angle_label = CH5_ANGLE_LABELS.get(raw_angle.lower(), raw_angle or "未选")
+
     return {
         "数据口径说明": "仅采用正式封存的有效证据（已剔除草稿区残留与已隔离失效连线）。" if use_sealed else "历史快照无独立封存子节点，已按可见字段整理。",
         "案前独立预判与复盘对照（对应c5-06）": {
             **med_info,
-            "案前主因预判维度": pred_answers.get("angle") or "未选",
+            "案前主因预判维度": angle_label,
             "案前选定主因": pred_answers.get("causes") or [],
             "案前预判理由原答": _clip(pred_answers.get("text"), 1000) or "未填写",
             "是否已拆封预判卡": bool(process.get("torn") or src.get("reflection")),
@@ -700,9 +908,10 @@ def _build_ch5_evidence(
             "表13趋势解读原答": _clip(src.get("interpretation"), 1000) or "未填写",
         },
         "过程与来源留痕（对应c5-09）": {
-            "21表验卷汇总": f"共核验 {len(audits)} 张原表（入链 {in_chain} 张，存疑 {doubt_cnt} 张）",
+            "卷五达标门槛说明": "本关玩法门槛为：完成 21 表验卷 + 上传至少 1 张本人制作的 Excel 图表（不要求画满 21 张图） + 有效跨表串联推论 + 表 13 四项同比反算。",
+            "21表验卷汇总": f"已核验 {len(audits)} / 21 张原表（已确认入链 {in_chain} 张）",
             "有效Excel图证清单": chart_list or ["无有效图证"],
-            "附件提取与元信息": _format_attachments_for_prompt(attachment_summaries) or ["无绑定附件"],
+            "附件提取与视觉图证": _format_attachments_for_prompt(attachment_summaries) or ["无绑定附件"],
             "平台老猴子调用观测": ai_audit_summary["summaryText"],
         },
     }
@@ -715,18 +924,32 @@ def _build_ch6_evidence(
     ai_audit_summary: Dict[str, Any],
     attachment_summaries: List[Dict[str, Any]],
 ) -> Dict[str, Any]:
-    """Strip huge static `materialSnapshot` full text and map card IDs to concise Chinese titles."""
-    card_titles = _load_ch6_card_titles()
+    """Strip huge static `materialSnapshot` full text, align four-color labels to ch6-shenhuan-data.js,
+    and convert all internal IDs (p1..p4, v1..v3, M1..M3, categories, bands) into concise Chinese."""
+    pack = _load_ch6_pack()
+    packet_labels = _load_ch6_packet_labels()
+    card_meta = dict(_load_ch6_card_meta())
+    question_meta = _load_ch6_questions()
+    measure_titles = dict(_load_ch6_measures())
+    audit_elements = _load_ch6_audit_elements()
+    band_labels = _load_ch6_bands()
+
     mat_snap = process.get("materialSnapshot") if isinstance(process.get("materialSnapshot"), dict) else {}
     for pkt in (mat_snap.get("packets") or []):
         if isinstance(pkt, dict):
             for c in (pkt.get("cards") or []):
                 if isinstance(c, dict) and c.get("id") and c.get("title"):
-                    card_titles[str(c["id"])] = str(c["title"])
-    measure_titles = {}
+                    cid = str(c["id"])
+                    prev = card_meta.get(cid, {})
+                    card_meta[cid] = {
+                        "title": str(c.get("title") or prev.get("title") or "").strip(),
+                        "source": str(c.get("source") or prev.get("source") or "").strip(),
+                        "ramp": str(c.get("ramp") or prev.get("ramp") or "").strip(),
+                        "missing": str(c.get("missing") or prev.get("missing") or "").strip(),
+                    }
     for m in (mat_snap.get("measures") or []):
         if isinstance(m, dict) and m.get("id"):
-            measure_titles[str(m["id"])] = str(m.get("title") or m["id"])
+            measure_titles[str(m["id"])] = str(m.get("title") or measure_titles.get(str(m["id"])) or m["id"]).strip()
 
     med = process.get("meditation") if isinstance(process.get("meditation"), dict) else {}
     med_notes = med.get("notes") if isinstance(med.get("notes"), dict) else {}
@@ -737,44 +960,112 @@ def _build_ch6_evidence(
     )
     srv_notes = med_info.pop("_sealedNotes", None) or {}
 
-    # Four-color evidence (card titles + student notes ONLY, no static material dump!)
+    # Four-color evidence (authoritative labels + concise card title & source, no static full text dump!)
     evidence_raw = process.get("evidence") if isinstance(process.get("evidence"), dict) else {}
     four_color: Dict[str, Any] = {}
-    for pid, plabel in CH6_PACKET_LABELS.items():
+    sealed_colors = 0
+    for pid in ("red", "blue", "green", "yellow"):
+        plabel = packet_labels.get(pid, CH6_PACKET_LABELS[pid])
         ev = evidence_raw.get(pid) if isinstance(evidence_raw.get(pid), dict) else {}
         cids = ev.get("cards") if isinstance(ev.get("cards"), list) else []
+        card_entries = []
+        for raw_cid in cids:
+            cid_str = str(raw_cid)
+            cm = card_meta.get(cid_str) or {}
+            title = cm.get("title") or cid_str
+            entry: Dict[str, Any] = {"卡片名称": title}
+            if cm.get("source"):
+                entry["简明出处"] = cm["source"]
+            if cm.get("missing"):
+                entry["已知待核边界"] = _clip(cm["missing"], 120)
+            card_entries.append(entry)
+        saved_at = format_beijing_time(ev.get("savedAt"))
+        if len(cids) >= 1 and saved_at:
+            sealed_colors += 1
         four_color[plabel] = {
-            "核对材料卡": [f"{cid}·{card_titles.get(str(cid), str(cid))}" for cid in cids] or ["未勾选"],
+            "已选有效卡片数": len(cids),
+            "核对材料卡": card_entries or ["未勾选"],
             "学生取证笔记": _clip(ev.get("note"), 500) or "（主要填写在下方随关问题中）",
-            "封存时间(北京时间)": format_beijing_time(ev.get("savedAt")) or "未封存",
+            "封存时间(北京时间)": saved_at or "未封存",
         }
+
+    four_color_status = (
+        "四色均已勾选至少 1 张有效卡片并封存（已完全满足本关每色至少选 1 张并封存的玩法要求，不因每色仅选 1 张判缺卡）"
+        if sealed_colors == 4
+        else f"已完成 {sealed_colors}/4 色卷宗的选卡并封存（玩法要求每色至少选 1 张有效卡片并封存）"
+    )
+
+    known_gaps = [
+        str(g.get("title") or "").strip()
+        for g in (pack.get("gaps") or [])
+        if isinstance(g, dict) and g.get("title")
+    ]
 
     chain_ans = process.get("chainAnswers") if isinstance(process.get("chainAnswers"), dict) else {}
-    phenomenon_ans = {k: _clip(chain_ans.get(k), 600) for k in ("p1", "p2", "p3", "p4") if chain_ans.get(k)}
-    essence_ans = {k: _clip(chain_ans.get(k), 600) for k in ("e1", "e2", "e3") if chain_ans.get(k)}
-    methods_ans = {k: _clip(chain_ans.get(k), 600) for k in ("m1", "m2", "m3", "m4") if chain_ans.get(k)}
-    value_ans = {k: _clip(chain_ans.get(k), 600) for k in ("v1", "v2", "v3") if chain_ans.get(k)}
+
+    def _format_chain_questions(qids: tuple) -> List[Dict[str, str]]:
+        rows: List[Dict[str, str]] = []
+        for qid in qids:
+            ans = _clip(chain_ans.get(qid), 600)
+            if not ans:
+                continue
+            qm = question_meta.get(qid) or {}
+            row: Dict[str, str] = {
+                "题干": qm.get("text") or "随关分析题",
+                "学生作答": ans,
+            }
+            if qm.get("source"):
+                row["题意出处与边界"] = _clip(qm["source"], 160)
+            rows.append(row)
+        return rows
+
+    phenomenon_rows = _format_chain_questions(("p1", "p2", "p3", "p4"))
+    essence_hearing_rows = _format_chain_questions(("e1", "e2", "e3", "m4"))
+    method_value_rows = _format_chain_questions(("m1", "m2", "m3", "v1", "v2", "v3"))
+
+    hearings_raw = process.get("hearings") if isinstance(process.get("hearings"), list) else []
+    hearings_clean = [
+        {
+            "听证角色": str(h.get("role") or "参与方"),
+            "回应要点": _clip(h.get("claim"), 400) or "未填",
+            "支撑证据": _clip(h.get("evidence"), 300) or "未填",
+            "引用条款": _clip(h.get("clause"), 200) or "未填",
+        }
+        for h in hearings_raw[:6]
+        if isinstance(h, dict) and (h.get("claim") or h.get("evidence") or h.get("clause"))
+    ]
 
     citations = process.get("citations") if isinstance(process.get("citations"), list) else []
-    cit_summary = [
-        {
-            "标题": str(c.get("title") or ""),
-            "来源": str(c.get("source") or ""),
-            "说明": "学生自报外部学习通查规记录（非条文原文核验）" if c.get("selfReported") else _clip(c.get("text"), 200),
-        }
-        for c in citations[:6]
-        if isinstance(c, dict)
-    ]
+    cit_summary = []
+    for c in citations[:6]:
+        if not isinstance(c, dict):
+            continue
+        is_self_rep = bool(c.get("selfReported"))
+        cit_summary.append(
+            {
+                "规范名称": str(c.get("title") or "规范查证"),
+                "来源": str(c.get("source") or "外部学习通平台"),
+                "核查说明": (
+                    "外部学习通平台参与确认（本系统不抓取学习通原文记录，不因本系统无记录扣分）"
+                    if is_self_rep
+                    else _clip(c.get("text"), 240)
+                ),
+            }
+        )
 
     verdicts_raw = process.get("verdicts") if isinstance(process.get("verdicts"), dict) else {}
     verdicts_clean = {}
     for mid, vobj in verdicts_raw.items():
-        if isinstance(vobj, dict):
-            verdicts_clean[f"{mid}·{measure_titles.get(mid, mid)}"] = {
-                "裁决档位": vobj.get("band") or "未选",
-                "问题类别": vobj.get("category") or "未选",
-                "裁决与整改依据": _clip(vobj.get("reason"), 800) or "未填写",
-            }
+        if not isinstance(vobj, dict):
+            continue
+        scheme_name = measure_titles.get(str(mid), "整改方案")
+        raw_band = str(vobj.get("band") or "").strip().upper()
+        raw_cat = str(vobj.get("category") or "").strip()
+        verdicts_clean[scheme_name] = {
+            "裁决档位": band_labels.get(raw_band, raw_band or "未选"),
+            "对应审计问题类别": audit_elements.get(raw_cat, raw_cat or "未选"),
+            "裁决与整改依据": _clip(vobj.get("reason"), 800) or "未填写",
+        }
 
     solemn = process.get("solemn") if isinstance(process.get("solemn"), dict) else {}
 
@@ -786,16 +1077,19 @@ def _build_ch6_evidence(
             "待核缺口资料": _clip(srv_notes.get("reason") or med_notes.get("reason"), 800) or "未填写",
         },
         "个人四色取证完整性（对应c6-07）": {
+            "四色取证达标判定": four_color_status,
+            "本案已知未随附缺项资料": known_gaps or ["审计报告与设计说明等原件未随附，明确标注待核属严谨表现"],
             "四色卷宗核对记录": four_color,
-            "现象层随关分析(p1-p4)": phenomenon_ans or {"说明": "未填写"},
-            "查规与听证分析(e1-e3/m4)": {**essence_ans, **({"m4": methods_ans["m4"]} if "m4" in methods_ans else {})},
-            "外部学习通查规记录": cit_summary or ["未记录"],
+            "现象层随关分析": phenomenon_rows or ["未填写"],
+            "本质层与听证随关分析": essence_hearing_rows or ["未填写"],
+            **({"三方听证质证记录": hearings_clean} if hearings_clean else {}),
+            "外部学习通查规参与确认": cit_summary or ["外部学习通平台参与确认（不因本系统无原文记录扣分）"],
             "平台老猴子调用观测": ai_audit_summary["summaryText"],
         },
         "生命判决书与职业责任（对应c6-09）": {
             "30秒肃穆状态": "已完成30秒肃穆" if solemn.get("completed") else "未记录完成",
-            "四档裁决与措施摘要": verdicts_clean or {"说明": "未填写"},
-            "方法与价值随关分析(m1-m3/v1-v3)": {**{k: v for k, v in methods_ans.items() if k != "m4"}, **value_ans},
+            "四档裁决与整改方案摘要": verdicts_clean or {"说明": "未填写"},
+            "方法层与价值层随关分析": method_value_rows or ["未填写"],
             "独立生命判决书结语": _clip(process.get("soul"), 1500) or "未填写",
         },
         **({"绑定附件": _format_attachments_for_prompt(attachment_summaries)} if attachment_summaries else {}),

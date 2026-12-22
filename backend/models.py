@@ -181,7 +181,7 @@ class AiSetting(Base):
     base_url: Mapped[str] = mapped_column(String(255), default="https://api.deepseek.com", nullable=False)
     encrypted_api_key: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     chat_model: Mapped[str] = mapped_column(String(100), default="deepseek-chat", nullable=False)
-    eval_model: Mapped[str] = mapped_column(String(100), default="deepseek-chat", nullable=False)
+    eval_model: Mapped[str] = mapped_column(String(100), default="deepseek-flash", nullable=False)
     updated_by_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     updated_by_account: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
