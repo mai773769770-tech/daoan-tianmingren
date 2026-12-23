@@ -349,7 +349,13 @@ def admin_import_students(
             is_active=True,
             token_version=1,
         )
-        db.add(user)
+        try:
+            with db.begin_nested():
+                db.add(user)
+                db.flush()
+        except IntegrityError:
+            skipped.append({"account": account, "name": name, "reason": "账号已存在"})
+            continue
         created.append({"account": account, "name": name, "initialPassword": initial_pwd})
 
     db.commit()

@@ -1046,7 +1046,7 @@
   </div>
 </main>
 
-<script src="api-client.js?v=20261223-reg1"></script>
+<script src="api-client.js?v=20261223-reg2"></script>
 <script src="sfx.js?v=3"></script>
 <script>
 (function () {
@@ -1163,11 +1163,22 @@
     demoZoneEl.style.display = (!inMandatoryPwdMode && activeMode === 'login' && isDemoMode) ? '' : 'none';
   }
 
+  function syncRememberPreference(checked) {
+    const val = !!checked;
+    if (rememberInput) rememberInput.checked = val;
+    if (regRememberInput) regRememberInput.checked = val;
+  }
+
+  rememberInput.addEventListener('change', () => syncRememberPreference(rememberInput.checked));
+  regRememberInput.addEventListener('change', () => syncRememberPreference(regRememberInput.checked));
+
   function setMode(mode, opts) {
     if (inMandatoryPwdMode) return;
     const options = opts || {};
+    const prevRemember = activeMode === 'register' ? !!regRememberInput.checked : !!rememberInput.checked;
     const targetMode = (mode === 'register' && selfRegistrationEnabled) ? 'register' : 'login';
     activeMode = targetMode;
+    syncRememberPreference(prevRemember);
 
     const isReg = targetMode === 'register';
     tabLoginBtn.classList.toggle('active', !isReg);
@@ -1276,7 +1287,7 @@
     accountInput.value = '2023080412';
     nameInput.value = '陆青川';
     passwordInput.value = '080412';
-    rememberInput.checked = true;
+    syncRememberPreference(true);
     demoHintEl.textContent = '已填入测试账号（陆青川 · 2023080412 / 080412），点击「启程入卷」登录。';
     demoHintEl.classList.add('show');
     submitBtn.focus();

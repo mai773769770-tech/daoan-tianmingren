@@ -15,7 +15,6 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
-    func,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -48,7 +47,7 @@ class User(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
 
 
-Index("uq_users_account_lower", func.lower(User.account), unique=True)
+# NOTE: uq_users_account_lower is created idempotently in backend/database.py after legacy case-collision pre-check.
 
 
 class AuthRateLimitEvent(Base):

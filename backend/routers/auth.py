@@ -1,17 +1,18 @@
 """Authentication, rate limiting, & profile endpoints (separate student and staff login flows)."""
 from __future__ import annotations
 
+import hashlib
 import ipaddress
 import re
 import threading
 import time
 import unicodedata
 from collections import deque
-from typing import Deque, Dict, Optional
+from typing import Deque, Dict, Optional, Sequence
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -38,6 +39,7 @@ REGISTER_PASSWORD_MAX_LEN = 128
 REGISTER_RATE_WINDOW_MINUTE = 60
 REGISTER_RATE_WINDOW_10MIN = 600
 REGISTER_RATE_WINDOW_HOUR = 3600
+REGISTER_RATE_LIMIT_PRUNE_BATCH = 500
 
 
 class LoginRateLimiter:
@@ -120,6 +122,39 @@ def _has_forbidden_name_chars(name: str) -> bool:
     return False
 
 
+def _pg_rate_limit_lock_id(bucket_name: str) -> int:
+    """Deterministic signed 64-bit PostgreSQL advisory lock key for a rate-limit bucket."""
+    digest = hashlib.sha256(f"daoan:rl:v1:{bucket_name}".encode("utf-8")).digest()
+    return int.from_bytes(digest[:8], "big", signed=True)
+
+
+def _acquire_pg_rate_limit_locks(db: Session, bucket_names: Sequence[str]) -> list[int]:
+    """Acquire PostgreSQL transaction-scoped advisory locks in canonical ascending order to prevent deadlocks."""
+    bind = db.get_bind()
+    if bind is None or bind.dialect.name != "postgresql":
+        return []
+    lock_ids = sorted({_pg_rate_limit_lock_id(name) for name in bucket_names if name})
+    for lock_id in lock_ids:
+        db.execute(text("SELECT pg_advisory_xact_lock(:lock_id)"), {"lock_id": lock_id})
+    return lock_ids
+
+
+def _build_prune_expired_rate_limits_stmt(
+    now_ts: int,
+    batch_size: int = REGISTER_RATE_LIMIT_PRUNE_BATCH,
+):
+    """Build a bounded DELETE statement (at most `batch_size` expired rows) compatible with SQLite & PostgreSQL."""
+    cutoff = now_ts - REGISTER_RATE_WINDOW_HOUR
+    stale_ids = (
+        select(AuthRateLimitEvent.id)
+        .where(AuthRateLimitEvent.created_at <= cutoff)
+        .order_by(AuthRateLimitEvent.created_at.asc(), AuthRateLimitEvent.id.asc())
+        .limit(max(1, int(batch_size)))
+        .with_for_update(skip_locked=True)
+    )
+    return delete(AuthRateLimitEvent).where(AuthRateLimitEvent.id.in_(stale_ids))
+
+
 def _enforce_db_rate_limit(
     db: Session,
     *,
@@ -179,18 +214,18 @@ def _check_and_record_register_attempt(
     including 400/409 validation or conflict failures to block account enumeration and spam, while
     success quotas (reg_ip_success, reg_global_success) are ONLY incremented when a user is created.
     """
-    now_ts = int(time.time())
     ip_key = (ip or "unknown")[:128]
     acc_key = normalized_account.lower()[:128] if normalized_account else ""
     ip_hourly_attempt_cap = max(settings.register_rate_limit_ip_per_hour * 2, settings.register_rate_limit_ip_per_minute)
+    attempt_lock_keys = [f"attempt:ip:{ip_key}"]
+    if acc_key:
+        attempt_lock_keys.append(f"attempt:acct:{acc_key}")
 
     with request.app.state.session_factory() as rl_db:
-        # Opportunistically prune expired records (> 1 hour) so the table stays bounded
-        rl_db.execute(
-            delete(AuthRateLimitEvent).where(
-                AuthRateLimitEvent.created_at <= now_ts - REGISTER_RATE_WINDOW_HOUR
-            )
-        )
+        _acquire_pg_rate_limit_locks(rl_db, attempt_lock_keys)
+        now_ts = int(time.time())
+        # Bounded cleanup of expired records (> 1 hour, max 500 rows/call) to avoid table bloat and long locks
+        rl_db.execute(_build_prune_expired_rate_limits_stmt(now_ts, REGISTER_RATE_LIMIT_PRUNE_BATCH))
         try:
             _enforce_db_rate_limit(
                 rl_db,
@@ -335,6 +370,16 @@ def _do_student_login(
     limiter.check_and_record(ip, account)
 
     user = db.scalar(select(User).where(User.account == account, User.role == "student"))
+    if not user:
+        ci_matches = list(
+            db.scalars(
+                select(User)
+                .where(func.lower(User.account) == account.lower(), User.role == "student")
+                .limit(2)
+            ).all()
+        )
+        if len(ci_matches) == 1:
+            user = ci_matches[0]
     if not user or not user.is_active or user.name.strip() != name or not _verify_password_tolerant(password, user.password_hash):
         raise HTTPException(
             status_code=401,
@@ -386,7 +431,7 @@ def auth_config(settings: Settings = Depends(get_app_settings)):
         "ok": True,
         "demoMode": settings.demo_mode,
         "appEnv": settings.app_env,
-        "selfRegistrationEnabled": True,
+        "selfRegistrationEnabled": bool(settings.allow_self_registration),
         "registrationRules": {
             "accountMinLength": 4,
             "accountMaxLength": 32,
@@ -409,6 +454,16 @@ def student_register(
     settings: Settings = Depends(get_app_settings),
 ):
     """Self-service student registration (strictly hardcoded role='student', classroom-friendly DB rate limit)."""
+    if not settings.allow_self_registration:
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "ok": False,
+                "error": "REGISTRATION_DISABLED",
+                "code": "REGISTRATION_DISABLED",
+                "message": "当前暂未开放学生自助注册，请联系任课教师导入账号。",
+            },
+        )
     account = unicodedata.normalize("NFKC", str(body.account or "")).strip()
     ip = _client_ip(request)
     _check_and_record_register_attempt(request, settings, ip, account)
@@ -525,11 +580,11 @@ def student_register(
         is_active=True,
         token_version=1,
     )
-    now_commit = int(time.time())
     ip_key = (ip or "unknown")[:128]
     try:
-        db.add(user)
-        db.flush()
+        # Serialize success-quota buckets in canonical sorted order within the SAME DB transaction as User insert
+        _acquire_pg_rate_limit_locks(db, [f"success:ip:{ip_key}", "success:global"])
+        now_commit = int(time.time())
         _enforce_db_rate_limit(
             db,
             scope="reg_ip_success",
@@ -548,6 +603,19 @@ def student_register(
             now_ts=now_commit,
             message="当前全站自助注册人数较多，请稍后再试或联系任课教师协助开户。",
         )
+        existing_locked = db.scalar(select(User.id).where(func.lower(User.account) == account.lower()))
+        if existing_locked is not None:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "ok": False,
+                    "error": "ACCOUNT_EXISTS",
+                    "code": "ACCOUNT_EXISTS",
+                    "message": "该学号已注册，请直接登录或联系任课教师重置密码。",
+                },
+            )
+        db.add(user)
+        db.flush()
         db.add(AuthRateLimitEvent(scope="reg_ip_success", bucket_key=ip_key, created_at=now_commit))
         db.add(AuthRateLimitEvent(scope="reg_global_success", bucket_key="global", created_at=now_commit))
         db.commit()

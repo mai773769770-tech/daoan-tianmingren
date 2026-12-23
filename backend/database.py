@@ -1,6 +1,7 @@
 """Database engine, session factory, and idempotent additive migrations."""
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import Dict, Generator, List, Tuple
 
@@ -16,6 +17,9 @@ from backend.config import (
     migrate_official_deepseek_model,
 )
 from backend.models import Base
+
+logger = logging.getLogger(__name__)
+MIGRATION_ADVISORY_LOCK_ID = 7420261223
 
 
 def create_db_engine(settings: Settings) -> Engine:
@@ -99,12 +103,26 @@ def _ensure_additive_columns(engine: Engine) -> None:
                 if col_name not in present:
                     conn.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {col_name} {col_ddl}"))
         if "users" in existing_tables:
-            conn.execute(
+            dup_lower = conn.execute(
                 text(
-                    "CREATE UNIQUE INDEX IF NOT EXISTS uq_users_account_lower "
-                    "ON users (lower(account))"
+                    "SELECT lower(account) FROM users "
+                    "GROUP BY lower(account) HAVING count(*) > 1 LIMIT 1"
                 )
-            )
+            ).scalar()
+            if dup_lower is not None:
+                logger.warning(
+                    "Skipped creating uq_users_account_lower unique index: legacy case-variant duplicate "
+                    "account detected (lower(account)=%r). Clean up duplicates before enforcing DB-level "
+                    "case-insensitive uniqueness.",
+                    dup_lower,
+                )
+            else:
+                conn.execute(
+                    text(
+                        "CREATE UNIQUE INDEX IF NOT EXISTS uq_users_account_lower "
+                        "ON users (lower(account))"
+                    )
+                )
         if "submissions" in existing_tables:
             conn.execute(
                 text(
@@ -145,11 +163,33 @@ def _migrate_official_deepseek_models(engine: Engine) -> None:
                 )
 
 
-def run_migrations(engine: Engine) -> None:
-    """Standalone idempotent schema creation and additive migration entrypoint (safe to run once before multi-worker startup)."""
+def _run_migrations_unlocked(engine: Engine) -> None:
     Base.metadata.create_all(bind=engine)
     _ensure_additive_columns(engine)
     _migrate_official_deepseek_models(engine)
+
+
+def run_migrations(engine: Engine) -> None:
+    """Standalone idempotent schema creation and additive migration entrypoint.
+
+    On PostgreSQL, acquires a session-level advisory lock on a dedicated AUTOCOMMIT connection
+    so concurrent multi-worker startups serialize DDL cleanly without pg_type/pg_class races.
+    """
+    if engine.dialect.name == "postgresql":
+        with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as lock_conn:
+            lock_conn.execute(
+                text("SELECT pg_advisory_lock(:lock_id)"),
+                {"lock_id": MIGRATION_ADVISORY_LOCK_ID},
+            )
+            try:
+                _run_migrations_unlocked(engine)
+            finally:
+                lock_conn.execute(
+                    text("SELECT pg_advisory_unlock(:lock_id)"),
+                    {"lock_id": MIGRATION_ADVISORY_LOCK_ID},
+                )
+        return
+    _run_migrations_unlocked(engine)
 
 
 def init_db(engine: Engine) -> None:

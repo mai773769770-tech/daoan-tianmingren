@@ -4819,3 +4819,225 @@ def test_student_self_register_db_rate_limits_and_anti_spoof(tmp_path: Path):
         )
         assert r_burst_429.status_code == 429
         assert 1 <= int(r_burst_429.headers.get("retry-after", "0")) <= 60
+
+
+def test_codex_r1_allow_self_registration_toggle_and_case_insensitive_student_login(tmp_path: Path, monkeypatch):
+    """P2-1 & P2-4: ALLOW_SELF_REGISTRATION=false gates /auth/config & /auth/register (403); student login supports unambiguous case variants."""
+    from backend.config import get_settings
+
+    # 1. Verify env parsing for ALLOW_SELF_REGISTRATION=false
+    monkeypatch.setenv("APP_ENV", "development")
+    monkeypatch.setenv("ALLOW_SELF_REGISTRATION", "false")
+    assert get_settings().allow_self_registration is False
+    monkeypatch.setenv("ALLOW_SELF_REGISTRATION", "true")
+    assert get_settings().allow_self_registration is True
+
+    # 2. Server with allow_self_registration=False blocks /auth/register with 403 REGISTRATION_DISABLED
+    disabled_dir = tmp_path / "disabled"
+    disabled_dir.mkdir()
+    disabled_settings = _make_settings(disabled_dir, allow_self_registration=False)
+    with TestClient(create_app(disabled_settings)) as c_off:
+        for cfg_path in ("/api/auth/config", "/daoan/api/auth/config"):
+            cfg = c_off.get(cfg_path).json()
+            assert cfg["ok"] is True and cfg["selfRegistrationEnabled"] is False
+        for reg_path in ("/api/auth/register", "/daoan/api/auth/register"):
+            r_403 = c_off.post(
+                reg_path,
+                json={"account": "2026off01", "name": "关闭测试", "password": "SafePassword#26", "confirmPassword": "SafePassword#26"},
+            )
+            assert r_403.status_code == 403
+            assert r_403.json()["code"] == "REGISTRATION_DISABLED"
+
+    # 3. Student login matches unambiguous case variants (and keeps stu_ prefix & student role boundary)
+    enabled_dir = tmp_path / "enabled"
+    enabled_dir.mkdir()
+    with TestClient(create_app(_make_settings(enabled_dir))) as c_on:
+        reg = c_on.post(
+            "/api/auth/register",
+            json={"account": "Abc202601", "name": "林知行", "password": "CaseLogin#2026", "confirmPassword": "CaseLogin#2026"},
+        )
+        assert reg.status_code == 201
+        for login_acc in ("Abc202601", "abc202601", "ABC202601", "stu_abc202601", "STU_ABC202601"):
+            r_login = c_on.post(
+                "/api/auth/student/login",
+                json={"account": login_acc, "name": "林知行", "password": "CaseLogin#2026", "remember": True},
+            )
+            assert r_login.status_code == 200, (login_acc, r_login.text)
+            assert r_login.json()["user"]["account"] == "Abc202601"
+        # Staff account cannot log in via student endpoint even with matching lowercase
+        r_staff_as_stu = c_on.post(
+            "/api/auth/student/login",
+            json={"account": "t202601", "name": "吴佩洁", "password": "shuyuan2026", "remember": True},
+        )
+        assert r_staff_as_stu.status_code == 401
+
+
+def test_codex_r1_bulk_import_savepoint_skips_concurrent_conflict(app_ctx):
+    """P1-3: Per-row SAVEPOINT in bulk import skips concurrent self-registration conflict and commits all other valid rows."""
+    from backend.routers import students_admin as sa_mod
+
+    app, client, _settings = app_ctx
+    tea = _login_staff(client, "T202601")
+    ht = {"Authorization": f"Bearer {tea['token']}", "X-Daoan-Portal": "teacher"}
+
+    # Simulate a concurrent student self-registering '2026imp02' right after bulk import pre-check passes for that row
+    orig_init_pwd = sa_mod._initial_student_password
+    raced = {"done": False}
+
+    def _inject_concurrent_register(account: str, settings):
+        if account.lower() == "2026imp02" and not raced["done"]:
+            raced["done"] = True
+            # Commit competing self-registered student in an independent DB session before bulk import flushes row 2
+            with app.state.session_factory() as other_db:
+                from backend.security import hash_password as _hp
+
+                other_db.add(
+                    User(
+                        account="2026IMP02",  # also tests case-insensitive unique index collision!
+                        name="抢先注册生",
+                        role="student",
+                        password_hash=_hp("SelfRegPwd#2026"),
+                        must_change_password=False,
+                        is_active=True,
+                        token_version=1,
+                    )
+                )
+                other_db.commit()
+        return orig_init_pwd(account, settings)
+
+    with patch.object(sa_mod, "_initial_student_password", side_effect=_inject_concurrent_register):
+        imp = client.post(
+            "/api/admin/students/import",
+            headers=ht,
+            json={"csv_text": "2026imp01,导入甲\n2026imp02,导入乙\n2026imp03,导入丙"},
+        )
+    assert imp.status_code == 200, imp.text
+    body = imp.json()
+    assert body["ok"] is True
+    assert body["createdCount"] == 2
+    assert body["skippedCount"] == 1
+    assert body["errorCount"] == 0
+    assert {row["account"] for row in body["created"]} == {"2026imp01", "2026imp03"}
+    assert body["skipped"][0]["account"] == "2026imp02"
+    assert "存在" in body["skipped"][0]["reason"]
+
+    with app.state.session_factory() as db:
+        u1 = db.query(User).filter(User.account == "2026imp01").one()
+        u2 = db.query(User).filter(User.account == "2026IMP02").one()
+        u3 = db.query(User).filter(User.account == "2026imp03").one()
+        assert u1.name == "导入甲" and u2.name == "抢先注册生" and u3.name == "导入丙"
+
+
+def test_codex_r1_init_db_legacy_case_duplicate_and_pg_advisory_lock_sql(tmp_path: Path, caplog):
+    """P1-1 & P1-2: init_db safely skips uq_users_account_lower on legacy case duplicates; bounded prune & PG advisory locks compile cleanly."""
+    import logging
+    import sqlite3
+    from unittest.mock import MagicMock
+    from sqlalchemy import inspect as sa_inspect
+    from sqlalchemy.dialects import postgresql
+    from backend.database import MIGRATION_ADVISORY_LOCK_ID, create_db_engine, init_db, run_migrations
+    from backend.models import AuthRateLimitEvent
+    from backend.routers.auth import _acquire_pg_rate_limit_locks, _build_prune_expired_rate_limits_stmt, _pg_rate_limit_lock_id
+    from backend.security import hash_password as _hp
+
+    # 1. Legacy DB with pre-existing case-variant duplicate accounts MUST NOT crash init_db()
+    legacy_db_path = tmp_path / "legacy_dup.db"
+    raw_conn = sqlite3.connect(legacy_db_path)
+    raw_conn.execute(
+        """
+        CREATE TABLE users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            account VARCHAR(64) NOT NULL UNIQUE,
+            name VARCHAR(100) NOT NULL,
+            role VARCHAR(20) NOT NULL,
+            password_hash VARCHAR(255) NOT NULL,
+            must_change_password BOOLEAN NOT NULL DEFAULT 0,
+            is_active BOOLEAN NOT NULL DEFAULT 1,
+            token_version INTEGER NOT NULL DEFAULT 1,
+            motto VARCHAR(255) NOT NULL DEFAULT '',
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+        """
+    )
+    pwd_h = _hp("LegacyPwd#2026")
+    raw_conn.execute(
+        "INSERT INTO users (account, name, role, password_hash) VALUES (?, ?, ?, ?), (?, ?, ?, ?)",
+        ("LegacyDup01", "旧生甲", "student", pwd_h, "legacydup01", "旧生乙", "student", pwd_h),
+    )
+    raw_conn.commit()
+    raw_conn.close()
+
+    legacy_settings = _make_settings(tmp_path, database_url=f"sqlite:///{legacy_db_path.as_posix()}", auto_seed=False)
+    engine_legacy = create_db_engine(legacy_settings)
+    with caplog.at_level(logging.WARNING, logger="backend.database"):
+        init_db(engine_legacy)
+    assert any("uq_users_account_lower" in rec.message for rec in caplog.records)
+    insp = sa_inspect(engine_legacy)
+    assert "auth_rate_limits" in set(insp.get_table_names())
+    user_indexes = {idx["name"] for idx in insp.get_indexes("users")}
+    assert "uq_users_account_lower" not in user_indexes
+    engine_legacy.dispose()
+
+    # Exact match still logs in on legacy DB; ambiguous third case variant 'LEGACYDUP01' is rejected (401)
+    with TestClient(create_app(legacy_settings)) as c_leg:
+        assert c_leg.post(
+            "/api/auth/student/login",
+            json={"account": "LegacyDup01", "name": "旧生甲", "password": "LegacyPwd#2026", "remember": True},
+        ).status_code == 200
+        assert c_leg.post(
+            "/api/auth/student/login",
+            json={"account": "LEGACYDUP01", "name": "旧生甲", "password": "LegacyPwd#2026", "remember": True},
+        ).status_code == 401
+
+    # 2. Bounded expiration cleanup: verify PostgreSQL SQL compilation AND SQLite batch limit behavior
+    now_ts = int(time.time())
+    prune_stmt = _build_prune_expired_rate_limits_stmt(now_ts, batch_size=500)
+    pg_sql = str(prune_stmt.compile(dialect=postgresql.dialect()))
+    assert "DELETE FROM auth_rate_limits" in pg_sql
+    assert "LIMIT" in pg_sql and "ORDER BY" in pg_sql and "FOR UPDATE SKIP LOCKED" in pg_sql
+
+    bound_dir = tmp_path / "bounded_prune"
+    bound_dir.mkdir()
+    app_bp = create_app(_make_settings(bound_dir, auto_seed=False))
+    with TestClient(app_bp):
+        with app_bp.state.session_factory() as db:
+            for i in range(12):
+                db.add(AuthRateLimitEvent(scope="reg_ip_attempt", bucket_key=f"old-{i}", created_at=now_ts - 7200 + i))
+            db.add(AuthRateLimitEvent(scope="reg_ip_attempt", bucket_key="fresh", created_at=now_ts - 10))
+            db.commit()
+            deleted_first = db.execute(_build_prune_expired_rate_limits_stmt(now_ts, batch_size=5)).rowcount
+            db.commit()
+            assert deleted_first == 5
+            remaining_old = db.query(AuthRateLimitEvent).filter(AuthRateLimitEvent.bucket_key != "fresh").count()
+            assert remaining_old == 7
+            assert db.query(AuthRateLimitEvent).filter(AuthRateLimitEvent.bucket_key == "fresh").count() == 1
+
+    # 3. Verify PostgreSQL advisory lock sorted acquisition order & unlock-in-finally on migration failure
+    executed_locks: list[tuple[str, int]] = []
+    fake_db = MagicMock()
+    fake_db.get_bind.return_value = MagicMock(dialect=postgresql.dialect())
+    fake_db.execute.side_effect = lambda stmt, params=None: executed_locks.append((str(stmt), int(params["lock_id"])))
+    keys = ["success:global", "success:ip:203.0.113.10", "attempt:acct:z99", "attempt:acct:a01", "success:global"]
+    acquired = _acquire_pg_rate_limit_locks(fake_db, keys)
+    assert acquired == sorted({_pg_rate_limit_lock_id(k) for k in keys})
+    assert [lid for _sql, lid in executed_locks] == acquired
+    assert all("pg_advisory_xact_lock(:lock_id)" in sql for sql, _lid in executed_locks)
+
+    mig_calls: list[tuple[str, int]] = []
+    fake_lock_conn = MagicMock()
+    fake_lock_conn.execute.side_effect = lambda stmt, params=None: mig_calls.append((str(stmt), int(params["lock_id"])))
+    fake_ctx = MagicMock()
+    fake_ctx.__enter__.return_value = fake_lock_conn
+    fake_ctx.__exit__.return_value = False
+    fake_pg_engine = MagicMock()
+    fake_pg_engine.dialect = postgresql.dialect()
+    fake_pg_engine.connect.return_value.execution_options.return_value = fake_ctx
+
+    with patch("backend.database._run_migrations_unlocked", side_effect=RuntimeError("boom")):
+        with pytest.raises(RuntimeError, match="boom"):
+            run_migrations(fake_pg_engine)
+    assert mig_calls == [
+        ("SELECT pg_advisory_lock(:lock_id)", MIGRATION_ADVISORY_LOCK_ID),
+        ("SELECT pg_advisory_unlock(:lock_id)", MIGRATION_ADVISORY_LOCK_ID),
+    ]
