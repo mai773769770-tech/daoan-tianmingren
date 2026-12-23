@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import secrets
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from backend.config import (
@@ -38,22 +39,31 @@ def ensure_ai_setting_row(db: Session, settings: Settings) -> None:
     ai_row = db.get(AiSetting, 1)
     if not ai_row:
         base_url = settings.deepseek_default_base_url
-        db.add(
-            AiSetting(
-                id=1,
-                enabled=True,
-                base_url=base_url,
-                encrypted_api_key=None,
-                chat_model=migrate_official_deepseek_model(
-                    base_url, settings.deepseek_default_chat_model, fallback=DEFAULT_CHAT_MODEL
-                ),
-                eval_model=migrate_official_deepseek_model(
-                    base_url, settings.deepseek_default_eval_model, fallback=DEFAULT_EVAL_MODEL
-                ),
-            )
-        )
-        db.commit()
-        return
+        try:
+            with db.begin_nested():
+                db.add(
+                    AiSetting(
+                        id=1,
+                        enabled=True,
+                        base_url=base_url,
+                        encrypted_api_key=None,
+                        chat_model=migrate_official_deepseek_model(
+                            base_url, settings.deepseek_default_chat_model, fallback=DEFAULT_CHAT_MODEL
+                        ),
+                        eval_model=migrate_official_deepseek_model(
+                            base_url, settings.deepseek_default_eval_model, fallback=DEFAULT_EVAL_MODEL
+                        ),
+                    )
+                )
+                db.flush()
+            db.commit()
+            return
+        except IntegrityError:
+            # Another worker concurrently created singleton id=1 during multi-worker startup.
+            db.rollback()
+            ai_row = db.get(AiSetting, 1)
+            if not ai_row:
+                return
 
     if is_official_deepseek_url(ai_row.base_url):
         new_chat = migrate_official_deepseek_model(ai_row.base_url, ai_row.chat_model, fallback=DEFAULT_CHAT_MODEL)

@@ -1,12 +1,14 @@
 """Database engine, session factory, and idempotent additive migrations."""
 from __future__ import annotations
 
+import hashlib
 import logging
 from pathlib import Path
-from typing import Dict, Generator, List, Tuple
+from typing import Dict, Generator, List, Sequence, Tuple
 
 from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.engine import Engine
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
 from backend.config import (
@@ -20,6 +22,39 @@ from backend.models import Base
 
 logger = logging.getLogger(__name__)
 MIGRATION_ADVISORY_LOCK_ID = 7420261223
+
+
+def pg_advisory_lock_id(key: str) -> int:
+    """Deterministic signed 64-bit PostgreSQL advisory lock key."""
+    digest = hashlib.sha256(f"daoan:lock:v1:{key}".encode("utf-8")).digest()
+    return int.from_bytes(digest[:8], "big", signed=True)
+
+
+def acquire_pg_xact_locks(db: Session, lock_keys: Sequence[str]) -> List[int]:
+    """Acquire PostgreSQL transaction-scoped advisory locks in strictly ascending lock_id order.
+
+    Acquiring all locks for a transaction in one canonical sorted pass eliminates AB/BA deadlocks (40P01).
+    No-op on non-PostgreSQL dialects (e.g. SQLite).
+    """
+    bind = db.get_bind()
+    if bind is None or bind.dialect.name != "postgresql":
+        return []
+    lock_ids = sorted({pg_advisory_lock_id(k) for k in lock_keys if k})
+    for lock_id in lock_ids:
+        db.execute(text("SELECT pg_advisory_xact_lock(:lock_id)"), {"lock_id": lock_id})
+    return lock_ids
+
+
+def lock_account_writes(
+    db: Session,
+    accounts: Sequence[str],
+    extra_keys: Sequence[str] = (),
+) -> List[int]:
+    """Serialize case-insensitive account creation across all write paths (register, create, bulk import)
+    and any co-held locks (e.g. rate-limit buckets) in a single canonical ascending lock_id pass."""
+    keys = [f"acct_write:{str(a).strip().lower()}" for a in accounts if str(a or "").strip()]
+    keys.extend(k for k in extra_keys if k)
+    return acquire_pg_xact_locks(db, keys)
 
 
 def create_db_engine(settings: Settings) -> Engine:
@@ -117,12 +152,20 @@ def _ensure_additive_columns(engine: Engine) -> None:
                     dup_lower,
                 )
             else:
-                conn.execute(
-                    text(
-                        "CREATE UNIQUE INDEX IF NOT EXISTS uq_users_account_lower "
-                        "ON users (lower(account))"
+                try:
+                    with conn.begin_nested():
+                        conn.execute(
+                            text(
+                                "CREATE UNIQUE INDEX IF NOT EXISTS uq_users_account_lower "
+                                "ON users (lower(account))"
+                            )
+                        )
+                except IntegrityError as exc:
+                    logger.warning(
+                        "Skipped creating uq_users_account_lower unique index due to concurrent "
+                        "case-variant duplicate account write during migration (%s).",
+                        exc,
                     )
-                )
         if "submissions" in existing_tables:
             conn.execute(
                 text(

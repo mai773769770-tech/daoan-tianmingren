@@ -19,6 +19,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from backend.config import Settings
+from backend.database import lock_account_writes, pg_advisory_lock_id
 from backend.deps import get_app_settings, get_db, get_storage, require_roles, serialize_user
 from backend.models import (
     AiAuditLog,
@@ -214,6 +215,7 @@ def admin_create_student(
             status_code=400,
             detail={"ok": False, "error": "INVALID_NAME", "message": f"姓名需为 1~{MAX_NAME_LEN} 个字符。"},
         )
+    lock_account_writes(db, [account])
     existing = db.scalar(select(User).where(func.lower(User.account) == account.lower()))
     if existing:
         raise HTTPException(
@@ -308,12 +310,13 @@ def admin_import_students(
             },
         )
 
-    created: List[Dict[str, Any]] = []
-    skipped: List[Dict[str, str]] = []
+    created_by_idx: Dict[int, Dict[str, Any]] = {}
+    skipped_by_idx: Dict[int, Dict[str, str]] = {}
     errors: List[Dict[str, str]] = []
-    seen_accounts = set()
+    seen_accounts: set[str] = set()
+    valid_rows: List[Dict[str, Any]] = []
 
-    for item in candidates:
+    for idx, item in enumerate(candidates):
         account = item["account"]
         name = item["name"]
         line = item.get("line", "")
@@ -329,36 +332,55 @@ def admin_import_students(
         if len(name) > MAX_NAME_LEN:
             errors.append({"line": line, "account": account, "reason": f"姓名超过 {MAX_NAME_LEN} 字符上限"})
             continue
-        if account.lower() in seen_accounts:
-            skipped.append({"account": account, "name": name, "reason": "本次名单内重复"})
+        acc_lower = account.lower()
+        if acc_lower in seen_accounts:
+            skipped_by_idx[idx] = {"account": account, "name": name, "reason": "本次名单内重复"}
             continue
-        seen_accounts.add(account.lower())
+        seen_accounts.add(acc_lower)
+        valid_rows.append({"idx": idx, "account": account, "acc_lower": acc_lower, "name": name})
 
-        existing = db.scalar(select(User).where(func.lower(User.account) == account.lower()))
-        if existing:
-            skipped.append({"account": account, "name": name, "reason": "账号已存在"})
-            continue
-
-        initial_pwd = _initial_student_password(account, settings)
-        user = User(
-            account=account,
-            name=name,
-            role="student",
-            password_hash=hash_password(initial_pwd),
-            must_change_password=True,
-            is_active=True,
-            token_version=1,
+    if valid_rows:
+        # Acquire all acct_write advisory locks in strictly ascending lock_id order before any DB writes
+        # so reverse-order concurrent imports never deadlock (40P01) and legacy indexless DBs stay duplicate-free.
+        lock_account_writes(db, [row["account"] for row in valid_rows])
+        ordered_rows = sorted(
+            valid_rows,
+            key=lambda r: (pg_advisory_lock_id(f"acct_write:{r['acc_lower']}"), r["acc_lower"]),
         )
-        try:
-            with db.begin_nested():
-                db.add(user)
-                db.flush()
-        except IntegrityError:
-            skipped.append({"account": account, "name": name, "reason": "账号已存在"})
-            continue
-        created.append({"account": account, "name": name, "initialPassword": initial_pwd})
+        for row in ordered_rows:
+            account = row["account"]
+            acc_lower = row["acc_lower"]
+            name = row["name"]
+            idx = row["idx"]
 
-    db.commit()
+            existing = db.scalar(select(User.id).where(func.lower(User.account) == acc_lower))
+            if existing is not None:
+                skipped_by_idx[idx] = {"account": account, "name": name, "reason": "账号已存在"}
+                continue
+
+            initial_pwd = _initial_student_password(account, settings)
+            user = User(
+                account=account,
+                name=name,
+                role="student",
+                password_hash=hash_password(initial_pwd),
+                must_change_password=True,
+                is_active=True,
+                token_version=1,
+            )
+            try:
+                with db.begin_nested():
+                    db.add(user)
+                    db.flush()
+            except IntegrityError:
+                skipped_by_idx[idx] = {"account": account, "name": name, "reason": "账号已存在"}
+                continue
+            created_by_idx[idx] = {"account": account, "name": name, "initialPassword": initial_pwd}
+
+        db.commit()
+
+    created = [created_by_idx[i] for i in sorted(created_by_idx)]
+    skipped = [skipped_by_idx[i] for i in sorted(skipped_by_idx)]
     return {
         "ok": True,
         "createdCount": len(created),

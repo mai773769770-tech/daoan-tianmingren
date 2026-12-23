@@ -5041,3 +5041,137 @@ def test_codex_r1_init_db_legacy_case_duplicate_and_pg_advisory_lock_sql(tmp_pat
         ("SELECT pg_advisory_lock(:lock_id)", MIGRATION_ADVISORY_LOCK_ID),
         ("SELECT pg_advisory_unlock(:lock_id)", MIGRATION_ADVISORY_LOCK_ID),
     ]
+
+
+def test_codex_r2_unified_account_write_locks_migration_integrity_and_ai_singleton(tmp_path: Path, caplog):
+    """Codex R2: unified sorted acct_write locks across all 3 write paths, migration index IntegrityError catch, and concurrent ai_settings singleton."""
+    import logging
+    from unittest.mock import MagicMock
+    from sqlalchemy import inspect as sa_inspect, text as sa_text
+    from sqlalchemy.dialects import postgresql
+    from sqlalchemy.exc import IntegrityError
+    from backend.database import (
+        _ensure_additive_columns,
+        create_db_engine,
+        create_session_factory,
+        init_db,
+        lock_account_writes,
+        pg_advisory_lock_id,
+    )
+    from backend.seed import ensure_ai_setting_row
+
+    # 1. lock_account_writes produces identical strictly-ascending lock order regardless of input/reverse order
+    def _run_pg_lock(accounts, extra_keys=()):
+        calls: list[int] = []
+        fdb = MagicMock()
+        fdb.get_bind.return_value = MagicMock(dialect=postgresql.dialect())
+        fdb.execute.side_effect = lambda stmt, params=None: calls.append(int(params["lock_id"]))
+        res = lock_account_writes(fdb, accounts, extra_keys=extra_keys)
+        assert calls == res == sorted(set(calls))
+        return calls
+
+    seq_ab = _run_pg_lock(["Beta2026", "Alpha2026"])
+    seq_ba = _run_pg_lock(["alpha2026", "BETA2026"])
+    assert seq_ab == seq_ba and len(seq_ab) == 2
+
+    reg_seq = _run_pg_lock(["Alpha2026"], extra_keys=("success:global", "success:ip:203.0.113.10"))
+    expected_reg = sorted(
+        {
+            pg_advisory_lock_id("acct_write:alpha2026"),
+            pg_advisory_lock_id("success:global"),
+            pg_advisory_lock_id("success:ip:203.0.113.10"),
+        }
+    )
+    assert reg_seq == expected_reg
+
+    # 2. All 3 write paths call lock_account_writes and bulk import preserves original response row order
+    dir_app = tmp_path / "r2_locks"
+    dir_app.mkdir()
+    app = create_app(_make_settings(dir_app))
+    recorded_calls: list[tuple[list[str], tuple[str, ...]]] = []
+
+    def _spy_lock(db, accounts, extra_keys=()):
+        recorded_calls.append(([str(a) for a in accounts], tuple(extra_keys)))
+        return lock_account_writes(db, accounts, extra_keys=extra_keys)
+
+    with TestClient(app) as client:
+        tea = _login_staff(client, "T202601")
+        ht = {"Authorization": f"Bearer {tea['token']}", "X-Daoan-Portal": "teacher"}
+        with patch("backend.routers.auth.lock_account_writes", side_effect=_spy_lock), \
+                patch("backend.routers.students_admin.lock_account_writes", side_effect=_spy_lock):
+            assert client.post(
+                "/api/auth/register",
+                json={"account": "RegLock01", "name": "锁测试甲", "password": "LockPass#2026", "confirmPassword": "LockPass#2026"},
+            ).status_code == 201
+            assert client.post(
+                "/api/admin/students",
+                headers=ht,
+                json={"account": "CreateLock02", "name": "锁测试乙"},
+            ).status_code == 200
+            imp_r = client.post(
+                "/api/admin/students/import",
+                headers=ht,
+                json={"csv_text": "Zeta999,行一\nAlpha111,行二\nRegLock01,行三冲突\nMid555,行四"},
+            )
+            assert imp_r.status_code == 200
+            imp_body = imp_r.json()
+            assert [r["account"] for r in imp_body["created"]] == ["Zeta999", "Alpha111", "Mid555"]
+            assert [r["account"] for r in imp_body["skipped"]] == ["RegLock01"]
+
+    assert recorded_calls[0][0] == ["RegLock01"] and "success:global" in recorded_calls[0][1]
+    assert recorded_calls[1][0] == ["CreateLock02"]
+    assert set(recorded_calls[2][0]) == {"Zeta999", "Alpha111", "RegLock01", "Mid555"}
+
+    # 3. Migration CREATE UNIQUE INDEX IntegrityError between pre-check and DDL logs warning & preserves outer txn
+    dir_mig = tmp_path / "r2_mig"
+    dir_mig.mkdir()
+    mig_settings = _make_settings(dir_mig, auto_seed=False)
+    mig_engine = create_db_engine(mig_settings)
+    init_db(mig_engine)
+    # Drop uq_users_account_lower and uq_submissions_user_ch_idem, then inject a duplicate right before CREATE UNIQUE INDEX
+    with mig_engine.begin() as conn:
+        conn.execute(sa_text("DROP INDEX IF EXISTS uq_users_account_lower"))
+        conn.execute(sa_text("DROP INDEX IF EXISTS uq_submissions_user_ch_idem"))
+
+    from sqlalchemy.engine import Connection as SaConnection
+
+    orig_exec = SaConnection.execute
+
+    def _fail_only_lower_idx(self, statement, *args, **kwargs):
+        if "CREATE UNIQUE INDEX IF NOT EXISTS uq_users_account_lower" in str(statement):
+            raise IntegrityError(str(statement), {}, Exception("duplicate key value violates unique constraint"))
+        return orig_exec(self, statement, *args, **kwargs)
+
+    with caplog.at_level(logging.WARNING, logger="backend.database"):
+        with patch.object(SaConnection, "execute", _fail_only_lower_idx):
+            _ensure_additive_columns(mig_engine)
+    assert any("concurrent case-variant duplicate" in rec.message for rec in caplog.records)
+    # Outer migration transaction remained healthy and still created uq_submissions_user_ch_idem!
+    sub_indexes = {idx["name"] for idx in sa_inspect(mig_engine).get_indexes("submissions")}
+    assert "uq_submissions_user_ch_idem" in sub_indexes
+    mig_engine.dispose()
+
+    # 4. ensure_ai_setting_row handles concurrent singleton id=1 insert cleanly without raising
+    dir_ai = tmp_path / "r2_ai"
+    dir_ai.mkdir()
+    ai_settings = _make_settings(dir_ai, auto_seed=False)
+    ai_engine = create_db_engine(ai_settings)
+    init_db(ai_engine)
+    SessionLocal = create_session_factory(ai_engine)
+    with SessionLocal() as db1:
+        orig_get = db1.get
+        raced = {"done": False}
+
+        def _race_worker_before_insert(entity, ident, *args, **kwargs):
+            row = orig_get(entity, ident, *args, **kwargs)
+            if entity is AiSetting and ident == 1 and row is None and not raced["done"]:
+                raced["done"] = True
+                # Competing worker inserts singleton id=1 right after db1 saw None!
+                with SessionLocal() as db2:
+                    ensure_ai_setting_row(db2, ai_settings)
+            return row
+
+        with patch.object(db1, "get", side_effect=_race_worker_before_insert):
+            ensure_ai_setting_row(db1, ai_settings)
+        assert db1.get(AiSetting, 1) is not None
+    ai_engine.dispose()

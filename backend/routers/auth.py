@@ -1,7 +1,6 @@
 """Authentication, rate limiting, & profile endpoints (separate student and staff login flows)."""
 from __future__ import annotations
 
-import hashlib
 import ipaddress
 import re
 import threading
@@ -12,11 +11,12 @@ from typing import Deque, Dict, Optional, Sequence
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
-from sqlalchemy import delete, func, select, text, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from backend.config import Settings
+from backend.database import acquire_pg_xact_locks, lock_account_writes, pg_advisory_lock_id
 from backend.deps import (
     clear_session_cookie,
     get_app_settings,
@@ -124,19 +124,12 @@ def _has_forbidden_name_chars(name: str) -> bool:
 
 def _pg_rate_limit_lock_id(bucket_name: str) -> int:
     """Deterministic signed 64-bit PostgreSQL advisory lock key for a rate-limit bucket."""
-    digest = hashlib.sha256(f"daoan:rl:v1:{bucket_name}".encode("utf-8")).digest()
-    return int.from_bytes(digest[:8], "big", signed=True)
+    return pg_advisory_lock_id(bucket_name)
 
 
 def _acquire_pg_rate_limit_locks(db: Session, bucket_names: Sequence[str]) -> list[int]:
     """Acquire PostgreSQL transaction-scoped advisory locks in canonical ascending order to prevent deadlocks."""
-    bind = db.get_bind()
-    if bind is None or bind.dialect.name != "postgresql":
-        return []
-    lock_ids = sorted({_pg_rate_limit_lock_id(name) for name in bucket_names if name})
-    for lock_id in lock_ids:
-        db.execute(text("SELECT pg_advisory_xact_lock(:lock_id)"), {"lock_id": lock_id})
-    return lock_ids
+    return acquire_pg_xact_locks(db, bucket_names)
 
 
 def _build_prune_expired_rate_limits_stmt(
@@ -582,8 +575,8 @@ def student_register(
     )
     ip_key = (ip or "unknown")[:128]
     try:
-        # Serialize success-quota buckets in canonical sorted order within the SAME DB transaction as User insert
-        _acquire_pg_rate_limit_locks(db, [f"success:ip:{ip_key}", "success:global"])
+        # Serialize account write + success-quota buckets in ONE canonical sorted pass within the SAME DB transaction
+        lock_account_writes(db, [account], extra_keys=(f"success:ip:{ip_key}", "success:global"))
         now_commit = int(time.time())
         _enforce_db_rate_limit(
             db,
