@@ -168,6 +168,10 @@ class Settings:
     ai_allowed_hosts: List[str] = field(default_factory=lambda: ["api.deepseek.com"])
     login_rate_limit_max: int = 20
     login_rate_limit_window_seconds: int = 300
+    register_rate_limit_ip_per_minute: int = 30
+    register_rate_limit_ip_per_hour: int = 120
+    register_rate_limit_account_per_10min: int = 5
+    register_rate_limit_global_per_hour: int = 300
     cookie_path: str = "/"
     deepseek_env_base_url: str = "https://api.deepseek.com"
     skip_startup_migrations: bool = False
@@ -276,6 +280,10 @@ def get_settings() -> Settings:
 
     rate_max = int(_env_lookup("LOGIN_RATE_LIMIT_MAX", "20") or "20")
     rate_window = int(_env_lookup("LOGIN_RATE_LIMIT_WINDOW_SECONDS", "300") or "300")
+    reg_ip_min = int(_env_lookup("REGISTER_RATE_LIMIT_IP_PER_MINUTE", "30") or "30")
+    reg_ip_hour = int(_env_lookup("REGISTER_RATE_LIMIT_IP_PER_HOUR", "120") or "120")
+    reg_acc_10m = int(_env_lookup("REGISTER_RATE_LIMIT_ACCOUNT_PER_10MIN", "5") or "5")
+    reg_global_hour = int(_env_lookup("REGISTER_RATE_LIMIT_GLOBAL_PER_HOUR", "300") or "300")
 
     raw_cookie_path = _env_lookup("COOKIE_PATH", "/").strip() or "/"
     if not raw_cookie_path.startswith("/"):
@@ -331,6 +339,10 @@ def get_settings() -> Settings:
         ai_allowed_hosts=allowed_hosts,
         login_rate_limit_max=max(1, rate_max),
         login_rate_limit_window_seconds=max(10, rate_window),
+        register_rate_limit_ip_per_minute=max(1, reg_ip_min),
+        register_rate_limit_ip_per_hour=max(1, reg_ip_hour),
+        register_rate_limit_account_per_10min=max(1, reg_acc_10m),
+        register_rate_limit_global_per_hour=max(1, reg_global_hour),
         cookie_path=raw_cookie_path,
         deepseek_env_base_url=env_base_url,
         skip_startup_migrations=skip_startup_migrations,

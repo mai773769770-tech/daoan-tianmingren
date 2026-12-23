@@ -215,7 +215,7 @@
       data = text ? { message: text } : {};
     }
     if (!resp.ok || (data && data.ok === false)) {
-      const code = data && data.error ? data.error : 'HTTP_' + resp.status;
+      const code = data && (data.code || data.error) ? (data.code || data.error) : 'HTTP_' + resp.status;
       if (resp.status === 403 && code === 'PASSWORD_CHANGE_REQUIRED') {
         maybeRedirectPasswordChange(portal);
       }
@@ -223,6 +223,11 @@
       err.status = resp.status;
       err.code = code;
       err.data = data;
+      const retryHeader = resp.headers.get('retry-after');
+      const retryVal = (data && data.retryAfter) || (retryHeader ? Number(retryHeader) : null);
+      if (retryVal && Number.isFinite(Number(retryVal))) {
+        err.retryAfter = Number(retryVal);
+      }
       throw err;
     }
     return data;
@@ -283,10 +288,18 @@
   async function fetchAuthConfig() {
     try {
       const res = await request('/auth/config', { method: 'GET' });
-      return res || { ok: true, demoMode: false, appEnv: 'production' };
+      return res || { ok: true, demoMode: false, appEnv: 'production', selfRegistrationEnabled: true };
     } catch (_) {
-      return { ok: false, demoMode: false, appEnv: 'unknown' };
+      return { ok: false, demoMode: false, appEnv: 'unknown', selfRegistrationEnabled: true };
     }
+  }
+
+  async function registerStudent(payload) {
+    return request('/auth/register', {
+      method: 'POST',
+      portal: 'student',
+      body: payload || {}
+    });
   }
 
   global.DaoanApi = {
@@ -305,6 +318,7 @@
     startMeditation,
     completeMeditation,
     fetchAuthConfig,
+    registerStudent,
     get: (path, opts) => request(path, Object.assign({}, opts, { method: 'GET' })),
     post: (path, body, opts) => request(path, Object.assign({}, opts, { method: 'POST', body })),
     put: (path, body, opts) => request(path, Object.assign({}, opts, { method: 'PUT', body })),

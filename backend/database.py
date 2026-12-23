@@ -98,6 +98,13 @@ def _ensure_additive_columns(engine: Engine) -> None:
             for col_name, col_ddl in cols:
                 if col_name not in present:
                     conn.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {col_name} {col_ddl}"))
+        if "users" in existing_tables:
+            conn.execute(
+                text(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS uq_users_account_lower "
+                    "ON users (lower(account))"
+                )
+            )
         if "submissions" in existing_tables:
             conn.execute(
                 text(

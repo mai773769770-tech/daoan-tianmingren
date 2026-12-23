@@ -15,6 +15,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import and_, delete, func, or_, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from backend.config import Settings
@@ -213,7 +214,7 @@ def admin_create_student(
             status_code=400,
             detail={"ok": False, "error": "INVALID_NAME", "message": f"姓名需为 1~{MAX_NAME_LEN} 个字符。"},
         )
-    existing = db.scalar(select(User).where(User.account == account))
+    existing = db.scalar(select(User).where(func.lower(User.account) == account.lower()))
     if existing:
         raise HTTPException(
             status_code=409,
@@ -231,7 +232,14 @@ def admin_create_student(
         token_version=1,
     )
     db.add(user)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail={"ok": False, "error": "DUPLICATE_ACCOUNT", "message": f"学号 {account} 已存在。"},
+        )
     db.refresh(user)
     return {
         "ok": True,
@@ -321,12 +329,12 @@ def admin_import_students(
         if len(name) > MAX_NAME_LEN:
             errors.append({"line": line, "account": account, "reason": f"姓名超过 {MAX_NAME_LEN} 字符上限"})
             continue
-        if account in seen_accounts:
+        if account.lower() in seen_accounts:
             skipped.append({"account": account, "name": name, "reason": "本次名单内重复"})
             continue
-        seen_accounts.add(account)
+        seen_accounts.add(account.lower())
 
-        existing = db.scalar(select(User).where(User.account == account))
+        existing = db.scalar(select(User).where(func.lower(User.account) == account.lower()))
         if existing:
             skipped.append({"account": account, "name": name, "reason": "账号已存在"})
             continue

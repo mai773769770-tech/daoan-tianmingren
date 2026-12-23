@@ -263,7 +263,7 @@
   .login-dais {
     position: relative;
     width: 100%;
-    padding: clamp(26px, 3.2vh, 34px) clamp(26px, 2.4vw, 34px);
+    padding: clamp(20px, 2.5vh, 28px) clamp(24px, 2.4vw, 32px);
     background: linear-gradient(
       180deg,
       rgba(20, 16, 13, 0.80) 0%,
@@ -297,23 +297,67 @@
     font-size: 11.5px;
     letter-spacing: 0.2em;
     color: var(--gold-soft);
-    margin-bottom: 6px;
+    margin-bottom: 5px;
   }
 
   .dais-title {
     font-family: var(--display-zh);
     font-weight: 700;
     font-synthesis: none;
-    font-size: 25px;
+    font-size: 23px;
     letter-spacing: 0.14em;
     color: var(--ink);
-    line-height: 1.3;
+    line-height: 1.28;
   }
 
   .dais-rule {
     height: 1px;
-    margin: 14px 0 18px;
+    margin: 10px 0 14px;
     background: linear-gradient(90deg, rgba(201, 162, 94, 0.42), rgba(201, 162, 94, 0.08) 76%, transparent);
+  }
+
+  /* 克制玄漆双页签：学生登录 | 新同学注册 */
+  .auth-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    margin-bottom: 14px;
+    background: rgba(10, 8, 6, 0.76);
+    border: 1px solid rgba(201, 162, 94, 0.22);
+  }
+
+  .auth-tab-btn {
+    position: relative;
+    height: 37px;
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    color: var(--ink-3);
+    font-family: var(--sans);
+    font-size: 13px;
+    letter-spacing: 0.1em;
+    cursor: pointer;
+    transition: color 0.18s ease, background 0.18s ease, border-color 0.18s ease;
+  }
+
+  .auth-tab-btn:first-child {
+    border-right: 1px solid rgba(201, 162, 94, 0.16);
+  }
+
+  .auth-tab-btn:hover {
+    color: var(--ink);
+    background: rgba(201, 162, 94, 0.06);
+  }
+
+  .auth-tab-btn:focus-visible {
+    outline: 1px solid var(--gold-bright);
+    outline-offset: -2px;
+  }
+
+  .auth-tab-btn.active {
+    color: var(--gold-bright);
+    font-weight: 600;
+    background: linear-gradient(180deg, rgba(201, 162, 94, 0.14) 0%, rgba(201, 162, 94, 0.04) 100%);
+    border-bottom-color: var(--gold);
   }
 
   /* 已登录快捷继续条 */
@@ -352,13 +396,20 @@
   .login-form {
     display: flex;
     flex-direction: column;
-    gap: 15px;
+    gap: 12px;
   }
+
+  .register-form {
+    display: none;
+    flex-direction: column;
+    gap: 11px;
+  }
+  .register-form.show { display: flex; }
 
   .field {
     display: flex;
     flex-direction: column;
-    gap: 7px;
+    gap: 5px;
   }
 
   .field-label-row {
@@ -389,13 +440,13 @@
 
   .ink-input {
     width: 100%;
-    height: 42px;
+    height: 40px;
     padding: 0 13px;
     background: rgba(10, 8, 6, 0.72);
     border: 1px solid rgba(201, 162, 94, 0.24);
     color: var(--ink);
     font-family: var(--sans);
-    font-size: 14px;
+    font-size: 13.5px;
     letter-spacing: 0.03em;
     outline: none;
     transition: border-color 0.18s, background 0.18s, box-shadow 0.18s;
@@ -468,25 +519,58 @@
   }
   .error-banner.show { display: block; }
 
+  .error-action-btn {
+    display: none;
+    margin-top: 6px;
+    padding: 2px 0;
+    background: none;
+    border: none;
+    border-bottom: 1px dashed rgba(230, 198, 132, 0.58);
+    color: var(--gold-bright);
+    font-family: var(--sans);
+    font-size: 12px;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    transition: color 0.16s, border-color 0.16s;
+  }
+  .error-action-btn:hover {
+    color: #fbf0d3;
+    border-bottom-color: #fbf0d3;
+  }
+  .error-action-btn.show { display: inline-block; }
+
   /* 方案 D「松烟浓墨藏朱锋」主动作按钮 */
   .plan-d-submit {
     position: relative;
     width: 100%;
-    height: 48px;
+    height: 46px;
     border: 1px solid rgba(201, 162, 94, 0.38);
     background: var(--plan-d-cta) center / 100% 100% no-repeat;
     color: #f2daa6;
     font-family: var(--kaiti);
-    font-size: 20px;
+    font-size: 19px;
     font-weight: 600;
-    letter-spacing: 0.28em;
-    text-indent: 0.28em;
+    letter-spacing: 0.24em;
+    text-indent: 0.24em;
     cursor: pointer;
     text-shadow: 0 2px 10px rgba(0, 0, 0, 0.94), 0 0 14px rgba(230, 198, 132, 0.24);
     box-shadow:
       0 10px 26px rgba(0, 0, 0, 0.54),
       inset 0 1px 0 rgba(230, 198, 132, 0.14);
     transition: transform 0.15s ease, border-color 0.2s ease, color 0.2s ease, filter 0.2s ease;
+  }
+
+  .plan-d-submit.register-cta {
+    font-size: 18px;
+    letter-spacing: 0.12em;
+    text-indent: 0.12em;
+  }
+
+  .plan-d-submit:disabled {
+    opacity: 0.68;
+    cursor: not-allowed;
+    transform: none;
+    filter: none;
   }
 
   .plan-d-submit:hover {
@@ -502,10 +586,10 @@
   }
 
   .policy-note {
-    margin-top: 14px;
+    margin-top: 12px;
     font-family: var(--sans);
     font-size: 11.5px;
-    line-height: 1.65;
+    line-height: 1.6;
     color: var(--muted);
   }
 
@@ -619,7 +703,7 @@
   }
   .pwd-skip-btn:hover { color: var(--gold-bright); border-color: var(--gold); }
 
-  @media (max-width: 960px), (max-height: 700px) {
+  @media (max-width: 960px), (max-height: 740px) {
     html, body { overflow-y: auto; }
     .gate-stage {
       height: auto;
@@ -637,6 +721,16 @@
       gap: 28px;
     }
     .hero-title-block { padding-bottom: 0; }
+  }
+
+  @media (max-width: 480px) {
+    .gate-stage { padding: 0 16px; }
+    .gate-frame { padding: 22px 0 28px; row-gap: 18px; }
+    .login-dais { padding: 20px 18px; }
+    .hero-heading { font-size: 36px; letter-spacing: 0.1em; }
+    .hero-subtitle { font-size: 16px; letter-spacing: 0.16em; }
+    .ink-input { height: 42px; font-size: 14px; }
+    .plan-d-submit.register-cta { font-size: 17px; letter-spacing: 0.08em; text-indent: 0.08em; }
   }
 </style>
 </head>
@@ -673,18 +767,39 @@
       </section>
 
       <!-- 右侧：暗漆鎏金登录台 -->
-      <section class="gate-dais-wrap" aria-label="学生登录台">
+      <section class="gate-dais-wrap" aria-label="学生登录与注册台">
         <div class="login-dais">
-      <div class="dais-kicker">学生注册 · 身份核验</div>
-      <h2 class="dais-title">启卷入境</h2>
+      <div id="daisKicker" class="dais-kicker">学生入口 · 身份核验</div>
+      <h2 id="daisTitle" class="dais-title">启卷入境</h2>
       <div class="dais-rule" aria-hidden="true"></div>
+
+      <div id="authTabs" class="auth-tabs" role="tablist" aria-label="学生账号入口切换">
+        <button
+          type="button"
+          id="tabLoginBtn"
+          class="auth-tab-btn active"
+          role="tab"
+          aria-selected="true"
+          aria-controls="studentLoginForm"
+          data-mode="login"
+        >学生登录</button>
+        <button
+          type="button"
+          id="tabRegisterBtn"
+          class="auth-tab-btn"
+          role="tab"
+          aria-selected="false"
+          aria-controls="studentRegisterForm"
+          data-mode="register"
+        >新同学注册</button>
+      </div>
 
       <div id="existingSessionStrip" class="session-strip" role="status">
         <div>当前已登录：<strong id="existingSessionName"></strong></div>
         <button type="button" id="continueSessionBtn" class="session-continue-btn">继续入卷 →</button>
       </div>
 
-      <form id="studentLoginForm" class="login-form" novalidate>
+      <form id="studentLoginForm" class="login-form" role="tabpanel" aria-labelledby="tabLoginBtn" novalidate>
         <div class="field">
           <div class="field-label-row">
             <label class="field-label" for="studentAccount">学号</label>
@@ -747,6 +862,122 @@
         <button type="submit" id="loginSubmitBtn" class="plan-d-submit">启程入卷</button>
       </form>
 
+      <form id="studentRegisterForm" class="register-form" role="tabpanel" aria-labelledby="tabRegisterBtn" novalidate>
+        <div class="field">
+          <div class="field-label-row">
+            <label class="field-label" for="registerAccount">学号</label>
+            <span class="field-sub">4～32 位字母/数字/下划线/短横线</span>
+          </div>
+          <div class="input-wrap">
+            <input
+              id="registerAccount"
+              name="account"
+              type="text"
+              class="ink-input tabular"
+              autocomplete="username"
+              maxlength="32"
+              placeholder="如 2023080412（4～32 位字母/数字/_/-）"
+              required
+            />
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="field-label-row">
+            <label class="field-label" for="registerName">姓名</label>
+            <span class="field-sub">将同步至课程名册</span>
+          </div>
+          <div class="input-wrap">
+            <input
+              id="registerName"
+              name="name"
+              type="text"
+              class="ink-input"
+              autocomplete="name"
+              maxlength="40"
+              placeholder="请输入真实姓名"
+              required
+            />
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="field-label-row">
+            <label class="field-label" for="registerPassword">设置密码</label>
+            <span class="field-sub">至少 8 位</span>
+          </div>
+          <div class="input-wrap">
+            <input
+              id="registerPassword"
+              name="password"
+              type="password"
+              class="ink-input has-eye"
+              autocomplete="new-password"
+              maxlength="128"
+              placeholder="至少 8 位"
+              required
+            />
+            <button type="button" id="toggleRegPwdBtn" class="eye-btn" aria-label="显示密码" aria-pressed="false">
+              <svg id="regEyeIconShow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/>
+                <circle cx="12" cy="12" r="3"/>
+              </svg>
+              <svg id="regEyeIconHide" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:none;">
+                <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/>
+                <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c6.4 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/>
+                <path d="M6.61 6.61A13.52 13.52 0 0 0 2 12s3.6 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/>
+                <line x1="2" y1="2" x2="22" y2="22"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="field-label-row">
+            <label class="field-label" for="registerConfirmPassword">确认密码</label>
+            <span class="field-sub">再次输入密码</span>
+          </div>
+          <div class="input-wrap">
+            <input
+              id="registerConfirmPassword"
+              name="confirmPassword"
+              type="password"
+              class="ink-input has-eye"
+              autocomplete="new-password"
+              maxlength="128"
+              placeholder="再次输入密码"
+              required
+            />
+            <button type="button" id="toggleRegConfirmPwdBtn" class="eye-btn" aria-label="显示确认密码" aria-pressed="false">
+              <svg id="regConfirmEyeIconShow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/>
+                <circle cx="12" cy="12" r="3"/>
+              </svg>
+              <svg id="regConfirmEyeIconHide" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:none;">
+                <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/>
+                <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c6.4 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/>
+                <path d="M6.61 6.61A13.52 13.52 0 0 0 2 12s3.6 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/>
+                <line x1="2" y1="2" x2="22" y2="22"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="form-options">
+          <label class="remember-label">
+            <input id="registerRemember" type="checkbox" checked />
+            <span>在此设备记住登录状态</span>
+          </label>
+        </div>
+
+        <div id="registerError" class="error-banner" role="alert" aria-live="polite">
+          <div id="registerErrorText"></div>
+          <button type="button" id="switchToLoginFromErrorBtn" class="error-action-btn">切回「学生登录」并带入该学号 →</button>
+        </div>
+
+        <button type="submit" id="registerSubmitBtn" class="plan-d-submit register-cta">注册并进入道安书院</button>
+      </form>
+
       <form id="firstPwdForm" class="pwd-change-panel" novalidate>
         <div class="pwd-change-banner" id="firstPwdHint">
           检测到当前为首次登录或管理员已重置密码，按安全策略须先设置个人新密码（至少 6 位）后方可进入课程。
@@ -784,7 +1015,7 @@
         </div>
       </form>
 
-      <p class="policy-note">
+      <p id="policyNote" class="policy-note">
         使用学号、姓名与登录密码三项核验进入课程；首次登录或重置密码后须先改密，忘记密码请联系任课教师一键重置。
       </p>
 
@@ -815,14 +1046,26 @@
   </div>
 </main>
 
-<script src="api-client.js?v=20261221-p0fix"></script>
+<script src="api-client.js?v=20261223-reg1"></script>
 <script src="sfx.js?v=3"></script>
 <script>
 (function () {
   'use strict';
-  const SESSION_KEY = 'daoan_student_session';
+  const REGISTER_ACCOUNT_RE = /^[A-Za-z0-9_-]{4,32}$/;
+  const LOGIN_POLICY_TEXT = '使用学号、姓名与登录密码三项核验进入课程；首次登录或重置密码后须先改密，忘记密码请联系任课教师一键重置。';
+  const REGISTER_POLICY_TEXT = '自助注册成功后将自动登录进入学生端，并同步计入课程名册；如忘记密码请联系任课教师一键重置。';
+
+  const daisKicker = document.getElementById('daisKicker');
+  const daisTitle = document.getElementById('daisTitle');
+  const authTabs = document.getElementById('authTabs');
+  const tabLoginBtn = document.getElementById('tabLoginBtn');
+  const tabRegisterBtn = document.getElementById('tabRegisterBtn');
+  const policyNoteEl = document.getElementById('policyNote');
+
   const form = document.getElementById('studentLoginForm');
+  const registerForm = document.getElementById('studentRegisterForm');
   const firstPwdForm = document.getElementById('firstPwdForm');
+
   const accountInput = document.getElementById('studentAccount');
   const nameInput = document.getElementById('studentName');
   const passwordInput = document.getElementById('studentPassword');
@@ -831,13 +1074,30 @@
   const eyeIconHide = document.getElementById('eyeIconHide');
   const rememberInput = document.getElementById('studentRemember');
   const errorEl = document.getElementById('loginError');
+  const submitBtn = document.getElementById('loginSubmitBtn');
+
+  const regAccountInput = document.getElementById('registerAccount');
+  const regNameInput = document.getElementById('registerName');
+  const regPasswordInput = document.getElementById('registerPassword');
+  const regConfirmInput = document.getElementById('registerConfirmPassword');
+  const regRememberInput = document.getElementById('registerRemember');
+  const regErrorEl = document.getElementById('registerError');
+  const regErrorTextEl = document.getElementById('registerErrorText');
+  const switchToLoginFromErrorBtn = document.getElementById('switchToLoginFromErrorBtn');
+  const regSubmitBtn = document.getElementById('registerSubmitBtn');
+  const toggleRegPwdBtn = document.getElementById('toggleRegPwdBtn');
+  const regEyeIconShow = document.getElementById('regEyeIconShow');
+  const regEyeIconHide = document.getElementById('regEyeIconHide');
+  const toggleRegConfirmPwdBtn = document.getElementById('toggleRegConfirmPwdBtn');
+  const regConfirmEyeIconShow = document.getElementById('regConfirmEyeIconShow');
+  const regConfirmEyeIconHide = document.getElementById('regConfirmEyeIconHide');
+
   const pwdErrorEl = document.getElementById('pwdError');
   const demoFillBtn = document.getElementById('demoFillBtn');
   const demoHintEl = document.getElementById('demoHint');
   const existingStrip = document.getElementById('existingSessionStrip');
   const existingName = document.getElementById('existingSessionName');
   const continueBtn = document.getElementById('continueSessionBtn');
-  const submitBtn = document.getElementById('loginSubmitBtn');
   const demoZoneEl = document.getElementById('demoZone');
   const reviewLinkEl = document.getElementById('interfaceReviewLink');
   const oldPwdFieldWrap = document.getElementById('oldPwdFieldWrap');
@@ -845,28 +1105,16 @@
   const newPwdInput = document.getElementById('newPasswordInput');
   const confirmPwdInput = document.getElementById('confirmPasswordInput');
   const saveNewPwdBtn = document.getElementById('saveNewPwdBtn');
+
   let pendingOldPassword = '';
   let pendingRemember = true;
-
-  // Only reveal demo quick-fill when backend confirms demoMode=true (always hidden in production)
-  window.DaoanApi.fetchAuthConfig().then((cfg) => {
-    if (cfg && cfg.demoMode === true) {
-      if (demoZoneEl) demoZoneEl.style.display = '';
-      if (reviewLinkEl && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
-        reviewLinkEl.style.display = 'flex';
-      }
-    }
-  }).catch(() => {});
-
-  function enterMandatoryPwdChange(knownOldPwd) {
-    pendingOldPassword = knownOldPwd || '';
-    existingStrip.classList.remove('show');
-    form.style.display = 'none';
-    if (demoZoneEl) demoZoneEl.style.display = 'none';
-    firstPwdForm.classList.add('show');
-    if (oldPwdFieldWrap) oldPwdFieldWrap.style.display = pendingOldPassword ? 'none' : '';
-    (pendingOldPassword ? newPwdInput : oldPwdInput).focus();
-  }
+  let activeMode = 'login';
+  let isDemoMode = false;
+  let selfRegistrationEnabled = true;
+  let inMandatoryPwdMode = false;
+  let lastConflictAccount = '';
+  let loginSubmitted = false;
+  let registerSubmitted = false;
 
   const play = (m) => window.DaoanSFX?.[m]?.();
   const safeNext = () => {
@@ -875,22 +1123,136 @@
   };
   const showError = (msg) => { errorEl.textContent = msg; errorEl.classList.add('show'); play('playSeal'); };
   const clearError = () => { errorEl.textContent = ''; errorEl.classList.remove('show'); };
+  const showRegError = (msg, options) => {
+    const opts = options || {};
+    regErrorTextEl.textContent = msg;
+    regErrorEl.classList.add('show');
+    if (opts.showSwitchToLogin) {
+      switchToLoginFromErrorBtn.classList.add('show');
+    } else {
+      switchToLoginFromErrorBtn.classList.remove('show');
+    }
+    play('playSeal');
+  };
+  const clearRegError = () => {
+    regErrorTextEl.textContent = '';
+    regErrorEl.classList.remove('show');
+    switchToLoginFromErrorBtn.classList.remove('show');
+  };
   const showPwdError = (msg) => { pwdErrorEl.textContent = msg; pwdErrorEl.classList.add('show'); play('playSeal'); };
   const clearPwdError = () => { pwdErrorEl.textContent = ''; pwdErrorEl.classList.remove('show'); };
 
-  togglePwdBtn.addEventListener('click', () => {
-    const showing = passwordInput.type === 'text';
-    passwordInput.type = showing ? 'password' : 'text';
-    togglePwdBtn.setAttribute('aria-pressed', String(!showing));
-    togglePwdBtn.setAttribute('aria-label', showing ? '显示登录密码' : '隐藏登录密码');
-    eyeIconShow.style.display = showing ? '' : 'none';
-    eyeIconHide.style.display = showing ? 'none' : '';
+  function bindPasswordToggle(btn, input, showIcon, hideIcon, showLabel, hideLabel) {
+    if (!btn || !input) return;
+    btn.addEventListener('click', () => {
+      const showing = input.type === 'text';
+      input.type = showing ? 'password' : 'text';
+      btn.setAttribute('aria-pressed', String(!showing));
+      btn.setAttribute('aria-label', showing ? showLabel : hideLabel);
+      if (showIcon) showIcon.style.display = showing ? '' : 'none';
+      if (hideIcon) hideIcon.style.display = showing ? 'none' : '';
+    });
+  }
+
+  bindPasswordToggle(togglePwdBtn, passwordInput, eyeIconShow, eyeIconHide, '显示登录密码', '隐藏登录密码');
+  bindPasswordToggle(toggleRegPwdBtn, regPasswordInput, regEyeIconShow, regEyeIconHide, '显示密码', '隐藏密码');
+  bindPasswordToggle(toggleRegConfirmPwdBtn, regConfirmInput, regConfirmEyeIconShow, regConfirmEyeIconHide, '显示确认密码', '隐藏确认密码');
+
+  function syncDemoZoneVisibility() {
+    if (!demoZoneEl) return;
+    demoZoneEl.style.display = (!inMandatoryPwdMode && activeMode === 'login' && isDemoMode) ? '' : 'none';
+  }
+
+  function setMode(mode, opts) {
+    if (inMandatoryPwdMode) return;
+    const options = opts || {};
+    const targetMode = (mode === 'register' && selfRegistrationEnabled) ? 'register' : 'login';
+    activeMode = targetMode;
+
+    const isReg = targetMode === 'register';
+    tabLoginBtn.classList.toggle('active', !isReg);
+    tabLoginBtn.setAttribute('aria-selected', String(!isReg));
+    tabRegisterBtn.classList.toggle('active', isReg);
+    tabRegisterBtn.setAttribute('aria-selected', String(isReg));
+
+    form.style.display = isReg ? 'none' : 'flex';
+    registerForm.classList.toggle('show', isReg);
+
+    daisKicker.textContent = isReg ? '新同学入籍 · 自助开户' : '学生入口 · 身份核验';
+    daisTitle.textContent = isReg ? '登记名录' : '启卷入境';
+    policyNoteEl.textContent = isReg ? REGISTER_POLICY_TEXT : LOGIN_POLICY_TEXT;
+
+    clearError();
+    clearRegError();
+    syncDemoZoneVisibility();
+
+    if (options.prefillAccount && !isReg) {
+      accountInput.value = options.prefillAccount;
+      if (options.focusName) {
+        nameInput.focus();
+      } else {
+        accountInput.focus();
+      }
+      return;
+    }
+    if (options.focusField) {
+      (isReg ? regAccountInput : accountInput).focus();
+    }
+  }
+
+  tabLoginBtn.addEventListener('click', () => setMode('login', { focusField: true }));
+  tabRegisterBtn.addEventListener('click', () => setMode('register', { focusField: true }));
+  authTabs.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      e.preventDefault();
+      const next = activeMode === 'login' ? 'register' : 'login';
+      setMode(next);
+      (next === 'register' ? tabRegisterBtn : tabLoginBtn).focus();
+    }
   });
 
-  let loginSubmitted = false;
+  switchToLoginFromErrorBtn.addEventListener('click', () => {
+    const acc = lastConflictAccount || regAccountInput.value.normalize('NFKC').trim();
+    setMode('login', { prefillAccount: acc, focusName: true });
+  });
+
+  // Only reveal demo quick-fill when backend confirms demoMode=true (always hidden in production)
+  window.DaoanApi.fetchAuthConfig().then((cfg) => {
+    if (cfg && cfg.selfRegistrationEnabled === false) {
+      selfRegistrationEnabled = false;
+      if (authTabs) authTabs.style.display = 'none';
+      if (activeMode === 'register') setMode('login');
+    }
+    if (cfg && cfg.demoMode === true) {
+      isDemoMode = true;
+      syncDemoZoneVisibility();
+      if (reviewLinkEl && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
+        reviewLinkEl.style.display = 'flex';
+      }
+    }
+  }).catch(() => {});
+
+  const initialMode = (new URLSearchParams(location.search).get('mode') || '').trim().toLowerCase();
+  if (initialMode === 'register') {
+    setMode('register');
+  }
+
+  function enterMandatoryPwdChange(knownOldPwd) {
+    inMandatoryPwdMode = true;
+    pendingOldPassword = knownOldPwd || '';
+    existingStrip.classList.remove('show');
+    if (authTabs) authTabs.style.display = 'none';
+    form.style.display = 'none';
+    registerForm.classList.remove('show');
+    if (demoZoneEl) demoZoneEl.style.display = 'none';
+    firstPwdForm.classList.add('show');
+    if (oldPwdFieldWrap) oldPwdFieldWrap.style.display = pendingOldPassword ? 'none' : '';
+    (pendingOldPassword ? newPwdInput : oldPwdInput).focus();
+  }
+
   // Check live backend session for quick continue strip (or enforce mandatory password change)
   window.DaoanApi.get('/auth/me', { portal: 'student' }).then((res) => {
-    if (loginSubmitted) return;
+    if (loginSubmitted || registerSubmitted) return;
     if (res && res.authenticated && res.user && res.user.role === 'student') {
       window.DaoanApi.setSession('student', res.user);
       if (res.user.mustChangePassword) {
@@ -899,13 +1261,17 @@
       }
       existingName.textContent = `${res.user.name}（${res.user.account}）`;
       existingStrip.classList.add('show');
-      continueBtn.onclick = () => { play('playConfirm'); location.href = safeNext(); };
     } else {
       window.DaoanApi.clearSession('student');
     }
   }).catch(() => {});
 
-  demoFillBtn.onclick = () => {
+  continueBtn.addEventListener('click', () => {
+    play('playConfirm');
+    location.href = safeNext();
+  });
+
+  demoFillBtn.addEventListener('click', () => {
     clearError();
     accountInput.value = '2023080412';
     nameInput.value = '陆青川';
@@ -914,19 +1280,23 @@
     demoHintEl.textContent = '已填入测试账号（陆青川 · 2023080412 / 080412），点击「启程入卷」登录。';
     demoHintEl.classList.add('show');
     submitBtn.focus();
-  };
+  });
 
-  accountInput.oninput = clearError;
-  nameInput.oninput = clearError;
-  passwordInput.oninput = clearError;
-  oldPwdInput.oninput = clearPwdError;
-  newPwdInput.oninput = clearPwdError;
-  confirmPwdInput.oninput = clearPwdError;
+  accountInput.addEventListener('input', clearError);
+  nameInput.addEventListener('input', clearError);
+  passwordInput.addEventListener('input', clearError);
+  regAccountInput.addEventListener('input', clearRegError);
+  regNameInput.addEventListener('input', clearRegError);
+  regPasswordInput.addEventListener('input', clearRegError);
+  regConfirmInput.addEventListener('input', clearRegError);
+  oldPwdInput.addEventListener('input', clearPwdError);
+  newPwdInput.addEventListener('input', clearPwdError);
+  confirmPwdInput.addEventListener('input', clearPwdError);
 
-  form.onsubmit = async (e) => {
+  form.addEventListener('submit', async (e) => {
     e.preventDefault();
     clearError();
-    const account = accountInput.value.trim().replace(/^stu_/i, '');
+    const account = accountInput.value.normalize('NFKC').trim().replace(/^stu_/i, '');
     const name = nameInput.value.trim();
     const password = passwordInput.value;
     if (!account) { showError('请输入学号。'); accountInput.focus(); return; }
@@ -958,9 +1328,99 @@
       submitBtn.textContent = '启程入卷';
       showError(err.message || '学号、姓名或密码不匹配，请核对后重试。');
     }
-  };
+  });
 
-  firstPwdForm.onsubmit = async (e) => {
+  registerForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (registerSubmitted) return;
+    clearRegError();
+    lastConflictAccount = '';
+
+    const account = regAccountInput.value.normalize('NFKC').trim();
+    const name = regNameInput.value.trim();
+    const password = regPasswordInput.value;
+    const confirmPassword = regConfirmInput.value;
+    const remember = !!regRememberInput.checked;
+
+    if (!account) {
+      showRegError('请输入学号。');
+      regAccountInput.focus();
+      return;
+    }
+    if (/^stu_/i.test(account)) {
+      showRegError('学号不能以系统保留前缀 stu_ 开头，请直接填写学号本身。');
+      regAccountInput.focus();
+      return;
+    }
+    if (!REGISTER_ACCOUNT_RE.test(account)) {
+      showRegError('学号需为 4～32 位字母、数字、下划线或短横线。');
+      regAccountInput.focus();
+      return;
+    }
+    if (!name) {
+      showRegError('请输入真实姓名。');
+      regNameInput.focus();
+      return;
+    }
+    if (name.length > 40) {
+      showRegError('姓名长度不能超过 40 个字符。');
+      regNameInput.focus();
+      return;
+    }
+    if (/[<>]|[\u0000-\u001F\u007F]/.test(name)) {
+      showRegError('姓名包含不支持的控制字符或特殊符号，请重新输入。');
+      regNameInput.focus();
+      return;
+    }
+    if (!password || !password.trim() || password.trim().length < 8 || password.length > 128) {
+      showRegError('密码长度需为 8～128 位，且不能为纯空白。');
+      regPasswordInput.focus();
+      return;
+    }
+    if (!confirmPassword) {
+      showRegError('请再次输入密码以确认。');
+      regConfirmInput.focus();
+      return;
+    }
+    if (confirmPassword !== password) {
+      showRegError('两次输入的密码不一致，请核对后重试。');
+      regConfirmInput.focus();
+      return;
+    }
+
+    registerSubmitted = true;
+    regSubmitBtn.disabled = true;
+    regSubmitBtn.textContent = '正在登记入籍……';
+    try {
+      const res = await window.DaoanApi.registerStudent({
+        account,
+        name,
+        password,
+        confirmPassword,
+        remember
+      });
+      window.DaoanApi.setSession('student', res.user, res.token, remember);
+      play('playConfirm');
+      regSubmitBtn.textContent = '注册成功，正在入卷……';
+      setTimeout(() => { location.href = safeNext(); }, 100);
+    } catch (err) {
+      registerSubmitted = false;
+      regSubmitBtn.disabled = false;
+      regSubmitBtn.textContent = '注册并进入道安书院';
+      const isConflict = err && (err.status === 409 || err.code === 'ACCOUNT_EXISTS');
+      if (isConflict) {
+        lastConflictAccount = account;
+        showRegError(
+          err.message || '该学号已注册，请直接登录或联系任课教师重置密码。',
+          { showSwitchToLogin: true }
+        );
+      } else {
+        showRegError((err && err.message) || '注册失败，请核对输入信息后重试。');
+      }
+    }
+  });
+
+  firstPwdForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     clearPwdError();
     const oldPwd = pendingOldPassword || oldPwdInput.value;
@@ -984,7 +1444,7 @@
       saveNewPwdBtn.textContent = '保存新密码并入卷';
       showPwdError(err.message || '修改密码失败，请重试。');
     }
-  };
+  });
 })();
 </script></body>
 </html>

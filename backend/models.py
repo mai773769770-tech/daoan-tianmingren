@@ -5,14 +5,17 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     JSON,
     String,
     Text,
     UniqueConstraint,
+    func,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -43,6 +46,24 @@ class User(Base):
     motto: Mapped[str] = mapped_column(String(255), default="以零死亡为尺，以真本事为杖", nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
+
+
+Index("uq_users_account_lower", func.lower(User.account), unique=True)
+
+
+class AuthRateLimitEvent(Base):
+    """DB-persisted sliding-window rate limit events shared across all Uvicorn workers (SQLite & PostgreSQL)."""
+
+    __tablename__ = "auth_rate_limits"
+    __table_args__ = (
+        Index("ix_auth_rate_limits_scope_key_ts", "scope", "bucket_key", "created_at"),
+        Index("ix_auth_rate_limits_created_at", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    scope: Mapped[str] = mapped_column(String(32), nullable=False)
+    bucket_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    created_at: Mapped[int] = mapped_column(BigInteger, nullable=False)
 
 
 class ChapterProgress(Base):

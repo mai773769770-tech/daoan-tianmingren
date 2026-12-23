@@ -4440,3 +4440,382 @@ def test_r3_ai_claim_deleted_404_and_quick_exit_preserves_running_lease(app_ctx)
             json={"version": schema["version"], "chapterId": 1, "submissionId": sub_id},
         )
     assert r_eval.status_code == 404 and r_eval.json()["error"] == "NOT_FOUND"
+
+
+def test_student_self_register_happy_path_dual_prefix_and_teacher_roster(app_ctx):
+    """Self-service registration on /api and /daoan/api: 201, student cookie, immediate access, teacher roster & delete."""
+    _app, client, _settings = app_ctx
+
+    # 1. /auth/config exposes selfRegistrationEnabled without breaking existing keys
+    for cfg_path in ("/api/auth/config", "/daoan/api/auth/config"):
+        cfg_resp = client.get(cfg_path)
+        assert cfg_resp.status_code == 200
+        cfg = cfg_resp.json()
+        assert cfg["ok"] is True
+        assert "demoMode" in cfg and "appEnv" in cfg
+        assert cfg["selfRegistrationEnabled"] is True
+        assert cfg["registrationRules"]["passwordMinLength"] == 8
+
+    # 2. Register via /api/auth/register (with full-width digits NFKC normalization)
+    reg_resp = client.post(
+        "/api/auth/register",
+        json={
+            "account": " ２０２６０９０１０１ ",
+            "name": " 林思远 ",
+            "password": "SafeRoad#2026",
+            "confirmPassword": "SafeRoad#2026",
+            "remember": True,
+        },
+    )
+    assert reg_resp.status_code == 201, reg_resp.text
+    reg_data = reg_resp.json()
+    assert reg_data["ok"] is True
+    assert reg_data["user"]["account"] == "2026090101"
+    assert reg_data["user"]["name"] == "林思远"
+    assert reg_data["user"]["role"] == "student"
+    assert reg_data["user"]["mustChangePassword"] is False
+    assert reg_data["token"]
+
+    # Student-scoped HttpOnly cookie must be issued immediately
+    set_cookie_hdr = reg_resp.headers.get("set-cookie", "")
+    assert "daoan_session_student=" in set_cookie_hdr
+    assert "httponly" in set_cookie_hdr.lower()
+    assert "samesite=lax" in set_cookie_hdr.lower()
+
+    # Cookie-only /auth/me and protected student API work immediately (no forced pwd change)
+    me_cookie = client.get("/api/auth/me", headers={"X-Daoan-Portal": "student"})
+    assert me_cookie.status_code == 200
+    assert me_cookie.json()["authenticated"] is True
+    assert me_cookie.json()["user"]["account"] == "2026090101"
+
+    stu_headers = {"Authorization": f"Bearer {reg_data['token']}", "X-Daoan-Portal": "student"}
+    prog_resp = client.get("/api/progress", headers=stu_headers)
+    assert prog_resp.status_code == 200 and prog_resp.json()["ok"] is True
+    assert _submit_gate(client, stu_headers, 1).status_code == 200
+
+    # Logout & re-login works with registered credentials
+    assert client.post("/api/auth/logout", headers={"X-Daoan-Portal": "student"}).status_code == 200
+    relogin = _login_student(client, "2026090101", "林思远", "SafeRoad#2026")
+    assert relogin["user"]["mustChangePassword"] is False
+
+    # Immediately visible in teacher roster, resettable, and deletable
+    tea = _login_staff(client, "T202601")
+    ht = {"Authorization": f"Bearer {tea['token']}", "X-Daoan-Portal": "teacher"}
+    roster = client.get("/api/admin/students", headers=ht)
+    assert roster.status_code == 200
+    accounts_in_roster = {s["account"] for s in roster.json()["students"]}
+    assert "2026090101" in accounts_in_roster
+
+    reset_resp = client.post("/api/admin/students/2026090101/reset-password", headers=ht)
+    assert reset_resp.status_code == 200
+    # Old registration token is revoked immediately after password reset
+    assert client.get("/api/progress", headers=stu_headers).status_code == 401
+
+    del_resp = client.delete("/api/admin/students/2026090101", headers=ht)
+    assert del_resp.status_code == 200 and del_resp.json()["deletedCount"] == 1
+
+    # 3. Register via /daoan/api/auth/register subpath prefix
+    daoan_reg = client.post(
+        "/daoan/api/auth/register",
+        json={
+            "account": "SubPath_2026",
+            "name": "陈明远",
+            "password": "DaoanSubPath#88",
+            "confirmPassword": "DaoanSubPath#88",
+            "remember": False,
+        },
+    )
+    assert daoan_reg.status_code == 201, daoan_reg.text
+    assert daoan_reg.json()["user"]["role"] == "student"
+    daoan_me = client.get(
+        "/daoan/api/auth/me",
+        headers={"Authorization": f"Bearer {daoan_reg.json()['token']}", "X-Daoan-Portal": "student"},
+    )
+    assert daoan_me.status_code == 200 and daoan_me.json()["user"]["account"] == "SubPath_2026"
+
+
+def test_student_self_register_validation_and_privilege_escalation_guards(app_ctx):
+    """Strict input validation, stu_ prefix ban, password redaction, extra=forbid anti-escalation, and portal isolation."""
+    app, client, _settings = app_ctx
+
+    # Missing required fields -> 422
+    assert client.post("/api/auth/register", json={"account": "20260001", "name": "张三"}).status_code == 422
+
+    # Invalid accounts -> 400
+    for bad_acc in ("", "   ", "ab1", "a" * 33, "2026@001", "2026 001", "学号2026"):
+        r = client.post(
+            "/api/auth/register",
+            json={"account": bad_acc, "name": "测试生", "password": "ValidPassword#1", "confirmPassword": "ValidPassword#1"},
+        )
+        assert r.status_code == 400 and r.json()["code"] == "INVALID_ACCOUNT", (bad_acc, r.status_code, r.text)
+
+    # Reserved stu_ prefix (case-insensitive & full-width) -> 400 ACCOUNT_PREFIX_RESERVED
+    for reserved_acc in ("stu_202601", "STU_202602", "ｓｔｕ＿２０２６０３"):
+        r = client.post(
+            "/api/auth/register",
+            json={"account": reserved_acc, "name": "测试生", "password": "ValidPassword#1", "confirmPassword": "ValidPassword#1"},
+        )
+        assert r.status_code == 400 and r.json()["code"] == "ACCOUNT_PREFIX_RESERVED", (reserved_acc, r.text)
+
+    # Invalid names -> 400 INVALID_NAME
+    for idx, bad_name in enumerate(("", "   ", "名" * 41, "张\n三", "张\u200b三", "<script>alert(1)</script>")):
+        r = client.post(
+            "/api/auth/register",
+            json={"account": f"2026111{idx}", "name": bad_name, "password": "ValidPassword#1", "confirmPassword": "ValidPassword#1"},
+        )
+        assert r.status_code == 400 and r.json()["code"] == "INVALID_NAME", (bad_name, r.text)
+
+    # Weak/whitespace/oversized/control-char passwords -> 400 and never echoed back
+    for idx, (bad_pwd, expected_code) in enumerate(
+        (
+            ("1234567", "WEAK_PASSWORD"),
+            ("        ", "WEAK_PASSWORD"),
+            ("   1234   ", "WEAK_PASSWORD"),
+            ("x" * 129, "WEAK_PASSWORD"),
+            ("ValidPass\n123", "INVALID_PASSWORD"),
+        )
+    ):
+        r = client.post(
+            "/api/auth/register",
+            json={"account": f"2026112{idx}", "name": "王一", "password": bad_pwd, "confirmPassword": bad_pwd},
+        )
+        assert r.status_code == 400 and r.json()["code"] == expected_code, (bad_pwd, r.text)
+        if bad_pwd.strip():
+            assert bad_pwd not in r.text
+
+    # Mismatched confirmPassword -> 400 PASSWORD_MISMATCH
+    r_mis = client.post(
+        "/api/auth/register",
+        json={"account": "20261113", "name": "王二", "password": "ValidPassword#1", "confirmPassword": "ValidPassword#2"},
+    )
+    assert r_mis.status_code == 400 and r_mis.json()["code"] == "PASSWORD_MISMATCH"
+    assert "ValidPassword#1" not in r_mis.text and "ValidPassword#2" not in r_mis.text
+
+    # Privilege escalation attempts rejected by extra="forbid" (422) and zero DB records created
+    for bad_extra in (
+        {"role": "teacher"},
+        {"role": "industry"},
+        {"is_admin": True},
+        {"must_change_password": False},
+        {"token_version": 99},
+    ):
+        payload = {
+            "account": "20269988",
+            "name": "提权测试",
+            "password": "ValidPassword#1",
+            "confirmPassword": "ValidPassword#1",
+            **bad_extra,
+        }
+        r_esc = client.post("/api/auth/register", json=payload)
+        assert r_esc.status_code == 422, (bad_extra, r_esc.text)
+        assert "ValidPassword#1" not in r_esc.text
+
+    # Non-boolean remember rejected strictly (422)
+    for bad_rem in ("true", 1, None):
+        r_rem = client.post(
+            "/api/auth/register",
+            json={
+                "account": "20269989",
+                "name": "布尔测试",
+                "password": "ValidPassword#1",
+                "confirmPassword": "ValidPassword#1",
+                "remember": bad_rem,
+            },
+        )
+        assert r_rem.status_code == 422
+
+    with app.state.session_factory() as db:
+        assert db.query(User).filter(User.account.in_(("20269988", "20269989"))).count() == 0
+
+    # Portal HTML isolation & zero inline onclick verification
+    teacher_login_html = (ROOT_DIR / "platform-v2" / "teacher-login.html").read_text(encoding="utf-8")
+    assert "新同学注册" not in teacher_login_html
+    assert "/auth/register" not in teacher_login_html
+    student_login_html = (ROOT_DIR / "platform-v2" / "student-login.html").read_text(encoding="utf-8")
+    assert "新同学注册" in student_login_html
+    assert "onclick=" not in student_login_html.lower()
+
+
+def test_student_self_register_conflicts_case_insensitive_and_integrity_race(app_ctx):
+    """409 ACCOUNT_EXISTS for student/staff case variants without role leakage, plus IntegrityError race safety."""
+    from sqlalchemy import func as sa_func, select as sa_select
+
+    app, client, _settings = app_ctx
+
+    # Register a mixed-case student account first
+    ok_r = client.post(
+        "/api/auth/register",
+        json={"account": "RoadSafe_26A", "name": "周子墨", "password": "SafePassword#26", "confirmPassword": "SafePassword#26"},
+    )
+    assert ok_r.status_code == 201
+
+    # Collisions with existing student, case variant, teacher (T202601 / t202601), industry mentor (E202608 / e202608)
+    conflict_messages = set()
+    for target_acc in ("2023080412", "roadsafe_26a", "ROADSAFE_26A", "T202601", "t202601", "E202608", "e202608"):
+        r = client.post(
+            "/api/auth/register",
+            json={"account": target_acc, "name": "碰撞测试", "password": "SafePassword#26", "confirmPassword": "SafePassword#26"},
+        )
+        assert r.status_code == 409, (target_acc, r.status_code, r.text)
+        body = r.json()
+        assert body["code"] == "ACCOUNT_EXISTS" and body["error"] == "ACCOUNT_EXISTS"
+        conflict_messages.add(body["message"])
+    # Identical error message across student/teacher/industry -> zero role enumeration
+    assert len(conflict_messages) == 1
+
+    # Simulate concurrent case-variant registration hitting DB functional unique index uq_users_account_lower
+    orig_scalar = None
+    from sqlalchemy.orm import Session as OrmSession
+
+    orig_scalar = OrmSession.scalar
+
+    def _skip_precheck_once(self, stmt, *args, **kwargs):
+        sql_text = str(stmt)
+        if "lower(users.account)" in sql_text.lower():
+            return None
+        return orig_scalar(self, stmt, *args, **kwargs)
+
+    with patch.object(OrmSession, "scalar", _skip_precheck_once):
+        race_r = client.post(
+            "/api/auth/register",
+            json={"account": "roadsafe_26a", "name": "并发碰撞", "password": "SafePassword#26", "confirmPassword": "SafePassword#26"},
+        )
+    assert race_r.status_code == 409
+    assert race_r.json()["code"] == "ACCOUNT_EXISTS"
+
+    with app.state.session_factory() as db:
+        cnt = db.scalar(sa_select(sa_func.count(User.id)).where(sa_func.lower(User.account) == "roadsafe_26a"))
+        assert cnt == 1
+
+
+def test_student_self_register_db_rate_limits_and_anti_spoof(tmp_path: Path):
+    """DB-persisted multi-worker rate limits: per-account, per-IP burst/hour, global breaker, anti-spoof, failed attempts != success quota."""
+    from types import SimpleNamespace
+    from backend.models import AuthRateLimitEvent
+    from backend.routers.auth import _client_ip
+
+    # 1. Unit-test _client_ip security rules (loopback Nginx vs direct non-loopback)
+    def _fake_req(client_host: str, headers: dict):
+        return SimpleNamespace(
+            client=SimpleNamespace(host=client_host) if client_host else None,
+            headers={k.lower(): v for k, v in headers.items()},
+        )
+
+    assert _client_ip(_fake_req("127.0.0.1", {"X-Real-IP": "203.0.113.10"})) == "203.0.113.10"
+    assert _client_ip(_fake_req("::1", {"X-Forwarded-For": "1.1.1.1, 198.51.100.22"})) == "198.51.100.22"
+    assert _client_ip(_fake_req("127.0.0.1", {"X-Real-IP": "not-an-ip", "X-Forwarded-For": "10.0.0.1, 198.51.100.9"})) == "198.51.100.9"
+    # Non-loopback client MUST NOT be able to spoof X-Real-IP or X-Forwarded-For
+    assert _client_ip(_fake_req("198.51.100.77", {"X-Real-IP": "1.2.3.4", "X-Forwarded-For": "5.6.7.8"})) == "198.51.100.77"
+    assert _client_ip(_fake_req("testclient", {"X-Real-IP": "1.2.3.4", "X-Forwarded-For": "5.6.7.8"})) == "testclient"
+
+    # 2. Failed 400/409 attempts count toward account probe & IP burst, but do NOT burn IP/global success quotas
+    settings_a = _make_settings(
+        tmp_path,
+        register_rate_limit_ip_per_minute=20,
+        register_rate_limit_ip_per_hour=2,
+        register_rate_limit_account_per_10min=3,
+        register_rate_limit_global_per_hour=3,
+    )
+    app_worker1 = create_app(settings_a)
+    # Second app instance sharing the SAME DB simulates Uvicorn worker #2
+    app_worker2 = create_app(settings_a)
+
+    with TestClient(app_worker1) as c1, TestClient(app_worker2) as c2:
+        # Insert an expired rate-limit record (> 1 hour old) to confirm opportunistic cleanup
+        with app_worker1.state.session_factory() as db:
+            db.add(AuthRateLimitEvent(scope="reg_ip_attempt", bucket_key="stale-ip", created_at=int(time.time()) - 7200))
+            db.commit()
+
+        # Per-account anti-enumeration across 2 workers (limit = 3 per 10 min, case-insensitive)
+        for idx, acc_variant in enumerate(("T202601", "t202601", "T202601")):
+            cli = c1 if idx % 2 == 0 else c2
+            r = cli.post(
+                "/api/auth/register",
+                json={"account": acc_variant, "name": "探测", "password": "SafePassword#26", "confirmPassword": "SafePassword#26"},
+            )
+            assert r.status_code == 409
+
+        # Expired row should have been pruned
+        with app_worker1.state.session_factory() as db:
+            assert db.query(AuthRateLimitEvent).filter(AuthRateLimitEvent.bucket_key == "stale-ip").count() == 0
+
+        # 4th probe on same account (on worker 2) -> 429 + Retry-After
+        r_acc_429 = c2.post(
+            "/api/auth/register",
+            json={"account": "t202601", "name": "探测", "password": "SafePassword#26", "confirmPassword": "SafePassword#26"},
+        )
+        assert r_acc_429.status_code == 429
+        assert int(r_acc_429.headers.get("retry-after", "0")) >= 1
+
+        # Add 2 invalid 400 attempts -> still MUST NOT consume the ip_per_hour=2 success quota!
+        for i in range(2):
+            r_bad = c1.post(
+                "/api/auth/register",
+                json={"account": f"2026bad{i}", "name": "弱密", "password": "short", "confirmPassword": "short"},
+            )
+            assert r_bad.status_code == 400
+
+        # Now 2 valid registrations succeed across worker 1 & worker 2 (spoofed headers ignored for testclient)
+        r_ok1 = c1.post(
+            "/api/auth/register",
+            headers={"X-Real-IP": "1.1.1.1", "X-Forwarded-For": "1.1.1.1"},
+            json={"account": "2026ok0001", "name": "同学甲", "password": "SafePassword#26", "confirmPassword": "SafePassword#26"},
+        )
+        assert r_ok1.status_code == 201
+        r_ok2 = c2.post(
+            "/api/auth/register",
+            headers={"X-Real-IP": "2.2.2.2", "X-Forwarded-For": "2.2.2.2"},
+            json={"account": "2026ok0002", "name": "同学乙", "password": "SafePassword#26", "confirmPassword": "SafePassword#26"},
+        )
+        assert r_ok2.status_code == 201
+
+        # 3rd valid registration from same direct peer (even with spoofed X-Forwarded-For) trips ip_per_hour=2 -> 429!
+        r_ip_hr_429 = c1.post(
+            "/api/auth/register",
+            headers={"X-Real-IP": "3.3.3.3", "X-Forwarded-For": "3.3.3.3"},
+            json={"account": "2026ok0003", "name": "同学丙", "password": "SafePassword#26", "confirmPassword": "SafePassword#26"},
+        )
+        assert r_ip_hr_429.status_code == 429
+        assert int(r_ip_hr_429.headers.get("retry-after", "0")) >= 1
+
+        # Simulate a different client IP via trusted loopback peer -> 3rd global registration succeeds (global=3), 4th trips global!
+        with patch("backend.routers.auth._client_ip", return_value="203.0.113.88"):
+            r_ok3 = c2.post(
+                "/api/auth/register",
+                json={"account": "2026ok0003", "name": "同学丙", "password": "SafePassword#26", "confirmPassword": "SafePassword#26"},
+            )
+            assert r_ok3.status_code == 201
+
+        with patch("backend.routers.auth._client_ip", return_value="203.0.113.99"):
+            r_global_429 = c1.post(
+                "/api/auth/register",
+                json={"account": "2026ok0004", "name": "同学丁", "password": "SafePassword#26", "confirmPassword": "SafePassword#26"},
+            )
+            assert r_global_429.status_code == 429
+            assert int(r_global_429.headers.get("retry-after", "0")) >= 1
+
+    # 3. IP burst limit per minute (3/min) with anti-spoof header test
+    tmp_burst = tmp_path / "burst"
+    tmp_burst.mkdir()
+    settings_burst = _make_settings(
+        tmp_burst,
+        register_rate_limit_ip_per_minute=3,
+        register_rate_limit_ip_per_hour=100,
+        register_rate_limit_account_per_10min=10,
+        register_rate_limit_global_per_hour=100,
+    )
+    with TestClient(create_app(settings_burst)) as cb:
+        for i in range(3):
+            r = cb.post(
+                "/api/auth/register",
+                headers={"X-Real-IP": f"10.0.0.{i+1}", "X-Forwarded-For": f"10.0.0.{i+1}"},
+                json={"account": f"2026bst0{i}", "name": f"突发{i}", "password": "SafePassword#26", "confirmPassword": "SafePassword#26"},
+            )
+            assert r.status_code == 201
+        r_burst_429 = cb.post(
+            "/api/auth/register",
+            headers={"X-Real-IP": "10.0.0.99", "X-Forwarded-For": "10.0.0.99"},
+            json={"account": "2026bst99", "name": "突发超限", "password": "SafePassword#26", "confirmPassword": "SafePassword#26"},
+        )
+        assert r_burst_429.status_code == 429
+        assert 1 <= int(r_burst_429.headers.get("retry-after", "0")) <= 60

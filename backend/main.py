@@ -302,8 +302,12 @@ def create_app(custom_settings: Optional[Settings] = None) -> FastAPI:
     @app.exception_handler(HTTPException)
     async def _http_exc_handler(_request: Request, exc: HTTPException):
         if isinstance(exc.detail, dict):
-            return JSONResponse(status_code=exc.status_code, content=exc.detail)
-        return JSONResponse(status_code=exc.status_code, content={"ok": False, "error": "HTTP_ERROR", "message": str(exc.detail)})
+            return JSONResponse(status_code=exc.status_code, content=exc.detail, headers=exc.headers)
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={"ok": False, "error": "HTTP_ERROR", "message": str(exc.detail)},
+            headers=exc.headers,
+        )
 
     @app.exception_handler(RequestValidationError)
     async def _validation_exc_handler(_request: Request, exc: RequestValidationError):
