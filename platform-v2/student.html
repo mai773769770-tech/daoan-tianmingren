@@ -3587,7 +3587,7 @@
 
 <div class="toast" id="toastBox"></div>
 
-<script src="api-client.js?v=20261227-unlock1"></script>
+<script src="api-client.js?v=20261227-unlock2"></script>
 <script src="data.js?v=cf03cad929ca"></script>
 <script src="ch1-reports-data.js?v=01331ee73d2e"></script>
 <script src="ch1-country-archives-data.js?v=2de340618359"></script>
@@ -3597,9 +3597,9 @@
 <script src="gate-quiz-bank.js?v=57dc8b275719"></script>
 <script src="monkey-agent.js?v=20261222-gate-a1"></script>
 <script src="monkey-dialog.js?v=20261222-gate-a1"></script>
-<script src="ch1-wuzhou.js?v=20261227-unlock1"></script>
-<script src="ch3-zhixing.js?v=20261227-unlock1"></script>
-<script src="ch5-jianwang.js?v=20261227-unlock1"></script>
+<script src="ch1-wuzhou.js?v=20261227-unlock2"></script>
+<script src="ch3-zhixing.js?v=20261227-unlock2"></script>
+<script src="ch5-jianwang.js?v=20261227-unlock2"></script>
 <script src="yingshentu.js?v=a796b1d5c12c"></script>
 <script src="chapter-pack.js?v=55d363e23d98"></script>
 <script src="submission-store.js?v=20261222-gate-a1"></script>
@@ -3612,12 +3612,12 @@
 <script src="qualification-data.js?v=08354ab8a853"></script>
 <script src="qualification.js?v=20261222-gate-a1"></script>
 <script src="chapter-meditation.js?v=6c3ed4873363"></script>
-<script src="ch2-shouwang.js?v=20261227-unlock1"></script>
+<script src="ch2-shouwang.js?v=20261227-unlock2"></script>
 <script src="ch4-requirements.js?v=62fa937ffb1a"></script>
-<script src="ch4-bamai.js?v=20261227-unlock1"></script>
+<script src="ch4-bamai.js?v=20261227-unlock2"></script>
 <script src="ch6-shenhuan-legacy-data.js?v=cf0f78153e98"></script>
 <script src="ch6-shenhuan-data.js?v=6b737b16c164"></script>
-<script src="ch6-shenhuan.js?v=20261227-unlock1"></script>
+<script src="ch6-shenhuan.js?v=20261227-unlock2"></script>
 <script>
 const D = window.DAOAN_DATA;
 const SFX = window.DaoanSFX;
@@ -3722,35 +3722,70 @@ const CHAPTER_ACCESS_META = {
   6: { waitLabel: '待卷五呈卷', unlockedLabel: '已解锁 · 未受命', lockReason: '完成「卷五 · 鉴往知来」并正式呈卷后即可解锁（不等评分）。' }
 };
 
+const AUTH_ACCESS_REFRESH_MIN_MS = 5000;
+const accessAuthState = {
+  verified: false,
+  failed: false,
+  lastError: '',
+  lastCheckedAt: 0,
+  inflight: null
+};
+
+function isChapterCompleted(ch) {
+  return !!(ch && (ch.completed === true || ch.status === 'completed'));
+}
+
+function getActiveNoAiRecoveryChapterId() {
+  if (window.DaoanReview?.active || AUTH.mode === 'teacher_preview') return null;
+  if (!state.noAiActive) return null;
+  const mode = String(state.noAiMode || '');
+  if (mode === 'ch1_meditate') return 1;
+  if (mode === 'ch2_meditate') return 2;
+  if (mode === 'ch5_meditate') return 5;
+  if (mode.startsWith('ch6_')) return 6;
+  return null;
+}
+
 function isAllChaptersUnlocked() {
   if (window.DaoanReview?.active) return true;
   if (AUTH.mode === 'teacher_preview') return true;
-  return !!(AUTH.mode === 'student' && AUTH.studentSession && AUTH.studentSession.unlockAllChapters === true);
+  if (AUTH.mode !== 'student') return false;
+  // Never trust stale cached localStorage unlockAllChapters=true before /auth/me succeeds.
+  if (window.DaoanApi && !accessAuthState.verified) return false;
+  return !!(AUTH.studentSession && AUTH.studentSession.unlockAllChapters === true);
 }
 
 function isChapterSequentiallyUnlocked(id) {
   const num = Number(id);
   if (num <= 1) return true;
   const prev = D.chapters.find(c => c.id === num - 1);
-  return !!prev && prev.status === 'completed';
+  return isChapterCompleted(prev);
 }
 
 function isChapterUnlocked(id) {
   const num = Number(id);
   if (num <= 1) return true;
   const ch = D.chapters.find(c => c.id === num);
-  if (ch && ch.status === 'completed') return true;
+  if (isChapterCompleted(ch)) return true;
   if (isAllChaptersUnlocked()) return true;
+  if (getActiveNoAiRecoveryChapterId() === num) return true;
   return isChapterSequentiallyUnlocked(num);
 }
 
 function syncChapterAccessRules() {
   if (!D || !Array.isArray(D.chapters)) return;
   const allOpen = isAllChaptersUnlocked();
-  const isTeacherGrantedAll = !window.DaoanReview?.active && AUTH.mode === 'student' && AUTH.studentSession?.unlockAllChapters === true;
+  const recoveryChId = getActiveNoAiRecoveryChapterId();
+  const isTeacherGrantedAll = !window.DaoanReview?.active && AUTH.mode === 'student' && allOpen;
   for (const ch of D.chapters) {
     if (ch.id === 1) {
-      if (ch.status === 'locked') {
+      ch.recoveryAccess = false;
+      if (isChapterCompleted(ch)) {
+        ch.completed = true;
+        ch.status = 'completed';
+        ch.access = '已解锁';
+        ch.lockReason = '';
+      } else if (ch.status === 'locked') {
         ch.status = 'in_progress';
         ch.access = '已解锁';
         ch.statusLabel = '散云可玩';
@@ -3758,7 +3793,10 @@ function syncChapterAccessRules() {
       }
       continue;
     }
-    if (ch.status === 'completed') {
+    if (isChapterCompleted(ch)) {
+      ch.completed = true;
+      ch.recoveryAccess = false;
+      ch.status = 'completed';
       ch.access = '已解锁';
       ch.lockReason = '';
       continue;
@@ -3766,32 +3804,149 @@ function syncChapterAccessRules() {
     const meta = CHAPTER_ACCESS_META[ch.id] || {};
     const seqOpen = isChapterSequentiallyUnlocked(ch.id);
     if (seqOpen || allOpen) {
-      const wasLocked = ch.status === 'locked';
-      if (wasLocked) {
-        ch.status = (ch.id === 3 || ch.id === 5) ? 'in_progress' : 'unlocked';
-      }
+      ch.recoveryAccess = false;
+      ch.status = ch.started ? 'in_progress' : 'unlocked';
       ch.access = '已解锁';
       ch.lockReason = '';
       if (isTeacherGrantedAll && !seqOpen) {
-        if (wasLocked || !ch.statusLabel || ch.statusLabel === meta.waitLabel || ch.statusLabel === '未解锁' || ch.statusLabel === meta.unlockedLabel || ch.statusLabel === '已解锁 · 未开始') {
-          ch.statusLabel = '全关开放 · 未呈卷';
+        if (!ch.started) {
+          ch.statusLabel = '全关开放 · 未开始';
+        } else if (!ch.statusLabel || ch.statusLabel === meta.waitLabel || ch.statusLabel === '未解锁' || ch.statusLabel === '独立环节进行中 · 须先完成') {
+          ch.statusLabel = '全关开放 · 进行中';
         }
-      } else if (wasLocked || ch.statusLabel === meta.waitLabel || ch.statusLabel === '未解锁' || ch.statusLabel === '全关开放 · 未呈卷') {
+      } else if (!ch.started) {
         ch.statusLabel = meta.unlockedLabel || '已解锁 · 未开始';
+      } else if (!ch.statusLabel || ch.statusLabel === meta.waitLabel || ch.statusLabel === '未解锁' || ch.statusLabel === '全关开放 · 未开始' || ch.statusLabel === '全关开放 · 未呈卷' || ch.statusLabel === '独立环节进行中 · 须先完成') {
+        ch.statusLabel = '进行中';
       }
+    } else if (recoveryChId === ch.id) {
+      // Allow returning ONLY to the chapter holding an active No-AI / independent lock so the student can finish and unseal it.
+      ch.recoveryAccess = true;
+      ch.status = 'in_progress';
+      ch.access = '恢复静思';
+      ch.statusLabel = '独立环节进行中 · 须先完成';
+      ch.lockReason = '';
     } else {
+      ch.recoveryAccess = false;
       ch.status = 'locked';
       ch.access = '未解锁';
       ch.statusLabel = meta.waitLabel || '未解锁';
-      ch.lockReason = meta.lockReason || '完成上一卷并正式呈卷后即可解锁（不等评分）。';
+      ch.lockReason = accessAuthState.failed && !accessAuthState.verified
+        ? '服务端权限待校验，暂按序锁定；请点击右上角重试校验后再试。'
+        : (meta.lockReason || '完成上一卷并正式呈卷后即可解锁（不等评分）。');
     }
   }
+}
+
+function enforceMountedChapterAccess(opts = {}) {
+  if (AUTH.mode !== 'student' || window.DaoanReview?.active) return false;
+  syncChapterAccessRules();
+  if (state.view !== 'project') return false;
+  const curCh = getChapter(state.activeChapterId);
+  if (!curCh || curCh.status !== 'locked') return false;
+  try {
+    window.DaoanCh1?.pause?.(true);
+    window.DaoanCh2?.pause?.(true);
+    window.DaoanCh3?.pause?.(true);
+    window.DaoanCh4?.pause?.(true);
+    window.DaoanCh5?.pause?.(true);
+    window.DaoanCh6?.pause?.(true);
+    chapterPack?.closeTool?.({ focus: false, audible: false });
+    chapterPack?.setCurtain?.(false, false, false);
+    chapterPack?.setActive?.(false);
+  } catch (_) {}
+  const recoveryId = getActiveNoAiRecoveryChapterId();
+  const nextCh = (recoveryId ? getChapter(recoveryId) : null) ||
+    D.chapters.find(c => c.status !== 'locked' && c.status !== 'completed') ||
+    D.chapters[0];
+  state.selectedChapterId = nextCh.id;
+  state.activeChapterId = nextCh.id;
+  openView('home', { leaveProject: true, silent: true });
+  playSfx('playSeal');
+  if (opts.reason === 'recovery_done') {
+    toast('独立环节已封存', '既有独立环节已完成封存；该卷当前为按序解锁状态，已返回书院总览。');
+  } else {
+    toast('关卡权限已更新', '教师已恢复按序解锁，已返回书院总览（已有学习进度与呈卷记录完整保留）。');
+  }
+  return true;
+}
+
+async function refreshStudentAuthAccess(opts = {}) {
+  const { force = false, reason = 'auto' } = opts;
+  if (AUTH.mode !== 'student' || window.DaoanReview?.active || !window.DaoanApi) {
+    return { ok: true, skipped: true };
+  }
+  const now = Date.now();
+  if (!force && accessAuthState.verified && (now - accessAuthState.lastCheckedAt) < AUTH_ACCESS_REFRESH_MIN_MS) {
+    return { ok: true, skipped: true };
+  }
+  if (accessAuthState.inflight) {
+    return accessAuthState.inflight;
+  }
+  const task = (async () => {
+    try {
+      const me = await window.DaoanApi.get('/auth/me', { portal: 'student' });
+      if (!me || !me.authenticated || !me.user || me.user.role !== 'student') {
+        window.DaoanApi.clearSession('student');
+        window.location.replace('student-login.html');
+        return { ok: false, unauthenticated: true };
+      }
+      if (me.user.mustChangePassword) {
+        window.DaoanApi.setSession('student', me.user);
+        window.location.replace('student-login.html?pwd_required=1');
+        return { ok: false, pwdRequired: true };
+      }
+      const prevUnlock = !!(AUTH.studentSession && AUTH.studentSession.unlockAllChapters);
+      const refreshed = window.DaoanApi.setSession('student', me.user);
+      if (refreshed) {
+        AUTH.studentSession = refreshed;
+        D.student.name = refreshed.name;
+        D.student.studentNo = refreshed.account;
+        D.student.accountId = refreshed.accountId;
+        if (refreshed.motto) state.settings.motto = refreshed.motto;
+      }
+      accessAuthState.verified = true;
+      accessAuthState.failed = false;
+      accessAuthState.lastError = '';
+      accessAuthState.lastCheckedAt = Date.now();
+      syncChapterAccessRules();
+      const evicted = enforceMountedChapterAccess({ reason: 'revoked', prevUnlock });
+      if (!evicted) {
+        updateChrome();
+        if (state.view === 'home') renderHome();
+        if (isPlatformModuleVisible('xiuyang')) renderXiuyang();
+        if (isPlatformModuleVisible('shezhi')) renderShezhi();
+      }
+      return { ok: true, user: me.user, changed: prevUnlock !== !!me.user.unlockAllChapters, evicted };
+    } catch (err) {
+      accessAuthState.failed = true;
+      accessAuthState.lastError = err?.message || '服务端权限校验失败';
+      syncChapterAccessRules();
+      updateChrome();
+      if (state.view === 'home') renderHome();
+      if (isPlatformModuleVisible('shezhi')) renderShezhi();
+      return { ok: false, error: err, reason };
+    } finally {
+      accessAuthState.inflight = null;
+    }
+  })();
+  accessAuthState.inflight = task;
+  return task;
 }
 
 window.DaoanChapterAccess = {
   isAllUnlocked: isAllChaptersUnlocked,
   isChapterUnlocked,
-  sync: syncChapterAccessRules
+  getRecoveryChapterId: getActiveNoAiRecoveryChapterId,
+  sync: syncChapterAccessRules,
+  enforceMounted: enforceMountedChapterAccess,
+  refreshAuth: refreshStudentAuthAccess,
+  getAuthState: () => ({
+    verified: accessAuthState.verified,
+    failed: accessAuthState.failed,
+    lastError: accessAuthState.lastError,
+    lastCheckedAt: accessAuthState.lastCheckedAt
+  })
 };
 
 function toast(title, desc) {
@@ -3839,17 +3994,19 @@ function updateChrome() {
   } else if (state.noAiActive && state.noAiMode === 'ch2_meditate' && ribbon) {
     ribbon.innerHTML = `<span class="seal-h">卷二 · 禁字诀</span><span>独立首判进行中 · DeepSeek 法器已封缄</span><button class="brush-ink-btn" onclick="openProject(2,'meditate')">返回卷二首判</button>`;
   } else if (ribbon) {
+    const medChId = getActiveNoAiRecoveryChapterId() || state.activeChapterId || 1;
     ribbon.innerHTML = `
       <span class="seal-h">打坐 · 禁字诀</span>
       <span>打坐（禁字诀）无 AI 环节进行中 · DeepSeek 法器已跨页封禁</span>
       <span class="tabular" style="color:var(--gold-bright);font-weight:700;">静思封缄</span>
-      <button class="brush-ink-btn" style="padding:2px 14px;font-size:13px;" onclick="openProject(state.activeChapterId,'meditate')">回到打坐静思</button>`;
+      <button class="brush-ink-btn" style="padding:2px 14px;font-size:13px;" onclick="openProject(${medChId},'meditate')">回到打坐静思</button>`;
   }
   if (ribbon) ribbon.classList.toggle('show', state.noAiActive);
   document.body.classList.toggle('has-noai-ribbon', state.noAiActive);
   const sb = document.getElementById('syncBtn');
-  sb.classList.toggle('unsynced', state.draftUnsynced);
-  sb.textContent = state.draftUnsynced ? '未同步 · 重试' : '已同步';
+  const authFailed = AUTH.mode === 'student' && !window.DaoanReview?.active && accessAuthState.failed;
+  sb.classList.toggle('unsynced', state.draftUnsynced || authFailed);
+  sb.textContent = authFailed ? '权限待校验 · 重试' : (state.draftUnsynced ? '未同步 · 重试' : '已同步');
   syncChapterPack();
   window.DaoanMonkeyAgent?.notifyLockChange?.();
   if (state.noAiActive && state.view === 'faqi') renderFaqi();
@@ -3858,23 +4015,27 @@ function updateChrome() {
 async function retryDraftSync() {
   playSfx('playNavClick');
   if (window.DaoanApi && AUTH.mode === 'student' && !window.DaoanReview?.active) {
+    const authRes = await refreshStudentAuthAccess({ force: true, reason: 'manual' });
+    if (!authRes.ok) {
+      if (authRes.unauthenticated || authRes.pwdRequired) return;
+      state.draftUnsynced = true;
+      toast('权限校验未完成', (authRes.error?.message || '服务端暂时不可用') + '，未能确认最新关卡权限，请稍后重试。');
+      updateChrome();
+      if (isPlatformModuleVisible('shezhi')) renderShezhi();
+      return;
+    }
     try {
-      // Refresh live session flags (such as teacher-toggled unlockAllChapters) from server
-      try {
-        const me = await window.DaoanApi.get('/auth/me', { portal: 'student' });
-        if (me?.authenticated && me?.user?.role === 'student') {
-          const refreshed = window.DaoanApi.setSession('student', me.user);
-          if (refreshed) AUTH.studentSession = refreshed;
-        }
-      } catch (_) {}
       // First push any locally queued unsynced drafts to server, then pull authoritative server state
       const pushed = await DaoanSubmissions.flushPendingSyncs();
       await DaoanSubmissions.hydrateFromServer(true);
       syncChapterAccessRules();
+      const evicted = enforceMountedChapterAccess({ reason: 'revoked' });
       state.draftUnsynced = false;
-      toast('云端状态已同步', pushed?.flushed
-        ? `已将本地 ${pushed.flushed} 卷待同步草稿写回云端，并完成全卷校验。`
-        : '当前账号的六关进度、关卡权限与呈卷状态已与服务端同步。');
+      if (!authRes.evicted && !evicted) {
+        toast('云端状态已同步', pushed?.flushed
+          ? `已将本地 ${pushed.flushed} 卷待同步草稿写回云端，并完成全卷校验。`
+          : '当前账号的六关进度、关卡权限与呈卷状态已与服务端同步。');
+      }
     } catch (err) {
       state.draftUnsynced = true;
       toast('同步未完成', err?.message || '本地草稿已安全保留，请检查网络后重试。');
@@ -3963,7 +4124,9 @@ function renderHome() {
     <p class="hero-task">${sel.personalTask}</p>
     <div style="margin-top:26px;">
       ${canEnter
-        ? `<button class="brush-gold-cta" onclick="openProject(${sel.id},'brief')">${sel.id===1?'进入卷一 · 散云图鉴':(sel.id===3?'进入卷三 · 智行合一':(sel.status==='in_progress'?'继续巡检':'启程本卷'))}</button>`
+        ? (sel.recoveryAccess
+            ? `<button class="brush-gold-cta" onclick="openProject(${sel.id},${sel.id===6?'DaoanCh6.resumeStep()':"'meditate'"})">返回完成独立环节</button>`
+            : `<button class="brush-gold-cta" onclick="openProject(${sel.id},'brief')">${sel.id===1?'进入卷一 · 散云图鉴':(sel.id===3?'进入卷三 · 智行合一':(sel.status==='in_progress'?'继续巡检':'启程本卷'))}</button>`)
         : `<div class="sans" style="padding:10px 16px;background:rgba(130,34,25,0.42);border-right:2px solid var(--vermilion);font-size:13px;color:#f7d2cc;backdrop-filter:blur(4px);">${sel.lockReason}</div>`
       }
     </div>
@@ -3985,19 +4148,11 @@ function renderHome() {
   document.getElementById('homeSparkNum').textContent = D.student.sparks;
 }
 
-function openProject(id, sub='brief') {
-  if (!window.__DAOAN_DEMO__ && state.noAiActive && state.noAiMode.startsWith('ch6_') && id !== 6) {
-    toast('卷六独立环节尚未完成', '请先回到卷六完成当前静思、肃穆或独立结语。');
-    return;
-  }
-  if (!window.__DAOAN_DEMO__ && state.noAiActive && state.noAiMode === 'ch2_meditate' && id !== 2) {
-    toast('卷二首判尚未封存', '请先回到卷二完成独立判断，再启程其他关卡。');
-    return;
-  }
+function _enterProjectNow(id, sub='brief') {
   const ch = getChapter(id);
-  window.DaoanReview.unlock();
-  syncChapterAccessRules();
-  if (ch.status === 'locked') { playSfx('playSeal'); toast('此卷暂未解锁', ch.lockReason); return; }
+  if (ch.recoveryAccess) {
+    sub = id === 6 ? (window.DaoanCh6?.resumeStep?.() || 'meditate') : (id === 2 ? 'meditate' : sub);
+  }
   if (chapterPack && chapterPack.getState().activeTool) {
     chapterPack.closeTool({ focus: false });
     if (!window.DaoanReview.active && state.activeChapterId === id && state.projTab === sub) return;
@@ -4035,6 +4190,51 @@ function openProject(id, sub='brief') {
   if (id === 5 && sub && (window.DaoanReview.active || sub !== 'brief') && window.DaoanCh5) {
     window.DaoanCh5.goStep(sub);
   }
+}
+
+function openProject(id, sub='brief', opts) {
+  const numId = Number(id);
+  const recoveryChId = getActiveNoAiRecoveryChapterId();
+  if (!window.__DAOAN_DEMO__ && state.noAiActive && state.noAiMode.startsWith('ch6_') && numId !== 6) {
+    toast('卷六独立环节尚未完成', '请先回到卷六完成当前静思、肃穆或独立结语。');
+    return;
+  }
+  if (!window.__DAOAN_DEMO__ && state.noAiActive && state.noAiMode === 'ch2_meditate' && numId !== 2) {
+    toast('卷二首判尚未封存', '请先回到卷二完成独立判断，再启程其他关卡。');
+    return;
+  }
+  if (!window.__DAOAN_DEMO__ && state.noAiActive && state.noAiMode === 'ch5_meditate' && numId !== 5) {
+    toast('卷五案前静思尚未封存', '请先回到卷五完成案前预判封存，再启程其他关卡。');
+    return;
+  }
+  const ch = getChapter(numId);
+  window.DaoanReview.unlock();
+  syncChapterAccessRules();
+
+  const isStudentBackend = AUTH.mode === 'student' && !window.DaoanReview?.active && !!window.DaoanApi;
+  const hasIntrinsicAccess = numId === 1 || isChapterCompleted(ch) || isChapterSequentiallyUnlocked(numId) || (recoveryChId === numId);
+  if (isStudentBackend && !hasIntrinsicAccess && !(opts && opts.skipAuthCheck)) {
+    return refreshStudentAuthAccess({ force: true, reason: 'enter' }).then(authRes => {
+      if (!authRes.ok) {
+        if (authRes.unauthenticated || authRes.pwdRequired) return false;
+        playSfx('playSeal');
+        toast('权限待校验', '无法连接服务端核验关卡权限，暂不可进入未按序解锁的关卡，请稍后重试。');
+        return false;
+      }
+      syncChapterAccessRules();
+      const freshCh = getChapter(numId);
+      if (freshCh.status === 'locked') {
+        playSfx('playSeal');
+        toast('此卷暂未解锁', freshCh.lockReason || '教师已恢复按序解锁，请先完成上一卷呈卷。');
+        return false;
+      }
+      _enterProjectNow(numId, sub);
+      return true;
+    });
+  }
+
+  if (ch.status === 'locked') { playSfx('playSeal'); toast('此卷暂未解锁', ch.lockReason); return; }
+  _enterProjectNow(numId, sub);
 }
 function switchProjTab(sub) {
   if (state.activeChapterId === 6 && window.DaoanCh6) {
@@ -5693,7 +5893,7 @@ function renderShezhi() {
               <label class="shezhi-label" for="shezhiChapterAccessInput">关卡权限</label>
               <span class="shezhi-hint">由任课教师统一配置</span>
             </div>
-            <input id="shezhiChapterAccessInput" class="ink-input" value="${escapeAttr(AUTH.mode === 'teacher_preview' ? '教师备课预览（卷一～卷六全部开放）' : (AUTH.studentSession?.unlockAllChapters ? '全关卡开放（卷一～卷六可直接进入，入关门槛与打坐规则不变）' : '按序解锁（呈卷后依次开启下一卷）'))}" disabled />
+            <input id="shezhiChapterAccessInput" class="ink-input" value="${escapeAttr(AUTH.mode === 'teacher_preview' ? '教师备课预览（卷一～卷六全部开放）' : (accessAuthState.failed && !accessAuthState.verified ? '权限待校验（网络或服务异常，暂按序解锁，请点击右上角重试）' : (isAllChaptersUnlocked() ? '全关卡开放（卷一～卷六可直接进入，入关门槛与打坐规则不变）' : '按序解锁（呈卷后依次开启下一卷）')))}" disabled />
           </div>
           <div class="shezhi-field">
             <div class="shezhi-label-row">
@@ -5964,47 +6164,55 @@ window.DaoanMonkeyAgent?.subscribe((_snap, evt) => {
 });
 
 if (window.__DAOAN_AUTH__) {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      refreshStudentAuthAccess({ force: false, reason: 'visibility' });
+    }
+  });
+  window.addEventListener('focus', () => {
+    refreshStudentAuthAccess({ force: false, reason: 'focus' });
+  });
+
   (async function bootStudentPortal() {
     if (AUTH.mode === 'student' && !window.DaoanReview?.active && window.DaoanApi) {
-      try {
-        const me = await window.DaoanApi.get('/auth/me', { portal: 'student' });
-        if (!me || !me.authenticated || !me.user || me.user.role !== 'student') {
-          window.DaoanApi.clearSession('student');
-          window.location.replace('student-login.html');
-          return;
-        }
-        if (me.user.mustChangePassword) {
-          window.DaoanApi.setSession('student', me.user);
-          window.location.replace('student-login.html?pwd_required=1');
-          return;
-        }
-        const refreshed = window.DaoanApi.setSession('student', me.user);
-        if (refreshed) {
-          AUTH.studentSession = refreshed;
-          D.student.name = refreshed.name;
-          D.student.studentNo = refreshed.account;
-          D.student.accountId = refreshed.accountId;
-          if (refreshed.motto) state.settings.motto = refreshed.motto;
-        }
+      const bootAuth = await refreshStudentAuthAccess({ force: true, reason: 'boot' });
+      if (!bootAuth.ok) {
+        if (bootAuth.unauthenticated || bootAuth.pwdRequired) return;
+        state.draftUnsynced = true;
+        toast('权限校验未完成', '服务端暂时不可用，未确认全关卡开放权限，当前暂按序展示关卡，请稍后点击右上角重试。');
+      } else {
         try {
           await DaoanSubmissions.flushPendingSyncs();
         } catch (_) {
           state.draftUnsynced = true;
         }
-        await DaoanSubmissions.hydrateFromServer(true);
+        try {
+          await DaoanSubmissions.hydrateFromServer(true);
+        } catch (_) {
+          state.draftUnsynced = true;
+        }
         try { await DaoanAssessmentStore?.syncServerRecords?.(); } catch (_) {}
-      } catch (_) {}
+      }
     }
     window.DaoanCh1.syncProgress();
     try {
       const id = AUTH.mode === 'teacher_preview' ? 'preview:' + AUTH.teacherSession.account : AUTH.studentSession.account;
       const previous = JSON.parse(localStorage.getItem('daoan.chapter2.submission:' + encodeURIComponent(id)) || 'null');
-      if (previous && (AUTH.mode === 'teacher_preview' || isAllChaptersUnlocked() || window.DaoanCh1.getState().done)) { getChapter(2).status = 'completed'; getChapter(2).statusLabel = '已呈卷 · 成绩待评'; }
+      if (previous && (AUTH.mode === 'teacher_preview' || isAllChaptersUnlocked() || window.DaoanCh1.getState().done)) {
+        const ch2 = getChapter(2);
+        ch2.completed = true;
+        ch2.status = 'completed';
+        ch2.statusLabel = '已呈卷 · 成绩待评';
+      }
     } catch (_) {}
     window.DaoanCh3.syncProgress();
     window.DaoanCh5.syncProgress();
     syncChapterAccessRules();
-    if (getChapter(state.selectedChapterId)?.status === 'locked') {
+    const initialRecovery = getActiveNoAiRecoveryChapterId();
+    if (initialRecovery) {
+      state.selectedChapterId = initialRecovery;
+      state.activeChapterId = initialRecovery;
+    } else if (getChapter(state.selectedChapterId)?.status === 'locked') {
       const firstOpen = D.chapters.find(c => c.status !== 'locked' && c.status !== 'completed') || D.chapters[0];
       state.selectedChapterId = firstOpen.id;
       state.activeChapterId = firstOpen.id;
@@ -6012,7 +6220,11 @@ if (window.__DAOAN_AUTH__) {
     openView('home', { silent: true });
     DaoanQualification.init().then(() => DaoanCh2.init()).then(() => DaoanCh4.init()).then(() => DaoanCh6.init()).then(() => {
       syncChapterAccessRules();
-      if (getChapter(state.selectedChapterId)?.status === 'locked') {
+      const postInitRecovery = getActiveNoAiRecoveryChapterId();
+      if (postInitRecovery) {
+        state.selectedChapterId = postInitRecovery;
+        state.activeChapterId = postInitRecovery;
+      } else if (getChapter(state.selectedChapterId)?.status === 'locked') {
         const firstOpen = D.chapters.find(c => c.status !== 'locked' && c.status !== 'completed') || D.chapters[0];
         state.selectedChapterId = firstOpen.id;
         state.activeChapterId = firstOpen.id;
@@ -6023,7 +6235,8 @@ if (window.__DAOAN_AUTH__) {
       const requestedChapter = Number(new URLSearchParams(location.search).get('chapter'));
       if ([1,2,3,4,5,6].includes(requestedChapter)) {
         const task=window.DaoanReview.active?new URLSearchParams(location.search).get('task'):null;
-        openProject(requestedChapter, task==='receipt'?'soul':task||(requestedChapter===6 ? DaoanCh6.resumeStep() : 'brief'));
+        const targetSub = task==='receipt'?'soul':task||(requestedChapter===6 ? DaoanCh6.resumeStep() : 'brief');
+        openProject(requestedChapter, targetSub, { skipAuthCheck: accessAuthState.verified });
         if(task==='receipt')DaoanCh6.inspectCompletion();
       }
     });

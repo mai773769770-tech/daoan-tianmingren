@@ -54,6 +54,9 @@
       const raw = JSON.stringify(saved); localStore.setItem(key(), raw); lastStored = raw;
       syncProgress(saved); notify();
       if (!isDemo()) g.DaoanSubmissions?.syncLegacyChapter?.(5, saved);
+      if (!isDemo() && !isLocked(saved) && !saved.submission) {
+        g.DaoanChapterAccess?.enforceMounted?.({ reason: 'recovery_done' });
+      }
       return true;
     } catch (_) { return false; }
   }
@@ -112,13 +115,24 @@
     const gateOk = isGatePassed(s);
     if (isDemo()) { syncLock(s); return; }
     if (!g.D || !g.state) return;
-    const ch = g.D.chapters.find(c => c.id === 5), next = g.D.chapters.find(c => c.id === 6);
+    const ch = g.D.chapters.find(c => c.id === 5);
     const done = !!s.submission;
-    const available = preview() || g.D.chapters.find(c => c.id === 4).status === 'completed' || !!s.claimed;
+    const hasProgress = !!(
+      done ||
+      s.claimed ||
+      s.initialSeal ||
+      s.gate?.attempted ||
+      gateOk ||
+      isGateBypassed(s) ||
+      Number(s.step) >= 1 ||
+      (s.audits && Object.keys(s.audits).length > 0)
+    );
     Object.assign(ch, {
-      status: done ? 'completed' : available ? 'in_progress' : 'locked',
-      access: available ? '已解锁' : '未解锁',
-      statusLabel: done ? '已呈卷 · 成绩待评' : available ? '数据侦探可玩' : '待卷四呈卷',
+      completed: done,
+      started: hasProgress,
+      status: done ? 'completed' : (hasProgress ? 'in_progress' : 'unlocked'),
+      access: '已解锁',
+      statusLabel: done ? '已呈卷 · 成绩待评' : (hasProgress ? '数据侦探进行中' : '数据侦探可玩'),
       lockReason: '卷四个人完整成果提交后启程；教师可独立备课预览。',
       gameStatus: '五步探案 · 真实交警报表',
       personalTask: '资质门槛、案前预判、21图验印与绘卷、线索串联、表13拨雾、定案复盘。',
@@ -131,7 +145,6 @@
       shrineBlossom: done,
       score: { self: null, selfSubmitted: done, selfLocked: done, dualTeacherLead: null, dualTeacherIndustry: null, dualTeacher: null, ai: null, total: null, state: '成绩待评', rubricPending: true }
     });
-    if (done) Object.assign(next, { status: 'unlocked', access: '已解锁', statusLabel: '已解锁 · 未开始', lockReason: '' });
     syncLock(s);
     const curNoAi = !!g.state.noAiActive;
     if (prevGatePassed !== gateOk || prevNoAi !== curNoAi) {

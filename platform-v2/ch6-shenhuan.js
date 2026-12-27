@@ -59,11 +59,12 @@
     if(!loaded)return;
     if(inspecting){chapter().status='unlocked';chapter().access='已解锁';chapter().statusLabel='界面检阅';return;}
     const ch=chapter(),done=!!game.submittedId;
-    const demo=(preview()||inspecting)&&new URLSearchParams(location.search).get('chapter')==='6';
-    if(done||game.accepted||demo||preview()||global.getChapter(5).status==='completed'||global.DaoanChapterAccess?.isAllUnlocked?.()){
-      ch.status=done?'completed':game.accepted?'in_progress':'unlocked';ch.access='已解锁';
-      ch.statusLabel=done?'裁决已封存':game.accepted?'个人审计进行中':demo?'前端试玩 · 待受命':'已解锁 · 未受命';
-    }
+    const hasProgress=!!(done||game.accepted||game.meditation?.started||game.meditation?.sealed||Object.keys(game.evidence||{}).length>0||(game.step&&game.step!=='brief'));
+    ch.completed=done;
+    ch.started=hasProgress;
+    ch.status=done?'completed':(hasProgress?'in_progress':'unlocked');
+    ch.access='已解锁';
+    ch.statusLabel=done?'裁决已封存':(hasProgress?'个人审计进行中':'已解锁 · 未受命');
     ch.gameStatus=pack.source?'华村立交PPT与四层工作单已载入 · 报告/设计说明待补':'历史演示资料包 · 离线角色脚本';
     ch.requiredMeditations=1;ch.doneMeditations=game.meditation.sealed?1:0;ch.noAiPassed=!!game.meditation.sealed;
     global.DaoanQualification.sync(6);ch.shrineBlossom=done;ch.rootLit=done;ch.submittedAt=game.submittedAt;
@@ -226,10 +227,12 @@
       game.meditation=candidate;
       if(!wasActive&&candidate.started&&!candidate.sealed&&global.DaoanApi&&global.__DAOAN_AUTH__?.mode==='student'&&!global.DaoanReview?.active){global.DaoanApi.startMeditation(6).catch(()=>{});}
       if(candidate.sealed&&global.DaoanApi&&global.__DAOAN_AUTH__?.mode==='student'&&!global.DaoanReview?.active){global.DaoanApi.completeMeditation(6,{notes:candidate.notes,elapsed_seconds:candidate.elapsedSeconds}).catch(()=>{});}
-      syncProgress();remember();global.updateChrome();return true;
+      syncProgress();remember();global.updateChrome();
+      if(candidate.sealed&&!lockedStep()) global.DaoanChapterAccess?.enforceMounted?.({reason:'recovery_done'});
+      return true;
     },
     receive(){syncProgress();global.updateChrome();},
-    next(){if(game.meditation.sealed)go('evidence');}
+    next(){if(global.DaoanChapterAccess?.enforceMounted?.({reason:'recovery_done'}))return;if(game.meditation.sealed)go('evidence');}
   };
   function getMeditationProfile(){return {tag:'卷六 · 个人独立审计首判',nextLabel:'步入个人四色取证',sealedNote:'独立首判已封签，可前往四色取证',questions:[{key:'what',label:'一 · 哪类路段或设施应优先排查？',placeholder:'结合华村立交事故背景，对K、F、G、L、I匝道提出个人排查优先级，并标明证据局限。'},{key:'why',label:'二 · 你的判断依据是什么？',placeholder:'区分作业背景、个人推断与尚待调查的现场资料。'},{key:'reason',label:'三 · 还缺哪些证据？',placeholder:'写下具体路段、预置街景、图纸、交通组成、事故台账与规范等待查内容。'}]};}
   function updateButtons(){

@@ -104,8 +104,10 @@
   function syncProgress(saved = read()) {
     if (!global.D) return;
     const ch = global.D.chapters.find(c => c.id === 1);
-    const next = global.D.chapters.find(c => c.id === 2);
     const done = !!saved.done;
+    const hasProgress = !!(done || saved.started || saved.sealed || saved.id || saved.gate?.attempted || saved.gatePassed || saved.gateBypassed || (Array.isArray(saved.weighings) && saved.weighings.length > 0));
+    ch.completed = done;
+    ch.started = hasProgress;
     ch.status = done ? 'completed' : 'in_progress';
     ch.statusLabel = done ? '已结案 · 成绩待评' : '散云可玩';
     ch.gameStatus = '七幕沉浸舞台 · 43国近十年实证';
@@ -118,17 +120,7 @@
       dualTeacherLead: null, dualTeacherIndustry: null, dualTeacher: null,
       ai: null, total: null, state: '成绩待评', pass: false, rubricPending: true };
     ch.submittedAt = saved.done || null;
-    if (done !== previousDone) {
-      previousDone = done;
-      next.status = done ? 'unlocked' : 'locked';
-      next.access = done ? '已解锁' : '未解锁';
-      next.statusLabel = done ? '已解锁 · 未开始' : '待卷一呈卷';
-      next.lockReason = '卷一正式呈卷后启程。'; next.shrineBlossom = false;
-      next.noAiPassed = false; next.doneMeditations = 0;
-      next.score = { self: null, selfLocked: false, dualTeacherLead: null, dualTeacherIndustry: null,
-        dualTeacher: null, ai: null, total: null, state: '待评价', pass: false, rubricPending: true };
-      global.DaoanCh2?.syncProgress();
-    }
+    previousDone = done;
     const state = global.state;
     if (state.noAiMode !== 'ch1_meditate') otherMeditation = state.noAiActive;
     const prevNoAi = !!state.noAiActive;

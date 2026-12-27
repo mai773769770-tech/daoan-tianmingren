@@ -557,22 +557,25 @@ def admin_set_student_chapter_access(
     enabled = bool(body.unlockAllChapters)
     locked_user.unlock_all_chapters = enabled
     locked_user.updated_at = utcnow()
+    db.flush()
+
+    student_snapshot = {
+        "id": int(locked_user.id),
+        "account": str(locked_user.account),
+        "name": str(locked_user.name),
+        "unlockAllChapters": enabled,
+    }
+    message = (
+        f"已为 {student_snapshot['account']}（{student_snapshot['name']}）开放卷一～卷六全部关卡（入关门槛与禁字诀规则保持不变）。"
+        if enabled
+        else f"已将 {student_snapshot['account']}（{student_snapshot['name']}）恢复为按序解锁（已有进度与呈卷记录完整保留）。"
+    )
     db.commit()
-    db.refresh(locked_user)
 
     return {
         "ok": True,
-        "student": {
-            "id": int(locked_user.id),
-            "account": str(locked_user.account),
-            "name": str(locked_user.name),
-            "unlockAllChapters": bool(locked_user.unlock_all_chapters),
-        },
-        "message": (
-            f"已为 {locked_user.account}（{locked_user.name}）开放卷一～卷六全部关卡（入关门槛与禁字诀规则保持不变）。"
-            if enabled
-            else f"已将 {locked_user.account}（{locked_user.name}）恢复为按序解锁（已有进度与呈卷记录完整保留）。"
-        ),
+        "student": student_snapshot,
+        "message": message,
     }
 
 

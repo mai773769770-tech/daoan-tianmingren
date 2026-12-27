@@ -5467,3 +5467,93 @@ def test_unlock_all_chapters_idempotent_legacy_migration(tmp_path: Path):
         assert legacy_stu.unlock_all_chapters is False
 
     mig_engine.dispose()
+
+
+def test_chapter_access_patch_post_commit_concurrent_delete_and_overwrite_no_500(app_ctx):
+    """P1-4 regression: PATCH chapter-access builds response snapshot before commit and never calls post-commit db.refresh()."""
+    from sqlalchemy import delete as sa_delete, update as sa_update
+    from sqlalchemy.orm import Session as SaSession
+
+    app, client, _settings = app_ctx
+    tea = _login_staff(client, "T202601")
+    ht = {"Authorization": f"Bearer {tea['token']}", "X-Daoan-Portal": "teacher"}
+
+    # Case 1: Competing transaction deletes the student immediately after PATCH commits
+    c1 = client.post(
+        "/api/admin/students",
+        headers=ht,
+        json={"account": "PatchDelRace01", "name": "并发删号测试"},
+    )
+    assert c1.status_code == 200, c1.text
+    stu1_id = c1.json()["student"]["id"]
+
+    orig_commit = SaSession.commit
+    orig_refresh = SaSession.refresh
+    refresh_calls: list[object] = []
+    injected_delete = {"done": False}
+
+    def _commit_then_delete(self, *args, **kwargs):
+        res = orig_commit(self, *args, **kwargs)
+        if not injected_delete["done"]:
+            injected_delete["done"] = True
+            with app.state.session_factory() as competing_db:
+                competing_db.execute(sa_delete(User).where(User.id == stu1_id))
+                orig_commit(competing_db)
+        return res
+
+    def _spy_refresh(self, instance, *args, **kwargs):
+        refresh_calls.append(instance)
+        return orig_refresh(self, instance, *args, **kwargs)
+
+    with patch.object(SaSession, "commit", _commit_then_delete), patch.object(SaSession, "refresh", _spy_refresh):
+        r_patch = client.patch(
+            "/api/admin/students/PatchDelRace01/chapter-access",
+            headers=ht,
+            json={"unlockAllChapters": True, "expectedUserId": stu1_id},
+        )
+    assert r_patch.status_code == 200, r_patch.text
+    body = r_patch.json()
+    assert body["ok"] is True
+    assert body["student"] == {
+        "id": stu1_id,
+        "account": "PatchDelRace01",
+        "name": "并发删号测试",
+        "unlockAllChapters": True,
+    }
+    assert "开放卷一～卷六全部关卡" in body["message"]
+    assert injected_delete["done"] is True
+    assert not any(isinstance(x, User) for x in refresh_calls)
+
+    # Case 2: Competing PATCH overwrites unlock_all_chapters immediately after commit -> first response stays self-consistent
+    c2 = client.post(
+        "/api/admin/students",
+        headers=ht,
+        json={"account": "PatchFlipRace02", "name": "并发改写测试"},
+    )
+    assert c2.status_code == 200, c2.text
+    stu2_id = c2.json()["student"]["id"]
+
+    injected_flip = {"done": False}
+
+    def _commit_then_flip(self, *args, **kwargs):
+        res = orig_commit(self, *args, **kwargs)
+        if not injected_flip["done"]:
+            injected_flip["done"] = True
+            with app.state.session_factory() as competing_db:
+                competing_db.execute(
+                    sa_update(User).where(User.id == stu2_id).values(unlock_all_chapters=False)
+                )
+                orig_commit(competing_db)
+        return res
+
+    with patch.object(SaSession, "commit", _commit_then_flip):
+        r_patch2 = client.patch(
+            "/api/admin/students/PatchFlipRace02/chapter-access",
+            headers=ht,
+            json={"unlockAllChapters": True, "expectedUserId": stu2_id},
+        )
+    assert r_patch2.status_code == 200, r_patch2.text
+    body2 = r_patch2.json()
+    assert body2["student"]["unlockAllChapters"] is True
+    assert "开放卷一～卷六全部关卡" in body2["message"]
+    assert injected_flip["done"] is True

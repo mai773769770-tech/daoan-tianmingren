@@ -43,15 +43,17 @@
   function syncProgress(){
     if(!loaded)return;
     game.qualPassed=global.DaoanQualification.passed(4);global.DaoanQualification.sync(4);
+    const done=!!game.submittedId;
+    const hasProgress=!!(done||game.readGuide||game.readStandard?.startedAt||game.readStandard?.completed||(game.findings&&Object.keys(game.findings).length)||(game.site?.location||'').trim()||(game.site?.survey||'').trim()||(game.files&&game.files.length)||(game.step&&game.step!=='brief'));
     ch().gameStatus='重庆主城区信号交叉口 · 七方面诊断与图文报告';
-    ch().status=game.submittedId?'completed':'unlocked';
-    ch().statusLabel=game.submittedId?'已提交':game.findings&&Object.keys(game.findings).length?'四诊进行中':'已解锁 · 四诊待启';
-    ch().access='已解锁';ch().shrineBlossom=!!game.submittedId;
+    ch().completed=done;
+    ch().started=hasProgress;
+    ch().status=done?'completed':(hasProgress?'in_progress':'unlocked');
+    ch().statusLabel=done?'已提交':(hasProgress?'四诊进行中':'已解锁 · 四诊待启');
+    ch().access='已解锁';ch().shrineBlossom=done;
     ch().requiredMeditations=0;ch().noAiPassed=false;ch().doneMeditations=0;
     if(global.state.noAiMode==='ch4_meditate'){global.state.noAiActive=false;global.state.noAiMode='jinzifa';}
-    if(game.submittedId)ch().score={self:null,ai:null,total:null,state:'量表待配置',rubricPending:true,submitted:true};
-    const fifth=global.D.chapters.find(item=>item.id===5);
-    if(fifth&&game.submittedId){fifth.status='unlocked';fifth.access='已解锁';fifth.statusLabel='已解锁 · 未开始';fifth.lockReason='';}
+    if(done)ch().score={self:null,ai:null,total:null,state:'量表待配置',rubricPending:true,submitted:true};
     global.DaoanChapterAccess?.sync?.();
   }
   function init(){

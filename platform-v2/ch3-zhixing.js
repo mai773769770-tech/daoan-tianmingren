@@ -145,15 +145,24 @@
   function syncProgress(saved = read()) {
     if (!global.D || !global.state) return;
     const ch = global.D.chapters.find(c => c.id === 3);
-    const next = global.D.chapters.find(c => c.id === 4);
     const isV6 = saved?.schemaVersion === 6;
     const done = isV6 && !!saved.submission;
     const gatePassed = isGatePassed(saved);
     const gateBypassed = isGateBypassed(saved);
+    const hasProgress = isV6 && !!(
+      done ||
+      saved.gate?.attempted ||
+      gatePassed ||
+      gateBypassed ||
+      (Array.isArray(saved.files) && saved.files.length > 0) ||
+      (saved.scene && saved.scene !== 'intro')
+    );
 
-    ch.status = done ? 'completed' : 'in_progress';
+    ch.completed = done;
+    ch.started = hasProgress;
+    ch.status = done ? 'completed' : (hasProgress ? 'in_progress' : 'unlocked');
     ch.access = '已解锁';
-    ch.statusLabel = done ? '已呈卷 · 成绩待评' : '智驾可玩';
+    ch.statusLabel = done ? '已呈卷 · 成绩待评' : (hasProgress ? '智驾修习中' : '智驾可玩');
     ch.gameStatus = '四幕直通 · ADAS 思维导图呈卷';
     ch.rootLit = done;
     ch.shrineBlossom = done;
@@ -178,16 +187,7 @@
       pass: false,
       rubricPending: true
     };
-
-    if (previousDone !== done) {
-      previousDone = done;
-      if (next) {
-        next.status = done ? 'unlocked' : 'locked';
-        next.statusLabel = done ? '已解锁 · 未开始' : '待卷三呈卷';
-        next.access = done ? '已解锁' : '未解锁';
-        next.lockReason = '卷三个人思维导图正式呈卷后启程（不等评分）。';
-      }
-    }
+    previousDone = done;
 
     // Chapter 3 never locks via meditation/noAi. Clean up any legacy marker safely.
     if (global.state.noAiMode === 'ch3_meditate') {

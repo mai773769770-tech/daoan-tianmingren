@@ -39,11 +39,16 @@
   }
   function progress() {
     const ch=chapter(); global.DaoanQualification.sync(2);
-    if(game.accepted || game.submittedId) { ch.status='in_progress'; ch.access='已解锁'; ch.statusLabel='取证进行中'; }
-    ch.shrineBlossom=!!game.submittedId;
+    const done=!!game.submittedId;
+    const hasProgress=!!(done||game.accepted||game.thinking||game.thoughtDone||Object.keys(game.decisions||{}).length>0);
+    ch.completed=done;
+    ch.started=hasProgress;
+    ch.shrineBlossom=done;
     ch.score={state:'待上传',ai:null,total:null,uploadOnly:true};
     if(game.thoughtDone) { ch.noAiPassed=true; ch.doneMeditations=1; }
-    if(game.submittedId) { ch.status='completed'; ch.statusLabel='已上传'; ch.shrineBlossom=true; ch.score={state:'已上传 · 教师可查看',ai:null,total:null,uploadOnly:true}; }
+    if(done) { ch.status='completed'; ch.access='已解锁'; ch.statusLabel='已上传'; ch.shrineBlossom=true; ch.score={state:'已上传 · 教师可查看',ai:null,total:null,uploadOnly:true}; }
+    else if(hasProgress) { ch.status='in_progress'; ch.access='已解锁'; ch.statusLabel='取证进行中'; }
+    else { ch.status='unlocked'; ch.statusLabel='待取证'; }
     global.DaoanChapterAccess?.sync?.();
   }
   async function init() {
@@ -277,9 +282,11 @@
       if(!wasThinking&&game.thinking&&global.DaoanApi&&global.__DAOAN_AUTH__?.mode==='student'&&!global.DaoanReview?.active){global.DaoanApi.startMeditation(2).catch(()=>{});}
       if(sealed&&global.DaoanApi&&global.__DAOAN_AUTH__?.mode==='student'&&!global.DaoanReview?.active){global.DaoanApi.completeMeditation(2,{notes:{what:game.judgment,why:game.rationale},elapsed_seconds:game.meditationElapsedSeconds}).catch(()=>{});}
       try{if(game.thinking)localStore.setItem(lockKey(),'locked');else localStore.removeItem(lockKey());}catch{lockMirrorFailed=true;}
-      progress();syncLock();remember();global.updateChrome();return true;
+      syncLock();progress();remember();global.updateChrome();
+      if(sealed) global.DaoanChapterAccess?.enforceMounted?.({reason:'recovery_done'});
+      return true;
     },
-    receive(){syncLock();global.updateChrome();},next(){if(game.thoughtDone)go('matrix');}
+    receive(){syncLock();global.updateChrome();},next(){if(global.DaoanChapterAccess?.enforceMounted?.({reason:'recovery_done'}))return;if(game.thoughtDone)go('matrix');}
   };
   const getMeditationProfile=()=>({tag:'卷二 · 独立首判',nextLabel:'展开三维分析',sealedNote:'独立首判已封签，可继续三维分析',questions:[
     {key:'what',label:'一 · 我的初步判断',placeholder:'你认为主责在谁？可以提出有依据的初步判断，也可以说明证据不足、暂不能判断。'},
@@ -296,7 +303,7 @@
     setField(group,key,value){if(game.submittedId||(group==='root'&&game.thoughtDone))return;if(group==='root')game[key]=value;else {game[group]??={};game[group][key]=value;}if(group==='personAnalysis'){const badge=document.querySelector(`[data-analysis-person="${key}"]`);if(badge)badge.textContent=' · '+(value.trim()?'已填写':'待填写');}remember();},
     selectPerson(i){game.person=i;remember();renderProject();},
     startThinking(){if(global.state.noAiActive&&global.state.noAiMode!=='ch2_meditate'){say('另一静思尚未完成','请先完成当前无 AI 环节。');return;}game.thinking=true;game.meditationStartedAt??=Date.now();if(global.DaoanApi&&global.__DAOAN_AUTH__?.mode==='student'&&!global.DaoanReview?.active){global.DaoanApi.startMeditation(2).catch(()=>{});}try{localStore.setItem(lockKey(),'locked');}catch{lockMirrorFailed=true;}syncLock();remember();renderProject();},
-    finishThinking(){if(!game.judgment.trim()||!game.rationale.trim()){say('请留下完整的独立判断','填写初步判断与判断依据；不要求特定责任答案。');return;}game.thoughtDone=true;game.thinking=false;game.meditationSealedAt=Date.now();game.meditationElapsedSeconds=Math.max(0,Math.floor((Date.now()-(game.meditationStartedAt||Date.now()))/1000));if(global.DaoanApi&&global.__DAOAN_AUTH__?.mode==='student'&&!global.DaoanReview?.active){global.DaoanApi.completeMeditation(2,{notes:{what:game.judgment,why:game.rationale},elapsed_seconds:game.meditationElapsedSeconds}).catch(()=>{});}try{localStore.removeItem(lockKey());}catch{lockMirrorFailed=true;}progress();syncLock();remember();renderProject();},
+    finishThinking(){if(!game.judgment.trim()||!game.rationale.trim()){say('请留下完整的独立判断','填写初步判断与判断依据；不要求特定责任答案。');return;}game.thoughtDone=true;game.thinking=false;game.meditationSealedAt=Date.now();game.meditationElapsedSeconds=Math.max(0,Math.floor((Date.now()-(game.meditationStartedAt||Date.now()))/1000));if(global.DaoanApi&&global.__DAOAN_AUTH__?.mode==='student'&&!global.DaoanReview?.active){global.DaoanApi.completeMeditation(2,{notes:{what:game.judgment,why:game.rationale},elapsed_seconds:game.meditationElapsedSeconds}).catch(()=>{});}try{localStore.removeItem(lockKey());}catch{lockMirrorFailed=true;}syncLock();progress();remember();if(global.DaoanChapterAccess?.enforceMounted?.({reason:'recovery_done'}))return;renderProject();},
     removeFile(i){if(game.saving||game.submittedId)return;game.files.splice(i,1);remember();renderProject();},
     nextChapter(){global.openProject(3,'brief');},
     renderReceipt:receipt
