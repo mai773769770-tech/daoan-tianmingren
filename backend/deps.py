@@ -286,6 +286,7 @@ def serialize_user(user: User) -> dict:
         "roleLabel": role_label,
         "mustChangePassword": bool(user.must_change_password),
         "isActive": bool(user.is_active),
+        "unlockAllChapters": bool(getattr(user, "unlock_all_chapters", False)),
         "motto": user.motto,
         "createdAt": user.created_at.isoformat() if user.created_at else None,
     }

@@ -5175,3 +5175,295 @@ def test_codex_r2_unified_account_write_locks_migration_integrity_and_ai_singlet
             ensure_ai_setting_row(db1, ai_settings)
         assert db1.get(AiSetting, 1) is not None
     ai_engine.dispose()
+
+
+def test_student_unlock_all_chapters_toggle_rbac_validation_and_scheme_a(app_ctx):
+    """Verify per-student unlockAllChapters switch: defaults, dual-prefix toggle, RBAC, strict validation, Scheme A gates/meditation, zero forged records."""
+    app, client, _settings = app_ctx
+
+    tea = _login_staff(client, "T202601")
+    ht = {"Authorization": f"Bearer {tea['token']}", "X-Daoan-Portal": "teacher"}
+    ind = _login_staff(client, "E202608")
+    hi = {"Authorization": f"Bearer {ind['token']}", "X-Daoan-Portal": "teacher"}
+
+    # 1. Default unlockAllChapters == False across self-register, single create, and bulk import
+    reg_r = client.post(
+        "/api/auth/register",
+        json={
+            "account": "UnlockReg01",
+            "name": "全关测试甲",
+            "password": "UnlockPass#2026",
+            "confirmPassword": "UnlockPass#2026",
+        },
+    )
+    assert reg_r.status_code == 201, reg_r.text
+    reg_body = reg_r.json()
+    assert reg_body["user"]["unlockAllChapters"] is False
+    stu_id = reg_body["user"]["id"]
+    hs = {"Authorization": f"Bearer {reg_body['token']}", "X-Daoan-Portal": "student"}
+
+    create_r = client.post(
+        "/api/admin/students",
+        headers=ht,
+        json={"account": "UnlockAdd02", "name": "全关测试乙"},
+    )
+    assert create_r.status_code == 200, create_r.text
+    assert create_r.json()["student"]["unlockAllChapters"] is False
+
+    imp_r = client.post(
+        "/api/admin/students/import",
+        headers=ht,
+        json={"csv_text": "UnlockImp03,全关测试丙\n"},
+    )
+    assert imp_r.status_code == 200, imp_r.text
+    assert imp_r.json()["createdCount"] == 1
+
+    roster_r = client.get("/api/admin/students", headers=ht)
+    assert roster_r.status_code == 200
+    roster_map = {s["account"]: s for s in roster_r.json()["students"]}
+    assert roster_map["UnlockReg01"]["unlockAllChapters"] is False
+    assert roster_map["UnlockAdd02"]["unlockAllChapters"] is False
+    assert roster_map["UnlockImp03"]["unlockAllChapters"] is False
+
+    # 2. RBAC & target role protection & exact-match rules
+    # Unauthenticated (clean client without cookies) -> 401
+    with TestClient(app) as anon_client:
+        assert anon_client.patch(
+            "/api/admin/students/UnlockReg01/chapter-access",
+            json={"unlockAllChapters": True},
+        ).status_code == 401
+    # Student -> 403
+    assert client.patch(
+        "/api/admin/students/UnlockReg01/chapter-access",
+        headers=hs,
+        json={"unlockAllChapters": True},
+    ).status_code == 403
+    # Industry mentor -> 403
+    assert client.patch(
+        "/api/admin/students/UnlockReg01/chapter-access",
+        headers=hi,
+        json={"unlockAllChapters": True},
+    ).status_code == 403
+    # Target teacher / industry (exact & case-insensitive collision) -> 403
+    for staff_target in ("T202601", "t202601", "E202608", "e202608"):
+        r_staff = client.patch(
+            f"/api/admin/students/{staff_target}/chapter-access",
+            headers=ht,
+            json={"unlockAllChapters": True},
+        )
+        assert r_staff.status_code == 403, f"{staff_target}: {r_staff.text}"
+        assert r_staff.json()["error"] == "FORBIDDEN_TARGET_ROLE"
+
+    # Never strip stu_ prefix -> 404
+    r_prefix = client.patch(
+        "/api/admin/students/stu_UnlockReg01/chapter-access",
+        headers=ht,
+        json={"unlockAllChapters": True},
+    )
+    assert r_prefix.status_code == 404
+    # Non-existent account -> 404
+    assert client.patch(
+        "/api/admin/students/NoSuchStudent999/chapter-access",
+        headers=ht,
+        json={"unlockAllChapters": True},
+    ).status_code == 404
+
+    # 3. Strict boolean & schema validation (reject 1, 0, "true", "false", null, missing, extra fields, bad expectedUserId)
+    for bad_payload in (
+        {"unlockAllChapters": 1},
+        {"unlockAllChapters": 0},
+        {"unlockAllChapters": "true"},
+        {"unlockAllChapters": "false"},
+        {"unlockAllChapters": None},
+        {},
+        {"unlockAllChapters": True, "extraField": "nope"},
+        {"unlockAllChapters": True, "expectedUserId": True},
+        {"unlockAllChapters": True, "expectedUserId": 0},
+        {"unlockAllChapters": True, "expectedUserId": -5},
+        {"unlockAllChapters": True, "expectedUserId": "1"},
+    ):
+        r_bad = client.patch(
+            "/api/admin/students/UnlockReg01/chapter-access",
+            headers=ht,
+            json=bad_payload,
+        )
+        assert r_bad.status_code == 422, f"{bad_payload}: {r_bad.status_code} {r_bad.text}"
+
+    # expectedUserId mismatch -> 409
+    r_mismatch = client.patch(
+        "/api/admin/students/UnlockReg01/chapter-access",
+        headers=ht,
+        json={"unlockAllChapters": True, "expectedUserId": stu_id + 9999},
+    )
+    assert r_mismatch.status_code == 409
+    assert r_mismatch.json()["error"] == "TARGET_MISMATCH"
+
+    # 4. Teacher enables unlockAllChapters on /api prefix with matching expectedUserId
+    r_on = client.patch(
+        "/api/admin/students/UnlockReg01/chapter-access",
+        headers=ht,
+        json={"unlockAllChapters": True, "expectedUserId": stu_id},
+    )
+    assert r_on.status_code == 200, r_on.text
+    on_body = r_on.json()
+    assert on_body["ok"] is True
+    assert on_body["student"] == {
+        "id": stu_id,
+        "account": "UnlockReg01",
+        "name": "全关测试甲",
+        "unlockAllChapters": True,
+    }
+
+    # Existing student token remains valid (no forced logout) and /auth/me + /login + /admin/students reflect True
+    me_on = client.get("/api/auth/me", headers=hs)
+    assert me_on.status_code == 200
+    assert me_on.json()["authenticated"] is True
+    assert me_on.json()["user"]["unlockAllChapters"] is True
+
+    me_daoan = client.get("/daoan/api/auth/me", headers=hs)
+    assert me_daoan.status_code == 200
+    assert me_daoan.json()["user"]["unlockAllChapters"] is True
+
+    login_on = _login_student(client, "UnlockReg01", "全关测试甲", "UnlockPass#2026")
+    assert login_on["user"]["unlockAllChapters"] is True
+
+    roster_after_on = {s["account"]: s for s in client.get("/api/admin/students", headers=ht).json()["students"]}
+    assert roster_after_on["UnlockReg01"]["unlockAllChapters"] is True
+    assert roster_after_on["UnlockAdd02"]["unlockAllChapters"] is False  # other student untouched
+
+    # 5. Scheme A verification: 0-progress student can read/save/submit Ch5 directly with ZERO forged Ch1-Ch4 records,
+    # while Ch5 Old Monkey AI is STILL blocked by 5-question gate (403 GATE_LOCKED) and meditation (403 NO_AI_LOCKED).
+    assert client.get("/api/progress/5", headers=hs).status_code == 200
+    assert client.put(
+        "/api/progress/5",
+        headers=hs,
+        json={"snapshot": {"step": 1, "note": "直入卷五"}},
+    ).status_code == 200
+
+    # Unpassed Ch5 gate -> AI invoke strictly blocked 403 GATE_LOCKED
+    r_ai_locked = client.post(
+        "/api/ai/invoke",
+        headers=hs,
+        json={"chapterId": 5, "prompt": "请帮我看看表13口径", "messages": []},
+    )
+    assert r_ai_locked.status_code == 403, r_ai_locked.text
+    assert r_ai_locked.json()["error"] == "GATE_LOCKED"
+
+    # Submitting 1/5 wrong gate answers still keeps AI blocked 403 GATE_LOCKED
+    r_gate_low = _submit_gate(client, hs, 5, answers=_gate_answers_with_n_correct(5, 1))
+    assert r_gate_low.status_code == 200
+    assert r_gate_low.json()["gatePassed"] is False
+    r_ai_still_locked = client.post(
+        "/api/ai/invoke",
+        headers=hs,
+        json={"chapterId": 5, "prompt": "低分后问老猴子", "messages": []},
+    )
+    assert r_ai_still_locked.status_code == 403
+    assert r_ai_still_locked.json()["error"] == "GATE_LOCKED"
+
+    # Pass Ch5 gate (5/5), then enter meditation -> AI strictly blocked 403 NO_AI_LOCKED
+    r_gate_pass = _submit_gate(client, hs, 5)
+    assert r_gate_pass.status_code == 200 and r_gate_pass.json()["gatePassed"] is True
+    assert client.post("/api/progress/chapters/5/meditation/start", headers=hs).status_code == 200
+    r_ai_med = client.post(
+        "/api/ai/invoke",
+        headers=hs,
+        json={"chapterId": 5, "prompt": "打坐中尝试绕过", "messages": []},
+    )
+    assert r_ai_med.status_code == 403
+    assert r_ai_med.json()["error"] == "NO_AI_LOCKED"
+    assert client.post("/api/progress/chapters/5/meditation/complete", headers=hs, json={"notes": {"a": "独立预判"}}).status_code == 200
+
+    # Formal submission on Ch5 succeeds directly without forging Ch1-Ch4 records
+    r_sub5 = client.post(
+        "/api/submissions",
+        headers=hs,
+        json={"chapter_id": 5, "process_snapshot": {"step": 5, "summary": "卷五直入呈卷"}},
+    )
+    assert r_sub5.status_code == 200, r_sub5.text
+
+    with app.state.session_factory() as db:
+        from sqlalchemy import select as sa_select
+
+        prog_chs = sorted(
+            db.scalars(sa_select(ChapterProgress.chapter_id).where(ChapterProgress.user_id == stu_id)).all()
+        )
+        sub_chs = sorted(
+            db.scalars(sa_select(Submission.chapter_id).where(Submission.user_id == stu_id)).all()
+        )
+        assert prog_chs == [5]
+        assert sub_chs == [5]
+
+    # 6. Teacher revokes unlockAllChapters via /daoan/api prefix -> flag returns False, Ch5 submission & progress preserved
+    r_off = client.patch(
+        "/daoan/api/admin/students/UnlockReg01/chapter-access",
+        headers=ht,
+        json={"unlockAllChapters": False, "expectedUserId": stu_id},
+    )
+    assert r_off.status_code == 200, r_off.text
+    assert r_off.json()["student"]["unlockAllChapters"] is False
+
+    assert client.get("/api/auth/me", headers=hs).json()["user"]["unlockAllChapters"] is False
+    subs_after_revoke = client.get("/api/submissions", headers=hs).json()["submissions"]
+    assert [s["chapterId"] for s in subs_after_revoke] == [5]
+    prog_after_revoke = client.get("/api/progress", headers=hs).json()["chapters"]
+    assert sorted(prog_after_revoke.keys()) == ["5"]
+
+
+def test_unlock_all_chapters_idempotent_legacy_migration(tmp_path: Path):
+    """Verify run_migrations() smoothly and idempotently adds unlock_all_chapters to legacy users tables."""
+    from sqlalchemy import inspect as sa_inspect, text as sa_text
+    from backend.database import create_db_engine, create_session_factory, run_migrations
+
+    mig_dir = tmp_path / "legacy_unlock_mig"
+    mig_dir.mkdir()
+    settings = _make_settings(mig_dir, auto_seed=False)
+    mig_engine = create_db_engine(settings)
+
+    # Create a legacy users table WITHOUT unlock_all_chapters column
+    with mig_engine.begin() as conn:
+        conn.execute(
+            sa_text(
+                """
+                CREATE TABLE users (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    account VARCHAR(64) NOT NULL UNIQUE,
+                    name VARCHAR(100) NOT NULL,
+                    role VARCHAR(20) NOT NULL,
+                    password_hash VARCHAR(255) NOT NULL,
+                    must_change_password BOOLEAN NOT NULL DEFAULT 0,
+                    is_active BOOLEAN NOT NULL DEFAULT 1,
+                    token_version INTEGER NOT NULL DEFAULT 1,
+                    motto VARCHAR(255) NOT NULL DEFAULT '以零死亡为尺，以真本事为杖',
+                    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                )
+                """
+            )
+        )
+        conn.execute(
+            sa_text(
+                "INSERT INTO users (account, name, role, password_hash) "
+                "VALUES ('2023099901', '历史学生', 'student', 'dummy_hash')"
+            )
+        )
+
+    assert "unlock_all_chapters" not in {c["name"] for c in sa_inspect(mig_engine).get_columns("users")}
+
+    # Run migrations twice to verify smooth upgrade + idempotency
+    run_migrations(mig_engine)
+    run_migrations(mig_engine)
+
+    cols = {c["name"]: c for c in sa_inspect(mig_engine).get_columns("users")}
+    assert "unlock_all_chapters" in cols
+    assert cols["unlock_all_chapters"]["nullable"] is False
+
+    SessionLocal = create_session_factory(mig_engine)
+    with SessionLocal() as db:
+        from sqlalchemy import select as sa_select
+
+        legacy_stu = db.scalar(sa_select(User).where(User.account == "2023099901"))
+        assert legacy_stu is not None
+        assert legacy_stu.unlock_all_chapters is False
+
+    mig_engine.dispose()

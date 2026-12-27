@@ -206,6 +206,7 @@
       global.DaoanMonkeyAgent?.notifyLockChange?.();
       if (global.isPlatformModuleVisible?.('faqi')) global.renderFaqi?.();
     }
+    global.DaoanChapterAccess?.sync?.();
   }
 
   function receive(info) {

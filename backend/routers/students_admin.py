@@ -13,7 +13,7 @@ import re
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_validator
 from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -96,6 +96,13 @@ class ResetPasswordRequest(BaseModel):
 
 class SetActiveRequest(BaseModel):
     is_active: bool
+
+
+class SetChapterAccessRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    unlockAllChapters: StrictBool
+    expectedUserId: Optional[StrictInt] = Field(None, gt=0)
 
 
 class BatchDeleteStudentsRequest(BaseModel):
@@ -461,6 +468,112 @@ def admin_set_student_active(
     db.commit()
     db.refresh(student)
     return {"ok": True, "student": serialize_user(student)}
+
+
+@router.patch("/admin/students/{account}/chapter-access")
+def admin_set_student_chapter_access(
+    account: str,
+    body: SetChapterAccessRequest,
+    _teacher: User = Depends(require_roles("teacher")),
+    db: Session = Depends(get_db),
+):
+    """Toggle per-student unlock-all-chapters (Ch1~Ch6) entry permission (Scheme A, strictly teacher-only).
+
+    - Exact account lookup ONLY (never strips stu_ prefix).
+    - Rejects staff/industry accounts (including case-insensitive collisions) with 403.
+    - Acquires FOR UPDATE row lock on users.id inside the transaction and checks optional expectedUserId (409).
+    - Preserves all learning progress, gate thresholds, meditation locks, and submissions untouched.
+    """
+    if not account or not account.strip() or account != account.strip():
+        raise HTTPException(
+            status_code=400,
+            detail={"ok": False, "error": "INVALID_ACCOUNT", "message": "学号不能为空或包含首尾空格。"},
+        )
+
+    target = db.scalar(select(User).where(User.account == account))
+    if target is None:
+        ci_staff = db.scalar(
+            select(User).where(User.role != "student", func.lower(User.account) == account.lower())
+        )
+        if ci_staff is not None:
+            raise HTTPException(
+                status_code=403,
+                detail={
+                    "ok": False,
+                    "error": "FORBIDDEN_TARGET_ROLE",
+                    "message": f"禁止修改教职或行业导师账号（{ci_staff.account}）的关卡权限。",
+                },
+            )
+        raise HTTPException(
+            status_code=404,
+            detail={"ok": False, "error": "NOT_FOUND", "message": f"未找到学生账号 {account}。"},
+        )
+
+    if target.role != "student":
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "ok": False,
+                "error": "FORBIDDEN_TARGET_ROLE",
+                "message": f"禁止修改教职或行业导师账号（{target.account}）的关卡权限。",
+            },
+        )
+
+    locked_user = db.scalar(
+        select(User)
+        .where(User.id == target.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if locked_user is None:
+        db.rollback()
+        raise HTTPException(
+            status_code=404,
+            detail={"ok": False, "error": "NOT_FOUND", "message": f"未找到学生账号 {account}。"},
+        )
+    if locked_user.role != "student":
+        db.rollback()
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "ok": False,
+                "error": "FORBIDDEN_TARGET_ROLE",
+                "message": f"禁止修改教职或行业导师账号（{locked_user.account}）的关卡权限。",
+            },
+        )
+    if locked_user.account != account or (
+        body.expectedUserId is not None and int(locked_user.id) != int(body.expectedUserId)
+    ):
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "ok": False,
+                "error": "TARGET_MISMATCH",
+                "message": "目标学生账号标识已变更，本次未修改关卡权限，请刷新名单后重试。",
+            },
+        )
+
+    enabled = bool(body.unlockAllChapters)
+    locked_user.unlock_all_chapters = enabled
+    locked_user.updated_at = utcnow()
+    db.commit()
+    db.refresh(locked_user)
+
+    return {
+        "ok": True,
+        "student": {
+            "id": int(locked_user.id),
+            "account": str(locked_user.account),
+            "name": str(locked_user.name),
+            "unlockAllChapters": bool(locked_user.unlock_all_chapters),
+        },
+        "message": (
+            f"已为 {locked_user.account}（{locked_user.name}）开放卷一～卷六全部关卡（入关门槛与禁字诀规则保持不变）。"
+            if enabled
+            else f"已将 {locked_user.account}（{locked_user.name}）恢复为按序解锁（已有进度与呈卷记录完整保留）。"
+        ),
+    }
 
 
 def _execute_students_delete(

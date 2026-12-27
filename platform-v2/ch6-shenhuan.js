@@ -59,8 +59,8 @@
     if(!loaded)return;
     if(inspecting){chapter().status='unlocked';chapter().access='已解锁';chapter().statusLabel='界面检阅';return;}
     const ch=chapter(),done=!!game.submittedId;
-    const demo=new URLSearchParams(location.search).get('chapter')==='6';
-    if(done||game.accepted||demo||preview()||global.getChapter(5).status==='completed'){
+    const demo=(preview()||inspecting)&&new URLSearchParams(location.search).get('chapter')==='6';
+    if(done||game.accepted||demo||preview()||global.getChapter(5).status==='completed'||global.DaoanChapterAccess?.isAllUnlocked?.()){
       ch.status=done?'completed':game.accepted?'in_progress':'unlocked';ch.access='已解锁';
       ch.statusLabel=done?'裁决已封存':game.accepted?'个人审计进行中':demo?'前端试玩 · 待受命':'已解锁 · 未受命';
     }
@@ -71,6 +71,7 @@
     const lock=lockedStep();
     if(lock){global.state.noAiActive=true;global.state.noAiMode='ch6_'+lock;}
     else if(global.state.noAiMode.startsWith('ch6_')){global.state.noAiActive=false;global.state.noAiMode='jinzifa';}
+    global.DaoanChapterAccess?.sync?.();
   }
   function canOpen(step){
     if(inspecting)return STEPS.some(s=>s[0]===step);

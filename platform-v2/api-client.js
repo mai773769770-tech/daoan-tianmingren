@@ -143,6 +143,7 @@
             name: user.name,
             role: 'student',
             mustChangePassword: !!user.mustChangePassword,
+            unlockAllChapters: !!user.unlockAllChapters,
             motto: user.motto || '以零死亡为尺，以真本事为杖',
             classId: 'all',
             className: '道路交通安全工程 · 全体选课学生',
@@ -302,6 +303,21 @@
     });
   }
 
+  async function setStudentChapterAccess(account, unlockAllChapters, expectedUserId) {
+    const body = { unlockAllChapters: !!unlockAllChapters };
+    if (expectedUserId !== undefined && expectedUserId !== null) {
+      const uid = Number(expectedUserId);
+      if (Number.isInteger(uid) && uid > 0) {
+        body.expectedUserId = uid;
+      }
+    }
+    return request('/admin/students/' + encodeURIComponent(String(account || '')) + '/chapter-access', {
+      method: 'PATCH',
+      portal: 'teacher',
+      body
+    });
+  }
+
   global.DaoanApi = {
     uuid,
     detectApiBase,
@@ -319,6 +335,7 @@
     completeMeditation,
     fetchAuthConfig,
     registerStudent,
+    setStudentChapterAccess,
     get: (path, opts) => request(path, Object.assign({}, opts, { method: 'GET' })),
     post: (path, body, opts) => request(path, Object.assign({}, opts, { method: 'POST', body })),
     put: (path, body, opts) => request(path, Object.assign({}, opts, { method: 'PUT', body })),

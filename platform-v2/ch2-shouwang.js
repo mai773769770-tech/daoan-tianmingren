@@ -44,6 +44,7 @@
     ch.score={state:'待上传',ai:null,total:null,uploadOnly:true};
     if(game.thoughtDone) { ch.noAiPassed=true; ch.doneMeditations=1; }
     if(game.submittedId) { ch.status='completed'; ch.statusLabel='已上传'; ch.shrineBlossom=true; ch.score={state:'已上传 · 教师可查看',ai:null,total:null,uploadOnly:true}; }
+    global.DaoanChapterAccess?.sync?.();
   }
   async function init() {
     try {

@@ -103,6 +103,7 @@ def _ensure_additive_columns(engine: Engine) -> None:
     additions: Dict[str, List[Tuple[str, str]]] = {
         "users": [
             ("token_version", "INTEGER NOT NULL DEFAULT 1"),
+            ("unlock_all_chapters", bool_false),
         ],
         "chapter_progress": [
             ("gate_passed", bool_false),

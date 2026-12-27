@@ -461,6 +461,19 @@ body {
   color: var(--celadon);
 }
 
+.pill.unlock-all {
+  background: rgba(45, 92, 78, 0.13);
+  color: #1f4b3f;
+  border: 1px solid rgba(45, 92, 78, 0.34);
+  font-weight: 600;
+}
+
+.pill.ink-muted {
+  background: rgba(31, 26, 22, 0.055);
+  color: var(--ink-2);
+  border: 1px solid rgba(31, 26, 22, 0.1);
+}
+
 .pill.gold {
   background: var(--bronze-soft);
   color: var(--bronze);
@@ -1640,7 +1653,7 @@ table .btn-primary {
 }
 .stu-roster-table {
   width: 100%;
-  min-width: 720px;
+  min-width: 820px;
   table-layout: auto;
 }
 .stu-roster-table th {
@@ -1681,11 +1694,33 @@ table .btn-primary {
 }
 .stu-row-ops .btn-outline,
 .stu-row-ops .btn-primary,
+.stu-row-ops .btn-stu-unlock,
 .stu-row-ops .btn-stu-danger {
   min-height: 32px;
   padding: 4px 10px;
   font-size: 12.5px;
   white-space: nowrap;
+}
+.btn-stu-unlock {
+  background: rgba(45, 92, 78, 0.06);
+  color: var(--celadon);
+  border: 1px solid rgba(45, 92, 78, 0.42);
+  padding: 8px 14px;
+  min-height: 38px;
+  font-size: 14px;
+  border-radius: 2px;
+  line-height: 1.45;
+  cursor: pointer;
+  font-weight: 500;
+}
+.btn-stu-unlock:hover:not(:disabled) {
+  background: var(--celadon);
+  border-color: var(--celadon);
+  color: #fbf8f1;
+}
+.btn-stu-unlock:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 .btn-stu-danger {
   background: rgba(168, 50, 38, 0.04);
@@ -2042,7 +2077,7 @@ table .btn-primary {
   <div class="daoan-modal-dialog" id="studentModalDialog" role="dialog" aria-modal="true" aria-labelledby="studentModalTitle"></div>
 </div>
 
-<script src="api-client.js?v=20261223-reg2"></script>
+<script src="api-client.js?v=20261227-unlock1"></script>
 <script src="data.js?v=cf03cad929ca"></script>
 <script src="submission-store.js?v=20261222-ai2"></script>
 <script src="assessment-data.js?v=20261221-rubric-v3"></script>
@@ -2088,6 +2123,7 @@ const state = {
   studentSearch: '',
   studentFilter: 'all',
   selectedStudentAccounts: new Set(),
+  chapterAccessBusy: new Set(),
   deleteModalState: null, // { mode: 'single'|'batch', students: [], confirmed: false, submitting: false, upgradedReason: '' }
   studentModal: null, // null | 'single' | 'bulk' | 'reset' | 'delete'
   loadingData: true
@@ -2146,6 +2182,7 @@ async function refreshServerData(silent = false) {
     }
     state.roster = (stuRes.students || []).map(s => ({
       ...s,
+      unlockAllChapters: !!s.unlockAllChapters,
       no: s.account,
       done: s.completedCount || 0
     }));
@@ -2272,7 +2309,8 @@ function getStudentStats(roster) {
   const total = roster.length;
   const submitted = roster.filter(s => studentHasRecords(s)).length;
   const pendingPwd = roster.filter(s => !!s.mustChangePassword).length;
-  return { total, submitted, pendingPwd };
+  const unlockAll = roster.filter(s => !!s.unlockAllChapters).length;
+  return { total, submitted, pendingPwd, unlockAll };
 }
 
 function getFilteredStudents(roster) {
@@ -2281,6 +2319,7 @@ function getFilteredStudents(roster) {
   return roster.filter(s => {
     if (mode === 'pending_pwd' && !s.mustChangePassword) return false;
     if (mode === 'submitted' && !studentHasRecords(s)) return false;
+    if (mode === 'unlock_all' && !s.unlockAllChapters) return false;
     if (q) {
       const hay = `${s.account || ''} ${s.name || ''}`.toLowerCase();
       if (!hay.includes(q)) return false;
@@ -2303,16 +2342,18 @@ function getSelectedVisibleStudents() {
 
 function renderStudentRowsHtml(list) {
   if (!state.roster.length) {
-    return '<tr><td colspan="6" style="text-align:center;padding:34px 16px;color:var(--muted);">暂无学生账号，请点击右上角「+ 添加学生」或「批量导入」建立课程名册。</td></tr>';
+    return '<tr><td colspan="7" style="text-align:center;padding:34px 16px;color:var(--muted);">暂无学生账号，请点击右上角「+ 添加学生」或「批量导入」建立课程名册。</td></tr>';
   }
   if (!list.length) {
-    return '<tr><td colspan="6" style="text-align:center;padding:30px 16px;color:var(--muted);">未匹配到符合筛选条件的学生，请调整学号/姓名关键词或状态筛选。</td></tr>';
+    return '<tr><td colspan="7" style="text-align:center;padding:30px 16px;color:var(--muted);">未匹配到符合筛选条件的学生，请调整学号/姓名关键词或状态筛选。</td></tr>';
   }
   return list.map(s => {
     const chCnt = s.completedCount || 0;
     const subCnt = s.submissionCount || 0;
     const acc = String(s.account || '');
     const checked = state.selectedStudentAccounts.has(acc);
+    const unlockAll = !!s.unlockAllChapters;
+    const isBusy = state.chapterAccessBusy.has(acc);
     return `<tr class="${checked ? 'is-selected' : ''}" data-student-row="${esc(acc)}">
       <td class="stu-col-check">
         <input type="checkbox" class="stu-checkbox" data-stu-check="row" data-student-account="${esc(acc)}" aria-label="选择学生 ${esc(s.name)}（${esc(acc)}）" ${checked ? 'checked' : ''} />
@@ -2320,10 +2361,12 @@ function renderStudentRowsHtml(list) {
       <td class="tabular"><strong>${esc(acc)}</strong></td>
       <td><strong>${esc(s.name)}</strong></td>
       <td class="tabular">${chCnt > 0 ? `<span class="pill jade">${chCnt} / 6 卷</span> <span class="muted">（${subCnt} 份记录）</span>` : '<span class="muted">0 / 6 卷（尚未呈卷）</span>'}</td>
+      <td><span class="pill ${unlockAll ? 'unlock-all' : 'ink-muted'}" data-stu-access-badge="${esc(acc)}">${unlockAll ? '全关卡已开' : '按序解锁'}</span></td>
       <td><span class="pill ${s.mustChangePassword ? 'gold' : 'jade'}">${s.mustChangePassword ? '待首次改密' : '正常'}</span></td>
       <td>
         <div class="stu-row-ops">
           <button type="button" class="btn-outline" data-student-action="eval" data-student-account="${esc(acc)}">查看评分</button>
+          <button type="button" class="${unlockAll ? 'btn-outline' : 'btn-stu-unlock'}" data-student-action="toggle-chapter-access" data-student-account="${esc(acc)}"${isBusy ? ' disabled' : ''}>${isBusy ? '处理中…' : (unlockAll ? '恢复按序' : '开放全关')}</button>
           <button type="button" class="btn-outline" data-student-action="reset" data-student-account="${esc(acc)}">重置密码</button>
           <button type="button" class="btn-stu-danger" data-student-action="delete" data-student-account="${esc(acc)}">删除</button>
         </div>
@@ -2353,6 +2396,8 @@ function renderStudentAdmin() {
           <span>·</span>
           <span>已呈卷 <strong>${stats.submitted}</strong> 人</span>
           <span>·</span>
+          <span>全关已开 <strong>${stats.unlockAll}</strong> 人</span>
+          <span>·</span>
           <span>待首次改密 <strong>${stats.pendingPwd}</strong> 人</span>
         </div>
       </div>
@@ -2371,6 +2416,7 @@ function renderStudentAdmin() {
         </div>
         <div class="stu-filter-tabs" role="tablist" aria-label="学生状态筛选">
           <button type="button" role="tab" aria-selected="${mode === 'all'}" class="stu-filter-tab ${mode === 'all' ? 'active' : ''}" data-stu-filter="all">全部（${stats.total}）</button>
+          <button type="button" role="tab" aria-selected="${mode === 'unlock_all'}" class="stu-filter-tab ${mode === 'unlock_all' ? 'active' : ''}" data-stu-filter="unlock_all">全关卡已开（${stats.unlockAll}）</button>
           <button type="button" role="tab" aria-selected="${mode === 'pending_pwd'}" class="stu-filter-tab ${mode === 'pending_pwd' ? 'active' : ''}" data-stu-filter="pending_pwd">待首次改密（${stats.pendingPwd}）</button>
           <button type="button" role="tab" aria-selected="${mode === 'submitted'}" class="stu-filter-tab ${mode === 'submitted' ? 'active' : ''}" data-stu-filter="submitted">已有呈卷（${stats.submitted}）</button>
         </div>
@@ -2399,11 +2445,12 @@ function renderStudentAdmin() {
               <th class="stu-col-check">
                 <input type="checkbox" id="stuSelectAll" class="stu-checkbox" data-stu-check="all" aria-label="全选或取消全选当前可见学生" />
               </th>
-              <th style="width:16%;">学号</th>
-              <th style="width:14%;">姓名</th>
-              <th style="width:24%;">已呈卷进度</th>
-              <th style="width:13%;">密码状态</th>
-              <th style="width:29%;">操作</th>
+              <th style="width:14%;">学号</th>
+              <th style="width:11%;">姓名</th>
+              <th style="width:19%;">已呈卷进度</th>
+              <th style="width:12%;">关卡权限</th>
+              <th style="width:11%;">密码状态</th>
+              <th style="width:30%;">操作</th>
             </tr>
           </thead>
           <tbody id="stuRosterTbody">${renderStudentRowsHtml(filtered)}</tbody>
@@ -2468,10 +2515,11 @@ function updateStudentRosterInPlace() {
   if (clearBtn) clearBtn.hidden = !state.studentSearch;
   const micro = document.getElementById('stuStatsMicro');
   if (micro) {
-    micro.innerHTML = `<span>共 <strong>${stats.total}</strong> 人</span><span>·</span><span>已呈卷 <strong>${stats.submitted}</strong> 人</span><span>·</span><span>待首次改密 <strong>${stats.pendingPwd}</strong> 人</span>`;
+    micro.innerHTML = `<span>共 <strong>${stats.total}</strong> 人</span><span>·</span><span>已呈卷 <strong>${stats.submitted}</strong> 人</span><span>·</span><span>全关已开 <strong>${stats.unlockAll}</strong> 人</span><span>·</span><span>待首次改密 <strong>${stats.pendingPwd}</strong> 人</span>`;
   }
   const tabLabels = {
     all: `全部（${stats.total}）`,
+    unlock_all: `全关卡已开（${stats.unlockAll}）`,
     pending_pwd: `待首次改密（${stats.pendingPwd}）`,
     submitted: `已有呈卷（${stats.submitted}）`
   };
@@ -2496,7 +2544,7 @@ function handleStudentSearchInput(val, syncInput = false) {
 }
 
 function setStudentFilter(mode) {
-  state.studentFilter = ['all', 'pending_pwd', 'submitted'].includes(mode) ? mode : 'all';
+  state.studentFilter = ['all', 'unlock_all', 'pending_pwd', 'submitted'].includes(mode) ? mode : 'all';
   pruneSelectedStudentsToVisible();
   updateStudentRosterInPlace();
 }
@@ -3089,6 +3137,8 @@ document.addEventListener('click', e => {
   if (!account) return;
   if (action === 'eval') {
     openSec('eval', account);
+  } else if (action === 'toggle-chapter-access') {
+    handleToggleChapterAccess(account);
   } else if (action === 'reset') {
     const stu = currentRoster().find(item => String(item.account) === String(account));
     handleResetPassword(account, stu?.name || account);
@@ -3212,6 +3262,48 @@ async function handleBulkImport(e) {
   } catch (err) {
     notify(err.message || '批量导入失败。');
     if (btn) { btn.disabled = false; btn.textContent = '执行批量导入'; }
+  }
+}
+
+async function handleToggleChapterAccess(account) {
+  if (!isCampusTeacher()) {
+    notify('仅校内任课教师可修改学生关卡权限。');
+    return;
+  }
+  const acc = String(account || '');
+  if (!acc || state.chapterAccessBusy.has(acc)) return;
+  const stu = currentRoster().find(item => String(item.account) === acc);
+  if (!stu) return;
+
+  const nextUnlockAll = !stu.unlockAllChapters;
+  state.chapterAccessBusy.add(acc);
+  updateStudentRosterInPlace();
+  try {
+    const res = await window.DaoanApi.setStudentChapterAccess(acc, nextUnlockAll, stu.id);
+    const updatedVal = typeof res?.student?.unlockAllChapters === 'boolean'
+      ? res.student.unlockAllChapters
+      : nextUnlockAll;
+    ++rosterLoadSeq;
+    state.roster = state.roster.map(item => (
+      String(item.account) === acc ? { ...item, unlockAllChapters: updatedVal } : item
+    ));
+    notify(
+      res?.message || (
+        updatedVal
+          ? `已为 ${acc}（${stu.name}）开放卷一～卷六全部关卡`
+          : `已将 ${acc}（${stu.name}）恢复为按序解锁`
+      )
+    );
+  } catch (err) {
+    if (err?.status === 409 && (err?.code === 'TARGET_MISMATCH' || err?.data?.error === 'TARGET_MISMATCH')) {
+      notify(err.message || '目标学生账号标识已变更，正在刷新最新名册。');
+      await refreshServerData(false);
+      return;
+    }
+    notify(err?.message || '修改学生关卡权限失败，请重试。');
+  } finally {
+    state.chapterAccessBusy.delete(acc);
+    updateStudentRosterInPlace();
   }
 }
 

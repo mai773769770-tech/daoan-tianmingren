@@ -140,6 +140,7 @@
       g.updateChrome?.();
       if (g.state.view === 'faqi') g.renderFaqi?.();
     }
+    g.DaoanChapterAccess?.sync?.();
   }
   function receive(info) {
     latest = { title: '卷五 · 鉴往知来', currentStep: String(info.step), sceneLabel: info.label, steps: info.steps };

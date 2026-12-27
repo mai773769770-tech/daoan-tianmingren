@@ -52,6 +52,7 @@
     if(game.submittedId)ch().score={self:null,ai:null,total:null,state:'量表待配置',rubricPending:true,submitted:true};
     const fifth=global.D.chapters.find(item=>item.id===5);
     if(fifth&&game.submittedId){fifth.status='unlocked';fifth.access='已解锁';fifth.statusLabel='已解锁 · 未开始';fifth.lockReason='';}
+    global.DaoanChapterAccess?.sync?.();
   }
   function init(){
     const identity=store.identity(4);
