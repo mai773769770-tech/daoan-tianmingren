@@ -3587,7 +3587,7 @@
 
 <div class="toast" id="toastBox"></div>
 
-<script src="api-client.js?v=20261227-unlock2"></script>
+<script src="api-client.js?v=20261227-unlock3"></script>
 <script src="data.js?v=cf03cad929ca"></script>
 <script src="ch1-reports-data.js?v=01331ee73d2e"></script>
 <script src="ch1-country-archives-data.js?v=2de340618359"></script>
@@ -3597,9 +3597,9 @@
 <script src="gate-quiz-bank.js?v=57dc8b275719"></script>
 <script src="monkey-agent.js?v=20261222-gate-a1"></script>
 <script src="monkey-dialog.js?v=20261222-gate-a1"></script>
-<script src="ch1-wuzhou.js?v=20261227-unlock2"></script>
-<script src="ch3-zhixing.js?v=20261227-unlock2"></script>
-<script src="ch5-jianwang.js?v=20261227-unlock2"></script>
+<script src="ch1-wuzhou.js?v=20261227-unlock3"></script>
+<script src="ch3-zhixing.js?v=20261227-unlock3"></script>
+<script src="ch5-jianwang.js?v=20261227-unlock3"></script>
 <script src="yingshentu.js?v=a796b1d5c12c"></script>
 <script src="chapter-pack.js?v=55d363e23d98"></script>
 <script src="submission-store.js?v=20261222-gate-a1"></script>
@@ -3611,13 +3611,13 @@
 <script src="gate-scroll-view.js?v=20261222-gate-a1"></script>
 <script src="qualification-data.js?v=08354ab8a853"></script>
 <script src="qualification.js?v=20261222-gate-a1"></script>
-<script src="chapter-meditation.js?v=6c3ed4873363"></script>
-<script src="ch2-shouwang.js?v=20261227-unlock2"></script>
+<script src="chapter-meditation.js?v=20261227-unlock3"></script>
+<script src="ch2-shouwang.js?v=20261227-unlock3"></script>
 <script src="ch4-requirements.js?v=62fa937ffb1a"></script>
-<script src="ch4-bamai.js?v=20261227-unlock2"></script>
+<script src="ch4-bamai.js?v=20261227-unlock3"></script>
 <script src="ch6-shenhuan-legacy-data.js?v=cf0f78153e98"></script>
 <script src="ch6-shenhuan-data.js?v=6b737b16c164"></script>
-<script src="ch6-shenhuan.js?v=20261227-unlock2"></script>
+<script src="ch6-shenhuan.js?v=20261227-unlock3"></script>
 <script>
 const D = window.DAOAN_DATA;
 const SFX = window.DaoanSFX;
@@ -3728,8 +3728,26 @@ const accessAuthState = {
   failed: false,
   lastError: '',
   lastCheckedAt: 0,
-  inflight: null
+  inflight: null,
+  trailingTimer: null
 };
+
+function clearTrailingAuthRefresh() {
+  if (accessAuthState.trailingTimer) {
+    clearTimeout(accessAuthState.trailingTimer);
+    accessAuthState.trailingTimer = null;
+  }
+}
+
+function scheduleTrailingAuthRefresh(delayMs, reason) {
+  if (accessAuthState.trailingTimer) return;
+  const wait = Math.max(50, Math.ceil(delayMs));
+  accessAuthState.trailingTimer = setTimeout(() => {
+    accessAuthState.trailingTimer = null;
+    if (document.visibilityState === 'hidden') return;
+    refreshStudentAuthAccess({ force: true, reason: reason + '_trailing' });
+  }, wait);
+}
 
 function isChapterCompleted(ch) {
   return !!(ch && (ch.completed === true || ch.status === 'completed'));
@@ -3865,6 +3883,8 @@ function enforceMountedChapterAccess(opts = {}) {
   playSfx('playSeal');
   if (opts.reason === 'recovery_done') {
     toast('独立环节已封存', '既有独立环节已完成封存；该卷当前为按序解锁状态，已返回书院总览。');
+  } else if (opts.reason === 'auth_failed') {
+    toast('权限待校验', '服务端权限校验失败（网络或服务异常），已暂退至书院总览，待恢复同步后可再次进入。');
   } else {
     toast('关卡权限已更新', '教师已恢复按序解锁，已返回书院总览（已有学习进度与呈卷记录完整保留）。');
   }
@@ -3876,9 +3896,18 @@ async function refreshStudentAuthAccess(opts = {}) {
   if (AUTH.mode !== 'student' || window.DaoanReview?.active || !window.DaoanApi) {
     return { ok: true, skipped: true };
   }
+  if (force) {
+    clearTrailingAuthRefresh();
+  }
   const now = Date.now();
-  if (!force && accessAuthState.verified && (now - accessAuthState.lastCheckedAt) < AUTH_ACCESS_REFRESH_MIN_MS) {
-    return { ok: true, skipped: true };
+  if (!force && accessAuthState.verified) {
+    const elapsed = now - accessAuthState.lastCheckedAt;
+    if (elapsed < AUTH_ACCESS_REFRESH_MIN_MS) {
+      if (reason === 'focus' || reason === 'visibility') {
+        scheduleTrailingAuthRefresh(AUTH_ACCESS_REFRESH_MIN_MS - elapsed, reason);
+      }
+      return { ok: true, skipped: true, scheduledTrailing: true };
+    }
   }
   if (accessAuthState.inflight) {
     return accessAuthState.inflight;
@@ -3887,11 +3916,13 @@ async function refreshStudentAuthAccess(opts = {}) {
     try {
       const me = await window.DaoanApi.get('/auth/me', { portal: 'student' });
       if (!me || !me.authenticated || !me.user || me.user.role !== 'student') {
+        clearTrailingAuthRefresh();
         window.DaoanApi.clearSession('student');
         window.location.replace('student-login.html');
         return { ok: false, unauthenticated: true };
       }
       if (me.user.mustChangePassword) {
+        clearTrailingAuthRefresh();
         window.DaoanApi.setSession('student', me.user);
         window.location.replace('student-login.html?pwd_required=1');
         return { ok: false, pwdRequired: true };
@@ -3919,13 +3950,19 @@ async function refreshStudentAuthAccess(opts = {}) {
       }
       return { ok: true, user: me.user, changed: prevUnlock !== !!me.user.unlockAllChapters, evicted };
     } catch (err) {
+      // Fail-closed: invalidate verified status on /auth/me failure and immediately re-check mounted out-of-order chapter.
+      accessAuthState.verified = false;
       accessAuthState.failed = true;
       accessAuthState.lastError = err?.message || '服务端权限校验失败';
       syncChapterAccessRules();
-      updateChrome();
-      if (state.view === 'home') renderHome();
-      if (isPlatformModuleVisible('shezhi')) renderShezhi();
-      return { ok: false, error: err, reason };
+      const evicted = enforceMountedChapterAccess({ reason: 'auth_failed' });
+      if (!evicted) {
+        updateChrome();
+        if (state.view === 'home') renderHome();
+        if (isPlatformModuleVisible('xiuyang')) renderXiuyang();
+        if (isPlatformModuleVisible('shezhi')) renderShezhi();
+      }
+      return { ok: false, error: err, reason, evicted };
     } finally {
       accessAuthState.inflight = null;
     }
@@ -4019,7 +4056,9 @@ async function retryDraftSync() {
     if (!authRes.ok) {
       if (authRes.unauthenticated || authRes.pwdRequired) return;
       state.draftUnsynced = true;
-      toast('权限校验未完成', (authRes.error?.message || '服务端暂时不可用') + '，未能确认最新关卡权限，请稍后重试。');
+      if (!authRes.evicted) {
+        toast('权限校验未完成', (authRes.error?.message || '服务端暂时不可用') + '，未能确认最新关卡权限，请稍后重试。');
+      }
       updateChrome();
       if (isPlatformModuleVisible('shezhi')) renderShezhi();
       return;
@@ -6165,13 +6204,16 @@ window.DaoanMonkeyAgent?.subscribe((_snap, evt) => {
 
 if (window.__DAOAN_AUTH__) {
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') {
+    if (document.visibilityState === 'hidden') {
+      clearTrailingAuthRefresh();
+    } else if (document.visibilityState === 'visible') {
       refreshStudentAuthAccess({ force: false, reason: 'visibility' });
     }
   });
   window.addEventListener('focus', () => {
     refreshStudentAuthAccess({ force: false, reason: 'focus' });
   });
+  window.addEventListener('pagehide', clearTrailingAuthRefresh);
 
   (async function bootStudentPortal() {
     if (AUTH.mode === 'student' && !window.DaoanReview?.active && window.DaoanApi) {
@@ -6236,7 +6278,7 @@ if (window.__DAOAN_AUTH__) {
       if ([1,2,3,4,5,6].includes(requestedChapter)) {
         const task=window.DaoanReview.active?new URLSearchParams(location.search).get('task'):null;
         const targetSub = task==='receipt'?'soul':task||(requestedChapter===6 ? DaoanCh6.resumeStep() : 'brief');
-        openProject(requestedChapter, targetSub, { skipAuthCheck: accessAuthState.verified });
+        openProject(requestedChapter, targetSub);
         if(task==='receipt')DaoanCh6.inspectCompletion();
       }
     });

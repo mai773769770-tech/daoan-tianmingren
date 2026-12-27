@@ -971,11 +971,39 @@
     if (s.submission) return;
 
     if (a === 'seal') {
-      if (!C.seal(s)) return toast('先勾选案前直觉并写下判断依据。');
-      if (isStudentBackend()) {
-        parent.DaoanApi.completeMeditation(5, { notes: s.prediction }).catch(() => {});
+      if (b.dataset.sealing === '1') return;
+      if (s.initialSeal || s.submission || !s.prediction.causes.length || !s.prediction.text.trim()) {
+        return toast('先勾选案前直觉并写下判断依据。');
       }
-      if (!save()) return;
+      // Save draft prediction before contacting server so answers survive any failure.
+      save();
+      b.dataset.sealing = '1';
+      b.disabled = true;
+      if (isStudentBackend()) {
+        try {
+          await parent.DaoanApi.completeMeditation(5, { notes: s.prediction });
+        } catch (err) {
+          delete b.dataset.sealing;
+          b.disabled = false;
+          toast('云端封签未完成，已保留你的预判作答，请稍后重试。');
+          parent.toast?.('云端封签未完成', (err?.message || '服务端暂时不可用') + '，已保留你的作答与恢复入口，请稍后重试。');
+          return;
+        }
+      }
+      if (!C.seal(s)) {
+        delete b.dataset.sealing;
+        b.disabled = false;
+        return toast('先勾选案前直觉并写下判断依据。');
+      }
+      if (!save()) {
+        delete b.dataset.sealing;
+        b.disabled = false;
+        return;
+      }
+      delete b.dataset.sealing;
+      if (parent.state?.view !== 'project' || parent.state?.activeChapterId !== 5) {
+        return;
+      }
       const ritual = document.createElement('div');
       ritual.id = 'sealRitual';
       ritual.innerHTML = V.card(s.initialSeal.answers, true, false);

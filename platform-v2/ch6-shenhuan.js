@@ -216,17 +216,60 @@
     if(frameReady&&frame?.isConnected){frame.inert=paused;frame.contentWindow.GuanlanStage?.pause(paused);}
     if(game.solemn.started&&!game.solemn.completed){if(paused&&!game.solemn.pausedAt)game.solemn.pausedAt=Date.now();if(!paused&&game.solemn.pausedAt){game.solemn.started+=Date.now()-game.solemn.pausedAt;game.solemn.pausedAt=null;}remember();}
   }
+  let sealingMeditation=false;
+  async function commitMeditationSeal(saved){
+    if(!writable()||game.meditation.sealed)return {ok:true,evicted:false};
+    if(sealingMeditation)return {ok:false,message:'正在封签提交中，请稍候…'};
+    const notes=structuredClone(saved?.notes||game.meditation.notes||{});
+    const started=saved?.started||game.meditation.started||Date.now();
+    const elapsed=Number.isFinite(Number(saved?.elapsedSeconds))
+      ? Math.max(0,Math.floor(Number(saved.elapsedSeconds)))
+      : Math.max(0,Math.floor((Date.now()-started)/1000));
+    if(['what','why','reason'].some(k=>!String(notes[k]||'').trim())){
+      global.toast('请完成独立首判三问','填写完整判断、依据与待查证据后再封签。');
+      return {ok:false,message:'请完整填写三问后再封签。'};
+    }
+    const useCloud=!!(global.DaoanApi&&global.__DAOAN_AUTH__?.mode==='student'&&!global.DaoanReview?.active);
+    // Keep sealed=null and save draft first so answers and recovery access survive any server failure.
+    game.meditation={v:3,scene:'sit',started,sealed:null,elapsedSeconds:elapsed,notes,skip:false};
+    remember();
+    if(useCloud){
+      sealingMeditation=true;
+      try{
+        await global.DaoanApi.completeMeditation(6,{notes,elapsed_seconds:elapsed});
+      }catch(err){
+        sealingMeditation=false;
+        syncProgress();global.updateChrome();
+        global.toast('云端封签未完成',(err?.message||'服务端暂时不可用')+'，已保留你的作答与恢复入口，请稍后重试。');
+        return {ok:false,message:'云端封签未完成，已保留你的作答，请稍后重试。'};
+      }
+      sealingMeditation=false;
+    }
+    game.meditation={v:3,scene:'sit',started,sealed:saved?.sealed||Date.now(),elapsedSeconds:elapsed,notes,skip:false};
+    syncProgress();remember();global.updateChrome();
+    const evicted=!lockedStep()&&!!global.DaoanChapterAccess?.enforceMounted?.({reason:'recovery_done'});
+    return {ok:true,evicted};
+  }
   const meditationHost={
     loadForStage:()=>({...structuredClone(game.meditation),started:game.meditation.started||(game.meditation.sealed?game.meditation.sealed:null),v:3,scene:'sit',skip:false}),
     owner:()=>({name:global.D.student.name,className:global.D.course.className}),
+    completeSeal(candidate){
+      return commitMeditationSeal(candidate);
+    },
     persist(saved){
       if(!writable()||game.meditation.sealed)return true;
       const wasActive=!!(game.meditation.started&&!game.meditation.sealed);
       const candidate={v:3,scene:'sit',started:saved.started,sealed:saved.sealed,elapsedSeconds:saved.elapsedSeconds,notes:structuredClone(saved.notes),skip:false};
       if(candidate.sealed&&(!candidate.started||['what','why','reason'].some(k=>!candidate.notes[k]?.trim())))candidate.sealed=null;
+      if(candidate.sealed){
+        const useCloud=!!(global.DaoanApi&&global.__DAOAN_AUTH__?.mode==='student'&&!global.DaoanReview?.active);
+        if(useCloud){
+          commitMeditationSeal(candidate);
+          return true;
+        }
+      }
       game.meditation=candidate;
       if(!wasActive&&candidate.started&&!candidate.sealed&&global.DaoanApi&&global.__DAOAN_AUTH__?.mode==='student'&&!global.DaoanReview?.active){global.DaoanApi.startMeditation(6).catch(()=>{});}
-      if(candidate.sealed&&global.DaoanApi&&global.__DAOAN_AUTH__?.mode==='student'&&!global.DaoanReview?.active){global.DaoanApi.completeMeditation(6,{notes:candidate.notes,elapsed_seconds:candidate.elapsedSeconds}).catch(()=>{});}
       syncProgress();remember();global.updateChrome();
       if(candidate.sealed&&!lockedStep()) global.DaoanChapterAccess?.enforceMounted?.({reason:'recovery_done'});
       return true;

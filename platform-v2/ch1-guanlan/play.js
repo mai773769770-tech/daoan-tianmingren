@@ -166,6 +166,7 @@ let rankMode = 'rate'; // 'rate' | 'count' | 'trend10y'
 let rankRegion = 'all';
 let uploading = false;
 let submittingSeal = false;
+let sealingSit = false;
 function isStudentBackend() {
   return !!(parent.DaoanApi && parent.__DAOAN_AUTH__?.mode === 'student' && !REVIEW_MODE && !MEDITATION_PROFILE);
 }
@@ -5590,6 +5591,7 @@ document.addEventListener('click', e => {
         jump('atlas');
         return;
       }
+      if (sealingSit) return;
       syncNotesFromDom(MEDITATION_PROFILE?MEDITATION_PROFILE.questions.map(q=>q.key):['what', 'why', 'reason']);
       syncSitSealBtn();
       const missing = sitMissingPrompt();
@@ -5598,17 +5600,60 @@ document.addEventListener('click', e => {
         if (missing.focus) $(missing.focus)?.focus();
         return;
       }
+      sealingSit = true;
       b.disabled = true;
       b.classList.add('waxSealing');
-      s.elapsedSeconds = Math.max(0, Math.floor(((packPausedAt ?? Date.now()) - s.started) / 1000));
-      s.sealed = Date.now();
-      if (isStudentBackend()) {
-        parent.DaoanApi.completeMeditation(1, { notes: s.notes, elapsed_seconds: s.elapsedSeconds }).catch(() => {});
-      }
-      save('火漆封签出定 · 透雾镜解封');
-      SFX.play('cinnabarSeal');
-      FX.cinnabarBurst(window.innerWidth * 0.7, window.innerHeight * 0.72, 26);
-      setTimeout(() => jump('atlas', null), s.low ? 0 : 280);
+      // Persist user draft notes first while s.sealed is still null so answers are preserved even if network fails.
+      save();
+      const elapsedSeconds = Math.max(0, Math.floor(((packPausedAt ?? Date.now()) - s.started) / 1000));
+      const sealedAt = Date.now();
+      const restoreBtn = (msg) => {
+        sealingSit = false;
+        s.sealed = null;
+        b.disabled = false;
+        b.classList.remove('waxSealing');
+        syncSitSealBtn();
+        toast(msg || '云端封签未完成，请稍后重试');
+      };
+      (async () => {
+        if (typeof STAGE_HOST.completeSeal === 'function') {
+          const res = await STAGE_HOST.completeSeal({
+            started: s.started,
+            sealed: sealedAt,
+            elapsedSeconds,
+            notes: structuredClone(s.notes)
+          });
+          if (!res || !res.ok) {
+            restoreBtn(res?.message || '云端封签未完成，已保留你的作答，请稍后重试');
+            return;
+          }
+          s.elapsedSeconds = elapsedSeconds;
+          s.sealed = sealedAt;
+          sealingSit = false;
+          SFX.play('cinnabarSeal');
+          FX.cinnabarBurst(window.innerWidth * 0.7, window.innerHeight * 0.72, 26);
+          if (!res.evicted) {
+            setTimeout(() => jump('atlas', null), s.low ? 0 : 280);
+          }
+          return;
+        }
+        if (isStudentBackend()) {
+          try {
+            await parent.DaoanApi.completeMeditation(1, { notes: s.notes, elapsed_seconds: elapsedSeconds });
+          } catch (err) {
+            parent.toast?.('云端封签未完成', (err?.message || '服务端暂时不可用') + '，已保留你的作答，请稍后重试。');
+            restoreBtn('云端封签未完成，已保留你的作答，请稍后重试');
+            return;
+          }
+        }
+        s.elapsedSeconds = elapsedSeconds;
+        s.sealed = sealedAt;
+        sealingSit = false;
+        save('火漆封签出定 · 透雾镜解封');
+        SFX.play('cinnabarSeal');
+        FX.cinnabarBurst(window.innerWidth * 0.7, window.innerHeight * 0.72, 26);
+        setTimeout(() => jump('atlas', null), s.low ? 0 : 280);
+      })();
       break;
     }
     case 'place':
