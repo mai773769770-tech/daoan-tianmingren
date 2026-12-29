@@ -1876,7 +1876,7 @@ body[data-step="3"] main {
 .chest-card:hover .chest-plus { color: var(--gold-bright); }
 .chest-card.locked { filter: grayscale(0.85); opacity: 0.55; }
 .chest-card.on-board {
-  opacity: 0.58;
+  border-color: rgba(110, 208, 178, .45);
 }
 .chest-card.on-board .chest-plus { color: var(--jade-bright); }
 .chest-empty { font: 12px/1.6 var(--sans); color: var(--ink-3); text-align: center; padding: 18px 8px; }

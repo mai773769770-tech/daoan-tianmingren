@@ -487,11 +487,10 @@ body.emerging .drawStick.idleShimmer{
   width:36px;height:36px;margin-left:-18px;
   display:grid;place-items:center;
   border:2px solid rgba(168,38,24,.88);
-  background:rgba(164,34,20,.14);
+  background:#962c20;
   box-shadow:inset 0 0 0 1px rgba(168,38,24,.34),0 0 8px rgba(176,42,26,.22);
-  color:#9c2214;font:700 13px/1.05 var(--display-zh);letter-spacing:.08em;
+  color:#fff;font:700 13px/1.05 var(--display-zh);letter-spacing:.08em;
   transform:rotate(-9deg);
-  mix-blend-mode:multiply;
 }
 .bambooSlipWrap.fresh .slipSeal{
   animation:slipSealSlam .34s cubic-bezier(.14,.9,.32,1) .56s both;
@@ -1485,102 +1484,6 @@ body.emerging .drawStick.idleShimmer{
   letter-spacing:.05em;
   color:rgba(202,192,170,.72);
   text-shadow:0 1px 6px rgba(0,0,0,.9);
-}
-
-/* 右下角真实石兽古印交互热区（精准叠合 desk.jpg 右下角实绘石兽古印！） */
-.stoneSealBtn{
-  position:fixed;
-  left:85.4vw;
-  top:64.8vh;
-  width:11.4vw;
-  height:26.2vh;
-  min-width:112px;
-  min-height:178px;
-  z-index:12;
-  display:flex;
-  flex-direction:column;
-  align-items:center;
-  justify-content:flex-end;
-  padding-bottom:2px;
-  border-radius:14px;
-  background:transparent;
-  transition:transform .2s ease;
-}
-.stoneSealBtn:disabled{
-  opacity:1;
-  cursor:default;
-}
-.stoneSealBtn .sealAura{
-  position:absolute;
-  inset:2px 2px 22px 2px;
-  border-radius:50%;
-  border:1.5px solid transparent;
-  pointer-events:none;
-  transition:all .26s ease;
-}
-.stoneSealBtn.ready .sealAura{
-  border-color:rgba(248,196,112,.52);
-  background:radial-gradient(ellipse at 50% 52%,rgba(232,96,54,.28) 0%,rgba(244,174,78,.14) 52%,transparent 76%);
-  box-shadow:
-    0 0 38px rgba(232,94,50,.68),
-    0 0 18px rgba(252,196,104,.48),
-    inset 0 0 24px rgba(218,74,42,.34);
-  animation:pulseSeal 1.75s ease-in-out infinite;
-}
-.stoneSealBtn.ready:hover{
-  filter:none;
-  transform:translateY(-3px) scale(1.03);
-}
-.stoneSealBtn.ready:hover .sealAura{
-  box-shadow:0 0 42px rgba(240,104,54,.82),0 0 20px rgba(255,214,124,.68),inset 0 0 28px rgba(224,78,46,.46);
-}
-@keyframes pulseSeal{
-  0%,100%{transform:scale(.98);box-shadow:0 0 26px rgba(226,88,48,.52),inset 0 0 18px rgba(212,68,42,.3)}
-  50%{transform:scale(1.03);box-shadow:0 0 42px rgba(246,120,62,.84),0 0 18px rgba(255,208,116,.62),inset 0 0 26px rgba(224,78,46,.46)}
-}
-.stoneSealBtn .sealLiftGhost{
-  position:absolute;
-  inset:12px 14px 32px 14px;
-  border-radius:10px;
-  border:2px solid rgba(255,214,136,0);
-  background:radial-gradient(circle,rgba(216,66,40,0),transparent 72%);
-  pointer-events:none;
-  opacity:0;
-}
-.stoneSealBtn.slamming .sealLiftGhost{
-  animation:sealSlamGhost .42s cubic-bezier(.22,1.15,.36,1) both;
-}
-@keyframes sealSlamGhost{
-  0%{opacity:.95;border-color:rgba(255,218,144,.88);background:radial-gradient(circle,rgba(218,68,40,.42),transparent 72%);transform:translateY(0) scale(1)}
-  34%{opacity:1;transform:translateY(-26px) scale(1.1) rotate(-6deg)}
-  68%{opacity:.95;transform:translateY(5px) scale(.94) rotate(1deg);box-shadow:0 0 38px rgba(226,64,38,.9)}
-  100%{opacity:0;transform:translateY(0) scale(1.18)}
-}
-.stoneSealBtn .sealTag{
-  position:relative;z-index:2;
-  padding:3px 11px;
-  border-radius:2px;
-  background:rgba(20,11,8,.72);
-  border:1px solid rgba(196,144,92,.36);
-  color:rgba(232,202,158,.62);
-  font:700 12px/1.35 var(--display-zh);
-  letter-spacing:.14em;
-  white-space:nowrap;
-  transition:all .24s ease;
-}
-.stoneSealBtn.ready .sealTag{
-  background:linear-gradient(110deg,#4d160e 0%,#8d281a 50%,#4d160e 100%);
-  border-color:#f2c278;
-  color:#ffefc9;
-  box-shadow:0 6px 18px rgba(0,0,0,.64),0 0 18px rgba(214,72,44,.48);
-}
-.stoneSealBtn.settled .sealTag{opacity:.38}
-.stoneSealBtn.slamming{animation:sealSlam .4s cubic-bezier(.25,1.2,.4,1)}
-@keyframes sealSlam{
-  0%{transform:translateY(0) scale(1)}
-  34%{transform:translateY(-16px) scale(1.06) rotate(-4deg)}
-  68%{transform:translateY(4px) scale(.95)}
-  100%{transform:translateY(0) scale(1)}
 }
 
 /* 保留给第 5 幕（reportView）与第 4 幕（scaleView）的常规提示条样式 */
@@ -4000,7 +3903,6 @@ main.interacting .scrollFrame.unrolling .scrollPaper{animation:none}
   .mirrorPropSvg{width:66px;height:66px}
   .mobileStampRow{display:block}
   .mobileStampBtn{width:100%;min-height:44px;font-size:14.5px}
-  .stoneSealBtn{display:none}
   body.holdingMirror,body.holdingMirror .sheetRevealWrap,body.holdingMirror .sheetRevealWrap *{cursor:auto}
   #mirrorLens{display:none}
 

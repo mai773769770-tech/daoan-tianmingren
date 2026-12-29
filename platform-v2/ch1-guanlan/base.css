@@ -215,7 +215,6 @@ body.holdingMirror .sheetRevealWrap *{cursor:none}
 body.holdingMirror{cursor:none}
 body.holdingMirror button[data-a="toggleMirror"],
 body.holdingMirror button[data-a="toggleMonkey"],
-body.holdingMirror #stoneSealBtn.ready{cursor:pointer}
 
 /* 弹窗 & Toast */
 dialog{

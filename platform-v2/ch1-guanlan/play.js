@@ -147,7 +147,6 @@ let gateIdx = 0;
 let gateReviewOpen = false;
 let gateRetaking = false;
 let gateLastSubmittedAnswers = null;
-let proofStampNotice = '';
 let countryId = '';
 let lastCleared = '';
 let lastPointer = { x: 520, y: 380 };
@@ -331,10 +330,6 @@ function proofNoteFilledCount(id) {
   const hasScope = !!(pw.scopeNote?.trim());
   const hasFeat = !!(pw.featuresNote?.trim());
   return (hasTrend ? 1 : 0) + (hasScope ? 1 : 0) + (hasFeat ? 1 : 0);
-}
-
-function proofNotesReady(id) {
-  return proofNoteFilledCount(id) === 3;
 }
 
 const proofComplete = id => {
@@ -527,6 +522,7 @@ function save(event) {
     ? (s.done ? '云端与本机已封存 · 呈卷反思已锁' : '本机已存档')
     : '未能存档 · 请导出卷宗';
   if (window.GuanlanStage) publishChapter();
+  return stored;
 }
 
 function toast(msg) {
@@ -1615,32 +1611,60 @@ function resetProof(id) {
   const docs = getCountryDocuments(c);
   const defDoc = getActiveDocument(c, '');
   activeProofDocId = defDoc?.sourceId || docs[0]?.sourceId || '';
-  proofStampNotice = '';
   s.exam = countryId;
 }
 
-function syncProofReadyState() {
+const PROOF_NOTE_FIELDS = ['trendStart', 'trendEnd', 'trendDir', 'trendSource', 'scopeNote', 'featuresNote'];
+
+function proofDraft(pw) {
+  return Object.fromEntries(PROOF_NOTE_FIELDS.map(key => [key, pw[key] || '']));
+}
+
+function syncProofReadyState(message) {
   if (s.scene !== 'proof') return;
   const id = countryId || s.id;
-  const ready = proofNotesReady(id);
-  const filled = proofNoteFilledCount(id);
-  const stamped = proofComplete(id);
-  const sealBtn = $('#stoneSealBtn');
-  if (sealBtn) {
-    sealBtn.classList.toggle('ready', !s.done && ready && !stamped);
-    sealBtn.classList.toggle('settled', stamped);
-    sealBtn.disabled = !!s.done || !ready;
-    const tag = sealBtn.querySelector('.sealTag');
-    if (tag) tag.textContent = stamped ? '已落章留痕 · 可更新保存' : ready ? '轻按石兽古印 · 落章留痕' : `完成三项后落章（${filled}/3）`;
-  }
-  const cnt = $('#proofFilledCount');
-  if (cnt) cnt.textContent = `${filled} / 3 项`;
-  // 同步每张笔记卡的已填左边框反馈
   const pw = getProofWork(id);
-  const c1 = $('#proofNoteCard1'), c2 = $('#proofNoteCard2'), c3 = $('#proofNoteCard3');
-  if (c1) c1.classList.toggle('isFilled', !!((pw.trendStart?.trim() || pw.trendEnd?.trim()) && pw.trendDir));
-  if (c2) c2.classList.toggle('isFilled', !!pw.scopeNote?.trim());
-  if (c3) c3.classList.toggle('isFilled', !!pw.featuresNote?.trim());
+  const stamped = proofComplete(id);
+  const dirty = stamped && !s.done && PROOF_NOTE_FIELDS.some(key => (pw[key] || '') !== (pw.stampedNotes?.[key] || ''));
+  const next = id === s.id ? '前往下一关 · 归一 →' : '返回五洲星图 →';
+  const destination = id === s.id ? '归一' : '五洲星图';
+  $('#proofPrimary').textContent = s.done || stamped && !dirty
+    ? next
+    : `${stamped ? '更新' : '保存'}译证并前往${destination} →`;
+  $('#proofSaveOnly').hidden = !dirty;
+  const status = $('#proofSaveStatus');
+  const text = message ?? (dirty ? '译证有未落章的修改' : stamped ? '✓ 译证已落章保存' : '');
+  if (status.textContent !== text) status.textContent = text;
+  $('#proofFilledCount').textContent = `${proofNoteFilledCount(id)} / 3 项`;
+  $('#proofNoteCard1').classList.toggle('isFilled', !!((pw.trendStart?.trim() || pw.trendEnd?.trim()) && pw.trendDir));
+  $('#proofNoteCard2').classList.toggle('isFilled', !!pw.scopeNote?.trim());
+  $('#proofNoteCard3').classList.toggle('isFilled', !!pw.featuresNote?.trim());
+}
+
+function syncProofDocumentControls(docs, index) {
+  $('#proofPreviousDoc').disabled = index <= 0;
+  $('#proofNextDoc').disabled = index < 0 || index === docs.length - 1;
+}
+
+function selectProofDocument(sourceId) {
+  if (s.scene !== 'proof' || activeProofDocId === sourceId) return;
+  const c = C(countryId || s.id);
+  const docs = getCountryDocuments(c);
+  const index = docs.findIndex(doc => doc.sourceId === sourceId);
+  if (index < 0) return;
+  const doc = docs[index];
+  activeProofDocId = sourceId;
+  const url = getDocumentViewerHref(doc);
+  const frame = $('#fullPdfFrame');
+  frame.dataset.docId = sourceId;
+  frame.title = `${doc.filename}（完整原版 PDF）`;
+  frame.src = url;
+  $('#proofDocument').value = sourceId;
+  $('#proofOpenDocument').href = url;
+  syncProofDocumentControls(docs, index);
+  logOpenedPdf(sourceId);
+  syncMonkeyContextToHost();
+  SFX.play('tap', { freq: 418 });
 }
 
 function proofView() {
@@ -1648,38 +1672,32 @@ function proofView() {
   const c = C(id);
   const docs = getCountryDocuments(c);
   const activeDoc = getActiveDocument(c, activeProofDocId);
-  if (activeDoc && activeDoc.sourceId !== activeProofDocId) {
-    activeProofDocId = activeDoc.sourceId;
-  }
+  activeProofDocId = activeDoc?.sourceId || '';
+  const activeIndex = docs.indexOf(activeDoc);
   const pw = getProofWork(id);
+  // Older drafts recorded only the stamp. Preserve their passage and use their loaded notes as the baseline.
+  if (proofComplete(id) && !pw.stampedNotes) pw.stampedNotes = proofDraft(pw);
   const filled = proofNoteFilledCount(id);
-  const ready = proofNotesReady(id);
-  const stamped = proofComplete(id);
   const locked = !!s.done;
-  const fullHref = getDocumentFullHref(activeDoc);
   const viewerHref = getDocumentViewerHref(activeDoc);
-
-  const docTabsHtml = docs.map(d => {
-    const isAct = activeDoc && d.sourceId === activeDoc.sourceId;
-    const chipLabel = getDocumentChipLabel(d);
-    const metaTitle = `${d.filename}（${d.docRole}${d.pageCount ? ` · 共 ${d.pageCount} 页` : ''}）`;
-    return `<button type="button" class="pdfFileTab ${isAct ? 'active' : ''} ${d.isSingleCountry ? 'isSingle' : 'isIntl'}" data-a="pickDoc-${clean(d.sourceId)}" role="tab" aria-selected="${isAct}" title="${clean(metaTitle)}">${clean(chipLabel)}</button>`;
+  const options = docs.map((doc, index) => {
+    const shortTitle = doc.isSingleCountry
+      ? `${getDocumentChipLabel(doc)} · 官方原件`
+      : `${getDocumentChipLabel(doc)} ${doc.sourceId.startsWith('who-') ? '全球道路安全报告' : '道路安全年报'}`;
+    return `<option value="${clean(doc.sourceId)}" ${index === activeIndex ? 'selected' : ''}>${index + 1}/${docs.length} · ${clean(shortTitle)}</option>`;
   }).join('');
 
   return `<div class="proofDesk proofDeskFullPdf">
     <!-- 左侧主区（桌面占 66% 宽、约 94% 高度还给原版 PDF）：满宽无侧栏 PDF 阅览案台 -->
     <section class="pdfWorkbench" aria-label="${clean(c.name)}完整原版 PDF 阅览案台">
-      <header class="pdfWorkbenchHead">
-        <div class="pdfCompactBar">
-          <span class="pdfCountryName" title="${clean(c.name)}（${clean(c.en)}）· 共 ${docs.length} 份完整原版 PDF">${clean(c.name)}<small>${clean(c.en)}</small></span>
-          <nav class="pdfFileTabs" role="tablist" aria-label="涉及${clean(c.name)}的全部完整原版 PDF 文件切换栏">
-            ${docTabsHtml}
-          </nav>
-          <div class="pdfTopActions">
-            ${activeDoc ? `<a class="pdfActionBtn isPrimary" href="${clean(viewerHref)}" target="_blank" rel="noopener" title="新标签全屏阅读：${clean(activeDoc.filename)}">全屏 ↗</a>` : ''}
-            ${activeDoc ? `<a class="pdfActionBtn" href="${clean(fullHref)}" download="${clean(activeDoc.filename)}" title="下载原件：${clean(activeDoc.filename)}">下载 ↓</a>` : ''}
-          </div>
-        </div>
+      <header class="pdfWorkbenchHead proofSurfaceHead">
+        <div class="pdfCountryName">${clean(c.name)} <small lang="en">${clean(c.en)}</small></div>
+        ${activeDoc ? `<div class="proofDocumentControls">
+          <select id="proofDocument" aria-label="选择${clean(c.name)}原版 PDF">${options}</select>
+          <button type="button" id="proofPreviousDoc" data-a="previousProofDocument" aria-label="上一份原件" ${activeIndex <= 0 ? 'disabled' : ''}>‹</button>
+          <button type="button" id="proofNextDoc" data-a="nextProofDocument" aria-label="下一份原件" ${activeIndex === docs.length - 1 ? 'disabled' : ''}>›</button>
+          <a id="proofOpenDocument" href="${clean(viewerHref)}" target="_blank" rel="noopener">新窗口 ↗</a>
+        </div>` : ''}
       </header>
 
       <div class="pdfReaderStage" id="pdfReaderStage">
@@ -1689,12 +1707,10 @@ function proofView() {
       </div>
     </section>
 
-    <!-- 右侧区（36% 宽，极简清爽）：近十年译证归纳（3 项）+ 石兽古印落章 -->
+    <!-- 右侧归纳区与单一保存入口 -->
     <section class="proofSide proofSideFullPdf" aria-label="右案近十年译证归纳台">
-      <header class="proofHeadCompact">
-        <div>
-          <h2>近十年译证归纳</h2>
-        </div>
+      <header class="proofHeadCompact proofSurfaceHead">
+        <h2>近十年译证归纳</h2>
         <span class="proofCountChip" id="proofFilledCount">${filled} / 3 项</span>
       </header>
 
@@ -1707,11 +1723,11 @@ function proofView() {
           <div class="notePairInputs">
             <label>
               <span>起点年 / 亡数</span>
-              <input type="text" class="inkInput" data-pnote="trendStart" value="${clean(pw.trendStart || '')}" placeholder="如：2013年 3,339人" ${locked ? 'readonly' : ''}>
+              <input type="text" class="inkInput" data-pnote="trendStart" value="${clean(pw.trendStart || '')}" placeholder="填写起点年和死亡人数" ${locked ? 'readonly' : ''}>
             </label>
             <label>
               <span>近年 / 亡数</span>
-              <input type="text" class="inkInput" data-pnote="trendEnd" value="${clean(pw.trendEnd || '')}" placeholder="如：2022年 2,788人" ${locked ? 'readonly' : ''}>
+              <input type="text" class="inkInput" data-pnote="trendEnd" value="${clean(pw.trendEnd || '')}" placeholder="填写近年年份和死亡人数" ${locked ? 'readonly' : ''}>
             </label>
           </div>
           <div class="trendDirRow" role="group" aria-label="近十年总体走势判断">
@@ -1726,31 +1742,27 @@ function proofView() {
         <!-- 整理项 2：统计口径与定义笔记 -->
         <div id="proofNoteCard2" class="noteCard ${pw.scopeNote?.trim() ? 'isFilled' : ''}">
           <div class="noteCardHead">
-            <b>贰 · 统计口径与定义</b>
+            <b id="proofNoteTitle2">贰 · 统计口径与定义</b>
           </div>
-          <textarea class="inkTextarea" rows="3" data-pnote="scopeNote" placeholder="记录原件采用的死亡定义（如 30 日口径）、地域范围或暂定值标注…" ${locked ? 'readonly' : ''}>${clean(pw.scopeNote || '')}</textarea>
+          <textarea class="inkTextarea" rows="3" data-pnote="scopeNote" aria-labelledby="proofNoteTitle2" placeholder="记录原件采用的死亡定义（如 30 日口径）、地域范围或暂定值标注…" ${locked ? 'readonly' : ''}>${clean(pw.scopeNote || '')}</textarea>
         </div>
 
         <!-- 整理项 3：本国突出事故特点归纳 -->
         <div id="proofNoteCard3" class="noteCard ${pw.featuresNote?.trim() ? 'isFilled' : ''}">
           <div class="noteCardHead">
-            <b>叁 · 主要事故特点归纳</b>
+            <b id="proofNoteTitle3">叁 · 主要事故特点归纳</b>
           </div>
-          <textarea class="inkTextarea" rows="3" data-pnote="featuresNote" placeholder="提炼 1～2 条突出事故特点（如高危人群、高发路段或主要致因）…" ${locked ? 'readonly' : ''}>${clean(pw.featuresNote || '')}</textarea>
+          <textarea class="inkTextarea" rows="3" data-pnote="featuresNote" aria-labelledby="proofNoteTitle3" placeholder="提炼 1～2 条突出事故特点（如高危人群、高发路段或主要致因）…" ${locked ? 'readonly' : ''}>${clean(pw.featuresNote || '')}</textarea>
         </div>
       </div>
 
-      ${proofStampNotice ? `<div class="proofStampNotice" role="status" aria-live="polite">${clean(proofStampNotice)}</div>` : ''}
-
       <footer class="proofActionDock">
-        <button type="button" id="stoneSealBtn" class="proofStampBtn ${!locked && ready && !stamped ? 'ready' : ''} ${stamped ? 'settled' : ''}" data-a="stampProof" ${locked || !ready ? 'disabled' : ''}>
-          <span class="proofSealMark" aria-hidden="true">印</span>
-          <span class="sealTag">${stamped ? '已落章留痕 · 可更新保存' : ready ? '轻按石兽古印 · 落章留痕' : `完成三项后落章（${filled}/3）`}</span>
-        </button>
-        ${stamped ? `
-          ${act('finishProof', `<span>${id === s.id ? '携译证 · 前往青铜天平' : '携译证 · 返回五洲星图'}</span><span class="inkArrow" aria-hidden="true">→</span>`, 'btnInkD proofFinishBtn', false, 'id="finishProofBtn"')}
-        ` : ''}
-        ${id === s.id ? '' : `<div class="proofFooterMeta">${act('backAtlas', '暂收卷宗，返回星图', 'link')}</div>`}
+        <p class="proofSaveStatus" id="proofSaveStatus" role="status"></p>
+        <div class="proofActionRow">
+          <button type="button" id="proofSaveOnly" data-a="saveProofOnly" hidden>仅保存修改</button>
+          <button type="button" id="proofPrimary" data-a="finishProof"></button>
+        </div>
+        ${id === s.id ? '' : act('backAtlas', '暂收卷宗，返回星图', 'link proofBackAtlas')}
       </footer>
     </section>
   </div>`;
@@ -1772,39 +1784,34 @@ function syncProofWorkFromDom() {
   if (changed) save();
 }
 
-function stampProofNotes() {
-  if (s.done) return;
-  syncProofWorkFromDom();
-  const id = countryId || s.id;
-  const c = C(id);
-  if (!proofNotesReady(id)) {
-    toast('请先完成「近十年现状与趋势」「统计口径定义」「突出事故特点」三项整理，再落石兽古印。');
-    SFX.play('stoneDull');
-    return;
-  }
+function stampProofNotes(id) {
   const pw = getProofWork(id);
-  pw.stampedAt = Date.now();
-  save(`${c.name} · 近十年译证归纳落章留痕（趋势：${trendDirLabel(pw.trendDir)}）`);
-
-  SFX.play('cinnabarSeal');
-  FX.shakeDesk();
-  const sealEl = $('#stoneSealBtn');
-  const sealRect = sealEl?.getBoundingClientRect();
-
-  proofStampNotice = '三项原件译证归纳已忠实落章留痕（过程不作即时判错，呈卷后终幕长卷统一核对原件标准答案），可步入「二 · 归一」。';
-  redraw('finishProof');
-
-  if (!s.low) {
-    const btn = $('#stoneSealBtn');
-    if (btn) {
-      btn.classList.remove('slamming');
-      void btn.offsetWidth;
-      btn.classList.add('slamming');
-    }
-    if (sealRect && sealRect.width > 0) {
-      FX.cinnabarBurst(sealRect.left + sealRect.width / 2, sealRect.top + sealRect.height / 2, 28);
-    }
+  const missing = [
+    [!(pw.trendStart?.trim() || pw.trendEnd?.trim()), '请补充「近十年现状与趋势」的起点年或近年数据。', '[data-pnote="trendStart"]'],
+    [!pw.trendDir, '请选择「近十年现状与趋势」的总体走势。', '.trendDirBtn'],
+    [!pw.scopeNote?.trim(), '请填写「统计口径与定义」。', '[data-pnote="scopeNote"]'],
+    [!pw.featuresNote?.trim(), '请填写「主要事故特点归纳」。', '[data-pnote="featuresNote"]']
+  ].find(([incomplete]) => incomplete);
+  if (missing) {
+    syncProofReadyState(missing[1]);
+    $(missing[2])?.focus();
+    return false;
   }
+
+  const previousStamp = pw.stampedAt;
+  const previousNotes = pw.stampedNotes;
+  pw.stampedAt = Date.now();
+  pw.stampedNotes = proofDraft(pw);
+  if (!save(`${C(id).name} · 近十年译证归纳落章留痕（趋势：${trendDirLabel(pw.trendDir)}）`)) {
+    pw.stampedAt = previousStamp;
+    pw.stampedNotes = previousNotes;
+    s.log.pop();
+    syncProofReadyState('译证暂未保存，请重试。');
+    return false;
+  }
+  SFX.play('cinnabarSeal');
+  syncProofReadyState();
+  return true;
 }
 
 /* ========== 04. 二·归一（真实近十年年度走势微图 + 物理阻尼青铜天平 + 真实口径/尺度校准） ========== */
@@ -1918,7 +1925,8 @@ function syncScaleCalcState() {
   const weighBtn = $('#scaleWeighBtn');
   if (weighBtn) {
     weighBtn.disabled = !canWeigh;
-    weighBtn.classList.toggle('armed', canWeigh);
+    weighBtn.classList.toggle('armed', canWeigh && !chosenWeigh());
+    weighBtn.classList.toggle('is-reweigh', !!chosenWeigh());
   }
 }
 
@@ -2245,8 +2253,8 @@ function scaleView() {
           <button type="button" class="abacusToggleBtn ${abacusOpen ? 'active' : ''}" data-a="toggleAbacus" ${locked ? 'disabled' : ''} title="展开/收起古铜换算算盘（纯四则运算，不代套公式）">
             <span>${abacusOpen ? '收起算盘' : '古铜算盘'}</span>
           </button>
-          <button id="scaleWeighBtn" type="button" class="btnInkD weighSubmitBtn ${canWeigh ? 'armed' : 'dormant'}" data-a="handWeigh" ${!canWeigh ? 'disabled' : ''}>
-            <span>装入右盘称衡</span>
+          <button id="scaleWeighBtn" type="button" class="btnInkD weighSubmitBtn ${hasWeighed ? 'is-reweigh' : canWeigh ? 'armed' : 'dormant'}" data-a="handWeigh" ${!canWeigh ? 'disabled' : ''}>
+            <span>${hasWeighed ? '重新称衡' : '装入右盘称衡'}</span>
           </button>
         </div>
 
@@ -3142,7 +3150,7 @@ function rankView() {
   </section>`;
 }
 
-/* ========== 07. 五·个人提交（左卷双木轴长文滚动 + 右案压暗去冗三层 + 真实石兽古印） ========== */
+/* ========== 07. 五·个人呈卷 ========== */
 function talismanList() {
   const cnt = s.cleared.length;
   const atlasOk = cnt >= 1;
@@ -3461,15 +3469,6 @@ function syncReportReadyState() {
   const locked = !!s.done;
   const allReady = talismanList().every(x => x.ok);
   const canGo = !locked && reportCanSubmit();
-  const sealBtn = $('#stoneSealBtn');
-  if (sealBtn) {
-    sealBtn.classList.toggle('ready', canGo);
-    sealBtn.classList.toggle('settled', locked);
-    sealBtn.disabled = locked || !allReady;
-    sealBtn.setAttribute('aria-label', locked ? '已钤印封存' : canGo ? '轻按右下角石兽古印钤印呈卷' : '请补齐正文与自评后按石兽古印呈卷');
-    const tag = sealBtn.querySelector('.sealTag');
-    if (tag) tag.textContent = locked ? '已钤封存' : canGo ? '轻按石兽印 · 呈卷' : '石兽古印';
-  }
   const subBtn = $('#submitReportBtn');
   if (subBtn) {
     subBtn.disabled = !allReady;
@@ -3481,7 +3480,7 @@ function syncReportReadyState() {
     if (canGo) {
       reportInlineTip = '';
       tip.textContent = s.file
-        ? '五符、专题附卷与自评俱备，轻按石兽古印或点击主钮呈卷。'
+        ? '五符、专题附卷与自评俱备，可以钤印呈卷。'
         : '五符与正文自评俱备，可按需附交 Word/PDF 图文报告，或直接钤印呈卷。';
       tip.classList.remove('isWarn');
     } else if (reportInlineTip) {
@@ -3620,16 +3619,6 @@ async function executeFinalSeal() {
   SFX.play('cinnabarSeal');
   FX.shakeDesk();
 
-  const sealBtn = $('#stoneSealBtn');
-  if (sealBtn && !s.low) {
-    sealBtn.classList.remove('slamming');
-    void sealBtn.offsetWidth;
-    sealBtn.classList.add('slamming');
-    const r = sealBtn.getBoundingClientRect();
-    if (r.width > 0) {
-      FX.cinnabarBurst(r.left + r.width / 2, r.top + r.height / 2, 34);
-    }
-  }
   if (!s.low) {
     FX.cinnabarBurst(window.innerWidth * 0.52, window.innerHeight * 0.48, 28);
   }
@@ -3770,7 +3759,7 @@ function reportView() {
       </div>
 
       <div class="reportTierBot">
-        <p id="reportInlineTip" class="reportInlineTip ${reportInlineTip ? 'isWarn' : ''}" role="status" aria-live="polite">${clean(reportInlineTip || (locked ? '本卷已钤印封存，呈卷反思已封存；请前往「修养 → 四方评价与画像」完成正式 15% 量表自评。' : (canSubmit ? (s.file ? '五符、专题报告与呈卷反思俱备，轻按石兽古印或点击主钮呈卷。' : '五符、摘要与呈卷反思俱备，可继续上传 Word/PDF 专题报告或直接钤印呈卷。') : '')))}</p>
+        <p id="reportInlineTip" class="reportInlineTip ${reportInlineTip ? 'isWarn' : ''}" role="status" aria-live="polite">${clean(reportInlineTip || (locked ? '本卷已钤印封存，呈卷反思已封存；请前往「修养 → 四方评价与画像」完成正式 15% 量表自评。' : (canSubmit ? (s.file ? '五符、专题报告与呈卷反思俱备，可以钤印呈卷。' : '五符、摘要与呈卷反思俱备，可继续上传 Word/PDF 专题报告或直接钤印呈卷。') : '')))}</p>
         <div class="reportActionRow">
           ${locked
             ? act('toEnd', '<span>展开终幕回顾长卷</span><span class="inkArrow" aria-hidden="true">→</span>', 'btnInkD reportSubmitBtn armed')
@@ -3778,12 +3767,7 @@ function reportView() {
         </div>
       </div>
     </section>
-  </div>
-  <button type="button" id="stoneSealBtn" class="stoneSealBtn reportSealBtn ${canSubmit ? 'ready' : ''} ${locked ? 'settled' : ''}" data-a="sealSubmit" ${locked || !allReady ? 'disabled' : ''} aria-label="${locked ? '已钤印封存' : canSubmit ? '轻按右下角石兽古印钤印呈卷' : '请上传专题报告（或填写摘要）与呈卷反思后按石兽古印呈卷'}">
-    <span class="sealAura" aria-hidden="true"></span>
-    <span class="sealLiftGhost" aria-hidden="true"></span>
-    <span class="sealTag">${locked ? '已钤封存' : canSubmit ? '轻按石兽印 · 呈卷' : '石兽古印'}</span>
-  </button>`;
+  </div>`;
 }
 
 /* ========== 08. 终幕·互动回顾长卷（未呈卷半卷拦截 + 正式呈卷 43 国真实格局权威复盘） ========== */
@@ -4467,7 +4451,10 @@ function handleNoteSyncEvent(e) {
   save();
 }
 document.addEventListener('input', handleNoteSyncEvent);
-document.addEventListener('change', handleNoteSyncEvent);
+document.addEventListener('change', e => {
+  if (e.target.id === 'proofDocument') selectProofDocument(e.target.value);
+  else handleNoteSyncEvent(e);
+});
 document.addEventListener('compositionend', handleNoteSyncEvent);
 
 // 项目专题报告上传（点击选择 + 拖拽上传，支持 .docx / .doc / .pdf，最大 200 MB）
@@ -4889,7 +4876,7 @@ document.addEventListener('click', e => {
     baseNext.gate.passedAt = s.gate?.passedAt || Date.now();
     baseNext.gate.demoBypass = !s.gate?.passed;
     s = { ...baseNext, mute: keepMute, low: keepLow, id: targetId, scene: 'draw' };
-    countryId = targetId; activeProofDocId = ''; proofStampNotice = ''; scaleSubTab = 'convert'; abacusOpen = false; abacusExpr = ''; abacusResult = ''; lastCleared = ''; atlasDrawer = ''; atlasJustLocked = ''; rankMode = 'rate'; rankRegion = 'all'; atlasRegion = 'all'; scaleTrendIdx = -1; uploading = false; chimePlayed = false; slipFresh = true; monkeyGatePopOpen = false; gateIdx = 0; gateReviewOpen = false;
+    countryId = targetId; activeProofDocId = ''; scaleSubTab = 'convert'; abacusOpen = false; abacusExpr = ''; abacusResult = ''; lastCleared = ''; atlasDrawer = ''; atlasJustLocked = ''; rankMode = 'rate'; rankRegion = 'all'; atlasRegion = 'all'; scaleTrendIdx = -1; uploading = false; chimePlayed = false; slipFresh = true; monkeyGatePopOpen = false; gateIdx = 0; gateReviewOpen = false;
     atlasCam = { scale: 1, tx: 0, ty: 0 }; reportTab = 'body'; reportInlineTip = ''; endActiveStage = 'lot'; endScrollTab = 'summary';
     jinSealFresh = false; clearTimeout(jinSealTimer);
     if (dlg.open) dlg.close();
@@ -4963,7 +4950,7 @@ document.addEventListener('click', e => {
     drawLock = false;
     const keepMute = s.mute, keepLow = s.low;
     s = { ...fresh(), mute: keepMute, low: keepLow };
-    countryId = ''; activeProofDocId = ''; floatMonkeyOpen = false; monkeyGatePopOpen = false; gateIdx = 0; gateReviewOpen = false; gateLastSubmittedAnswers = null; proofStampNotice = ''; scaleSubTab = 'convert'; abacusOpen = false; abacusExpr = ''; abacusResult = ''; lastCleared = ''; atlasDrawer = ''; atlasJustLocked = ''; rankMode = 'rate'; rankRegion = 'all'; atlasRegion = 'all'; pickerOpen = false; scaleTrendIdx = -1; uploading = false; chimePlayed = false; scrollFresh = true; slipFresh = false;
+    countryId = ''; activeProofDocId = ''; floatMonkeyOpen = false; monkeyGatePopOpen = false; gateIdx = 0; gateReviewOpen = false; gateLastSubmittedAnswers = null; scaleSubTab = 'convert'; abacusOpen = false; abacusExpr = ''; abacusResult = ''; lastCleared = ''; atlasDrawer = ''; atlasJustLocked = ''; rankMode = 'rate'; rankRegion = 'all'; atlasRegion = 'all'; pickerOpen = false; scaleTrendIdx = -1; uploading = false; chimePlayed = false; scrollFresh = true; slipFresh = false;
     atlasCam = { scale: 1, tx: 0, ty: 0 }; reportTab = 'body'; reportInlineTip = ''; endActiveStage = 'lot'; endScrollTab = 'summary';
     jinSealFresh = false; clearTimeout(jinSealTimer);
     jump('home', '另开新卷', false);
@@ -5281,9 +5268,18 @@ document.addEventListener('click', e => {
     jump('proof', s.done ? null : '展卷译云');
     return;
   }
-  if (a === 'finishProof') {
+  if (a === 'finishProof' || a === 'saveProofOnly') {
+    syncProofWorkFromDom();
     const id = countryId || s.id;
-    if (proofComplete(id)) {
+    const pw = getProofWork(id);
+    const needsStamp = !s.done && (!proofComplete(id) || PROOF_NOTE_FIELDS.some(field => (pw[field] || '') !== (pw.stampedNotes?.[field] || '')));
+    if (needsStamp && !stampProofNotes(id)) return;
+    if (a === 'saveProofOnly') {
+      $('#proofPrimary').focus({ preventScroll: true });
+      return;
+    }
+    if (needsStamp) toast('译证已落章保存');
+    if (proofComplete(id) || s.done) {
       if (id === s.id) {
         scaleSubTab = scalePartADone() ? 'convert' : 'define';
         SFX.play('scrollUnroll');
@@ -5297,8 +5293,6 @@ document.addEventListener('click', e => {
         SFX.play('cloudSweep');
         jump('atlas', `${C(id).name}核验散云`);
       }
-    } else {
-      toast('请先在右侧完成三项近十年译证归纳并轻按石兽古印落章。');
     }
     return;
   }
@@ -5327,15 +5321,12 @@ document.addEventListener('click', e => {
     jump('rank');
     return;
   }
-  if (a === 'pickDoc') {
-    const c = C(countryId || s.id);
-    const doc = getCountryDocuments(c).find(d => d.sourceId === key);
-    if (doc) {
-      activeProofDocId = doc.sourceId;
-      logOpenedPdf(doc.sourceId);
-      SFX.play('tap', { freq: 418 });
-      redraw('pickDoc-' + doc.sourceId);
-    }
+  if (a === 'previousProofDocument' || a === 'nextProofDocument') {
+    const docs = getCountryDocuments(C(countryId || s.id));
+    const index = docs.findIndex(doc => doc.sourceId === activeProofDocId);
+    const target = docs[index + (a === 'previousProofDocument' ? -1 : 1)];
+    if (target) selectProofDocument(target.sourceId);
+    if (b.disabled) $('#proofDocument').focus({ preventScroll: true });
     return;
   }
   if (a === 'openFaqi') {
@@ -5445,7 +5436,12 @@ document.addEventListener('click', e => {
       pw.trendDir = key;
       SFX.play('tap', { freq: 416 });
       save();
-      redraw('trendDir-' + key);
+      $$('.trendDirBtn').forEach(button => {
+        const selected = button.dataset.a === 'trendDir-' + key;
+        button.classList.toggle('active', selected);
+        button.setAttribute('aria-pressed', String(selected));
+      });
+      syncProofReadyState();
       break;
     }
     case 'fillCurDoc': {
@@ -5457,13 +5453,11 @@ document.addEventListener('click', e => {
         pw.trendSource = doc.filename;
         SFX.play('tap', { freq: 422 });
         save();
-        redraw('fillCurDoc');
+        $('[data-pnote="trendSource"]').value = doc.filename;
+        syncProofReadyState();
       }
       break;
     }
-    case 'stampProof':
-      stampProofNotes();
-      break;
     case 'pickInd': {
       s.scaleWork = s.scaleWork || { selectedMetric: '', defMatches: {}, numInput: '', denInput: '', factorInput: '', calcInput: '', weighedAt: null };
       s.scaleWork.selectedMetric = key;
@@ -5727,9 +5721,6 @@ document.addEventListener('click', e => {
       SFX.play('tap', { freq: 330 });
       save('移除专题报告文件');
       redraw('exportMaterialMd');
-      break;
-    case 'sealSubmit':
-      executeFinalSeal();
       break;
     case 'submit': {
       syncNotesFromDom(['analysis', 'reflection']);

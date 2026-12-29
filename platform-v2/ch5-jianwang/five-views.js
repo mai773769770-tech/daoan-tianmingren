@@ -30,7 +30,7 @@ window.JW5Views = ({ state, data, C, esc, btn, field, header, monkey, advance, c
         <div class="seal-half seal-left"><span>道安</span></div>
         <div class="seal-half seal-right"><span>封存</span></div>
         <img class="sealed-emblem" src="assets/prediction-seal.svg" alt="朱砂封卷印纹">
-        ${torn ? '' : btn('撕开封条', 'tear', 'tear-handle', 'aria-label="撕开封条" aria-description="点击亦可开启，或按住横向拖撕"')}
+        ${torn ? '' : btn('', 'tear', 'tear-handle', 'aria-label="撕开封条" aria-description="点击亦可开启，或按住横向拖撕"')}
         <span class="folded-label">开局原话 · 定案方启</span>` : ''}
     </section>`;
   }

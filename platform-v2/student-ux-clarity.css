@@ -407,6 +407,7 @@ input:disabled {
 .hud-bl:hover, .hud-bc:hover, .hud-br:hover { opacity: 0.96; }
 .hud-bl .hud-k, .hud-bl .hud-v { color: #ddd2be !important; }
 .hud-bc * { color: #c7bba6 !important; }
+.hud-bl .tabular, .hud-br .tabular { color: #ddd2be !important; }
 
 /* ==================== 5. 拍平结构（去套娃：最多 1 层主工作面） ==================== */
 /* 顶栏六大模块（修养/法器/装备/材料/影神图/设置）：统一清晰 Layer 1 + 提亮文字 */
@@ -507,6 +508,17 @@ input:disabled {
 .ch1a-col-country, .ch1r-detail h3 { color: #f6f0e4 !important; }
 .ch1a-col-year, .ch1r-year { color: #ecc87d !important; }
 .ch1a-body { background: #1e1a16 !important; }
+
+.ch2-stage--brief .ch2-route button { color: #ddd2be; }
+.ch2-stage--brief .ch2-route button:hover,
+.ch2-stage--brief .ch2-route b { color: #ecc87d; }
+.chapter-upload .chapter-upload-icon { color: #ecc87d; }
+.growth-rail-item.is-locked .growth-rail-name,
+.yst-list .ink-list-btn > .yst-number,
+.yst-pager span { color: #b8ad99; }
+.parchment-sheet .seal-round { color: #f4b2a6; }
+.brand-home .seal-v,
+.roots-stage .seal-h { color: #fff; }
 
 /* 关内步骤轻量导语 */
 .ux-step-lead-plain {
@@ -743,7 +755,6 @@ input:disabled {
 .chapter-submit-actions:has(.ux-missing-inline[open]) { align-items: flex-start; }
 
 /* 卷一 / 卷三 / 卷五内部提亮与去双层套框 */
-.proofSide.proofSideFullPdf,
 .sit .quiet,
 .atlas-card,
 .mist-scroll {
