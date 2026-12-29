@@ -773,6 +773,97 @@
     });
   }
 
+  function chatStatus(service) {
+    if (service?.online && service.configured) return service.verified ? 'DeepSeek 已连通' : 'DeepSeek 待验证';
+    return service?.checked ? '离线规则引擎' : '正在检测连通';
+  }
+
+  function renderChat({ key, chapterId, messages = [], pending = false, draft = '', intro, avatar, status, close = false, notice, readOnly = false, maxLength }) {
+    const text = intro ?? profile(chapterId).welcome;
+    const welcome = `<div class="monkey-chat-welcome">
+      <p>${escapeHtml(text)}</p>
+      <div class="monkey-chat-prompts" role="group" aria-label="常用提问">
+        ${getQuickPrompts({ chapterId }).map((q, i) => `<button type="button" data-monkey-prompt="${i}">${escapeHtml(q)}</button>`).join('')}
+      </div>
+    </div>`;
+    const history = messages.map(message => {
+      const user = message.role === 'user';
+      const speaker = user ? '天命人' : message.provider === 'offline-fallback' || message.gateway === 'local-preset-question' ? '老猴子 · 离线引擎' : '老猴子';
+      return `<div class="monkey-chat-message ${user ? 'is-user' : 'is-assistant'}">
+        <div class="monkey-chat-byline"><span>${speaker}</span><span>${escapeHtml(message.time)}</span></div>
+        <div class="${user ? 'is-plain' : 'mk-md'}">${user ? escapeHtml(message.text) : renderMarkdown(message.text)}</div>
+      </div>`;
+    }).join('');
+    return `<header class="monkey-chat-bar">
+      ${avatar ? `<img class="monkey-chat-avatar" src="${escapeHtml(avatar)}" alt="">` : ''}
+      <h2 id="${key}Title">${avatar ? '老猴子' : '与老猴子对话'}</h2>
+      ${status ? `<span class="monkey-chat-status">${escapeHtml(status)}</span>` : ''}
+      <div class="monkey-chat-actions">
+        ${notice ? '' : `<button type="button" class="monkey-chat-clear" data-monkey="clear" ${messages.length && !readOnly ? '' : 'disabled'}>清空${avatar ? '' : '会话'}</button>`}
+        ${close ? '<button type="button" class="monkey-chat-close" data-monkey="close" aria-label="关闭老猴子对话">×</button>' : ''}
+      </div>
+    </header>
+    ${notice ? `<div class="monkey-chat-notice">
+      <strong>${escapeHtml(notice.title)}</strong><p>${escapeHtml(notice.text)}</p>
+      ${notice.action ? `<button type="button" class="monkey-chat-action" data-monkey="unlock">${escapeHtml(notice.action)}</button>` : ''}
+    </div>` : `
+      <div class="monkey-chat-log" id="${key}Log" role="log" aria-live="polite">
+        ${messages.length ? history : pending ? '' : welcome}
+        ${pending ? '<p class="monkey-chat-thinking">老猴子正在推演，请稍候…</p>' : ''}
+      </div>
+      ${renderComposer({ id: key + 'Form', inputId: key + 'Input', draft, pending, maxLength })}
+    `}`;
+  }
+
+  function bindChat(root, { key, chapterId, send, clear, close, unlock }) {
+    const log = root.querySelector('#' + key + 'Log');
+    if (log) log.scrollTop = log.scrollHeight;
+    bindComposer(root.querySelector('#' + key + 'Form'), send);
+    const prompts = getQuickPrompts({ chapterId });
+    root.querySelectorAll('[data-monkey-prompt]').forEach(button => {
+      button.addEventListener('click', () => send(prompts[Number(button.dataset.monkeyPrompt)]));
+    });
+    for (const [action, callback] of Object.entries({ clear, close, unlock })) {
+      if (callback) root.querySelector('[data-monkey="' + action + '"]')?.addEventListener('click', callback);
+    }
+  }
+
+  function renderComposer({ id, inputId, draft = '', pending = false, maxLength }) {
+    return `<form class="monkey-composer" id="${escapeHtml(id)}">
+      <textarea class="monkey-composer-input" id="${escapeHtml(inputId)}" rows="1" aria-label="向老猴子提问"
+        placeholder="输入问题或粘贴原件片段…"${maxLength ? ` maxlength="${Number(maxLength)}"` : ''}>${escapeHtml(draft)}</textarea>
+      <button class="monkey-composer-send" type="submit"${pending ? ' disabled' : ''}>${pending ? '推演中…' : '发问'}</button>
+    </form>`;
+  }
+
+  function bindComposer(form, onSend) {
+    if (!form) return;
+    const input = form.querySelector('textarea');
+    const submit = form.querySelector('[type="submit"]');
+    const resize = () => {
+      input.style.removeProperty('height');
+      if (input.clientHeight && input.scrollHeight > input.clientHeight) {
+        input.style.height = `${Math.min(120, input.scrollHeight + 2)}px`;
+      }
+    };
+    resize();
+    input.addEventListener('input', resize);
+    input.addEventListener('keydown', event => {
+      if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode !== 229) {
+        event.preventDefault();
+        form.requestSubmit();
+      }
+    });
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      const question = input.value.trim();
+      if (!question || submit.disabled) return;
+      input.value = '';
+      resize();
+      onSend(question);
+    });
+  }
+
   function clear() {
     sessionEpoch += 1;
     isPending = false;
@@ -807,6 +898,9 @@
     getQuickPrompts,
     getState,
     send,
+    chatStatus,
+    renderChat,
+    bindChat,
     clear,
     setContext,
     isLocked,

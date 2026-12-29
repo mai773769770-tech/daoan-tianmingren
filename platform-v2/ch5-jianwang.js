@@ -285,30 +285,50 @@
   function getHeaderLabel() { return latest?.sceneLabel || latest?.label || '卷五方法问答'; }
   function mountChat(container) {
     let draft = '';
+    const agent = g.DaoanMonkeyAgent;
     function render(st = aiState()) {
-      draft = container.querySelector('textarea')?.value ?? draft;
-      if (st.medLocked) {
-        container.innerHTML = `<section class="dcp-monkey-locked" aria-label="老猴子法器打坐封缄">
-          <h3>打坐 · 禁字诀封缄</h3>
-          <p>${esc(st.reason)}</p>
-          <p><button type="button" class="dcp-notice-action" data-ch5-return-med>回到案前预判（打坐） →</button></p>
-        </section>`;
-        container.querySelector('[data-ch5-return-med]')?.addEventListener('click', () => g.openProject?.(5, 'meditate'));
-        return;
+      const oldInput = container.querySelector('#ch5MonkeyInput');
+      draft = oldInput?.value ?? draft;
+      const selection = oldInput && oldInput === document.activeElement
+        ? [oldInput.selectionStart, oldInput.selectionEnd] : null;
+      const notice = st.medLocked ? { title: '打坐静思中 · 暂不可用', text: '独立初判封存后可继续发问。', action: '返回静思 →' }
+        : st.gateLocked ? { title: '当前卷未解锁', text: '通过本卷资质门槛后即可发问。补考会保留已有进度。', action: '前往补考解锁 →' }
+        : st.unlocked ? null : { title: '法器暂不可用', text: st.reason };
+      const inPouch = container.classList.contains('dcp-drawer-body');
+      container.innerHTML = `<section class="faqi-chat-workbench" aria-labelledby="ch5MonkeyTitle">
+        ${agent.renderChat({ key: 'ch5Monkey', chapterId: 5, draft, notice, messages: st.messages,
+          pending: st.isPending, readOnly: st.isPending, maxLength: 2000, close: inPouch,
+          avatar: 'ch1-guanlan/assets/old-monkey-avatar.jpg',
+          status: st.medLocked ? '打坐静思中' : st.gateLocked ? '铜锁未开' : agent.chatStatus(agent.getState().serviceStatus) })}
+      </section>`;
+      agent.bindChat(container, {
+        key: 'ch5Monkey', chapterId: 5,
+        send: async text => {
+          draft = '';
+          const result = await sendMessage(text);
+          if (!result.ok) g.toast('尚未记录', result.error || '存档失败，请刷新后重试');
+        },
+        clear: () => {
+          const saved = read();
+          if (!aiState().unlocked || aiState().isPending) return;
+          const ok = frame?.isConnected && frame.contentWindow?.JianwangStage
+            ? frame.contentWindow.JianwangStage.applyAi([])
+            : persist({ ...saved, aiChat: [] });
+          if (ok) { draft = ''; notify(); }
+          else g.toast('尚未清空', '请刷新读取最新存档后重试。');
+        },
+        close: () => g.DaoanChapterPack.closeTool(),
+        unlock: () => st.medLocked ? g.openProject(5, 'meditate') : openGateRetest()
+      });
+      if (selection) {
+        const input = container.querySelector('#ch5MonkeyInput');
+        input?.focus({ preventScroll: true });
+        input?.setSelectionRange(...selection);
       }
-      if (st.gateLocked) {
-        container.innerHTML = `<section class="dcp-monkey-locked" aria-label="老猴子法器铜锁待开">
-          <h3>资质未启 · 老猴子铜锁中</h3>
-          <p>尚未通过「卷五 · 鉴往知来」5 题资质门槛，老猴子法器保持铜锁锁定态。不靠 AI 亦可顺畅完成卷五全部五步；随时补考答对 ≥ 3 题即启老猴子（每题 2 分，满分 10 分），已有预判、盖章、上传图、画布连线与表 13 计算进度 100% 保留。</p>
-          <p><button type="button" id="faqiCh5RetestBtn" class="dcp-notice-action" data-ch5-retest>去补考资质门槛（解锁老猴子）</button></p>
-        </section>`;
-        container.querySelector('[data-ch5-retest]')?.addEventListener('click', () => openGateRetest());
-        return;
-      }
-      container.innerHTML = `<section class="dcp-monkey-shell"><header class="dcp-monkey-head"><img class="dcp-monkey-avatar" src="ch1-guanlan/assets/old-monkey-avatar.jpg" alt="老猴子"><div><h3>老猴子 · 方法问答</h3><p>${esc(st.label)}</p></div></header>${!st.unlocked ? `<p>${esc(st.reason)}</p>` : `<div class="dcp-monkey-log">${st.messages.map(m => `<div class="dcp-monkey-msg ${m.role === 'user' ? 'is-user' : 'is-assistant'}" ${m.role === 'assistant' ? 'style="white-space:normal"' : ''}>${esc(m.role === 'user' ? '天命人：' : m.provider === 'offline-fallback' || m.gateway === 'local-preset-question' ? '老猴子（离线）：' : '老猴子 · DeepSeek：')}${m.role === 'assistant' ? g.DaoanMonkeyAgent.renderMarkdown(m.text) : esc(m.text)}</div>`).join('') || '<p>可问口径、单位、读表与计算方法；原答与参考在呈卷后对照。</p>'}</div><form class="dcp-monkey-form"><textarea class="dcp-monkey-input" aria-label="向老猴子发问" rows="2" maxlength="2000">${esc(draft)}</textarea><button class="dcp-monkey-send" ${st.isPending ? 'disabled' : ''}>${st.isPending ? '推演中…' : '发问'}</button></form>`}</section>`;
-      container.querySelector('form')?.addEventListener('submit', async e => { e.preventDefault(); const text = container.querySelector('textarea').value; draft = ''; container.querySelector('textarea').value = ''; const r = await sendMessage(text); if (!r.ok) g.toast('尚未记录', r.error || '存档失败，请刷新后重试'); });
     }
-    render(); subscribers.add(render); return () => subscribers.delete(render);
+    render();
+    subscribers.add(render);
+    return () => subscribers.delete(render);
   }
   function safeTools(id, host) {
     if (id === 'faqi') return mountChat(host);

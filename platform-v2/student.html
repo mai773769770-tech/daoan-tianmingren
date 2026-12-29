@@ -13,7 +13,7 @@
 <link rel="stylesheet" href="ch1-reports.css?v=20261229-ux7" />
 <link rel="stylesheet" href="yingshentu.css?v=6b91d6e18062" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%23a83226'/%3E%3Ctext x='16' y='22' text-anchor='middle' fill='%23f8efe4' font-family='serif' font-size='18'%3E道%3C/text%3E%3C/svg%3E" />
-<link rel="stylesheet" href="monkey-dialog.css?v=b9c0032a428f" />
+<link rel="stylesheet" href="monkey-dialog.css?v=20261229-ux8" />
 <link rel="stylesheet" href="review-mode.css?v=20261229-ux7" />
 <script src="review-mode.js?v=b719b39f91ff"></script>
 <script>
@@ -1714,562 +1714,6 @@
     color: var(--muted);
   }
 
-  /* 法器页：全局统一「老猴子 · DeepSeek 思辨推演」暗漆金墨宽敞对话工作台 */
-  .faqi-stage {
-    display: grid;
-    grid-template-columns: minmax(260px, 0.32fr) minmax(0, 0.68fr);
-    gap: clamp(18px, 2.2vw, 34px);
-    align-items: start;
-    padding-top: 2px;
-  }
-  .faqi-dossier {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-  }
-  .faqi-identity-hero {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    margin-bottom: 14px;
-  }
-  .faqi-monkey-medallion {
-    position: relative;
-    width: 78px;
-    height: 78px;
-    flex-shrink: 0;
-    border-radius: 50%;
-    padding: 4px;
-    background: radial-gradient(circle at 35% 30%, rgba(230, 198, 132, 0.34), rgba(22, 16, 11, 0.94) 72%);
-    border: 1.5px solid rgba(201, 162, 94, 0.68);
-    box-shadow: 0 0 0 4px rgba(12, 10, 8, 0.78), 0 0 0 5px rgba(201, 162, 94, 0.22), 0 12px 28px rgba(0, 0, 0, 0.78);
-  }
-  .faqi-monkey-medallion img {
-    width: 100%;
-    height: 100%;
-    border-radius: 50%;
-    object-fit: cover;
-    display: block;
-    filter: contrast(1.05);
-  }
-  .faqi-monkey-medallion.is-sealed {
-    border-color: rgba(168, 50, 38, 0.72);
-    box-shadow: 0 0 0 4px rgba(12, 10, 8, 0.82), 0 0 0 5px rgba(168, 50, 38, 0.34), 0 0 22px rgba(168, 50, 38, 0.28);
-  }
-  .faqi-monkey-medallion.is-sealed img {
-    filter: grayscale(0.68) brightness(0.62);
-  }
-  .faqi-monkey-seal-tag {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: rgba(24, 9, 8, 0.42);
-    border-radius: 50%;
-  }
-  .faqi-monkey-seal-tag span {
-    padding: 2px 7px;
-    background: rgba(146, 36, 26, 0.92);
-    border: 1px solid rgba(255, 220, 202, 0.45);
-    color: #faeae2;
-    font-family: var(--kaiti);
-    font-size: 13px;
-    letter-spacing: 0.16em;
-  }
-  .faqi-identity-text {
-    min-width: 0;
-    flex: 1;
-  }
-  .faqi-kicker-row {
-    display: flex;
-    align-items: center;
-    justify-content: flex-start;
-    flex-wrap: wrap;
-    gap: 6px 10px;
-    margin-bottom: 5px;
-  }
-  .faqi-kicker {
-    font-family: var(--sans);
-    font-size: 11.5px;
-    letter-spacing: 0.1em;
-    color: var(--gold-soft);
-  }
-  .faqi-status-seal {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 2px 9px;
-    font-family: var(--sans);
-    font-size: 11px;
-    letter-spacing: 0.08em;
-    border-radius: 2px;
-    line-height: 1.45;
-    white-space: nowrap;
-  }
-  .faqi-status-seal.is-ready {
-    color: #9ad2b8;
-    border: 1px solid rgba(154, 210, 184, 0.36);
-    background: rgba(99, 150, 127, 0.12);
-  }
-  .faqi-status-seal.is-locked {
-    color: #e8c68a;
-    border: 1px solid rgba(207, 169, 104, 0.36);
-    background: rgba(201, 162, 94, 0.10);
-  }
-  .faqi-status-seal.is-sealed {
-    color: #f6b9b1;
-    border: 1px solid rgba(168, 50, 38, 0.58);
-    background: rgba(168, 50, 38, 0.24);
-  }
-  .faqi-covenant {
-    margin: 4px 0 14px;
-    padding: 10px 14px;
-    border-left: 2px solid rgba(201, 162, 94, 0.56);
-    background: linear-gradient(90deg, rgba(28, 22, 16, 0.56), rgba(14, 11, 9, 0.18));
-    font-family: var(--song);
-    font-size: 13.8px;
-    line-height: 1.78;
-    color: var(--ink-2);
-    text-wrap: pretty;
-  }
-  .faqi-covenant strong { color: var(--gold-bright); font-weight: 600; }
-  .faqi-covenant .faqi-forbid { color: #e8a498; }
-  .faqi-meta-strip {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px 18px;
-    padding: 10px 0;
-    margin-bottom: 14px;
-    border-top: 1px solid rgba(207, 169, 104, 0.16);
-    border-bottom: 1px solid rgba(207, 169, 104, 0.12);
-    font-family: var(--sans);
-    font-size: 12px;
-    color: var(--ink-3);
-  }
-  .faqi-meta-strip strong { color: var(--ink-2); font-weight: 500; }
-  .faqi-meta-strip strong.is-gold { color: var(--gold-bright); }
-  .faqi-meta-strip strong.is-sealed { color: #f2a298; }
-  .faqi-block-banner {
-    padding: 16px 20px;
-    margin-bottom: 18px;
-    background: linear-gradient(90deg, rgba(168, 50, 38, 0.24) 0%, rgba(28, 15, 13, 0.66) 72%, rgba(16, 11, 9, 0.26) 100%);
-    border-left: 3px solid var(--vermilion);
-    border-top: 1px solid rgba(168, 50, 38, 0.28);
-  }
-  .faqi-block-banner.is-qual {
-    background: linear-gradient(90deg, rgba(140, 56, 36, 0.18) 0%, rgba(26, 17, 13, 0.56) 72%, rgba(16, 12, 9, 0.18) 100%);
-    border-left-color: #c85843;
-    border-top-color: rgba(207, 169, 104, 0.18);
-  }
-  .faqi-block-head {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    margin-bottom: 6px;
-    font-family: var(--kaiti);
-    font-size: 16.5px;
-    letter-spacing: 0.08em;
-    color: #f6d5cf;
-  }
-  .faqi-block-desc {
-    font-family: var(--sans);
-    font-size: 13px;
-    line-height: 1.68;
-    color: rgba(244, 212, 206, 0.88);
-    margin-bottom: 12px;
-  }
-  .faqi-logs-head {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 10px;
-    margin: 6px 0 10px;
-  }
-  .faqi-logs-title {
-    font-family: var(--kaiti);
-    font-size: 16px;
-    letter-spacing: 0.1em;
-    color: var(--gold);
-  }
-  .faqi-logs-sub {
-    font-family: var(--sans);
-    font-size: 11px;
-    color: var(--muted);
-    letter-spacing: 0.04em;
-  }
-  .faqi-log-list {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-  .faqi-log-item {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 12px;
-    padding-bottom: 8px;
-    border-bottom: 1px solid rgba(207, 169, 104, 0.09);
-    font-family: var(--sans);
-    font-size: 12px;
-    line-height: 1.5;
-    color: var(--ink-2);
-  }
-  .faqi-log-item:last-child { border-bottom-color: transparent; padding-bottom: 0; }
-  .faqi-log-main {
-    display: inline-flex;
-    align-items: baseline;
-    gap: 7px;
-    min-width: 0;
-  }
-  .faqi-log-diamond {
-    width: 5px; height: 5px; transform: rotate(45deg);
-    background: var(--gold); opacity: 0.72; flex-shrink: 0; position: relative; top: -1px;
-  }
-  .faqi-log-ch { font-family: var(--kaiti); font-size: 13px; color: var(--gold-soft); flex-shrink: 0; }
-  .faqi-log-time { color: var(--muted); font-size: 11.5px; white-space: nowrap; flex-shrink: 0; }
-
-  /* 右栏：老猴子 · DeepSeek 宽敞舒展多轮对话工作台 */
-  .faqi-chat-workbench {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    min-height: clamp(460px, 64vh, 630px);
-    max-height: calc(100vh - 212px);
-    background: radial-gradient(ellipse 85% 42% at 80% 0%, rgba(46, 34, 20, 0.36), transparent 70%),
-                linear-gradient(180deg, rgba(18, 14, 11, 0.96), rgba(11, 9, 7, 0.98));
-    border: 1px solid rgba(201, 162, 94, 0.30);
-    border-top: 2px solid rgba(201, 162, 94, 0.68);
-    box-shadow: 0 22px 48px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(230, 198, 132, 0.08);
-    overflow: hidden;
-  }
-  .faqi-chat-bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 13px 20px;
-    border-bottom: 1px solid rgba(201, 162, 94, 0.18);
-    background: rgba(14, 11, 8, 0.78);
-    flex-shrink: 0;
-  }
-  .faqi-chat-bar-left {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-width: 0;
-    flex-wrap: wrap;
-  }
-  .faqi-chat-bar-title {
-    font-family: var(--kaiti);
-    font-size: 16.5px;
-    letter-spacing: 0.1em;
-    color: var(--gold-bright);
-    white-space: nowrap;
-  }
-  .faqi-conn-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 2px 8px;
-    font-family: var(--sans);
-    font-size: 11px;
-    border-radius: 2px;
-    white-space: nowrap;
-  }
-  .faqi-conn-badge::before {
-    content: '';
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: currentColor;
-  }
-  .faqi-conn-badge.is-online {
-    color: #9ad2b8;
-    background: rgba(99, 150, 127, 0.16);
-    border: 1px solid rgba(154, 210, 184, 0.36);
-  }
-  .faqi-conn-badge.is-offline {
-    color: #dfc28a;
-    background: rgba(201, 162, 94, 0.12);
-    border: 1px solid rgba(201, 162, 94, 0.30);
-  }
-  .faqi-chat-bar-sync {
-    font-family: var(--sans);
-    font-size: 11.5px;
-    color: var(--ink-3);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .faqi-clear-btn {
-    background: rgba(22, 17, 13, 0.84);
-    border: 1px solid rgba(201, 162, 94, 0.30);
-    color: var(--ink-2);
-    padding: 4px 11px;
-    font-family: var(--sans);
-    font-size: 11.5px;
-    cursor: pointer;
-    flex-shrink: 0;
-    transition: border-color 0.18s, color 0.18s;
-  }
-  .faqi-clear-btn:hover { border-color: var(--gold-bright); color: var(--gold-bright); }
-  .faqi-chat-log {
-    flex: 1;
-    min-height: 260px;
-    overflow-y: auto;
-    padding: 20px 22px;
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    scrollbar-width: thin;
-    scrollbar-color: rgba(201, 162, 94, 0.38) transparent;
-  }
-  .faqi-msg {
-    max-width: 88%;
-    padding: 12px 16px;
-    font-family: var(--song);
-    font-size: 14.5px;
-    line-height: 1.75;
-    overflow-wrap: anywhere;
-  }
-  .faqi-msg-body.is-plain {
-    white-space: pre-wrap;
-  }
-  .faqi-msg-body.mk-md {
-    white-space: normal;
-  }
-  .mk-md .mk-p { margin: 0 0 8px; }
-  .mk-md .mk-p:last-child { margin-bottom: 0; }
-  .mk-md .mk-h {
-    margin: 10px 0 6px;
-    font-family: var(--kaiti);
-    font-weight: 700;
-    font-size: 15px;
-    color: var(--gold-bright);
-    letter-spacing: 0.05em;
-  }
-  .mk-md .mk-h:first-child { margin-top: 0; }
-  .mk-md .mk-list, .mk-md .mk-olist {
-    margin: 4px 0 8px;
-    padding-left: 20px;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-  .mk-md .mk-list:last-child, .mk-md .mk-olist:last-child { margin-bottom: 0; }
-  .mk-md strong { color: #f8e4b6; font-weight: 700; }
-  .mk-md em { font-style: italic; color: #ecd4a0; }
-  .mk-md .mk-code {
-    padding: 1px 5px;
-    font-family: ui-monospace, Menlo, monospace;
-    font-size: 12.5px;
-    color: #fbe2a8;
-    background: rgba(201, 162, 94, 0.16);
-    border: 1px solid rgba(201, 162, 94, 0.28);
-    border-radius: 2px;
-  }
-  .mk-md .mk-hr {
-    border: 0;
-    border-top: 1px solid rgba(201, 162, 94, 0.20);
-    margin: 8px 0;
-  }
-  .faqi-msg.is-assistant {
-    align-self: flex-start;
-    background: linear-gradient(135deg, rgba(24, 21, 17, 0.96), rgba(14, 18, 18, 0.95));
-    border: 1px solid rgba(201, 162, 94, 0.26);
-    border-left: 2.5px solid var(--gold);
-    color: #f1e7d4;
-  }
-  .faqi-msg.is-user {
-    align-self: flex-end;
-    background: linear-gradient(135deg, rgba(62, 44, 22, 0.60), rgba(36, 25, 14, 0.76));
-    border: 1px solid rgba(230, 198, 132, 0.36);
-    border-right: 2.5px solid #b83a24;
-    color: #fff5de;
-  }
-  .faqi-msg-who {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 6px;
-    font-family: var(--sans);
-    font-size: 11px;
-    letter-spacing: 0.05em;
-    color: var(--gold-soft);
-  }
-  .faqi-msg.is-user .faqi-msg-who { color: #e8c78a; }
-  .faqi-msg-time { color: var(--muted); font-variant-numeric: tabular-nums; }
-  .faqi-thinking-body {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    font-family: var(--sans);
-    font-size: 13.5px;
-    color: #e4ce9c;
-  }
-  .faqi-dots {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-  }
-  .faqi-dots i {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--gold-bright);
-    animation: faqiDotPulse 1.1s infinite ease-in-out;
-  }
-  .faqi-dots i:nth-child(2) { animation-delay: 0.18s; }
-  .faqi-dots i:nth-child(3) { animation-delay: 0.36s; }
-  @keyframes faqiDotPulse {
-    0%, 80%, 100% { opacity: 0.28; transform: scale(0.82); }
-    40% { opacity: 1; transform: scale(1.12); }
-  }
-  /* 仅空对话欢迎态呈现在聊天气泡区内的轻量开场建议（进入聊天后彻底移除） */
-  .faqi-welcome-quick {
-    display: flex;
-    flex-direction: column;
-    gap: 9px;
-    padding: 4px 2px 2px;
-  }
-  .faqi-welcome-quick-title {
-    font-family: var(--sans);
-    font-size: 12px;
-    color: var(--muted);
-    letter-spacing: 0.04em;
-  }
-  .faqi-welcome-quick-grid {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-  .faqi-quick-chip {
-    background: linear-gradient(120deg, rgba(24, 19, 14, 0.92), rgba(14, 19, 20, 0.90));
-    border: 1px solid rgba(201, 162, 94, 0.30);
-    border-left: 2px solid rgba(201, 162, 94, 0.58);
-    color: #e6cfa2;
-    padding: 6px 12px;
-    font-family: var(--sans);
-    font-size: 12.5px;
-    line-height: 1.4;
-    cursor: pointer;
-    text-align: left;
-    transition: border-color 0.16s, color 0.16s, background 0.16s;
-  }
-  .faqi-quick-chip:hover {
-    border-color: var(--gold-bright);
-    border-left-color: #c2422c;
-    color: #fff4d6;
-    background: linear-gradient(120deg, rgba(36, 26, 17, 0.96), rgba(18, 26, 26, 0.92));
-  }
-  .faqi-composer {
-    display: flex;
-    gap: 10px;
-    align-items: flex-end;
-    padding: 13px 20px 14px;
-    background: rgba(10, 8, 6, 0.88);
-    border-top: 1px solid rgba(201, 162, 94, 0.16);
-    flex-shrink: 0;
-  }
-  .faqi-input {
-    flex: 1;
-    min-width: 0;
-    min-height: 48px;
-    max-height: 124px;
-    padding: 10px 13px;
-    background: rgba(7, 11, 12, 0.94);
-    border: 1px solid rgba(201, 162, 94, 0.34);
-    color: #f6ecd7;
-    font-family: var(--song);
-    font-size: 14.5px;
-    line-height: 1.55;
-    resize: vertical;
-    outline: none;
-  }
-  .faqi-input:focus { border-color: var(--gold-bright); }
-  .faqi-send-btn {
-    min-height: 48px;
-    padding: 0 24px;
-    background: linear-gradient(105deg, #dfbe82, #a87b3c);
-    color: #18120c;
-    border: 1px solid rgba(250, 224, 164, 0.56);
-    font-family: var(--kaiti);
-    font-size: 16px;
-    font-weight: 700;
-    letter-spacing: 0.14em;
-    cursor: pointer;
-    white-space: nowrap;
-    flex-shrink: 0;
-    transition: filter 0.18s;
-  }
-  .faqi-send-btn:hover { filter: brightness(1.08); }
-  .faqi-send-btn:disabled { opacity: 0.48; cursor: not-allowed; filter: none; }
-  .faqi-api-foot {
-    padding: 7px 20px 10px;
-    background: rgba(9, 7, 6, 0.94);
-    border-top: 1px solid rgba(201, 162, 94, 0.08);
-    font-family: var(--sans);
-    font-size: 11px;
-    line-height: 1.45;
-    color: var(--muted);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    flex-wrap: wrap;
-    flex-shrink: 0;
-  }
-  .faqi-api-foot .is-online { color: #9ad2b8; }
-  .faqi-sealed-stage {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    text-align: center;
-    padding: 42px 28px;
-    min-height: 420px;
-    background: radial-gradient(ellipse 68% 58% at 50% 42%, rgba(168, 50, 38, 0.18), rgba(14, 10, 9, 0.96) 72%);
-    border: 1px solid rgba(168, 50, 38, 0.44);
-    border-top: 2px solid var(--vermilion);
-    gap: 14px;
-  }
-  .faqi-sealed-stamp {
-    padding: 6px 20px;
-    background: rgba(142, 34, 25, 0.9);
-    border: 1px solid rgba(255, 220, 200, 0.42);
-    color: #faece4;
-    font-family: var(--kaiti);
-    font-size: 18px;
-    letter-spacing: 0.24em;
-  }
-  .faqi-sealed-stage p {
-    max-width: 520px;
-    margin: 0;
-    font-family: var(--song);
-    font-size: 14.5px;
-    line-height: 1.85;
-    color: #edd7cf;
-  }
-  .dcp-drawer-body .faqi-stage {
-    grid-template-columns: minmax(240px, 0.31fr) minmax(0, 0.69fr);
-    gap: 22px;
-  }
-  .dcp-drawer-body .faqi-chat-workbench {
-    min-height: clamp(480px, 68vh, 660px);
-    max-height: calc(100vh - 180px);
-  }
-  @media (max-width: 720px) {
-    .faqi-stage { gap: 16px; }
-    .faqi-chat-workbench { order: -1; max-height: 82vh; min-height: 460px; }
-    .faqi-chat-log { min-height: 240px; max-height: 54vh; padding: 14px 14px; }
-    .faqi-chat-bar { padding: 11px 14px; }
-    .faqi-composer { flex-direction: column; align-items: stretch; padding: 11px 14px; }
-    .faqi-send-btn { width: 100%; }
-    .faqi-msg { max-width: 96%; }
-  }
-
   /* 修养页：土地庙上香复盘（白描线描无框圣坛 + 香火编年卷宗） */
   .shrine-stage {
     display: grid;
@@ -3389,7 +2833,7 @@
   .toast.show { display: block; }
 
   @media (max-width: 1120px) {
-    .split-2, .split-3, .grid-2, .shezhi-grid-2, .roots-stage, .growth-stage, .eval-stage, .faqi-stage, .shrine-stage { grid-template-columns: 1fr; }
+    .split-2, .split-3, .grid-2, .shezhi-grid-2, .roots-stage, .growth-stage, .eval-stage, .shrine-stage { grid-template-columns: 1fr; }
     .growth-stage { margin-top: 0; }
     .growth-dossier { padding-top: 0; }
     .growth-hero-stage { margin-top: 0; }
@@ -3403,9 +2847,9 @@
     .mural-page { padding: 88px 20px 48px; }
   }
 </style>
-<link rel="stylesheet" href="chapter-pack.css?v=20261229-ux7" />
+<link rel="stylesheet" href="chapter-pack.css?v=20261229-ux8" />
 <link rel="stylesheet" href="assessment.css?v=20261229-ux7" />
-<link rel="stylesheet" href="student-ux-clarity.css?v=20261229-ux7" />
+<link rel="stylesheet" href="student-ux-clarity.css?v=20261229-ux8" />
 <link rel="stylesheet" href="ui-select.css?v=20261229-ux7">
 <script src="ui-select.js?v=20261229-ux7" defer></script>
 </head>
@@ -3598,14 +3042,14 @@
 <script src="ch1-country-archives.js?v=20261229-ux7"></script>
 <script src="sfx.js?v=4f83928be2d4"></script>
 <script src="gate-quiz-bank.js?v=57dc8b275719"></script>
-<script src="monkey-agent.js?v=20261222-gate-a1"></script>
-<script src="monkey-dialog.js?v=20261229-ux7"></script>
+<script src="monkey-agent.js?v=20261229-ux8"></script>
+<script src="monkey-dialog.js?v=20261229-ux8"></script>
 <script src="student-ux-clarity.js?v=20261229-ux7"></script>
-<script src="ch1-wuzhou.js?v=20261229-ux7"></script>
+<script src="ch1-wuzhou.js?v=20261229-ux8"></script>
 <script src="ch3-zhixing.js?v=20261229-ux7"></script>
-<script src="ch5-jianwang.js?v=20261229-ux7"></script>
+<script src="ch5-jianwang.js?v=20261229-ux8"></script>
 <script src="yingshentu.js?v=a796b1d5c12c"></script>
-<script src="chapter-pack.js?v=20261229-ux7"></script>
+<script src="chapter-pack.js?v=20261229-ux8"></script>
 <script src="submission-store.js?v=20261229-ux7"></script>
 <script src="assessment-data.js?v=20261221-rubric-v3"></script>
 <script src="assessment-core.js?v=bb2870ef7d7b"></script>
@@ -5476,259 +4920,102 @@ function renderFaqi() {
     body.ch5ChatCleanup = window.DaoanCh5.safeTools('faqi', body);
     return;
   }
-  const prevDraft = body.querySelector('#faqiChatInput')?.value || '';
+  body.ch5ChatCleanup?.();
+  body.ch5ChatCleanup = null;
+
   const agent = window.DaoanMonkeyAgent;
-  const targetChId = state.view === 'project' ? state.activeChapterId : (agent?.getGateChapterId?.() || 1);
-  const ch = getChapter(targetChId);
-  const isCh3 = ch.id === 3;
+  const ch = getChapter(agent.getGateChapterId());
   const t = getStudentFaqiTool();
-  const st = agent ? agent.getState() : { messages: [], isPending: false, locked: !!state.noAiActive, lockReason: '', isCh1MedLock: false, quotaUsed: t.quotaUsed, quotaMax: t.quotaMax, context: {}, quickPrompts: [], serviceStatus: { online: false, configured: false }, gatewayShortLabel: '离线规则引擎', gatewayNote: '' };
+  const st = agent.getState();
+  const oldInput = body.querySelector('#faqiChatInput');
+  const closeFocused = body.querySelector('.monkey-chat-close') === document.activeElement;
+  const selection = oldInput && oldInput === document.activeElement
+    ? [oldInput.selectionStart, oldInput.selectionEnd] : null;
   const sealedByNoAi = !!(state.noAiActive && t.restrictedInNoAi);
-  const isCh1MedLock = !!(sealedByNoAi && state.noAiMode === 'ch1_meditate');
-  const lockedByCh1Gate = !!(!sealedByNoAi && ch.id === 1 && window.DaoanCh1?.isGateLocked?.());
-  const lockedByCh3Gate = !!(!sealedByNoAi && ch.id === 3 && window.DaoanCh3?.isGateLocked?.());
-  const lockedByStageGate = lockedByCh1Gate || lockedByCh3Gate;
-  const lockedByOurGate = [2,4,6].includes(ch.id) && !DaoanQualification.passed(ch.id);
-  const lockedByQual = lockedByOurGate || !!(lockedByStageGate || (state.view === 'project' && !sealedByNoAi && !ch.noQualRequired && !ch.qualPassed && t.requiresQual));
+  const lockedByQual = !sealedByNoAi && (agent.isGateLocked() ||
+    (state.view === 'project' && !ch.noQualRequired && !ch.qualPassed && t.requiresQual));
   const disabledByPlatform = !t.platformEnabled;
-  const isBlocked = disabledByPlatform || sealedByNoAi || lockedByQual;
-  const deepseekLogs = state.aiLogs.filter(l => /DeepSeek|老猴子/i.test(l.tool)).slice(0, 5);
-  const isOnline = !!(st.serviceStatus?.online && st.serviceStatus?.configured);
-  const isEmpty = st.messages.length === 0;
-  const renderMd = txt => (agent?.renderMarkdown ? agent.renderMarkdown(txt) : escapeAttr(txt));
+  const blocked = sealedByNoAi || lockedByQual || disabledByPlatform;
+  const status = sealedByNoAi ? '打坐静思中'
+    : disabledByPlatform ? '暂未开启'
+    : lockedByQual ? '当前卷未解锁'
+    : agent.chatStatus(st.serviceStatus);
+  const access = sealedByNoAi ? '打坐静思中 · 暂不可用'
+    : disabledByPlatform ? '当前课程暂未开启法器'
+    : lockedByQual ? '铜锁未开 · 资质待通过' : '法器已解锁';
+  const capabilities = {
+    1: ['原件翻译', '口径辨析', '思路追问'],
+    2: ['线索验真', '证据辨析', '思路追问'],
+    3: ['架构梳理', '路线对照', '资料查证'],
+    4: ['隐患分析', '标准查证', '对策推敲'],
+    6: ['线索查证', '规范辨析', '听证追问']
+  }[ch.id] || ['资料查证', '口径辨析', '思路追问'];
+  const askIntro = ch.id === 1
+    ? '可粘贴原件中的外文段落，或请教统计口径与查证方法。'
+    : `可以请教${capabilities.join('、')}。`;
+  const lockCopy = sealedByNoAi ? '静思结束后，可继续之前的对话。'
+    : disabledByPlatform ? '法器开放后可在此发问。'
+    : '通过本卷资质门槛后即可发问。补考会保留已有进度。';
 
-  let statusSealHtml = isOnline
-    ? `<span class="faqi-status-seal is-ready">DeepSeek 实时已连通</span>`
-    : `<span class="faqi-status-seal is-locked">${escapeAttr(st.gatewayShortLabel || '离线规则引擎')}</span>`;
-  let gateLabel = '合规开放 · 顶栏 / 行囊 / 关内实时互通';
-  let gateCls = 'is-gold';
-  if (disabledByPlatform) {
-    statusSealHtml = `<span class="faqi-status-seal is-locked">暂未开启</span>`;
-    gateLabel = '平台暂未开启接入';
-    gateCls = 'is-sealed';
-  } else if (sealedByNoAi) {
-    statusSealHtml = `<span class="faqi-status-seal is-sealed">打坐（禁字诀）· 封缄中</span>`;
-    gateLabel = isCh1MedLock ? '卷一 300 秒打坐无 AI · 切页不解除' : '打坐（禁字诀）无 AI · 跨页锁禁';
-    gateCls = 'is-sealed';
-  } else if (lockedByQual) {
-    statusSealHtml = `<span class="faqi-status-seal is-locked">${lockedByStageGate ? '资质未启 · 需过 5 题门槛' : '待通资质解锁'}</span>`;
-    gateLabel = lockedByStageGate ? '资质未启 · 需先过本关 5 题门槛' : `${ch.vol}门槛资质未通过`;
-    gateCls = 'is-sealed';
-  }
+  const inPouch = chapterPack?.getState()?.activeTool === 'faqi';
+  const goUnlock = () => {
+    if (ch.id === 1) window.DaoanCh1.openGateRetest();
+    else if (ch.id === 3) window.DaoanCh3.openGateRetest();
+    else DaoanQualification.enter(ch.id);
+  };
+  const goMeditate = () => openProject(ch.id, 'meditate');
+  const noticeAction = sealedByNoAi ? '返回静思 →'
+    : !disabledByPlatform && lockedByQual ? '前往补考解锁 →' : '';
+  const avatar = 'ch1-guanlan/assets/old-monkey-avatar.jpg';
+  const chat = `<section class="faqi-chat-workbench" aria-labelledby="faqiChatTitle">
+    ${agent.renderChat({
+      key: 'faqiChat', chapterId: ch.id, messages: st.messages, pending: st.isPending,
+      draft: oldInput?.value, intro: askIntro, avatar: inPouch ? avatar : '',
+      status: inPouch ? status : '', close: inPouch,
+      notice: blocked ? { title: access, text: lockCopy, action: inPouch ? noticeAction : '' } : null
+    })}
+  </section>`;
 
-  const ctxCountry = isCh3
-    ? ' · 卷三 ADAS 智驾调研助手'
-    : (st.context?.countryName ? ` · 当前国别：${st.context.countryName}（${st.context.countryEn || ''}）` : '');
-  const welcomeCopy = [2,4,6].includes(ch.id)
-    ? `<p class="mk-p">${escapeAttr(agent.profile(ch.id).welcome)}</p>`
-    : isCh3
-    ? `<p class="mk-p">道安天命人，老朽在此助你调研电动汽车 ADAS 主动安全技术。无论是梳理感知—决策—执行三层架构、对比国内车企智驾技术路线、拆解单功能原理算法，还是核查思维导图应补充的权威报告与文献来源，皆可随时发问。</p><p class="mk-p">记住铁契：老猴子只助思路拆解与资料查证，绝不替你代画导图或提前剧透题目答案。</p>`
-    : `<p class="mk-p">道安天命人，老朽在此候着。把原版 PDF 里看不懂的英文、法文或德文长句直接贴进来，我替你直译并拆解交通专业术语；30 天死亡口径、每 10 万人死亡率换算公式，或在 ITF 年报里定位本国数据的方法，也可随时问我。</p><p class="mk-p">记住铁契：老猴子只助译读与指路，绝不替你代写报告或提前下结论。</p>`;
-  const welcomeHtml = isEmpty ? `
-    <div class="faqi-msg is-assistant">
-      <div class="faqi-msg-who"><span>老猴子 · DeepSeek 思辨推演</span><span class="faqi-msg-time">契约已启</span></div>
-      <div class="faqi-msg-body mk-md">
-        ${welcomeCopy}
-      </div>
-    </div>
-    <div class="faqi-welcome-quick" data-quick-prompts-box role="group" aria-label="快捷开场提问">
-      <div class="faqi-welcome-quick-title">常用开场提问（点选或发问后自动收起，不再占对话空间）</div>
-      <div class="faqi-welcome-quick-grid">
-        ${(st.quickPrompts || []).map((q, idx) => `<button type="button" class="faqi-quick-chip" data-faqi-quick="${idx}">${escapeAttr(q)}</button>`).join('')}
-      </div>
-    </div>` : '';
-
-  const msgsHtml = st.messages.map(m => {
-    const isUser = m.role === 'user';
-    const bodyHtml = isUser
-      ? `<div class="faqi-msg-body is-plain">${escapeAttr(m.text)}</div>`
-      : `<div class="faqi-msg-body mk-md">${renderMd(m.text)}</div>`;
-    const whoLeft = isUser
-      ? `天命人 · ${escapeAttr(m.source || '法器工作台')}`
-      : (m.provider === 'offline-fallback' ? '老猴子 · 离线引擎' : '老猴子 · DeepSeek');
-    return `
-    <div class="faqi-msg ${isUser ? 'is-user' : 'is-assistant'}">
-      <div class="faqi-msg-who">
-        <span>${whoLeft}</span>
-        <span class="faqi-msg-time">${escapeAttr(m.time || '')}</span>
-      </div>
-      ${bodyHtml}
-    </div>`;
-  }).join('');
-
-  const thinkingHtml = st.isPending ? `
-    <div class="faqi-msg is-assistant is-thinking" id="faqiThinkingMsg" aria-live="polite">
-      <div class="faqi-msg-who"><span>老猴子 · DeepSeek</span><span class="faqi-msg-time">推演中</span></div>
-      <div class="faqi-thinking-body">
-        <span class="faqi-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-        <span>老猴子正在推演译解，请稍候…</span>
-      </div>
-    </div>` : '';
-
-  let rightPanelHtml = '';
-  if (sealedByNoAi) {
-    rightPanelHtml = `
-      <section class="faqi-sealed-stage" aria-label="老猴子法器打坐封缄">
-        <div class="faqi-sealed-stamp">打坐 · 禁字诀封缄</div>
-        <p>${escapeAttr(st.lockReason || '打坐（禁字诀）无 AI 环节进行中，老猴子 DeepSeek 对话工作台已彻底封缄，切页或刷新均不可绕过。')}</p>
-        <button class="brush-ink-btn" onclick="openProject(${isCh1MedLock ? 1 : state.activeChapterId},'meditate')">回到打坐（禁字诀）静思 →</button>
-      </section>`;
-  } else if (disabledByPlatform || lockedByQual) {
-    const goTargetCh = lockedByCh1Gate ? 1 : (lockedByCh3Gate ? 3 : state.activeChapterId);
-    const goTargetSub = lockedByStageGate ? 'gate' : 'qual';
-    const retestAction = lockedByCh1Gate
-      ? `window.DaoanCh1?.openGateRetest?.()`
-      : lockedByCh3Gate
-        ? `window.DaoanCh3?.openGateRetest?.()`
-        : [2,4,6].includes(goTargetCh)
-          ? `window.DaoanQualification?.enter?.(${goTargetCh})`
-          : `openProject(${goTargetCh},'${goTargetSub}')`;
-    const lockBodyCopy = disabledByPlatform
-      ? '当前课程暂未开启统一代理接入。'
-      : lockedByCh3Gate
-        ? '尚未通过「卷三 · 智行合一」5 题 ADAS 资质门槛，老猴子法器（DeepSeek）保持铜锁状态。不靠 AI 亦可先上传思维导图与参考资料；随时补考答对 ≥ 3 题即启老猴子（每题 2 分，满分 10 分），已传文件与已填内容 100% 保留。'
-        : lockedByCh1Gate
-          ? '尚未通过「卷一 · 五洲观澜」5 题资质门槛，老猴子法器（DeepSeek）保持铜锁状态。不靠 AI 亦可继续完成卷一各环节；随时补考答对 ≥ 3 题即启老猴子（每题 2 分，满分 10 分），已抽国别与关内笔记完整保留。'
-          : `尚未通过「${escapeAttr(ch.vol)} · ${escapeAttr(ch.title)}」5 题资质门槛，老猴子法器保持铜锁状态。不靠 AI 亦可继续完成本关；随时补考答对 ≥ 3 题即启老猴子（每题 2 分，满分 10 分），当前进度完整保留。`;
-    rightPanelHtml = `
-      <section class="faqi-sealed-stage" aria-label="法器暂不可用">
-        <div class="faqi-sealed-stamp">${disabledByPlatform ? '暂未开启' : '资质未启 · 铜锁锁定中'}</div>
-        <p>${lockBodyCopy}</p>
-        ${lockedByQual ? `<button id="faqiGateRetestBtn" class="brush-gold-cta" onclick="${retestAction}">去补考资质门槛（解锁老猴子）</button>` : ''}
-      </section>`;
-  } else {
-    const inputPlaceholder = [2,4,6].includes(ch.id)?agent.profile(ch.id).placeholder:isCh3
-      ? '请教 ADAS 感知-决策-执行组成、车企智驾路线对比或参考资料核查…（Enter 发送）'
-      : '粘贴 PDF 外文原句翻译，或提问统计口径与查证方法…（Enter 发送）';
-    const syncText = [2,4,6].includes(ch.id)
-      ? `与顶栏、随身行囊及${escapeAttr(ch.vol)}老猴子实时互通`
-      : isCh3
-      ? `与随身行囊、卷三右下角老猴子实时互通${escapeAttr(ctxCountry)}`
-      : `与随身行囊、卷一右下角老猴子实时互通${escapeAttr(ctxCountry)}`;
-    rightPanelHtml = `
-      <section class="faqi-chat-workbench" aria-label="老猴子 DeepSeek 实时对话工作台">
-        <div class="faqi-chat-bar">
-          <div class="faqi-chat-bar-left">
-            <span class="faqi-chat-bar-title">案前问道 · 多轮对话</span>
-            <span class="faqi-conn-badge ${isOnline ? 'is-online' : 'is-offline'}">${escapeAttr(st.gatewayShortLabel || '')}</span>
-            <span class="faqi-chat-bar-sync">${syncText}</span>
-          </div>
-          ${!isEmpty ? `<button type="button" class="faqi-clear-btn" id="faqiClearBtn">新开对话</button>` : ''}
-        </div>
-        <div class="faqi-chat-log" id="faqiChatLog" role="log" aria-live="polite">
-          ${welcomeHtml}${msgsHtml}${thinkingHtml}
-        </div>
-        <form class="faqi-composer" id="faqiChatForm">
-          <textarea class="faqi-input" id="faqiChatInput" rows="2" placeholder="${inputPlaceholder}" ${st.isPending ? 'aria-busy="true"' : ''}>${escapeAttr(prevDraft)}</textarea>
-          <button type="submit" class="faqi-send-btn" id="faqiSendBtn" ${st.isPending ? 'disabled' : ''}>${st.isPending ? '推演中…' : '发问'}</button>
-        </form>
-        <div class="faqi-api-foot">
-          <span class="${isOnline ? 'is-online' : ''}">${escapeAttr(st.gatewayNote || '')}</span>
-          <span class="tabular">已留痕 ${st.messages.filter(m => m.role === 'user').length} 轮</span>
-        </div>
-      </section>`;
-  }
-
-  body.innerHTML = `
+  body.innerHTML = inPouch ? chat : `
     <div class="sec-head">
-      <div><h1 class="ink-h1">法器 · 老猴子</h1></div>
-      <button class="back-home-btn" onclick="openView('home')">← 返回主页</button>
+      <h1 class="ink-h1">法器</h1>
+      <button type="button" class="back-home-btn" data-faqi-home>← 返回主页</button>
     </div>
     <div class="faqi-stage">
-      <div class="faqi-dossier">
-        <div class="faqi-identity-hero">
-          <div class="faqi-monkey-medallion ${(sealedByNoAi || lockedByQual) ? 'is-sealed' : ''}">
-            <img src="ch1-guanlan/assets/old-monkey-avatar.jpg" alt="老猴子头像" />
-            ${sealedByNoAi ? `<div class="faqi-monkey-seal-tag"><span>禁字</span></div>` : (lockedByQual ? `<div class="faqi-monkey-seal-tag"><span>待启</span></div>` : '')}
-          </div>
-          <div class="faqi-identity-text">
-            <div class="faqi-kicker-row">
-              <span class="faqi-kicker">${escapeAttr(t.category)} · 唯一对话 Agent</span>
-              ${statusSealHtml}
-            </div>
-            <h2 class="ink-h1 stage-title" style="font-size:clamp(24px,2.2vw,32px);margin:0;">老猴子 · DeepSeek</h2>
-          </div>
-        </div>
-        <div class="wukong-divider"><img src="../wukong-ui-refs/08_ui_ornaments_icons/ui_divider_circle.png" alt=""/></div>
-
-        <div class="faqi-covenant">
-          <strong>可助之域：</strong>${isCh3 ? '梳理电动汽车 ADAS 感知—决策—执行三层架构、对比国内主流车企智驾技术路线、拆解单功能原理与核心算法、核查思维导图应补充的权威报告与文献来源。' : '翻译英/法/德等外文原件长难句、释义交通专业术语与统计口径、指引原件 PDF 检索与指标换算公式。'}<br/>
-          <span class="faqi-forbid"><strong>不可逾越：</strong>严禁直接替你下结论、代写报告或提前剧透标准答案；打坐（禁字诀）开启时全站自动封缄。</span>
-        </div>
-
-        <div class="faqi-meta-strip">
-          <span>当前协同 <strong>${escapeAttr(ch.vol)} · ${escapeAttr(ch.title)}</strong></span>
-          <span>代理留痕 <strong class="tabular is-gold">${t.quotaUsed} / ${t.quotaMax}</strong></span>
-          <span>封禁守卫 <strong class="${gateCls}">${escapeAttr(gateLabel)}</strong></span>
-        </div>
-
-        <div class="faqi-logs-head">
-          <span class="faqi-logs-title">近期协同留痕</span>
-          <span class="faqi-logs-sub">顶栏 · 行囊 · 关内实时同步</span>
-        </div>
-        <div class="faqi-log-list">
-          ${deepseekLogs.length
-            ? deepseekLogs.map(l => `
-                <div class="faqi-log-item">
-                  <span class="faqi-log-main">
-                    <span class="faqi-log-diamond" aria-hidden="true"></span>
-                    <span class="faqi-log-ch">${escapeAttr(l.chapter)}</span>
-                    <span>${escapeAttr(l.note)}</span>
-                  </span>
-                  <span class="faqi-log-time tabular">${escapeAttr(l.time)}</span>
-                </div>`).join('')
-            : `<div class="sans" style="font-size:12px;color:var(--muted);">尚无老猴子协同留痕记录，可在右侧直接发问。</div>`}
-        </div>
-      </div>
-
-      ${rightPanelHtml}
+      <aside class="faqi-dossier" aria-label="法器概况">
+        <section class="faqi-identity">
+          <img src="${avatar}" alt="" />
+          <div><h2>老猴子</h2><p>${status}</p></div>
+        </section>
+        <section class="faqi-context">
+          <h3>当前 · ${escapeAttr(ch.vol)} · ${escapeAttr(ch.title)}</h3>
+          <p>${access}</p>
+          ${lockedByQual && !disabledByPlatform ? '<button type="button" id="faqiGateRetestBtn" class="faqi-context-action">前往补考解锁 →</button>' : ''}
+          ${sealedByNoAi ? '<button type="button" class="faqi-context-action" data-faqi-meditate>返回静思 →</button>' : ''}
+        </section>
+        <section class="faqi-capabilities" aria-label="可协助事项">
+          <ul>${capabilities.map(ability => `<li>${ability}</li>`).join('')}</ul>
+        </section>
+      </aside>
+      ${chat}
     </div>`;
 
-  if (!isBlocked && agent) {
-    const logEl = body.querySelector('#faqiChatLog');
-    if (logEl) logEl.scrollTop = logEl.scrollHeight;
-    const form = body.querySelector('#faqiChatForm');
-    const input = body.querySelector('#faqiChatInput');
-    const sourceLabel = chapterPack?.getState()?.activeTool === 'faqi' ? '行囊法器' : '顶栏法器';
-    const submitPrompt = text => {
-      const req = agent.send(text, { source: sourceLabel });
-      if (req.ok) {
-        req.then?.(() => {
-          const nextInput = document.querySelector('#faqiBody #faqiChatInput');
-          if (nextInput) nextInput.focus({ preventScroll: true });
-        });
-      }
-    };
-    if (form && input) {
-      form.addEventListener('submit', e => {
-        e.preventDefault();
-        const v = input.value.trim();
-        if (!v) return;
-        input.value = '';
-        submitPrompt(v);
-      });
-      input.addEventListener('keydown', e => {
-        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
-          e.preventDefault();
-          form.requestSubmit();
-        }
-      });
-    }
-    body.querySelectorAll('[data-faqi-quick]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const idx = Number(btn.dataset.faqiQuick);
-        const q = (st.quickPrompts || agent.QUICK_PROMPTS)[idx];
-        if (q) submitPrompt(q);
-      });
-    });
-    const clearBtn = body.querySelector('#faqiClearBtn');
-    if (clearBtn) {
-      clearBtn.addEventListener('click', () => {
-        playSfx('playScrollTurn');
-        agent.clear();
-      });
-    }
+  body.querySelector('[data-faqi-home]')?.addEventListener('click', () => openView('home'));
+  body.querySelector('[data-faqi-meditate]')?.addEventListener('click', goMeditate);
+  body.querySelector('#faqiGateRetestBtn')?.addEventListener('click', goUnlock);
+  agent.bindChat(body, {
+    key: 'faqiChat', chapterId: ch.id,
+    send: question => agent.send(question, { source: inPouch ? '行囊法器' : '顶栏法器' }),
+    clear: () => { playSfx('playScrollTurn'); agent.clear(); },
+    close: () => chapterPack?.closeTool(),
+    unlock: sealedByNoAi ? goMeditate : goUnlock
+  });
+  const input = body.querySelector('#faqiChatInput');
+  if (input && selection) {
+    input.focus({ preventScroll: true });
+    input.setSelectionRange(...selection);
   }
+  if (closeFocused) body.querySelector('.monkey-chat-close')?.focus({ preventScroll: true });
 }
 function invokeTool(id) {
   if ([2,4,6].includes(state.activeChapterId) && !state.noAiActive && !DaoanQualification.guard(state.activeChapterId)) return;

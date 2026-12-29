@@ -124,12 +124,11 @@ body {
 
 /* 全局 Layer 2 表单控件：清晰底色 + 明确边框 + 亮暖金聚焦 */
 input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
-textarea,
+textarea:not(.monkey-composer-input),
 .ink-input,
 .ink-textarea,
 .shezhi-input-editable,
 .shrine-note-input,
-.faqi-input,
 .refl-textarea,
 .inkInput,
 .inkTextarea,
@@ -140,18 +139,18 @@ textarea,
   border-radius: var(--radius-sm) !important;
 }
 input::placeholder,
-textarea::placeholder,
+textarea:not(.monkey-composer-input)::placeholder,
 .ink-input::placeholder,
-.ink-textarea::placeholder,
+.ink-textarea:not(.monkey-composer-input)::placeholder,
 .inkInput::placeholder,
 .inkTextarea::placeholder,
-.refl-textarea::placeholder,
+.refl-textarea:not(.monkey-composer-input)::placeholder,
 .sit .sitInkField::placeholder {
   color: #b5aa96 !important;
   opacity: 1 !important;
 }
 input:not([type="checkbox"]):not([type="radio"]):focus,
-textarea:focus {
+textarea:not(.monkey-composer-input):focus {
   border-color: #ecc87d !important;
   box-shadow: 0 0 0 2px rgba(236, 200, 125, 0.20) !important;
   outline: none;
@@ -414,9 +413,6 @@ input:disabled {
 .growth-dossier,
 .shrine-dossier,
 .shezhi-stage,
-.faqi-dossier,
-.faqi-chat-workbench,
-.faqi-sealed-stage,
 .yst-detail {
   background: rgba(34, 30, 25, 0.92) !important;
   border: 1px solid rgba(222, 194, 140, 0.22) !important;
@@ -428,17 +424,6 @@ input:disabled {
 .ink-list-btn.active .ink-list-main { color: #f7dca0 !important; }
 .shezhi-row-title, .shezhi-label, .shrine-entry-ch { color: #f6f0e4 !important; }
 .shezhi-row-desc, .shezhi-hint, .shrine-entry-note { color: #b5aa96 !important; }
-.faqi-covenant {
-  background: transparent !important;
-  border: 0 !important;
-  border-top: 1px solid rgba(222, 194, 140, 0.16) !important;
-  border-bottom: 1px solid rgba(222, 194, 140, 0.16) !important;
-  padding: var(--sp-3) 0 !important;
-  color: #ddd2be !important;
-}
-.faqi-sealed-stage p,
-.faqi-block-desc { color: #ddd2be !important; }
-.faqi-dossier,
 .shezhi-stage { padding: var(--sp-6) !important; }
 .yst-detail {
   background: transparent !important;
@@ -952,7 +937,7 @@ input:disabled {
     letter-spacing: 0.08em !important;
   }
   #view-home #homePins { border-top: 1px solid var(--line); }
-  .faqi-dossier, .shezhi-stage { padding: var(--sp-4) !important; }
+  .shezhi-stage { padding: var(--sp-4) !important; }
   .dcp-topbar { padding: 0 var(--sp-3) !important; gap: var(--sp-2) !important; }
   .dcp-top-right { gap: var(--sp-1) !important; flex-wrap: nowrap; }
   .dcp-sound, .dcp-pouch, .dcp-home { height: 30px !important; padding: 0 var(--sp-2) !important; font-size: 12px !important; }

@@ -147,7 +147,9 @@
         if (typeof result === 'function') restoreContent = result;
         else if (result instanceof Node) find('.dcp-drawer-body').append(result);
       } catch (error) { closeTool({ focus: true, audible: false }); throw error; }
-      sound('playScrollTurn'); find('.dcp-return').focus({ preventScroll: true }); return true;
+      sound('playScrollTurn');
+      (drawer.querySelector('.monkey-chat-close') || find('.dcp-return')).focus({ preventScroll: true });
+      return true;
     }
     function syncFaqiLockUi() {
       const sealed = locked || gateLocked;
@@ -283,7 +285,8 @@
       }
       if (e.key !== 'Tab' || e.ctrlKey || e.altKey || e.metaKey) return;
       if (activeTool) {
-        const focusables = Array.from(drawer.querySelectorAll('button, a[href], input, textarea, select, [tabindex="0"]')).filter(el => !el.disabled && !el.closest('[inert]') && el.getClientRects().length);
+        const focusables = Array.from(drawer.querySelectorAll('button, a[href], input, textarea, select, [tabindex="0"]'))
+          .filter(el => !el.disabled && !el.closest('[inert]') && el.getClientRects().length && getComputedStyle(el).visibility === 'visible');
         const first = focusables[0], last = focusables.at(-1);
         if ((e.shiftKey && document.activeElement === first) || (!e.shiftKey && document.activeElement === last)) { e.preventDefault(); (e.shiftKey ? last : first)?.focus(); }
       } else if (!e.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) {

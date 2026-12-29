@@ -2016,15 +2016,10 @@ function scaleView() {
   const showYear = conv?.year ?? c.latestYear;
 
   return `<div class="scaleDesk">
-    <section class="scaleSurface scaleVisual" aria-label="青铜天平与称衡读数">
-      <header class="scaleVisualHead">
-        <h2>青铜天平</h2>
-        <span>${clean(c.name)} · ${showYear} 年</span>
-      </header>
+    <section class="scaleVisual" aria-label="青铜天平与称衡读数">
       <div class="scaleMechWrap" aria-hidden="true">
         <div class="scaleMech ${hasWeighed ? 'leveled' : ''}">
-      <svg viewBox="-4 36 596 446" preserveAspectRatio="xMidYMid slice">
-        <image href="${art.scale}" width="1000" height="562" preserveAspectRatio="none"/>
+      <svg viewBox="0 0 1000 562" preserveAspectRatio="none">
         <defs>
           <linearGradient id="vBeam" x1="0" y1="0" x2="1" y2="0">
             <stop offset="0%" stop-color="#3c2811"/>
@@ -2178,17 +2173,17 @@ function scaleView() {
     </div>
   </div>
 
-      <footer class="scaleReading">
+      <div class="scaleReading">
         <span>我的称衡读数</span>
         <strong class="tabular" id="scaleReading">${hasWeighed ? clean(weighedNumTxt) : '—'}</strong>
         <span>${clean(w?.unit || compactUnit)}</span>
-      </footer>
+      </div>
     </section>
 
-    <section class="scaleSurface scaleFlow" aria-labelledby="scaleTitle">
+    <section class="scaleFlow" aria-labelledby="scaleTitle">
       <header class="scaleFlowHead">
         <h2 id="scaleTitle">归一换算 · ${metricTitle}</h2>
-        <span id="scaleWeighState"></span>
+        <div class="scaleContext"><span>${clean(c.name)} · ${showYear} 年</span><span id="scaleWeighState"></span></div>
       </header>
 
       <section class="scaleSection" aria-labelledby="scaleSourceTitle">
@@ -2199,7 +2194,7 @@ function scaleView() {
           <div><dt>换算公式</dt><dd>${formula}</dd></div>
         </dl>
         <div class="scaleSourceMeta">
-          ${conv ? `<a href="${clean(conv.href)}" target="_blank" rel="noopener">${clean(conv.sourceType)} · 第 ${conv.page} 页 ↗</a>` : ''}
+          ${conv ? `<a href="${clean(conv.href)}" target="_blank" rel="noopener" title="第 ${conv.page} 页">${clean(conv.sourceType)} 原页 ↗</a>` : ''}
           <details class="scaleTrend" id="scaleTrend" name="scaleTools">
             <summary>查看年度趋势</summary>
             ${trendChartSvg(c, { compact: true })}
