@@ -513,9 +513,6 @@ function save(event) {
   syncGateTopLevelFields();
   if (event) s.log.push([new Date().toISOString(), event]);
   const stored = STAGE_HOST.persist(s);
-  $('#saved').textContent = stored
-    ? (s.done ? '云端与本机已封存 · 呈卷反思已锁' : '本机已存档')
-    : '未能存档 · 请导出卷宗';
   if (window.GuanlanStage) publishChapter();
   return stored;
 }
@@ -722,7 +719,6 @@ function paint() {
   const [artKey, , fn] = scenes[s.scene] || scenes.home;
   document.body.className = `${s.scene}${s.scene === 'draw' && s.id ? ' hasSlip' : ''}${s.low ? ' low' : ''}${quiet() ? ' silent' : ''}`;
   $('#scene').style.backgroundImage = `url(${art[artKey]})`;
-  $('#mode').textContent = s.skip ? '快速试玩 · 已跳过等待' : '';
   if (window.GuanlanStage) publishChapter();
   main.innerHTML = fn();
   afterMount();
@@ -1629,7 +1625,7 @@ function syncProofReadyState(message) {
     : `${stamped ? '更新' : '保存'}译证并前往${destination} →`;
   $('#proofSaveOnly').hidden = !dirty;
   const status = $('#proofSaveStatus');
-  const text = message ?? (dirty ? '译证有未落章的修改' : stamped ? '✓ 译证已落章保存' : '');
+  const text = message ?? (dirty ? '译证有未落章的修改' : stamped ? '✓ 译证已落章' : '');
   if (status.textContent !== text) status.textContent = text;
   $('#proofFilledCount').textContent = `${proofNoteFilledCount(id)} / 3 项`;
   $('#proofNoteCard1').classList.toggle('isFilled', !!((pw.trendStart?.trim() || pw.trendEnd?.trim()) && pw.trendDir));
@@ -4302,7 +4298,7 @@ document.addEventListener('pointermove', e => {
 document.addEventListener('keydown', e => {
   if (e.key === 'Enter' && s.scene === 'draw' && s.id && !dlg.open && !drawLock) {
     const active = document.activeElement;
-    if (!active || !active.closest('#topbar, #footbar, dialog, #monkeyFloatRoot')) {
+    if (!active || !active.closest('#topbar, dialog, #monkeyFloatRoot')) {
       e.preventDefault();
       SFX.play('scrollUnroll');
       resetProof(s.id);
@@ -5223,7 +5219,6 @@ document.addEventListener('click', e => {
       $('#proofPrimary').focus({ preventScroll: true });
       return;
     }
-    if (needsStamp) toast('译证已落章保存');
     if (proofComplete(id) || s.done) {
       if (id === s.id) {
         SFX.play('scrollUnroll');
@@ -5672,8 +5667,10 @@ const _unsubMonkey = parent.DaoanMonkeyAgent?.subscribe?.((_snap, evt) => {
 window.addEventListener('pagehide', () => { _unsubMonkey?.(); });
 
 // 初始化启动
-if(MEDITATION_PROFILE){s.scene='sit';s.skip=false;document.querySelector('.demoBadge').textContent=MEDITATION_PROFILE.tag;}
+if (MEDITATION_PROFILE) {
+  s.scene = 'sit';
+  s.skip = false;
+}
 if (s.scene === 'proof') resetProof(s.exam || s.id);
 FX.init();
 paint();
-$('#saved').textContent = s.done ? '云端与本机已封存 · 呈卷反思已锁' : '本机自动存档';

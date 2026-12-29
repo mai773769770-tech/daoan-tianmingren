@@ -27,10 +27,6 @@ html.pack-paused *, html.pack-paused *::before, html.pack-paused *::after {
 .msDemoStamp.msRealStamp{
   color:#2b5446;border-color:rgba(45,92,78,.36);background:rgba(45,92,78,.08);
 }
-.demoBadge.realArchiveBadge{
-  color:#d9c496;border-color:rgba(204,170,108,.36);background:rgba(16,32,34,.72);
-}
-
 /* ===== 02. 摇签 + 43 国五洲自选开局面板 ===== */
 .drawDockBtns{
   display:flex;flex-direction:column;align-items:center;gap:10px;
@@ -1642,14 +1638,6 @@ body.scale > main {
   font-size:13.5px !important;
   font-weight:700 !important;
   color:#7c2114 !important;
-}
-
-/* 10. 老猴子抽屉与底栏可读性微调 */
-#footbar{font-size:12.5px !important;color:#dfd1b4 !important}
-.demoBadge.realArchiveBadge{
-  font-size:12.5px !important;
-  color:#efe0be !important;
-  padding:3px 10px !important;
 }
 
 @media(max-width:760px){

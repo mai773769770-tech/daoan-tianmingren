@@ -15,7 +15,6 @@
   --kai:"Kaiti SC","STKaiti","KaiTi","Noto Serif SC",serif;
   --song:"Songti SC","Noto Serif SC","STSong","Source Han Serif CN",serif;
   --sans:"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
-  --footer-height:38px;
   --action-gap:22px;
 }
 html{background:var(--ink);color:#f8efdc;font:16px/1.68 var(--song);overflow-x:clip}
@@ -100,22 +99,6 @@ body.deskTremor main,body.deskTremor #sceneWrap{animation:tremor .22s ease-out}
   75%{transform:translate3d(-1px,1px,0)}
   100%{transform:translate3d(0,0,0)}
 }
-
-/* 底部信息栏 */
-#footbar{
-  position:fixed;left:0;right:0;bottom:0;height:var(--footer-height);padding:0 3.4%;
-  display:flex;align-items:center;justify-content:space-between;z-index:15;gap:14px;
-  pointer-events:none;font:12px var(--sans);color:rgba(193,197,186,.82);letter-spacing:.07em;
-  text-shadow:0 1px 6px #000;
-  background:linear-gradient(to top,rgba(3,10,16,.72) 0%,rgba(3,10,16,.24) 68%,transparent 100%);
-}
-#footbar > *{pointer-events:auto}
-.footLeft{display:flex;align-items:center;gap:14px;min-width:0}
-.demoBadge{
-  padding:2px 9px;border:1px solid rgba(201,172,110,.26);background:rgba(6,18,22,.56);
-  color:rgba(223,202,154,.84);font-size:11px;letter-spacing:.06em;white-space:nowrap;
-}
-#mode{color:var(--gold);text-align:center}
 
 /* 主舞台 */
 main{

@@ -3104,7 +3104,7 @@ body.rank main{
   position:fixed;
   left:60.4vw;
   top:13.6vh;
-  bottom:calc(var(--footer-height) + var(--action-gap));
+  bottom:var(--action-gap);
   width:34.4vw;
   max-width:500px;
   display:flex;
@@ -3802,8 +3802,6 @@ main.interacting .scrollFrame.unrolling .scrollPaper{animation:none}
 
 /* ===== 极窄 340px / 手机视口自适应（严格零水平溢出，第一眼辨认主器物与下一步） ===== */
 @media(max-width:760px){
-  #footbar{position:relative;height:auto;padding:10px 4vw 14px;font-size:10.5px;flex-wrap:wrap;gap:6px;background:#030c12d8;border-top:1px solid #c9ac6e28}
-  .footLeft{flex-wrap:wrap;gap:8px}
   #scene{background-size:cover}
   main{display:block;padding:18px 4.5vw 28px;min-height:calc(100svh - 120px)}
   .home main,.draw.hasSlip main{display:block;padding:16px 3.2vw 24px}
