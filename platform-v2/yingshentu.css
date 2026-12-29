@@ -14,16 +14,16 @@
 .yst-detail { min-width: 0; }
 .yst-detail-head { display: flex; justify-content: space-between; align-items: start; gap: 16px; margin-bottom: 18px; }
 .yst-detail h2 { margin: 0; font: 700 30px/1.5 var(--display-zh); color: var(--gold-bright); }
-.yst-status { flex-shrink: 0; padding: 5px 10px; margin-top: 5px; border: 1px solid rgba(201,162,94,.3); color: var(--gold); font: 12px/1.5 var(--sans); }
+.yst-status { flex-shrink: 0; padding: 4px 12px; margin-top: 4px; border: 1px solid rgba(201,162,94,.3); color: var(--gold); font: 12px/1.5 var(--sans); }
 .yst-tags { display: flex; flex-wrap: wrap; gap: 8px; }
-.yst-tags span { padding: 4px 10px; background: rgba(201,162,94,.08); color: var(--gold); font: 12px/1.6 var(--sans); }
+.yst-tags span { padding: 4px 12px; background: rgba(201,162,94,.08); color: var(--gold); font: 12px/1.6 var(--sans); }
 .yst-source, .yst-range { color: var(--ink-2); font: 12px/1.8 var(--sans); overflow-wrap: anywhere; }
 .yst-source { margin: 15px 0 3px; }
 .yst-range { margin: 0 0 17px; }
 .yst-table-scroll { max-width: 100%; max-height: 610px; overflow: auto; overscroll-behavior: contain; background: #e9dcc0; color: #30271d; border: 1px solid #ae9568; scrollbar-width: thin; scrollbar-color: #9e865c #ded0b1; }
 .yst-table { border-collapse: separate; border-spacing: 0; width: 100%; min-width: 850px; font: 12px/1.6 var(--sans); font-variant-numeric: tabular-nums; }
 .yst-table caption { padding: 16px; background: #e9dcc0; color: #4d3b24; text-align: left; font: 700 15px/1.8 var(--song); }
-.yst-table th, .yst-table td { padding: 10px 12px; border-bottom: 1px solid #c9b994; border-right: 1px solid #c9b994; white-space: nowrap; text-align: right; }
+.yst-table th, .yst-table td { padding: 12px; border-bottom: 1px solid #c9b994; border-right: 1px solid #c9b994; white-space: nowrap; text-align: right; }
 .yst-table thead th { background: #d8c49d; color: #3c2d1b; text-align: center; }
 .yst-table tbody th { min-width: 125px; max-width: 270px; white-space: normal; text-align: left; font-weight: 400; }
 .yst-table th small { display: block; color: #776449; font-size: 10px; font-weight: 400; }
@@ -37,7 +37,7 @@
 .yst-seal-mark { display: inline-block; padding: 6px 12px; border: 1px solid #8f4834; color: #c67d60; font: 28px var(--kaiti); }
 .yst-sealed h3 { color: var(--gold-bright); font: 22px var(--song); }
 .yst-sealed p { color: var(--ink-2); font: 14px/1.9 var(--sans); }
-.yst-enter, .yst-loading button { margin-top: 14px; padding: 10px 16px; color: var(--gold-bright); background: rgba(201,162,94,.08); border: 1px solid var(--gold-dim); cursor: pointer; font: 14px var(--song); }
+.yst-enter, .yst-loading button { margin-top: 16px; padding: 8px 16px; color: var(--gold-bright); background: rgba(201,162,94,.08); border: 1px solid var(--gold-dim); cursor: pointer; font: 14px var(--song); }
 .yst-pager { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-top: 28px; padding-top: 16px; border-top: 1px solid rgba(201,162,94,.2); color: var(--gold-dim); font: 12px var(--sans); }
 .yst-pager button { padding: 8px 0; background: transparent; border: 0; color: var(--gold); cursor: pointer; font: 14px var(--song); }
 .yst-pager button:disabled { opacity: .3; cursor: default; }

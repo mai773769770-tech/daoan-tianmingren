@@ -1,8 +1,8 @@
 /* Host-owned, account-isolated chapter five adapter (v14: unified gate scroll + ch1-aligned meditation). */
 (function (g) {
   const localStore=g.DaoanReview?.active?g.DaoanReview.storage:localStorage;
-  const BUILD = 'v=22&build=20261229-ux10';
-  let frame, latest, lastStored, conflict = false, demoId = '', demoStep = 1, demoEntryChecked = false, demoReturnLegacy = false, demoReturnArchive = false, pendingStep = null, prevGatePassed = null, prevNoAi = null;
+  const BUILD = 'v=23&build=20261229-ux12';
+  let frame, latest, lastStored, conflict = false, demoId = '', demoStep = -1, demoEntryChecked = false, demoReturnLegacy = false, demoReturnArchive = false, pendingStep = null, prevGatePassed = null, prevNoAi = null;
   const subscribers = new Set();
   const safeUuid = () => g.DaoanApi?.uuid ? g.DaoanApi.uuid() : (Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10));
   const auth = () => g.__DAOAN_AUTH__;
@@ -11,7 +11,7 @@
   const legacy = () => new URLSearchParams(location.search).get('legacy') === '1';
   const firstArchive = () => new URLSearchParams(location.search).get('archive') === '3';
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const aliases = { gate: 0, qual: 0, '0': 0, meditate: 1, sit: 1, brief: 1, '1': 1, '2': 2, '3': 3, '4': 4, '5': 5 };
+  const aliases = { brief: -1, intro: -1, '-1': -1, gate: 0, qual: 0, '0': 0, meditate: 1, sit: 1, '1': 1, '2': 2, '3': 3, '4': 4, '5': 5 };
 
   function key() {
     if(g.DaoanReview?.active)return 'daoan.review.ch5:'+demoStep;
@@ -61,7 +61,7 @@
     } catch (_) { return false; }
   }
   function isLocked(s = read()) {
-    return (s.schemaVersion === 2 || s.schemaVersion === 3 || s.schemaVersion === 4 || s.schemaVersion === 5 || !!s.claimed) && s.step !== 0 && !s.initialSeal;
+    return (s.schemaVersion === 2 || s.schemaVersion === 3 || s.schemaVersion === 4 || s.schemaVersion === 5 || !!s.claimed) && s.step !== -1 && s.step !== 0 && !s.initialSeal;
   }
   function openGateRetest() {
     if (g.state?.noAiActive) {
@@ -229,7 +229,7 @@
     reloadDemo(); return true;
   }
   function goStep(id) {
-    if(g.DaoanReview?.active){const n=id==='brief'?1:id==='gate'||id==='qual'?0:Number(id);if(Number.isInteger(n)&&n>=0&&n<=6){demoStep=n;localStore.removeItem(key());reloadDemo();}return;}
+    if(g.DaoanReview?.active){const n=id==='brief'||id==='intro'?-1:id==='gate'||id==='qual'?0:Number(id);if(Number.isInteger(n)&&n>=-1&&n<=6){demoStep=n;localStore.removeItem(key());reloadDemo();}return;}
     const raw = String(id);
     const target = Object.hasOwn(aliases, raw) ? aliases[raw] : Number(id);
     if (!Number.isInteger(target)) return;

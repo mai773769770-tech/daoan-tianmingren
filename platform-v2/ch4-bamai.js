@@ -2,7 +2,7 @@
 (function (global) {
   'use strict';
   const store=global.DaoanSubmissions,esc=store.escape,requirements=global.DAOAN_CH4_REQUIREMENTS;
-  const STEPS=[['brief','入章 · 领图'],['qualify','一 · 门槛资质'],['diagnosis','二 · 四诊台'],['prescription','三 · 开处方']];
+  const STEPS=[['brief','序 · 任务书'],['qualify','一 · 门槛资质'],['diagnosis','二 · 四诊台'],['prescription','终 · 处方呈卷']];
   const modes=[['look','望','几何视距'],['hear','闻','流量配时'],['ask','问','标志渠化'],['cut','切','规范量化']];
   const variants=[
     {title:'两路口 · 城区干道样例',focus:'先巡看进口视距与行人过街空间。',note:'虚拟课堂变式 A · 非实际地名与路口数据'},
@@ -12,13 +12,13 @@
   const questionData=global.DaoanQualification.questions(4);
   const STANDARD_MIN_MS=5*60*1000;
   const defaults=()=>({step:'brief',variant:0,readGuide:false,readStandard:{pdfVersion:'JTG-B05-2015',startedAt:null,activeSince:null,accumulatedMs:0,completed:false,confirmedAt:null},qualPane:'guide',quiz:{},quizSubmitted:false,qualPassed:false,mode:'look',selectedPin:null,findings:{},findingDrafts:{},history:[],meditationStartedAt:null,meditationAnswers:{hazard:'',evidence:'',limits:''},meditationSealed:false,prescription:{measures:''},site:{location:'',standards:'',survey:'',imageSource:''},aiDeclaration:{mode:'independent',label:'本次独立完成（未使用 AI）'},images:[],selectedImage:-1,files:[],requirementsVersion:requirements.version,submittedId:null,submittedAt:null,saving:false});
-  let game=defaults(),loaded=false,error='',writeQueue=Promise.resolve(),writeFailed=false,readingTimer=null,lastSyncedReadingMs=0;
+  let game=defaults(),loaded=false,error='',writeQueue=Promise.resolve(),writeFailed=false,readingTimer=null,lastSyncedReadingMs=0,missionScrollFresh=true;
   let uploadProgress={active:false,percent:0,loaded:0,total:0,fileName:'',index:0,count:0};
   const STEP_LEADS={
-    brief:'阅读项目四任务要求，点击下方主按钮领取四诊令开始本关。',
+    brief:'',
     qualify:'完成 5 题门槛资质小测（答对 ≥ 3 题解锁老猴子 AI），并完成 5 分钟《JTG B05—2015》规范阅读。',
     diagnosis:'写明所选重庆主城区信号交叉口位置、参考国家标准与七方面安全隐患分析（可选附现场照片）。',
-    prescription:'填写整改建议与依据，上传图文诊断报告（支持最大 200 MB）后完成本关。'
+    prescription:'填写整改建议与依据，上传图文诊断报告（最大 200 MB）后正式呈卷。'
   };
   function isStepDone(id){
     if(game.submittedId)return true;
@@ -118,9 +118,39 @@
       game.step=step;global.state.projTab=step;global.playSfx('playScrollTurn');renderProject();return;
     }
     if(!['brief','qualify'].includes(step)&&!global.DaoanQualification.canEnter(4))step='qualify';
+    if(step==='brief'&&game.step!=='brief')missionScrollFresh=true;
     game.step=step;global.state.projTab=step;remember();global.playSfx('playScrollTurn');renderProject();
   }
-  function brief(){return `<div class="ch4-brief"><div><div class="ch4-kicker">第四回 · 把脉通衢 / 项目作业四</div><h2>望闻问切，请把脉这条通衢</h2>${note(esc(requirements.scope))}<div class="ch4-route">${modes.map(([id,name,sub],i)=>`<button type="button" onclick="DaoanCh4.go('qualify')"><b>0${i+1}</b><span>${name} · ${sub}</span></button>`).join('')}</div><div class="ch4-actions">${btn('领取四诊令 · 开始本关',"go('qualify')",true)}<a class="ch4-source-link" href="${requirements.source.url}" download>下载项目作业4要求</a></div></div><aside class="ch4-brief-card"><span class="ch2-stamp">四诊令</span><h3>一处真实路口，七面安全诊断</h3><ol class="ch4-requirement-list"><li>选取重庆市主城区内某一信号交叉口，列出具体位置与参考的国家标准。</li><li>从${requirements.topics.map(t=>t.label).join('、')}梳理隐患。</li><li>每项对应课程知识点与规范条款，量化现状缺陷，说明事故诱发机理。</li><li>在“开处方”页提交图文报告文档，无字数要求。</li></ol>${note('街景采用预先放置的静态图片。可上传本人调查的照片或示意图；当前公共示意图不代表任何真实路口。')}<details class="ch4-material-gaps"><summary>素材资料待补充</summary>${requirements.gaps.map(g=>note(esc(g))).join('')}</details></aside></div>`;}
+  function brief(){
+    const unfurl=missionScrollFresh;
+    missionScrollFresh=false;
+    const ctaLabel = game.submittedId
+      ? '查看已封存诊单'
+      : global.DaoanQualification.canEnter(4) ? '继续四诊台' : '启卷入关 · 进入资质门槛';
+    return global.DaoanRitual.missionScroll({
+      unfurl,
+      label: '卷四任务书：把脉通衢',
+      eyebrow: '第四回 · 任务书',
+      seal: '任务书',
+      title: '卷四 · 把脉通衢',
+      lead: '选取重庆市主城区某一真实信号交叉口，对照国家标准从七个维度开展道路安全诊断与事故机理分析。',
+      deliverableTitle: '最终交付要求',
+      deliverableTag: '道路安全把脉诊断报告 · ≤ 200 MB',
+      deliverableText: '提交路口选点与国标清单、七方面隐患与诱发机理分析、整改处方及图文诊断报告（DOC/DOCX/PDF，最大 200 MB，不限字数）。',
+      deliverableNote: '正式呈卷后将自动弹出官方 15% 自评窗口，也可随时在「修养 → 四方评价与画像」查看与同步。',
+      stepsTitle: '本卷你要做什么',
+      steps: [
+        { num: '一', title: '资质门槛与规范阅读', desc: '完成 5 题门槛测试解锁老猴子 AI，并阅读《公路项目安全性评价规范》（JTG B05—2015）满 5 分钟。' },
+        { num: '二', title: '选点建档与七面诊断', desc: '写明所选重庆主城区信号交叉口位置与国标依据，系统分析几何、视距、渠化与信号等隐患。' },
+        { num: '三', title: '拟定整改处方', desc: '针对量化缺陷提出可落地的工程与管理对策，说明实施主体与复核方式。' },
+        { num: '四', title: '上传报告与当场自评', desc: '上传图文诊断报告正式呈卷，并当场完成本卷 15% 自评。' }
+      ],
+      ctaLabel,
+      ctaId: 'acceptOrderBtn',
+      ctaAttr: 'onclick="DaoanCh4.startFromMission()"',
+      extraHtml: `<span>附件：项目作业四官方要求</span><a href="${requirements.source.url}" download>下载要求 ↓</a>`
+    });
+  }
 
   function readingElapsed(){
     const r=game.readStandard||{};
@@ -195,7 +225,7 @@
   const imageUrls=new WeakMap(),urls=new Set();
   function imageUrl(file){if(!file?.blob)return '';if(!imageUrls.has(file.blob)){const url=URL.createObjectURL(file.blob);imageUrls.set(file.blob,url);urls.add(url);}return imageUrls.get(file.blob);}
   function sitePanel(){const site=archivedSite(),images=archivedImages(),readonly=!!game.submittedId;return `<section class="ch4-site-record"><div class="ch4-kicker">选点建档 · 重庆市主城区</div><h3>先写清楚，你在诊断哪一个信号交叉口</h3><div class="ch4-site-fields">${[['location','信号交叉口具体位置','区、道路交汇名称、进口方向或定位描述；尚未选点时可先留空。'],['standards','参考国家标准清单','逐项填写正式名称、标准编号、版本、条款与适用对象，核对原文。'],['survey',requirements.analysisPrompt,'在此综合记录安全隐患、课程知识点、规范条款、现状与基准对比、事故诱发机理；缺少资料请注明待核内容。']].map(([key,label,placeholder])=>`<label class="ch2-field ${key==='survey'?'ch4-analysis-field':''}">${label}<textarea id="ch4Site-${key}" class="ink-textarea" maxlength="6000" ${readonly?'readonly':''} placeholder="${esc(placeholder)}" oninput="DaoanCh4.setSite('${key}',this.value)">${esc(site[key])}</textarea></label>`).join('')}</div><p class="ch4-note">可添入现场照片或平面图，供分析与报告引用。</p>${readonly?'':`<label class="ch4-image-pick">添入现场照片 / 平面图<input id="ch4Images" type="file" accept=".png,.jpg,.jpeg,.webp" multiple onchange="DaoanCh4.addImages(this.files)"></label><p class="ch4-note">支持PNG、JPG、WebP，最多6张，每张不超过10MB；原图随卷保存供教师查看。</p>`}${images.length?`<div class="ch4-image-tabs">${images.map((f,i)=>`<figure class="ch4-source-image"><img src="${esc(imageUrl(f))}" alt="调查资料图${i+1}"><figcaption>${esc(f.name)}</figcaption>${readonly?'':btn('移除',`removeImage(${i})`)}</figure>`).join('')}</div>`:''}</section>`;}
-  function reportUpload(){return `<section class="ch4-report-upload"><div class="chapter-upload" ondragover="event.preventDefault();this.classList.add('is-over')" ondragleave="this.classList.remove('is-over')" ondrop="event.preventDefault();this.classList.remove('is-over');DaoanCh4.addReports(event.dataTransfer.files)"><div class="chapter-upload-icon" aria-hidden="true">卷</div><div class="chapter-upload-copy"><h3>图文诊断报告 · 原文呈交</h3><p>${esc(requirements.report)}</p><small>支持DOC、DOCX、PDF，最多3份，每份不超过 200 MB。不限制字数。平台仅检查记录是否填写；位置、条款、量化结论及图文质量由教师核对。</small></div><label class="chapter-upload-cta">选择报告文件<input id="ch4Reports" type="file" accept=".doc,.docx,.pdf" multiple onchange="DaoanCh4.addReports(this.files)"></label></div><div id="ch4UploadProgressHost">${global.DaoanClarity?.renderUploadProgressHtml?.(uploadProgress)||''}</div>${game.files.map((f,i)=>`<div class="chapter-file-card"><span class="chapter-file-badge">文档</span><div class="chapter-file-copy">${esc(f.name)}<small>${store.size(f.size)} · 原文件</small></div><button type="button" class="chapter-file-remove" onclick="DaoanCh4.removeReport(${i})">移除</button></div>`).join('')}</section>`;}
+  function reportUpload(){return `<section class="ch4-report-upload"><div class="chapter-upload" ondragover="event.preventDefault();this.classList.add('is-over')" ondragleave="this.classList.remove('is-over')" ondrop="event.preventDefault();this.classList.remove('is-over');DaoanCh4.addReports(event.dataTransfer.files)"><div class="chapter-upload-icon" aria-hidden="true">卷</div><div class="chapter-upload-copy"><h3>上传图文诊断报告</h3><p>${esc(requirements.report)}</p><small>.doc / .docx / .pdf · 最多 3 份 · 单份 ≤ 200 MB · 不限字数</small></div><label class="chapter-upload-cta">选择文件<input id="ch4Reports" type="file" accept=".doc,.docx,.pdf" multiple onchange="DaoanCh4.addReports(this.files)"></label></div><div id="ch4UploadProgressHost">${global.DaoanClarity?.renderUploadProgressHtml?.(uploadProgress)||''}</div>${game.files.map((f,i)=>`<div class="chapter-file-card"><span class="chapter-file-badge">文档</span><div class="chapter-file-copy">${esc(f.name)}<small>${store.size(f.size)} · 原文件</small></div><button type="button" class="chapter-file-remove" onclick="DaoanCh4.removeReport(${i})">移除</button></div>`).join('')}</section>`;}
   function modePanel(){return `<div class="ch4-kicker">信号交叉口 · 安全诊断</div><h2>梳理安全隐患，说明诱发机理</h2>${sitePanel()}<div class="ch4-actions">${game.submittedId?'':btn('保存诊断草稿','saveDraft()')}${btn(game.submittedId?'查看已封存整改处方':'诊断完成 · 前往整改处方',"go('prescription')",true)}</div>`;}
 
   function aiDeclHtml(){
@@ -215,7 +245,7 @@
     const missingPanel=gapItems.length&&global.DaoanClarity?.renderMissingPanelHtml
       ? global.DaoanClarity.renderMissingPanelHtml(gapItems,{heading:`尚缺 ${gapItems.length} 项未填`})
       : '';
-    return `<div class="ch4-prescription"><div class="ch4-kicker">四诊合参 · 整改处方</div><h2>隐患找齐，开出有据之方</h2><div class="ch4-prescription-card"><span class="ch2-stamp">处方笺</span>${staleWarn}<p class="ch4-note">根据安全隐患分析提出整改建议，说明解决什么问题、由谁实施、如何复核。</p>${field('prescription','整改建议与依据','measures','关联已填写的隐患分析、课程知识点与规范条款，说明措施、实施主体、优先次序与复核方式。')}${aiDeclHtml()}${reportUpload()}<div class="ch4-status-strip"><span>诊断路口</span><strong>${esc(game.site.location||'路口位置待填写')}</strong></div><div class="ch4-actions chapter-submit-actions">${btn(game.saving?'正在上传并保存…':'保存处方与报告 · 完成本关','submit()',true,!!gapItems.length||game.saving||isPreview())}<div id="ch4MissingHost">${missingPanel}</div></div><p class="ch4-note" id="ch4CompletionHint">${isPreview()?'教师备课预览 · 不能代学生完成关卡。':gapItems.length?'':'处方已就绪，可保存并完成本关。'}</p></div></div>`;
+    return `<div class="ch4-prescription"><div class="ch4-kicker">四诊合参 · 整改处方</div><h2>隐患找齐，开出有据之方</h2><div class="ch4-prescription-card"><span class="ch2-stamp">处方笺</span>${staleWarn}<p class="ch4-note">根据安全隐患分析提出整改建议，说明解决什么问题、由谁实施、如何复核。</p>${field('prescription','整改建议与依据','measures','关联已填写的隐患分析、课程知识点与规范条款，说明措施、实施主体、优先次序与复核方式。')}${aiDeclHtml()}${reportUpload()}<div class="ch4-status-strip"><span>诊断路口</span><strong>${esc(game.site.location||'路口位置待填写')}</strong></div><div class="ch4-actions chapter-submit-actions">${btn(game.saving?'正在呈卷…':'正式呈卷','submit()',true,!!gapItems.length||game.saving||isPreview())}<div id="ch4MissingHost">${missingPanel}</div></div><p class="ch4-note" id="ch4CompletionHint">${isPreview()?'教师备课预览 · 不能代学生完成关卡。':gapItems.length?'':'处方已就绪，可正式呈卷。'}</p></div></div>`;
   }
   function missingItems(){
     const items=[];
@@ -263,7 +293,7 @@
 
   function renderProject() {
     syncProgress();
-    document.getElementById('projMuralBg').style.backgroundImage = `url('${ch().scrollImg}')`;
+    document.getElementById('projMuralBg').style.backgroundImage = `url('assets/ch4-scene-bg.jpg')`;
     document.getElementById('projVolSeal').textContent = '卷四';
     document.getElementById('projTitle').textContent = '把脉通衢 · 四诊台';
     const progressLabel = game.submittedId ? '诊单已提交' : game.qualPassed ? '四诊处方进行中' :
@@ -277,16 +307,18 @@
     global.state.projTab = game.step;
     const renderer = { brief, qualify, diagnosis: modePanel, prescription };
     const body = document.getElementById('projBody');
-    const lead = loaded && !error && game.step !== 'qualify'
+    const isBrief = game.step === 'brief';
+    const lead = loaded && !error && !isBrief && game.step !== 'qualify'
       ? global.DaoanClarity?.renderStepLeadHtml(STEP_LEADS[game.step]) || '' : '';
-    body.innerHTML = `<div class="ch4-stage ch4-stage--${game.step}">${lead}${!loaded ? note('正在展开卷四图纸…') : error ? note(esc(error)) : renderer[game.step]()}</div>`;
+    const contentHtml = !loaded ? note('正在展开卷四图纸…') : error ? note(esc(error)) : renderer[game.step]();
+    body.innerHTML = `<div class="ch4-stage ch4-stage--${game.step}">${isBrief ? contentHtml : `<div class="ch-stage-inner">${lead}${contentHtml}</div>`}</div>`;
     body.querySelectorAll('[data-ux-locate-step]').forEach(el => el.addEventListener('click', () => {
       locateMissing(el.dataset.uxLocateStep, el.dataset.uxLocateSel);
     }));
     global.updateChrome();
   }
 
-  async function submit(){if(!editable())return;if(missing().length){global.DaoanClarity?.revealMissingPanel?.();global.toast('处方尚未保存',missing().join('；'));return;}const allFindings=structuredClone(game.findings);const submittedAt=new Date().toISOString();const allFiles=[...game.files,...game.images];const totalBytes=allFiles.reduce((sum,f)=>sum+(Number(f.size)||0),0);game.saving=true;uploadProgress={active:allFiles.length>0,percent:0,loaded:0,total:totalBytes,fileName:allFiles[0]?.name||'',index:1,count:allFiles.length};renderProject();try{const identity=store.identity(4),record={id:'ch4-'+safeUuid(),...identity,studentName:global.D.student.name,studentNo:global.D.student.studentNo,chapterTitle:'卷四 · 把脉通衢',submittedAt,files:structuredClone(allFiles),submissionKind:'chapter-process',process:{diagnosisMode:'integrated-analysis',requirementsVersion:requirements.version,requirementsSource:requirements.source,site:structuredClone(game.site),aiDeclaration:structuredClone(game.aiDeclaration||{mode:'independent',label:'本次独立完成（未使用 AI）'}),images:structuredClone(game.images),qualification:global.DaoanQualification.snapshot(4),variant:{title:game.site.location,focus:'本人选点 · 信号交叉口七方面安全诊断'},readGuide:game.readGuide,readStandard:structuredClone(game.readStandard),qualPassed:game.qualPassed,quiz:game.quiz,quizSubmitted:game.quizSubmitted,findings:allFindings,history:game.history,prescription:{measures:game.prescription.measures}},assessmentMode:'teacher-review',viewedAt:null};await writeQueue;await store.submit(record,{onProgress:(percent,loadedBytes,total,meta)=>{uploadProgress={active:true,percent,loaded:loadedBytes,total,fileName:meta?.fileName||'',index:meta?.index||1,count:meta?.count||allFiles.length};updateUploadProgressDom();}});game.submittedId=record.id;game.submittedAt=submittedAt;game.submission=record;game.saving=false;uploadProgress.active=false;syncProgress();remember();global.state.submittedSnapshots.unshift({ver:'卷四整改处方',time:submittedAt,chapter:'卷四',status:'已提交 · 教师可查看'});global.toast('处方已开，通路无恙','诊单与处方已保存，下一关已解锁。');}catch(err){game.saving=false;uploadProgress.active=false;global.toast('卷宗尚未封存',err?.message||'上传失败；诊单和处方保留在当前页面，请检查后重试。');}renderProject();}
+  async function submit(){if(!editable())return;if(missing().length){global.DaoanClarity?.revealMissingPanel?.();global.toast('处方尚未保存',missing().join('；'));return;}const allFindings=structuredClone(game.findings);const submittedAt=new Date().toISOString();const allFiles=[...game.files,...game.images];const totalBytes=allFiles.reduce((sum,f)=>sum+(Number(f.size)||0),0);game.saving=true;uploadProgress={active:allFiles.length>0,percent:0,loaded:0,total:totalBytes,fileName:allFiles[0]?.name||'',index:1,count:allFiles.length};renderProject();try{const identity=store.identity(4),record={id:'ch4-'+safeUuid(),...identity,studentName:global.D.student.name,studentNo:global.D.student.studentNo,chapterTitle:'卷四 · 把脉通衢',submittedAt,files:structuredClone(allFiles),submissionKind:'chapter-process',process:{diagnosisMode:'integrated-analysis',requirementsVersion:requirements.version,requirementsSource:requirements.source,site:structuredClone(game.site),aiDeclaration:structuredClone(game.aiDeclaration||{mode:'independent',label:'本次独立完成（未使用 AI）'}),images:structuredClone(game.images),qualification:global.DaoanQualification.snapshot(4),variant:{title:game.site.location,focus:'本人选点 · 信号交叉口七方面安全诊断'},readGuide:game.readGuide,readStandard:structuredClone(game.readStandard),qualPassed:game.qualPassed,quiz:game.quiz,quizSubmitted:game.quizSubmitted,findings:allFindings,history:game.history,prescription:{measures:game.prescription.measures}},assessmentMode:'teacher-review',viewedAt:null};await writeQueue;await store.submit(record,{onProgress:(percent,loadedBytes,total,meta)=>{uploadProgress={active:true,percent,loaded:loadedBytes,total,fileName:meta?.fileName||'',index:meta?.index||1,count:meta?.count||allFiles.length};updateUploadProgressDom();}});game.submittedId=record.id;game.submittedAt=submittedAt;game.submission=record;game.saving=false;uploadProgress.active=false;syncProgress();remember();global.state.submittedSnapshots.unshift({ver:'卷四整改处方',time:submittedAt,chapter:'卷四',status:'已提交 · 教师可查看'});global.toast('处方已开，通路无恙','诊单与处方已保存，请顺手完成本卷 15% 自评。');renderProject();global.DaoanOpenSelfEvalModal?.(4,record.id,{auto:true});return;}catch(err){game.saving=false;uploadProgress.active=false;global.toast('卷宗尚未封存',err?.message||'上传失败；诊单和处方保留在当前页面，请检查后重试。');}renderProject();}
 
   async function addAssets(list,kind){
     if(!editable())return;
@@ -307,6 +339,6 @@
   async function downloadFile(i){const f=game.submission?.files?.[i];if(!f)return;try{const blob=f.blob instanceof Blob?f.blob:(f.downloadUrl&&global.DaoanApi?await global.DaoanApi.fetchBlob(f.downloadUrl,'student'):null);if(!blob)return;const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){global.toast('下载失败',e.message||'请稍后重试');}}
   global.addEventListener('pagehide',()=>urls.forEach(url=>URL.revokeObjectURL(url)));
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')pauseReadingClock();else if(game.step==='qualify'&&!game.submittedId&&game.readStandard?.activeSince)startReadingClock();});
-  global.DaoanCh4={STEPS,getHeader,setSite,setAiDeclaration(mode){if(!editable())return;game.aiDeclaration=mode==='ai_assisted'?{mode:'ai_assisted',label:'借助平台老猴子 / 外部 AI 辅助并已核查'}:{mode:'independent',label:'本次独立完成（未使用 AI）'};remember();},selectImage,downloadFile,addImages:list=>addAssets(list,'image'),addReports:list=>addAssets(list,'report'),removeImage:i=>removeAsset(i,true),removeReport:i=>removeAsset(i,false),pause:()=>{},syncSound:()=>{},init,renderProject,getState:()=>game,missing,go,beginStandardReading:startReadingClock,toggleStandardReading:toggleReadingClock,confirmStandardReading,readingElapsed,markGuide(value){if(!editable())return;game.readGuide=!!value;remember();renderProject();},openQuiz(){if(editable()&&game.readGuide){game.qualPane='quiz';remember();renderProject();}},setAnswer(id,value){global.DaoanQualification.choose(4,id,value);},submitQuiz(){return global.DaoanQualification.submit(4);},setText(group,key,value){if(!editable()||group!=='prescription'||key!=='measures')return;game.prescription.measures=value;remember();updateCompletion();},saveDraft(){if(!editable())return;remember();global.toast('四诊草稿已保存','选点、隐患分析、资料与整改处方已按当前账号留档。');},submit,nextChapter(){global.openProject(5,'brief');}};
+  global.DaoanCh4={STEPS,getHeader,startFromMission(){if(game.submittedId){go('prescription');return;}go(global.DaoanQualification.canEnter(4)?'diagnosis':'qualify');},setSite,setAiDeclaration(mode){if(!editable())return;game.aiDeclaration=mode==='ai_assisted'?{mode:'ai_assisted',label:'借助平台老猴子 / 外部 AI 辅助并已核查'}:{mode:'independent',label:'本次独立完成（未使用 AI）'};remember();},selectImage,downloadFile,addImages:list=>addAssets(list,'image'),addReports:list=>addAssets(list,'report'),removeImage:i=>removeAsset(i,true),removeReport:i=>removeAsset(i,false),pause:()=>{},syncSound:()=>{},init,renderProject,getState:()=>game,missing,go,beginStandardReading:startReadingClock,toggleStandardReading:toggleReadingClock,confirmStandardReading,readingElapsed,markGuide(value){if(!editable())return;game.readGuide=!!value;remember();renderProject();},openQuiz(){if(editable()&&game.readGuide){game.qualPane='quiz';remember();renderProject();}},setAnswer(id,value){global.DaoanQualification.choose(4,id,value);},submitQuiz(){return global.DaoanQualification.submit(4);},setText(group,key,value){if(!editable()||group!=='prescription'||key!=='measures')return;game.prescription.measures=value;remember();updateCompletion();},saveDraft(){if(!editable())return;remember();global.toast('四诊草稿已保存','选点、隐患分析、资料与整改处方已按当前账号留档。');},submit,nextChapter(){global.openProject(5,'brief');}};
   global.addEventListener('pagehide',()=>{pauseReadingClock();remember();});
 })(window);

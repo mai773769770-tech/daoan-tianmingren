@@ -714,77 +714,34 @@
   /* ======== Scene Views ======== */
   function renderIntro() {
     const ctaText = s.submission
-      ? '查看已封存回顾长卷'
+      ? '查看回顾长卷'
       : gatePassed()
         ? '前往思维导图呈卷'
         : gateBypassed()
-          ? '返回思维导图上传页（AI 待补考）'
-          : '开启 5 题资质门槛';
+          ? '继续进入上传页（AI 待补考）'
+          : '启卷入关 · 进入资质门槛';
 
-    const leftHtml = `
-      <div class="msEyebrowRow">
-        <span class="msEyebrow">${esc(C.vol)} · ${esc(C.root)} · ${esc(C.modeNote)}</span>
-        <span class="msSealStamp">${esc(C.projectCode)}</span>
-      </div>
-      <h1 class="msTitle">${esc(C.title)}</h1>
-      <div class="ch3-topic-callout">
-        <span class="ch3-topic-tag">任务主题</span>
-        <p class="ch3-topic-text">${esc(C.projectTopic)}</p>
-      </div>
-      <dl class="ch3-spec-list">
-        <div class="ch3-spec-row">
-          <dt>具体要求</dt>
-          <dd>${esc(C.requirements)}</dd>
-        </div>
-        <div class="ch3-spec-row">
-          <dt>作业形式</dt>
-          <dd>${esc(C.formatSpec)}</dd>
-        </div>
-      </dl>
-    `;
-
-    const rightHtml = `
-      <div class="msRightHead">
-        <span class="msRightKicker">三条考核要点</span>
-        <span class="msRightRule" aria-hidden="true"></span>
-      </div>
-      <ol class="ch3-rubric-list">
-        ${C.rubricPoints.map((pt, i) => `
-          <li>
-            <span class="ch3-rubric-num">（${i + 1}）</span>
-            <span>${esc(pt)}</span>
-          </li>`).join('')}
-      </ol>
-
-      <div class="msRightHead ch3-route-head">
-        <span class="msRightKicker">本卷四幕直通流程</span>
-        <span class="msRightRule" aria-hidden="true"></span>
-      </div>
-      <ol class="ch3-mini-steps">
-        ${C.steps.map(step => `
-          <li>
-            <span class="ch3-step-diamond">${esc(step.num)}</span>
-            <div>
-              <b>${esc(step.label)}</b>
-              <p>${esc(step.desc)}</p>
-            </div>
-          </li>`).join('')}
-      </ol>
-
-      <div class="msFooterAction">
-        <button type="button" id="acceptOrderBtn" class="btnScrollOrder" data-action="enterFromIntro">
-          <span class="orderSeal" aria-hidden="true">令</span>
-          <span>${esc(ctaText)}</span>
-          <span class="orderArrow" aria-hidden="true">→</span>
-        </button>
-      </div>
-    `;
-
-    return window.DaoanRitual.mission({
-      left: leftHtml,
-      right: rightHtml,
+    return window.DaoanRitual.missionScroll({
       unfurl: introUnfurl,
-      label: '卷三 · 智行合一 · 项目三任务书'
+      label: '卷三任务书：智行合一',
+      eyebrow: '第三回 · 任务书',
+      seal: '任务书',
+      title: '卷三 · 智行合一',
+      lead: C.projectTopic + '：梳理最新电动汽车 ADAS 智驾组成、车企路线与核心功能原理。',
+      deliverableTitle: '最终交付要求',
+      deliverableTag: 'ADAS 思维导图 + 参考资料 · ≤ 200 MB',
+      deliverableText: '绘制电动汽车 ADAS 整体思维导图（可附细节图、图片与表格，必须附上国内外报告/文献/网址等参考资料）。',
+      deliverableNote: '正式呈卷后将自动弹出官方 15% 自评窗口，也可随时在「修养 → 四方评价与画像」查看与同步。',
+      stepsTitle: '本卷你要做什么',
+      steps: [
+        { num: '一', title: '资质门槛', desc: '完成 5 道 ADAS 真题解锁老猴子 AI；未过也可暂不解锁直接进入呈卷页，随时补考。' },
+        { num: '二', title: '调研与结构化构图', desc: '提炼电动汽车 ADAS 感知-决策-执行组成或主流车企技术路线，整理文献来源。' },
+        { num: '三', title: '上传导图与呈卷', desc: '上传思维导图、细节图与参考资料，填写调研心得后正式呈卷。' },
+        { num: '四', title: '当场自评与解析复盘', desc: '完成官方 15% 自评量表，展开 5 道门槛真题解析并解锁卷四。' }
+      ],
+      ctaLabel: ctaText,
+      ctaId: 'acceptOrderBtn',
+      ctaAttr: 'data-action="enterFromIntro"'
     });
   }
 
@@ -1068,30 +1025,30 @@
           ${uploadBodyHtml}
         </section>
 
-        <!-- ③ 自评区 -->
+        <!-- ③ 呈卷反思区（正式 15% 官方自评量表在呈卷后自动弹出，与修养同步） -->
         <aside id="reflectionCard" class="work-panel reflection-card" aria-labelledby="reflTitle">
           <header class="work-panel-head">
-            <h2 id="reflTitle">自评（15%）</h2>
-            ${locked ? `<span class="refl-locked-note">已随卷锁定</span>` : ''}
+            <h2 id="reflTitle">呈卷反思与调研心得</h2>
+            ${locked ? `<span class="refl-locked-note">已随卷封存</span>` : ''}
           </header>
-          <textarea id="reflectionInput" class="refl-textarea" placeholder="简要反思你的文献/报告提炼体会、思维导图组织逻辑，以及课外调研的新收获（不少于 10 字；呈卷后锁定自评15%，双师与 AI 成绩待评）…" ${locked ? 'readonly' : ''}>${esc(s.reflection)}</textarea>
+          <textarea id="reflectionInput" class="refl-textarea" placeholder="简要记录你的文献/报告提炼体会、思维导图组织逻辑与课外调研收获（不少于 10 字；正式呈卷后将自动弹出官方 15% 自评窗口）…" ${locked ? 'readonly' : ''}>${esc(s.reflection)}</textarea>
           ${!locked && !ready ? `<details class="ux-missing-inline">
             <summary class="ux-missing-summary"><span>呈卷前尚缺 ${(!hasFiles() ? 1 : 0) + (!hasReflection() ? 1 : 0)} 项</span><span class="ux-missing-toggle">查看定位</span></summary>
             <div class="ux-missing-list">
               ${!hasFiles() ? '<button type="button" class="ux-missing-item" data-action="locateUpload"><span>① 上传至少 1 份思维导图/资料</span><span class="ux-missing-item-go">定位 →</span></button>' : ''}
-              ${!hasReflection() ? `<button type="button" class="ux-missing-item" data-action="locateReflection"><span>${!hasFiles() ? '②' : '①'} 填写自评反思（还差 ${Math.max(1, 10 - s.reflection.trim().length)} 字）</span><span class="ux-missing-item-go">定位 →</span></button>` : ''}
+              ${!hasReflection() ? `<button type="button" class="ux-missing-item" data-action="locateReflection"><span>${!hasFiles() ? '②' : '①'} 填写呈卷反思（还差 ${Math.max(1, 10 - s.reflection.trim().length)} 字）</span><span class="ux-missing-item-go">定位 →</span></button>` : ''}
             </div>
           </details>` : ''}
           <div class="submit-dock">
             ${locked
               ? `<button type="button" id="goReviewBtn" class="btn-seal-submit is-ready" data-action="goEnd">
                   <span class="seal-glyph" aria-hidden="true">卷</span>
-                  <span>已落印封存 · 前往回顾长卷 →</span>
+                  <span>回顾长卷 →</span>
                 </button>`
               : `<p id="submitHintText" class="submit-hint ${ready ? 'is-ready' : ''}">${esc(getSubmitHintText())}</p>
                 <button type="button" id="submitSealBtn" class="btn-seal-submit ${ready ? 'is-ready' : ''}" data-action="submitSeal">
                   <span class="seal-glyph" aria-hidden="true">印</span>
-                  <span>落印呈卷 →</span>
+                  <span>正式呈卷 →</span>
                 </button>`}
           </div>
         </aside>
@@ -1105,8 +1062,9 @@
     const sub = s.submission || {};
     const selfSt = (typeof parent !== 'undefined' && parent?.DaoanAssessmentUI?.getSelfEvalStatus)
       ? parent.DaoanAssessmentUI.getSelfEvalStatus(3)
-      : { submitted: false, submissionId: sub.id || '' };
+      : { submitted: false, submissionId: sub.id || '', score: null };
     const selfDone = !!selfSt.submitted;
+    const selfScoreTxt = selfDone && selfSt.score != null ? ` · ${Number(selfSt.score).toFixed(1)} 分` : '';
 
     return `<section class="review-stage" aria-label="终 · 回顾长卷">
       <article class="review-scroll">
@@ -1123,14 +1081,15 @@
           <div class="review-seal-stamp" aria-label="已呈卷封存">已呈卷<br>封存</div>
         </header>
 
-        <aside class="daoan-self-eval-reminder is-paper ${selfDone ? 'is-done' : 'is-pending'}" data-self-eval-chapter="3" role="region" aria-label="卷三自评提醒">
+        <aside class="daoan-self-eval-reminder is-paper ${selfDone ? 'is-done' : 'is-pending'}" data-self-eval-chapter="3" role="region" aria-label="卷三本卷自评">
           <div class="dser-copy">
-            <span class="dser-tag">${selfDone ? '自评已锁定' : '15% 自评待完成'}</span>
-            <strong>${selfDone ? '本卷 15% 自评已完成并锁定' : '本卷已呈卷！还差一步：请完成本卷自评（占总评 15%）'}</strong>
-            <p>${selfDone ? '你的本卷自评已归档锁定，可随时查看四方总评与四维数字画像更新。' : '四方评价由 AI 40% · 教师 30% · 行业 15% · 自评 15% 构成；自评可随时完成，不阻塞前往卷四。'}</p>
+            <span class="dser-tag">${selfDone ? `已完成本卷自评${selfScoreTxt}` : '待完成本卷自评 · 占总评 15%'}</span>
+            <strong>${selfDone ? `本卷 15% 自评已归档锁定${selfScoreTxt}` : '本卷已呈卷 · 请当场完成本卷自评（占总评 15%）'}</strong>
+            <p>${selfDone ? '已同步至「修养 → 四方评价与画像」，可点击查看明细或前往查看四方总评。' : '点击右侧按钮直接弹出官方 15% 自评窗，提交后与「修养」四方总评实时同步。'}</p>
           </div>
           <div class="dser-ops">
-            <button type="button" class="dser-btn ${selfDone ? 'is-secondary' : 'is-primary'}" data-action="openSelfEval">${selfDone ? '查看四方评价与画像 →' : '立即前往完成本卷自评 →'}</button>
+            <button type="button" class="dser-btn ${selfDone ? 'is-secondary' : 'is-primary'}" data-action="openSelfEval">${selfDone ? '查看本卷自评' : '完成本卷自评'}</button>
+            <button type="button" class="dser-link" data-action="gotoXiuyangEval">去修养看四方评价 →</button>
           </div>
         </aside>
 
@@ -1705,7 +1664,12 @@
         save('正式落印呈卷 · 解锁卷四');
         render();
         window.scrollTo({ top: 0, behavior: 'instant' });
-        toast('已云端落印呈卷！反思已封存，正式 15% 量表自评请至修养页提交，卷四「把脉通衢」已即时解锁。');
+        toast('已正式呈卷并解锁卷四，请顺手完成本卷 15% 自评。');
+        try {
+          window.parent.postMessage({ type: 'daoan:openSelfEvalModal', chapterId: 3, submissionId: draftSub.id || '', auto: true }, window.location.origin);
+        } catch (_) {
+          parent?.DaoanOpenSelfEvalModal?.(3, draftSub.id || '', { auto: true });
+        }
       })();
       return;
     }
@@ -1714,7 +1678,18 @@
       sound('playConfirm');
       const subId = s.submission?.id || parent?.DaoanAssessmentUI?.getSelfEvalStatus?.(3)?.submissionId || '';
       try {
-        window.parent.postMessage({ type: 'daoan:openSelfEval', chapterId: 3, submissionId: subId }, window.location.origin);
+        window.parent.postMessage({ type: 'daoan:openSelfEvalModal', chapterId: 3, submissionId: subId, auto: false }, window.location.origin);
+      } catch (_) {
+        parent?.DaoanOpenSelfEvalModal?.(3, subId, { auto: false });
+      }
+      return;
+    }
+
+    if (action === 'gotoXiuyangEval') {
+      sound('playConfirm');
+      const subId = s.submission?.id || parent?.DaoanAssessmentUI?.getSelfEvalStatus?.(3)?.submissionId || '';
+      try {
+        window.parent.postMessage({ type: 'daoan:gotoXiuyangEval', chapterId: 3, submissionId: subId }, window.location.origin);
       } catch (_) {
         parent?.DaoanOpenSelfEval?.(3, subId);
       }
@@ -1896,6 +1871,12 @@
       sync:syncFloatingMonkey
     }
   };
+
+  window.addEventListener('message', e => {
+    if (e.origin === window.location.origin && e.data?.type === 'daoan:selfEvalUpdated' && Number(e.data.chapterId) === 3) {
+      if (s.scene === 'end' || s.scene === 'upload') render();
+    }
+  });
 
   render();
 })();

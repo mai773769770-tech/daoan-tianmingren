@@ -655,10 +655,13 @@
       .sort((a, b) => String(b.submittedAt || '').localeCompare(String(a.submittedAt || '')));
     const latest = records[0];
     const selfRev = latest?.reviews?.self;
+    const vals = latest ? (latest.computed || C.chapterResult(cid, latest)) : null;
+    const score = vals?.roles?.self?.value ?? null;
     return {
       submitted: !!(selfRev && selfRev.status === 'submitted'),
       draft: !!(selfRev && selfRev.status === 'draft'),
-      submissionId: latest?.submissionId || ''
+      submissionId: latest?.submissionId || '',
+      score
     };
   }
 
@@ -668,20 +671,290 @@
     const subId = opts.submissionId || status.submissionId || '';
     const theme = opts.theme === 'paper' ? 'is-paper' : 'is-dark';
     const done = !!status.submitted;
-    const btnAttr = opts.buttonAttr
+    const scoreBadge = done && status.score != null ? ` · ${show(status.score)} 分` : '';
+    const openModalAttr = opts.buttonAttr
       ? opts.buttonAttr
+      : `onclick="window.DaoanOpenSelfEvalModal ? window.DaoanOpenSelfEvalModal(${cid}, '${esc(subId)}') : (window.DaoanOpenSelfEval && window.DaoanOpenSelfEval(${cid}, '${esc(subId)}'))"`;
+    const gotoXiuyangAttr = opts.xiuyangAttr
+      ? opts.xiuyangAttr
       : `onclick="window.DaoanOpenSelfEval && window.DaoanOpenSelfEval(${cid}, '${esc(subId)}')"`;
 
-    return `<aside class="daoan-self-eval-reminder ${theme} ${done ? 'is-done' : 'is-pending'}" data-self-eval-chapter="${cid}" role="region" aria-label="卷${VOL_CHARS[cid - 1]}自评提醒">
+    return `<aside class="daoan-self-eval-reminder ${theme} ${done ? 'is-done' : 'is-pending'}" data-self-eval-chapter="${cid}" role="region" aria-label="卷${VOL_CHARS[cid - 1]}本卷自评">
       <div class="dser-copy">
-        <span class="dser-tag">${done ? '自评已锁定' : '15% 自评待完成'}</span>
-        <strong>${done ? '本卷 15% 自评已完成并锁定' : '本卷已呈卷！还差一步：请完成本卷自评（占总评 15%）'}</strong>
-        <p>${done ? '你的本卷自评已归档锁定，可随时前往查看四方总评与四维数字画像更新。' : '四方评价由 AI 40% · 教师 30% · 行业 15% · 自评 15% 构成；自评可随时完成，不阻塞前往下一卷。'}</p>
+        <span class="dser-tag">${done ? `已完成本卷自评${scoreBadge}` : '待完成本卷自评 · 占总评 15%'}</span>
+        <strong>${done ? `本卷自评已归档锁定${scoreBadge}` : '本卷已呈卷 · 请当场完成本卷自评（占总评 15%）'}</strong>
+        <p>${done ? '已同步至「修养 → 四方评价与画像」，可点击查看评分明细或前往查看四方总评。' : '点击右侧按钮直接在本页完成 15% 官方量表自评，提交后与「修养」四方总评实时同步。'}</p>
       </div>
       <div class="dser-ops">
-        <button type="button" class="dser-btn ${done ? 'is-secondary' : 'is-primary'}" ${btnAttr}>${done ? '查看四方评价与画像 →' : '立即前往完成本卷自评 →'}</button>
+        <button type="button" class="dser-btn ${done ? 'is-secondary' : 'is-primary'}" ${openModalAttr}>${done ? '查看本卷自评' : '完成本卷自评'}</button>
+        <button type="button" class="dser-link" ${gotoXiuyangAttr}>去修养看四方评价 →</button>
       </div>
     </aside>`;
+  }
+
+  /* ==================== 全六卷共享「章末本卷自评」模态窗口 ==================== */
+  let selfEvalModalRoot = null;
+  let selfEvalModalToken = null;
+  let selfEvalEscHandler = null;
+
+  function notifySelfEvalSynced(chapterId) {
+    try {
+      if (typeof g.renderHome === 'function' && g.state?.view === 'home') g.renderHome();
+      if (typeof g.renderXiuyang === 'function' && g.state?.view === 'xiuyang') g.renderXiuyang();
+      if (g.state?.view === 'project') {
+        const cid = Number(chapterId);
+        if (cid === 2 && g.state.activeChapterId === 2) g.DaoanCh2?.renderProject?.();
+        if (cid === 4 && g.state.activeChapterId === 4) g.DaoanCh4?.renderProject?.();
+        if (cid === 6 && g.state.activeChapterId === 6) g.DaoanCh6?.renderProject?.();
+      }
+      ['guanlanStage', 'zhixingStage', 'jianwangStage'].forEach(fid => {
+        const fr = document.getElementById(fid);
+        try {
+          fr?.contentWindow?.postMessage({ type: 'daoan:selfEvalUpdated', chapterId: Number(chapterId) }, window.location.origin);
+        } catch (_) {}
+      });
+    } catch (_) {}
+  }
+
+  function closeSelfEvalModal() {
+    selfEvalModalToken = null;
+    if (selfEvalEscHandler) {
+      document.removeEventListener('keydown', selfEvalEscHandler, true);
+      selfEvalEscHandler = null;
+    }
+    if (selfEvalModalRoot) {
+      selfEvalModalRoot.remove();
+      selfEvalModalRoot = null;
+    }
+  }
+
+  async function openSelfEvalModal(chapterId, submissionId = '', opts = {}) {
+    if (g.__DAOAN_AUTH__?.mode === 'teacher_preview') return false;
+    const cid = [1, 2, 3, 4, 5, 6].includes(Number(chapterId)) ? Number(chapterId) : 1;
+    const ch = C.chapter(cid);
+    const context = studentContext();
+    const token = {};
+    selfEvalModalToken = token;
+
+    let rows = [];
+    try {
+      rows = await Store.submissions(context);
+    } catch (_) {
+      rows = [];
+    }
+    if (selfEvalModalToken !== token) return false;
+
+    const candidates = rows.filter(r => Number(r.chapterId) === cid);
+    const row = (submissionId ? candidates.find(r => r.submissionId === submissionId) : null) || candidates[0] || null;
+    const scope = row ? scopeOf(row) : (submissionId ? {
+      courseId: g.DAOAN_DATA?.course?.id || 'CRS-2026-AUT-01',
+      classId: g.__DAOAN_AUTH__?.studentSession?.classId || 'c1',
+      studentId: context.studentId,
+      studentAccount: context.account,
+      chapterId: cid,
+      submissionId: String(submissionId),
+      submittedAt: new Date().toISOString(),
+      studentName: context.studentName || g.DAOAN_DATA?.student?.name || ''
+    } : null);
+
+    if (!scope) {
+      if (!opts.auto) {
+        g.toast?.('暂无可自评的呈卷记录', '请先在本卷正式呈卷，呈卷后即可当场完成 15% 自评。');
+      }
+      return false;
+    }
+
+    const backendMode = Store.hasBackend();
+    const record = Store.read(scope) || (backendMode ? { ...scope, version: S.version, reviews: {}, history: [] } : Store.create(scope));
+    const review = record?.reviews?.self || null;
+    const alreadySubmitted = !!(review && review.status === 'submitted');
+    if (opts.auto && alreadySubmitted) return false;
+
+    closeSelfEvalModal();
+    selfEvalModalToken = token;
+
+    const root = document.createElement('div');
+    root.id = 'daoanSelfEvalModal';
+    root.className = 'as-se-modal-backdrop';
+    root.setAttribute('role', 'dialog');
+    root.setAttribute('aria-modal', 'true');
+    root.setAttribute('aria-labelledby', 'asSeModalTitle');
+    document.body.append(root);
+    selfEvalModalRoot = root;
+
+    const rubricItems = C.itemsFor(cid, 'self');
+    const dimMap = Object.fromEntries(S.dimensions.map(d => [d.id, d.label]));
+    const draft = draftFor(scope, 'self', record);
+
+    function renderModal(currentRecord) {
+      if (!root.isConnected || selfEvalModalToken !== token) return;
+      const curReview = currentRecord?.reviews?.self || null;
+      const isSubmitted = !!(curReview && curReview.status === 'submitted');
+      const values = currentRecord?.computed || C.chapterResult(cid, currentRecord);
+      const selfScore = values?.roles?.self?.value ?? null;
+      const canEdit = !isSubmitted;
+      const filledCount = rubricItems.filter(it => {
+        const v = (canEdit ? draft.items?.[it.id] : curReview?.items?.[it.id]) || {};
+        return v.score != null && Number.isFinite(v.score) && String(v.evidence || '').trim();
+      }).length;
+
+      root.innerHTML = `<article class="as-se-modal-sheet">
+        <header class="as-se-modal-head">
+          <div class="as-se-head-copy">
+            <span class="as-se-kicker">卷${VOL_CHARS[cid - 1]} · ${esc(ch.title)} · 官方自评量表（占总评 ${S.weights.self}%）</span>
+            <h2 id="asSeModalTitle">${isSubmitted ? `本卷自评已完成（${show(selfScore)} 分）` : '完成本卷自评'}</h2>
+            <p>${isSubmitted ? '你的本卷 15% 自评已归档锁定，并与「修养 → 四方评价与画像」实时同步。' : '逐项打分并写明简要依据，提交后立刻同步至「修养 → 四方评价与画像」。'}</p>
+          </div>
+          <button type="button" class="as-se-close" data-se="close" aria-label="关闭自评窗口">×</button>
+        </header>
+
+        <div class="as-se-modal-body">
+          <div class="as-se-list">
+            ${rubricItems.map((it, idx) => {
+              const v = (canEdit ? draft.items?.[it.id] : curReview?.items?.[it.id]) || {};
+              const hasScore = v.score != null && Number.isFinite(Number(v.score));
+              return `<div class="as-se-item">
+                <div class="as-se-item-top">
+                  <span class="as-item-idx tabular">${String(idx + 1).padStart(2, '0')}</span>
+                  <strong class="as-se-item-title">${esc(it.title)}</strong>
+                  <span class="as-dim-tag">${esc(dimMap[it.dimension] || it.dimension)}</span>
+                  <span class="as-max-tag tabular">满分 ${it.max} 分</span>
+                </div>
+                <p class="as-se-criterion">${esc(it.criterion)}</p>
+                ${canEdit ? `
+                  <div class="as-se-controls">
+                    <div class="as-se-score-wrap">
+                      <label for="seScore_${esc(it.id)}">自评分</label>
+                      <div class="as-score-box">
+                        <input id="seScore_${esc(it.id)}" type="number" min="0" max="${it.max}" step="0.1" data-se-score="${esc(it.id)}" placeholder="0-${it.max}" value="${hasScore ? C.round(v.score) : ''}">
+                        <span class="as-score-max tabular">/ ${it.max}</span>
+                      </div>
+                    </div>
+                    <textarea class="as-se-evidence" data-se-evidence="${esc(it.id)}" rows="2" placeholder="简述你的作品页码、图表或过程依据…">${esc(v.evidence || '')}</textarea>
+                  </div>
+                ` : `
+                  <div class="as-se-readonly">
+                    <span class="as-se-readonly-score tabular">${hasScore ? `${C.round(v.score).toFixed(1)} / ${it.max} 分` : '待评'}</span>
+                    <p>${esc(v.evidence || '未填写依据')}</p>
+                  </div>
+                `}
+              </div>`;
+            }).join('')}
+          </div>
+
+          ${canEdit ? `
+            <label class="as-se-refl">
+              <span>本人反思与 AI 使用说明（提交必填）</span>
+              <textarea data-se="reflection" rows="3" placeholder="简述本卷收获、核心依据、仍待改进之处及是否使用 AI 辅助…">${esc(draft.reflection || '')}</textarea>
+            </label>
+          ` : (curReview?.reflection ? `<div class="as-se-readonly-refl"><span>本人自评反思</span><p>${esc(curReview.reflection)}</p></div>` : '')}
+        </div>
+
+        <footer class="as-se-modal-foot">
+          <div class="as-se-foot-meta">
+            <span class="as-se-progress tabular" data-se="progress">${isSubmitted ? `已完成全部 ${rubricItems.length} 项 · 已同步修养` : `已填 ${filledCount} / ${rubricItems.length} 项`}</span>
+            <span class="as-se-feedback" data-se="feedback" role="status"></span>
+          </div>
+          <div class="as-se-foot-actions">
+            ${canEdit ? `
+              <button type="button" class="as-se-btn-secondary" data-se="later">稍后在修养中补评</button>
+              <button type="button" class="as-se-btn-ghost" data-se="draft">保存草稿</button>
+              <button type="button" class="as-se-btn-primary" data-se="submit">提交本卷自评</button>
+            ` : `
+              <button type="button" class="as-se-btn-secondary" data-se="close">返回本卷</button>
+              <button type="button" class="as-se-btn-primary" data-se="goto-xiuyang">查看修养四方评价 →</button>
+            `}
+          </div>
+        </footer>
+      </article>`;
+
+      const setFeedback = msg => {
+        const el = root.querySelector('[data-se="feedback"]');
+        if (el) el.textContent = msg || '';
+      };
+      const updateProg = () => {
+        const el = root.querySelector('[data-se="progress"]');
+        if (!el) return;
+        const n = rubricItems.filter(it => {
+          const v = draft.items?.[it.id];
+          return v && v.score != null && Number.isFinite(v.score) && String(v.evidence || '').trim();
+        }).length;
+        el.textContent = `已填 ${n} / ${rubricItems.length} 项`;
+      };
+
+      root.querySelectorAll('[data-se-score]').forEach(inp => {
+        inp.addEventListener('input', () => {
+          const id = inp.dataset.seScore;
+          draft.items[id] ??= {};
+          draft.items[id].score = inp.value === '' ? null : inp.valueAsNumber;
+          updateProg();
+        });
+      });
+      root.querySelectorAll('[data-se-evidence]').forEach(inp => {
+        inp.addEventListener('input', () => {
+          const id = inp.dataset.seEvidence;
+          draft.items[id] ??= {};
+          draft.items[id].evidence = inp.value;
+          updateProg();
+        });
+      });
+      root.querySelector('[data-se="reflection"]')?.addEventListener('input', e => {
+        draft.reflection = e.target.value;
+      });
+
+      root.querySelectorAll('[data-se="close"], [data-se="later"]').forEach(b => {
+        b.addEventListener('click', () => closeSelfEvalModal());
+      });
+      root.querySelector('[data-se="goto-xiuyang"]')?.addEventListener('click', () => {
+        closeSelfEvalModal();
+        g.DaoanOpenSelfEval?.(cid, scope.submissionId);
+      });
+
+      async function saveModalSelf(status) {
+        const subBtn = root.querySelector('[data-se="submit"]');
+        const drBtn = root.querySelector('[data-se="draft"]');
+        if (subBtn) subBtn.disabled = true;
+        if (drBtn) drBtn.disabled = true;
+        setFeedback(status === 'submitted' ? '正在提交本卷自评并同步…' : '正在保存草稿…');
+        try {
+          const payload = { ...structuredClone(draft), version: S.version, status };
+          const saved = await Store.saveAsync(scope, 'self', payload);
+          drafts.delete(Store.key(scope) + ':self');
+          const freshRecord = saved || Store.read(scope) || currentRecord;
+          notifySelfEvalSynced(cid);
+          if (status === 'submitted') {
+            g.DaoanSFX?.playConfirm?.();
+            g.toast?.('本卷自评已提交', `卷${VOL_CHARS[cid - 1]} 15% 自评已锁定并同步至「修养 → 四方评价与画像」。`);
+            renderModal(freshRecord);
+          } else {
+            g.toast?.('自评草稿已保存', '可随时在本卷末尾或「修养 → 四方评价与画像」继续完成。');
+            setFeedback('草稿已保存。');
+            if (subBtn) subBtn.disabled = false;
+            if (drBtn) drBtn.disabled = false;
+          }
+        } catch (err) {
+          setFeedback(err?.message || '提交失败，请检查每项评分与反思是否完整填写。');
+          if (subBtn) subBtn.disabled = false;
+          if (drBtn) drBtn.disabled = false;
+        }
+      }
+
+      root.querySelector('[data-se="draft"]')?.addEventListener('click', () => saveModalSelf('draft'));
+      root.querySelector('[data-se="submit"]')?.addEventListener('click', () => saveModalSelf('submitted'));
+    }
+
+    root.addEventListener('click', e => {
+      if (e.target === root) closeSelfEvalModal();
+    });
+    selfEvalEscHandler = e => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeSelfEvalModal();
+      }
+    };
+    document.addEventListener('keydown', selfEvalEscHandler, true);
+    renderModal(record);
+    return true;
   }
 
   function classHtml(context) {
@@ -793,6 +1066,8 @@
     reconcileRoster,
     extractDraftStudentId,
     openSelfEvalTarget,
+    openSelfEvalModal,
+    closeSelfEvalModal,
     getSelfEvalStatus,
     renderSelfEvalReminder
   };

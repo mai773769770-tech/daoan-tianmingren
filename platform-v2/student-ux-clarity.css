@@ -117,7 +117,7 @@ body {
 }
 .demo-fill-btn:hover { border-color: #ecc87d !important; background: #352e26 !important; }
 
-/* 全局 Layer 2 表单控件：清晰底色 + 明确边框 + 亮暖金聚焦 */
+/* 全局 Layer 2 表单控件：清晰底色 + 明确边框 + 亮暖金聚焦 + 清除一切脏阴影 */
 input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
 textarea:not(.monkey-composer-input),
 .ink-input,
@@ -132,6 +132,7 @@ textarea:not(.monkey-composer-input),
   color: #f6f0e4 !important;
   border: 1px solid rgba(232, 206, 156, 0.34) !important;
   border-radius: var(--radius-sm) !important;
+  text-shadow: none !important;
 }
 input::placeholder,
 textarea:not(.monkey-composer-input)::placeholder,
@@ -143,6 +144,20 @@ textarea:not(.monkey-composer-input)::placeholder,
 .sit .sitInkField::placeholder {
   color: #b5aa96 !important;
   opacity: 1 !important;
+  text-shadow: none !important;
+}
+/* 浅色宣纸区域（卷一呈卷宣纸 / 卷五定案宣纸 / 宣纸古卷 / 教师端浅纸）输入框与占位符严格高清墨黑 + 干净浅褐灰 + 零黑晕 */
+:is(.reportScrollWrap, .final-xuan-paper, .endScrollPaper, .gsCanvas, .msCanvas, .as-light) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), textarea) {
+  background-color: #f8f1e2 !important;
+  color: #1f1912 !important;
+  border: 1px solid rgba(132, 92, 44, 0.42) !important;
+  text-shadow: none !important;
+  caret-color: #1f1912;
+}
+:is(.reportScrollWrap, .final-xuan-paper, .endScrollPaper, .gsCanvas, .msCanvas, .as-light) :is(input, textarea)::placeholder {
+  color: #7c6f5d !important;
+  opacity: 1 !important;
+  text-shadow: none !important;
 }
 input:not([type="checkbox"]):not([type="radio"]):focus,
 textarea:not(.monkey-composer-input):focus {
@@ -282,78 +297,192 @@ input:disabled {
 }
 .ux-tip-bubble.is-open { opacity: 1; transform: translateY(0); }
 
-/* ==================== 4. 首页：消除双主按钮打架 + 三级清晰层级 ==================== */
-/* 左上角轻量化主线引导条（二级辅助态，绝不与右侧唯一主 CTA 争权） */
-.ux-mainline-strip {
+/* ==================== 4. 首页：暗漆古风「待办清单（Checklist）」卡片 ==================== */
+.ux-mainline-strip.ux-checklist-card {
   position: absolute;
   left: var(--sp-6);
   top: 80px;
-  width: min(296px, calc(100vw - 48px));
+  width: min(356px, calc(100vw - 48px));
   z-index: 12;
-  padding: var(--sp-3) var(--sp-4);
-  border-radius: var(--radius-md);
-  background: rgba(28, 24, 20, 0.80);
-  border: 1px solid rgba(222, 194, 140, 0.22);
-  backdrop-filter: blur(10px);
+  padding: var(--sp-4) 20px;
+  border-radius: var(--radius-lg);
+  background: rgba(24, 20, 16, 0.88);
+  border: 1px solid rgba(222, 194, 140, 0.28);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.56);
+  backdrop-filter: blur(12px);
   display: flex;
   flex-direction: column;
-  gap: var(--sp-1);
+  gap: var(--sp-3);
 }
-.ux-ms-top {
+.ux-checklist-card.is-collapsed {
+  padding: var(--sp-3) var(--sp-4);
+  gap: 0;
+}
+.ux-checklist-card.is-collapsed .ux-cl-body { display: none; }
+.ux-cl-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-2);
 }
-.ux-ms-label {
-  font: 600 11.5px/1.3 var(--sans, -apple-system, sans-serif);
-  letter-spacing: 0.06em;
-  color: #ecc87d;
-}
-.ux-ms-ratio {
-  font: 600 11.5px/1.3 var(--sans, -apple-system, sans-serif);
-  font-variant-numeric: tabular-nums;
-  color: #6ed0b2;
-}
-.ux-ms-row {
+.ux-cl-head-left {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--sp-2);
+  min-width: 0;
 }
-.ux-ms-title {
-  font: 600 15px/1.35 var(--display-zh, serif);
+.ux-cl-title {
+  font: 700 16px/1.3 var(--display-zh, serif);
   color: #f6f0e4;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.ux-ms-link {
-  background: none;
-  border: 0;
-  padding: 0;
+.ux-cl-lock-pill {
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(196, 65, 50, 0.22);
+  border: 1px solid rgba(224, 90, 74, 0.48);
+  color: #f7b8af;
+  font: 600 11px/1.2 var(--sans, sans-serif);
+}
+.ux-cl-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-shrink: 0;
+}
+.ux-cl-ratio {
+  font: 600 12px/1.2 var(--sans, sans-serif);
   color: #ecc87d;
-  font: 600 12px/1.3 var(--sans, -apple-system, sans-serif);
-  cursor: pointer;
   white-space: nowrap;
 }
-.ux-ms-link:hover { color: #ffffff; text-decoration: underline; text-underline-offset: 3px; }
-.ux-ms-todos {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px var(--sp-2);
-  margin-top: 2px;
+.ux-cl-ratio.is-done { color: #6ed0b2; }
+.ux-cl-toggle {
+  height: 28px;
+  padding: 0 var(--sp-2);
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(222, 194, 140, 0.22);
+  background: rgba(44, 38, 32, 0.72);
+  color: #c7bba6;
+  font: 500 12px/1 var(--sans, sans-serif);
+  cursor: pointer;
 }
-.ux-ms-todo {
+.ux-cl-toggle:hover { border-color: #ecc87d; color: #f6f0e4; }
+
+.ux-cl-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.ux-cl-list {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid rgba(222, 194, 140, 0.14);
+}
+.ux-cl-item {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  width: 100%;
+  padding: var(--sp-2) 4px;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid rgba(222, 194, 140, 0.12);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.14s ease, padding-left 0.14s ease;
+}
+.ux-cl-item:hover {
+  background: rgba(236, 200, 125, 0.08);
+  padding-left: var(--sp-2);
+}
+.ux-cl-check {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  display: grid;
+  place-items: center;
+  font: 700 12px/1 var(--sans, sans-serif);
+  border: 1.5px solid rgba(236, 200, 125, 0.62);
+  color: transparent;
+}
+.ux-cl-item.is-next .ux-cl-check {
+  border-color: #e05a4a;
+  background: rgba(196, 65, 50, 0.16);
+}
+.ux-cl-item.is-done .ux-cl-check {
+  border-color: rgba(110, 208, 178, 0.56);
+  background: rgba(110, 208, 178, 0.16);
+  color: #6ed0b2;
+}
+.ux-cl-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  font: 500 13.5px/1.4 var(--sans, sans-serif);
+  color: #f6f0e4;
+}
+.ux-cl-item.is-next .ux-cl-text {
+  font-weight: 600;
+  color: #ffffff;
+}
+.ux-cl-item.is-done .ux-cl-text {
+  color: #9c917e;
+  text-decoration: line-through;
+  text-decoration-color: rgba(156, 145, 126, 0.55);
+}
+.ux-cl-state {
+  flex-shrink: 0;
+  font: 600 11.5px/1.2 var(--sans, sans-serif);
+  white-space: nowrap;
+}
+.ux-cl-state.is-next {
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: rgba(196, 65, 50, 0.22);
+  border: 1px solid rgba(224, 90, 74, 0.45);
+  color: #ffd5cd;
+}
+.ux-cl-state.is-todo { color: #ecc87d; }
+.ux-cl-state.is-done { color: #7ca896; font-weight: 500; }
+
+.ux-cl-all-done {
+  margin: 0;
+  font: 400 13px/1.6 var(--sans, sans-serif);
+  color: #ddd2be;
+}
+.ux-cl-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding-top: var(--sp-1);
+}
+.ux-cl-cta {
+  height: 36px;
+  padding: 0 20px;
+  border-radius: var(--radius-sm);
+  border: 1px solid #df5a4b;
+  background: #c44132;
+  color: #ffffff;
+  font: 600 13.5px/1 var(--sans, sans-serif);
+  letter-spacing: 0.06em;
+  cursor: pointer;
+}
+.ux-cl-cta:hover { background: #d44b3b; }
+.ux-cl-back {
   background: none;
   border: 0;
-  padding: 2px 0;
-  color: #c7bba6;
-  font: 400 12px/1.4 var(--sans, -apple-system, sans-serif);
+  padding: 4px 0;
+  color: #ecc87d;
+  font: 500 12.5px/1.3 var(--sans, sans-serif);
+  text-decoration: underline;
+  text-underline-offset: 3px;
   cursor: pointer;
-  transition: color 0.14s;
 }
-.ux-ms-todo:hover { color: #f7dca0; text-decoration: underline; text-underline-offset: 3px; }
-.ux-ms-more { font: 400 12px/1.4 var(--sans, -apple-system, sans-serif); color: #b5aa96; }
+.ux-cl-back:hover { color: #ffffff; }
 
 /* 首页地图节点：清晰提亮 */
 .shrine-pin .pin-name { color: #f6f0e4 !important; }
@@ -599,14 +728,17 @@ input:disabled {
   animation: uxLocatePulse 1.4s ease-in-out 2;
 }
 
-/* 卷二 / 卷四 / 卷六：拍平嵌套大框，仅留 1 层主工作面 + 高明度暗色文字 */
+/* 卷二 / 卷四 / 卷六：全屏场景底图直通 + 1 层暗漆工作面 + 规范 4px 内边距 */
 .ch2-stage,
 .ch4-stage,
 .ch6-stage {
-  background: #171411 !important;
   border: 0 !important;
-  padding: var(--sp-6) var(--sp-8) var(--sp-8) !important;
   color: #ddd2be !important;
+}
+.ch2-stage:not(.ch2-stage--brief):not(.ch2-stage--qual),
+.ch4-stage:not(.ch4-stage--brief):not(.ch4-stage--qualify),
+.ch6-stage:not(.ch6-stage--brief):not(.ch6-stage--qual) {
+  padding: var(--sp-6) var(--sp-8) var(--sp-8) !important;
 }
 .ch2-stage h2,
 .ch2-stage h3,
@@ -623,8 +755,6 @@ input:disabled {
 .ch2-field,
 .ch4-field,
 .ch6-field { color: #ddd2be !important; }
-.ch2-stage--brief > .ch2-split > div,
-.ch2-stage--brief .ch2-note { color: #ddd2be !important; }
 .ch2-clue,
 .ch4-site-record,
 .ch4-prescription-card,
@@ -634,11 +764,13 @@ input:disabled {
 .ch6-hearing-floor,
 .ch6-band,
 .ch6-evidence-card {
-  background: #221e19 !important;
+  background: rgba(34, 30, 25, 0.92) !important;
   border: 1px solid rgba(222, 194, 140, 0.22) !important;
   border-radius: var(--radius-md) !important;
   box-shadow: none !important;
+  padding: 20px 24px !important;
 }
+.ch2-clue + .ch2-clue { margin-top: 16px; }
 /* 卡片内部子元素不再叠加额外大边框，靠留白与细分割线分层 */
 .ch4-site-record .ch2-field,
 .ch4-prescription-card .ch2-field,
@@ -820,8 +952,10 @@ input:disabled {
 .ux-up-bar { height: 100%; width: 0%; border-radius: 4px; background: linear-gradient(90deg, #c44132, #ecc87d); transition: width 0.15s linear; }
 .ux-up-warn { margin-top: var(--sp-2); font-size: 12px; color: #c7bba6; }
 
-/* ==================== 7. 首次 4 步轻气泡引导 ==================== */
+/* ==================== 7. 首次 5 步实景交互引导 ==================== */
 .ux-onboard-backdrop { position: fixed; inset: 0; z-index: 240; background: transparent; pointer-events: auto; }
+.ux-onboard-backdrop.is-pass-through { pointer-events: none; }
+.ux-ob-elevated { position: relative !important; z-index: 244 !important; pointer-events: auto !important; }
 .ux-onboard-ring {
   position: fixed;
   z-index: 242;
@@ -880,10 +1014,10 @@ input:disabled {
   .home-hero .brush-gold-cta { white-space: nowrap !important; font-size: 18px !important; padding-left: 24px !important; padding-right: 24px !important; }
 }
 @media (max-width: 1360px) {
-  .ux-mainline-strip { left: var(--sp-4); top: 76px; width: min(280px, calc(100vw - 32px)); }
+  .ux-mainline-strip.ux-checklist-card { left: var(--sp-4); top: 76px; width: min(328px, calc(100vw - 32px)); }
 }
 @media (max-width: 900px) {
-  .ux-mainline-strip {
+  .ux-mainline-strip.ux-checklist-card {
     position: relative;
     left: auto;
     top: auto;

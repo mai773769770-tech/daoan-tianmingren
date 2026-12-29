@@ -11,12 +11,13 @@
   const scrollTo = (...args) => main.scrollTo(...args);
   const titles = ['案前预判', '验图绘卷', '线索串联', '残卷拨雾', '定案复盘'];
   const stepDefs = [
-    { id: 0, label: '序 · 资质门槛' },
-    { id: 1, label: '一 · 案前预判' },
-    { id: 2, label: '二 · 21图逐验' },
-    { id: 3, label: '三 · 线索串联' },
-    { id: 4, label: '四 · 表13拨雾' },
-    { id: 5, label: '五 · 撕封定案' }
+    { id: -1, label: '序 · 任务书' },
+    { id: 0, label: '一 · 资质门槛' },
+    { id: 1, label: '二 · 案前预判' },
+    { id: 2, label: '三 · 21图逐验' },
+    { id: 3, label: '四 · 线索串联' },
+    { id: 4, label: '五 · 表13拨雾' },
+    { id: 5, label: '终 · 撕封定案' }
   ];
   const stepLabel = n => stepDefs.find(x => x.id === n)?.label || '刚才环节';
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -29,7 +30,7 @@
   });
 
   let s = H.loadForStage(), D, paused = false, failed = false, opened = null, returning = false, noticeTimer;
-  let gateIdx = 0, gateReviewOpen = false, gateRetaking = false, gateScrollFresh = true, gateLastSubmittedAnswers = null;
+  let gateIdx = 0, gateReviewOpen = false, gateRetaking = false, gateScrollFresh = true, missionScrollFresh = true, gateLastSubmittedAnswers = null;
   const stageKey = H.storageKey();
 
   function getGateQuestions() {
@@ -58,7 +59,13 @@
     if (demo()) {
       await loadData();
       await script('five-demo');
-      s = window.JW5Demo(H.demo.step());
+      const dStep = H.demo.step();
+      if (dStep === -1) {
+        s = C.fresh();
+        s.step = -1;
+      } else {
+        s = window.JW5Demo(dStep);
+      }
     }
     save();
   }
@@ -498,6 +505,11 @@
   }
 
   const W = window.JW5Workspace({ state: () => s, data: () => D, C, esc, btn, field, header, chartSVG, save, render, toast, openTable });
+  const missionView = () => {
+    const html = V.mission({ scrollFresh: missionScrollFresh });
+    missionScrollFresh = false;
+    return html;
+  };
   const gateView = () => {
     const g = C.ensureGate(s);
     const rs = g.returnStep || null;
@@ -524,6 +536,7 @@
     C.ensureGate(s);
     if (s.step > 0) s.reached = Math.max(s.reached || 1, s.step);
     document.body.dataset.step = s.step;
+    document.body.classList.toggle('brief', s.step === -1);
     document.body.classList.toggle('gate', s.step === 0);
     document.body.classList.toggle('sit', s.step === 1);
     document.body.classList.toggle('final-review', !!s.submission);
@@ -531,7 +544,7 @@
     document.querySelector('.teacher-float-wrap')?.remove();
 
     const showLocalHud = s.step >= 2;
-    const bodyHtml = [gateView, initial, gallery, board, mist, finale][s.step]();
+    const bodyHtml = s.step === -1 ? missionView() : [gateView, initial, gallery, board, mist, finale][s.step]();
     main.innerHTML = (showLocalHud ? progress() : '')
       + (s.repairReturn && s.step !== 5 && s.step >= 2 ? `<div class="repair-return">${btn('返回定案', 'returnFinal')}</div>` : '')
       + bodyHtml;
@@ -555,12 +568,12 @@
       steps: stepDefs.map(def => {
         const i = def.id;
         let disabled = false;
-        if (s.submission) disabled = true;
+        if (s.submission) disabled = i !== 5 && i !== -1;
         else if (inMeditation) disabled = i !== 1;
-        else if (i === 0) disabled = false;
+        else if (i === -1 || i === 0) disabled = false;
         else if (i === 1) disabled = !!s.initialSeal || !canEnter;
         else disabled = !s.initialSeal || i > reached;
-        const done = !!s.submission || (i === 0 ? C.isGatePassed(s) : (reached > i));
+        const done = !!s.submission || (i === -1 ? s.step >= 0 : (i === 0 ? C.isGatePassed(s) : (reached > i)));
         return { id: String(i), label: def.label, done, disabled };
       })
     });
@@ -769,10 +782,44 @@
       return;
     }
     const a = b.dataset.act;
+    if (a === 'enterFromMission') {
+      sound('playScrollTurn');
+      if (s.submission) {
+        s.step = 5;
+        render();
+        scrollTo(0, 0);
+        return;
+      }
+      if (C.canEnterChapter(s)) {
+        const targetStep = s.initialSeal ? 2 : 1;
+        if (targetStep === 1 && !s.started) {
+          s.started = Date.now();
+          if (isStudentBackend()) parent.DaoanApi.startMeditation(5).catch(() => {});
+        }
+        if (targetStep >= 2) await loadData();
+        s.step = targetStep;
+      } else {
+        s.step = 0;
+        gateScrollFresh = true;
+      }
+      save();
+      render();
+      scrollTo(0, 0);
+      return;
+    }
     if (a === 'openSelfEval') {
       const subId = s.submission?.id || parent?.DaoanAssessmentUI?.getSelfEvalStatus?.(5)?.submissionId || '';
       try {
-        window.parent.postMessage({ type: 'daoan:openSelfEval', chapterId: 5, submissionId: subId }, window.location.origin);
+        window.parent.postMessage({ type: 'daoan:openSelfEvalModal', chapterId: 5, submissionId: subId, auto: false }, window.location.origin);
+      } catch (_) {
+        parent?.DaoanOpenSelfEvalModal?.(5, subId, { auto: false });
+      }
+      return;
+    }
+    if (a === 'gotoXiuyangEval') {
+      const subId = s.submission?.id || parent?.DaoanAssessmentUI?.getSelfEvalStatus?.(5)?.submissionId || '';
+      try {
+        window.parent.postMessage({ type: 'daoan:gotoXiuyangEval', chapterId: 5, submissionId: subId }, window.location.origin);
       } catch (_) {
         parent?.DaoanOpenSelfEval?.(5, subId);
       }
@@ -1209,7 +1256,12 @@
       render();
       X.hydrateImages?.();
       scrollTo(0, 0);
-      toast('卷五案卷与 Excel 图证已云端正式封存！');
+      toast('卷五案卷已正式呈卷，请顺手完成本卷 15% 自评。');
+      try {
+        window.parent.postMessage({ type: 'daoan:openSelfEvalModal', chapterId: 5, submissionId: s.submission?.id || '', auto: true }, window.location.origin);
+      } catch (_) {
+        parent?.DaoanOpenSelfEvalModal?.(5, s.submission?.id || '', { auto: true });
+      }
       return;
     }
   });
@@ -1281,6 +1333,13 @@
         toast('打坐（禁字诀）静思中，请先完成案前预判并朱砂封存。');
         return;
       }
+      if (n === -1) {
+        s.step = -1;
+        missionScrollFresh = true;
+        if (!s.submission) save();
+        render();
+        return;
+      }
       if (n === 0) {
         openGateForRetest();
         return;
@@ -1316,6 +1375,11 @@
   addEventListener('resize', () => {
     W.resized();
     if (s.step === 1) sitFx.resize();
+  });
+  window.addEventListener('message', e => {
+    if (e.origin === window.location.origin && e.data?.type === 'daoan:selfEvalUpdated' && Number(e.data.chapterId) === 5) {
+      if (s.submission) render();
+    }
   });
   setInterval(tick, 1000);
   render();

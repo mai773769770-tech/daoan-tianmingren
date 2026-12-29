@@ -641,7 +641,7 @@ function stepCanOpen(key) {
 }
 
 const scenes = {
-  home: ['opening', '卷一 · 散云图鉴', homeView],
+  home: ['opening', '序 · 任务书', homeView],
   gate: ['opening', '序 · 资质门槛', gateView],
   draw: ['draw', '序 · 摇签领命', drawView],
   proof: ['desk', '一 · 译云', proofView],
@@ -874,48 +874,33 @@ function assignmentBriefHtml(variant = 'mission') {
 }
 
 function homeView() {
-  return DaoanRitual.mission({
+  const ctaLabel = gatePassed()
+    ? (s.id ? '继续本局研读' : '启卷入关 · 前往摇签')
+    : gateBypassed()
+      ? (s.id ? '继续研读（AI 待补考）' : '直接入关（AI 待补考）')
+      : '启卷入关 · 进入资质门槛';
+  return DaoanRitual.missionScroll({
     unfurl: scrollFresh && !s.low,
     label: '卷一任务书：五洲观澜',
-    left: `
-      <div class="msEyebrowRow">
-        <span class="msEyebrow">卷一 · 散云图鉴</span>
-        <span class="msSealStamp" aria-label="朱砂方印：任务书">任务书</span>
-      </div>
-      <h1 class="msTitle">五洲观澜</h1>
-      ${assignmentBriefHtml('mission')}
-      <div class="msSourceRow">
-        <span>附件资料：46 份真实国际年报（涵盖 ${COUNTRIES.length} 个国家近十年数据）</span>
-        ${realReportLink('', '查阅材料典籍库 ↗')}
-      </div>
-    `,
-    right: `
-      <div class="msRightHead">
-        <span class="msRightKicker">本关四步修习路线</span>
-        <span class="msRightRule" aria-hidden="true"></span>
-      </div>
-      <ol class="msRoadmap">
-        ${QUEST_META.map(q => `<li class="msStep">
-          <span class="msStepNode" aria-hidden="true"><em>${q.num}</em></span>
-          <div class="msStepBody">
-            <b>${q.num} · ${q.name}</b>
-            <p>${q.desc}</p>
-          </div>
-        </li>`).join('')}
-      </ol>
-      <div class="msFooterAction">
-        ${act(
-          'open',
-          gatePassed()
-            ? `<span class="orderSeal" aria-hidden="true">令</span><span>${s.id ? '领命 · 继续本局研读' : '领命 · 前往摇签（43 国）'}</span><span class="orderArrow" aria-hidden="true">→</span>`
-            : gateBypassed()
-              ? `<span class="orderSeal" aria-hidden="true">令</span><span>${s.id ? '领命 · 返回关内继续（AI 待补考解锁）' : '领命 · 直接入关摇签（AI 待补考解锁）'}</span><span class="orderArrow" aria-hidden="true">→</span>`
-              : '<span class="orderSeal" aria-hidden="true">令</span><span>领命 · 开启 5 题资质门槛</span><span class="orderArrow" aria-hidden="true">→</span>',
-          'btnInkD btnScrollOrder',
-          false,
-          'id="acceptOrderBtn"'
-        )}
-      </div>`
+    eyebrow: '第一回 · 任务书',
+    seal: '任务书',
+    title: '卷一 · 五洲观澜',
+    lead: '研读真实国际道路交通安全年报，对比全球各国近十年趋势与国内外事故率差异。',
+    deliverableTitle: '最终交付要求',
+    deliverableTag: '≥ 5000 字 · 图文并茂 · 可借助 AI',
+    deliverableText: '撰写全球道路交通安全现状与趋势专题报告（Word / PDF，总字数不少于 5000 字，图文并茂，需自行补充中国数据完成国内外对比）。',
+    deliverableNote: '正式呈卷后将弹出官方 15% 自评窗口，也可随时在「修养 → 四方评价与画像」查看与同步。',
+    stepsTitle: '本卷你要做什么',
+    steps: [
+      { num: '一', title: '资质门槛与摇签领国', desc: '先完成 5 题资质门槛解锁老猴子 AI，再摇签或自选 1 国真实国际年报。' },
+      { num: '二', title: '译云读原件与归一换算', desc: '阅读原件 PDF 提炼核心指标与走势，并在青铜天平上换算统一尺子。' },
+      { num: '三', title: '听雪打坐无 AI 静思', desc: 'AI 暂退，独立写下你对本国趋势特征与全球格局的初步预判并封签。' },
+      { num: '四', title: '探索五洲星图并呈卷', desc: '浏览 43 国实证星图，上传专题报告正式呈卷，并当场完成 15% 自评。' }
+    ],
+    ctaLabel,
+    ctaId: 'acceptOrderBtn',
+    ctaAttr: 'data-a="open"',
+    extraHtml: `<span>附件：46 份真实国际年报（涵盖 ${COUNTRIES.length} 国近十年数据）</span>${realReportLink('', '典籍库 ↗')}`
   });
 }
 
@@ -3571,6 +3556,11 @@ async function executeFinalSeal() {
   setTimeout(() => {
     SFX.play('scrollUnroll');
     jump('end', null);
+    try {
+      window.parent.postMessage({ type: 'daoan:openSelfEvalModal', chapterId: 1, submissionId: s.submissionId || '', auto: true }, window.location.origin);
+    } catch (_) {
+      parent?.DaoanOpenSelfEvalModal?.(1, s.submissionId || '', { auto: true });
+    }
   }, s.low ? 0 : 340);
 }
 
@@ -3582,6 +3572,7 @@ function reportView() {
   const canSubmit = !locked && reportCanSubmit();
   const c = own();
   const analysisText = s.notes.analysis || '';
+  const reflText = s.notes.reflection || '';
   const hasFile = !!s.file;
   const fileExt = hasFile ? fileFormatBadge(s.file.name) : '';
   const fileSize = hasFile ? formatFileSize(s.file.size) : '';
@@ -3592,18 +3583,22 @@ function reportView() {
     <section class="reportScrollWrap" aria-label="项目专题报告呈卷主交付区">
       <header class="scrollPaperHead">
         <div class="scrollHeadRow">
-          <h3>项目专题报告呈卷<small>／ ${c ? c.name : '未领签'}</small></h3>
-          <div class="scrollHeadTools">
-            ${realReportLink(c?.id || '', '查原件典籍库 ↗')}
-            <nav class="scrollSectionTabs" role="tablist" aria-label="呈卷古籍折签">
-              <button type="button" class="scrollTab ${reportTab === 'body' ? 'active' : ''}" data-a="reportTab-body" role="tab" aria-selected="${reportTab === 'body'}">报告交付</button>
-              <button type="button" class="scrollTab ${reportTab === 'trace' ? 'active' : ''}" data-a="reportTab-trace" role="tab" aria-selected="${reportTab === 'trace'}">本局留痕</button>
-            </nav>
-          </div>
+          <h3>项目专题报告呈卷<small>· ${c ? c.name : '未领签'}</small></h3>
+          <nav class="scrollSectionTabs" role="tablist" aria-label="呈卷切换">
+            <button type="button" class="scrollTab ${reportTab === 'body' ? 'active' : ''}" data-a="reportTab-body" role="tab" aria-selected="${reportTab === 'body'}">报告交付</button>
+            <button type="button" class="scrollTab ${reportTab === 'trace' ? 'active' : ''}" data-a="reportTab-trace" role="tab" aria-selected="${reportTab === 'trace'}">本局留痕</button>
+          </nav>
         </div>
-        <div class="reportDualLine" title="${locked ? `本人原答：${clean(originalText())} ｜ 本国实证：${clean(ownRefText(c))}` : `本人原答：${clean(originalText())}`}">
-          <span>本人原答：<b>${clean(originalText())}</b></span>
-          ${locked ? `<span class="rdSep" aria-hidden="true">｜</span><span>本国实证：<b>${clean(ownRefText(c))}</b></span>` : ''}
+        <div class="reportSubHeadRow">
+          <div class="reportDualLine" title="${locked ? `换算：${clean(originalText())} ｜ 本国实证：${clean(ownRefText(c))}` : `换算：${clean(originalText())}`}">
+            <span>换算：<b>${clean(originalText())}</b></span>
+            ${locked ? `<span class="rdSep" aria-hidden="true">｜</span><span>实证：<b>${clean(ownRefText(c))}</b></span>` : ''}
+          </div>
+          <div class="reportQuietTools">
+            ${realReportLink(c?.id || '', '典籍库 ↗')}
+            <span class="rdSep" aria-hidden="true">·</span>
+            <button type="button" id="exportMaterialBtn" class="reportQuietLink" data-a="exportMaterialMd" title="导出本局译云、归一、打坐与星图数据（.md）">导出素材</button>
+          </div>
         </div>
         <div class="scrollProgressTrack" id="reportProgressTrack" aria-hidden="true">
           <span class="scrollProgressFill" id="reportProgressFill"></span>
@@ -3612,16 +3607,16 @@ function reportView() {
 
       <div class="scrollViewport" id="reportScrollViewport">
         <div class="scrollFade top" aria-hidden="true"></div>
-        <div class="scrollBody reportScrollBody" id="reportScrollBody" tabindex="0" aria-label="${reportTab === 'body' ? '项目专题报告上传与素材导出区' : '本局留痕阅览窗'}">
+        <div class="scrollBody reportScrollBody" id="reportScrollBody" tabindex="0" aria-label="${reportTab === 'body' ? '项目专题报告上传区' : '本局留痕阅览窗'}">
           ${reportTab === 'body' ? `
-            <div class="reportTopBriefRow">
-              <div class="reportTopBriefMain">${assignmentBriefHtml('report')}</div>
-              <button type="button" id="exportMaterialBtn" class="reportExportBtn isCompact" data-a="exportMaterialMd" title="自动汇总译云笔记、归一算式、打坐记录与星图已探索国家数据（.md）">↓ 导出本关素材 (.md)</button>
+            <div class="reportBriefStrip" role="note" aria-label="本卷作业要求">
+              <p><strong>作业要求：</strong>撰写全球道路交通安全现状与趋势专题报告，总字数不少于 <strong>5000 字</strong>、图文并茂，可借助 AI 辅助。</p>
+              <p><strong>数据说明：</strong>中国（国内）数据请自行检索权威资料补充，以完成国内外事故率与趋势对比。</p>
             </div>
             ${reportExportNotice ? `<div class="reportExportToast" role="status">${clean(reportExportNotice)}</div>` : ''}
 
             <div class="reportSectionFlat">
-              <div class="reportUploadHero ${hasFile ? 'hasFile' : ''} ${locked ? 'isLocked' : ''}" id="reportDropzone" aria-label="上传完整项目专题报告（Word / PDF）">
+              <div class="reportUploadHero ${hasFile ? 'hasFile' : ''} ${locked ? 'isLocked' : ''}" id="reportDropzone" aria-label="上传项目专题报告">
                 ${hasFile ? `
                   <div class="reportFileCard">
                     <div class="reportFileLead">
@@ -3631,12 +3626,12 @@ function reportView() {
                           ${fileIconSvg}
                           <strong class="reportFileTitle" title="${clean(s.file.name)}">${clean(s.file.name)}</strong>
                         </div>
-                        <span class="reportFileSub">${fileSize ? `大小 ${clean(fileSize)} · ` : ''}${locked ? '已随本卷正式封存' : '项目专题报告已就绪 · 可随时替换或直接落印呈卷'}</span>
+                        <span class="reportFileSub">${fileSize ? `${clean(fileSize)} · ` : ''}${locked ? '已随卷封存' : '已就绪'}</span>
                       </div>
                     </div>
                     <div class="reportFileOps">
-                      ${(s.file.downloadUrl || s.file.data || sessionFileBlobUrl) ? act('file', '下载查看', 'reportHeroBtn') : ''}
-                      ${!locked ? `<label class="reportHeroBtn isPrimary">更换报告<input type="file" id="file" accept=".docx,.doc,.pdf,.md,.txt"></label>` : ''}
+                      ${(s.file.downloadUrl || s.file.data || sessionFileBlobUrl) ? act('file', '下载', 'reportHeroBtn') : ''}
+                      ${!locked ? `<label class="reportHeroBtn isPrimary">更换文件<input type="file" id="file" accept=".docx,.doc,.pdf,.md,.txt"></label>` : ''}
                       ${!locked ? act('removeFile', '移除', 'reportHeroBtn isDanger') : ''}
                     </div>
                   </div>
@@ -3644,10 +3639,10 @@ function reportView() {
                   <div class="reportDropEmpty">
                     <div class="reportDropIcon">${uploadIconSvg}</div>
                     <div class="reportDropText">
-                      <h4>上传项目专题报告（Word / PDF）</h4>
-                      <p>${locked ? '本卷已以核心摘要直封呈卷。' : '点击选择文件或拖拽 .docx / .doc / .pdf 至此处（最大 200 MB）'}</p>
+                      <h4>上传项目专题报告</h4>
+                      <p>${locked ? '本卷已以核心摘要直封呈卷。' : '.docx / .doc / .pdf · 最大 200 MB，支持拖拽上传'}</p>
                     </div>
-                    ${!locked ? `<label class="reportUploadCta" id="reportUploadLabel">选择 Word / PDF 报告<input type="file" id="file" accept=".docx,.doc,.pdf,.md,.txt"></label>` : ''}
+                    ${!locked ? `<label class="reportUploadCta" id="reportUploadLabel">选择文件<input type="file" id="file" accept=".docx,.doc,.pdf,.md,.txt"></label>` : ''}
                   </div>
                 `}
               </div>
@@ -3656,40 +3651,40 @@ function reportView() {
 
             <div class="reportSectionFlat">
               <div class="reportFieldHead">
-                <label for="analysisEditor" class="reportFieldLabel">报告核心摘要（选填）</label>
-                <em id="analysisWordCount" class="reportFieldMeta">已写 ${analysisText.trim().length} 字${locked ? ' · 已封存' : ''}</em>
+                <label for="analysisEditor" class="reportFieldLabel">核心摘要（选填）</label>
+                <em id="analysisWordCount" class="reportFieldMeta">${analysisText.trim().length} 字${locked ? ' · 已封存' : ''}</em>
               </div>
-              <textarea id="analysisEditor" class="reportSummaryTextarea" data-note="analysis" rows="3" placeholder="可在此提炼核心发现与国内外对比结论（如已上传完整 Word/PDF 专题报告，此栏选填）…" ${locked ? 'readonly' : ''}>${clean(analysisText)}</textarea>
+              <textarea id="analysisEditor" class="reportSummaryTextarea" data-note="analysis" rows="3" placeholder="提炼核心发现与国内外对比结论（已上传完整报告时选填）…" ${locked ? 'readonly' : ''}>${clean(analysisText)}</textarea>
             </div>
 
             <div class="reportSectionFlat">
               <div class="reportFieldHead">
-                <label for="reflectionEditor" class="reportFieldLabel">呈卷反思笺${locked ? '<span class="miniLockedSeal isPaper" aria-label="呈卷反思已封存">已封存</span>' : ''}</label>
-                <span class="reportFieldMeta">随卷封存 · 正式 15% 自评呈卷后前往「修养」提交</span>
+                <label for="reflectionEditor" class="reportFieldLabel">呈卷反思（选填）${locked ? '<span class="miniLockedSeal isPaper" aria-label="已封存">已封存</span>' : ''}</label>
+                <em class="reportFieldMeta">${reflText.trim().length} 字</em>
               </div>
-              <textarea id="reflectionEditor" class="reflInkArea isPaperRefl ${locked ? 'isLocked' : ''}" data-note="reflection" rows="4" placeholder="结合本关研读与换算，写下你的收获、思考或仍待核查的统计口径问题…" ${locked ? 'readonly' : ''}>${clean(s.notes.reflection || '')}</textarea>
+              <textarea id="reflectionEditor" class="reflInkArea isPaperRefl ${locked ? 'isLocked' : ''}" data-note="reflection" rows="4" placeholder="记录本卷研读收获、换算思考或待核查的统计口径问题…" ${locked ? 'readonly' : ''}>${clean(reflText)}</textarea>
             </div>
 
             <div class="reportSectionFlat">
-              <div class="reportAiDeclBar isFlat" role="radiogroup" aria-label="AI 使用情况说明">
-                <div class="reportAiDeclTitle">AI 使用情况（选填 · 默认已选）</div>
+              <div class="reportAiDeclBar isFlat" role="radiogroup" aria-label="AI 使用情况">
+                <div class="reportAiDeclTitle">AI 使用情况（选填）</div>
                 <div class="reportAiDeclOptions">
-                  <label class="reportAiDeclOpt"><input type="radio" name="ch1AiDecl" value="independent" data-a="setAiDecl-independent" ${(s.aiDeclaration?.mode || 'independent') !== 'ai_assisted' ? 'checked' : ''} ${locked ? 'disabled' : ''}><span>本次独立完成（未使用 AI）</span></label>
-                  <label class="reportAiDeclOpt"><input type="radio" name="ch1AiDecl" value="ai_assisted" data-a="setAiDecl-ai_assisted" ${s.aiDeclaration?.mode === 'ai_assisted' ? 'checked' : ''} ${locked ? 'disabled' : ''}><span>借助平台老猴子 / 外部 AI 辅助并已核查</span></label>
+                  <label class="reportAiDeclOpt"><input type="radio" name="ch1AiDecl" value="independent" data-a="setAiDecl-independent" ${(s.aiDeclaration?.mode || 'independent') !== 'ai_assisted' ? 'checked' : ''} ${locked ? 'disabled' : ''}><span>独立完成（未使用 AI）</span></label>
+                  <label class="reportAiDeclOpt"><input type="radio" name="ch1AiDecl" value="ai_assisted" data-a="setAiDecl-ai_assisted" ${s.aiDeclaration?.mode === 'ai_assisted' ? 'checked' : ''} ${locked ? 'disabled' : ''}><span>借助老猴子 / 外部 AI 辅助并已核查</span></label>
                 </div>
               </div>
             </div>
 
-            ${!locked && gateIsStaleLocal() ? `<div role="alert" style="margin-top:12px;padding:10px 14px;border:1px solid rgba(168,50,38,.4);background:rgba(168,50,38,.08);color:#7c2017;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:12.5px;"><span>检测到本地旧版门槛记录尚未在服务端核验计分，请重新完成本卷 5 题门槛（占 10 分）以确保 AI 评分完整（已写笔记与草稿均保留）。</span><button type="button" class="reportExportBtn" data-a="goGateFix">去补测 5 题门槛 →</button></div>` : ''}
+            ${!locked && gateIsStaleLocal() ? `<div role="alert" style="margin-top:16px;padding:12px 16px;border:1px solid rgba(168,50,38,.4);background:rgba(168,50,38,.08);color:#7c2017;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:13px;"><span>检测到旧版门槛记录尚未在服务端核验计分，请重新完成 5 题门槛以补全 AI 评分。</span><button type="button" class="reportHeroBtn isPrimary" data-a="goGateFix">补测门槛</button></div>` : ''}
 
             ${locked ? ch1SelfEvalReminderHtml() : ''}
 
             <div class="reportSubmitFooter">
-              <p id="reportInlineTip" class="reportInlineTip isPaperTip ${reportInlineTip ? 'isWarn' : ''}" role="status" aria-live="polite">${clean(reportInlineTip || (locked ? '本卷已落印封存，请点击上方按钮完成正式 15% 量表自评，或展开终幕回顾长卷。' : (canSubmit ? (s.file ? '专题报告与呈卷反思已就绪，可以落印呈卷。' : '摘要与呈卷反思已就绪，可上传 Word/PDF 专题报告或直接落印呈卷。') : (!allReady ? `尚有前置环节待补齐（当前 ${readyCount}/5），补齐后即可落印呈卷。` : '请上传专题报告或填写报告核心摘要，并完成呈卷反思。'))))}</p>
+              <p id="reportInlineTip" class="reportInlineTip isPaperTip ${reportInlineTip ? 'isWarn' : ''}" role="status" aria-live="polite">${clean(reportInlineTip || (locked ? '本卷已正式呈卷，可在上方完成 15% 自评或展开回顾长卷。' : (canSubmit ? '报告材料已就绪，点击右侧按钮正式呈卷。' : (!allReady ? `前置环节尚缺（${readyCount}/5），补齐后可呈卷。` : '请上传专题报告或填写核心摘要后呈卷。'))))}</p>
               <div class="reportActionRow">
                 ${locked
-                  ? act('toEnd', '<span>展开终幕回顾长卷</span><span class="inkArrow" aria-hidden="true">→</span>', 'btnInkD reportSubmitBtn isCinnabar armed')
-                  : act('submit', '<span>落印呈卷</span><span class="inkArrow" aria-hidden="true">→</span>', 'btnInkD reportSubmitBtn isCinnabar ' + (canSubmit ? 'armed' : 'dormant'), !allReady, 'id="submitReportBtn"')}
+                  ? act('toEnd', '<span>回顾长卷</span><span class="inkArrow" aria-hidden="true">→</span>', 'btnInkD reportSubmitBtn isCinnabar armed')
+                  : act('submit', '<span>正式呈卷</span><span class="inkArrow" aria-hidden="true">→</span>', 'btnInkD reportSubmitBtn isCinnabar ' + (canSubmit ? 'armed' : 'dormant'), !allReady, 'id="submitReportBtn"')}
               </div>
             </div>
           ` : reportTraceHtml()}
@@ -3735,16 +3730,18 @@ function endStageDetailHtml(stageKey) {
 function ch1SelfEvalReminderHtml() {
   const st = (typeof parent !== 'undefined' && parent?.DaoanAssessmentUI?.getSelfEvalStatus)
     ? parent.DaoanAssessmentUI.getSelfEvalStatus(1)
-    : { submitted: false, submissionId: s.submissionId || '' };
+    : { submitted: false, submissionId: s.submissionId || '', score: null };
   const done = !!st.submitted;
-  return `<aside class="daoan-self-eval-reminder is-paper ${done ? 'is-done' : 'is-pending'}" data-self-eval-chapter="1" role="region" aria-label="卷一自评提醒">
+  const scoreTxt = done && st.score != null ? ` · ${Number(st.score).toFixed(1)} 分` : '';
+  return `<aside class="daoan-self-eval-reminder is-paper ${done ? 'is-done' : 'is-pending'}" data-self-eval-chapter="1" role="region" aria-label="卷一本卷自评">
     <div class="dser-copy">
-      <span class="dser-tag">${done ? '自评已锁定' : '15% 自评待完成'}</span>
-      <strong>${done ? '本卷 15% 自评已完成并锁定' : '本卷已呈卷！还差一步：请完成本卷自评（占总评 15%）'}</strong>
-      <p>${done ? '你的本卷自评已归档锁定，可随时查看四方总评与四维数字画像更新。' : '四方评价由 AI 40% · 教师 30% · 行业 15% · 自评 15% 构成；完成自评不阻塞前往卷二。'}</p>
+      <span class="dser-tag">${done ? `已完成本卷自评${scoreTxt}` : '待完成本卷自评 · 占总评 15%'}</span>
+      <strong>${done ? `本卷 15% 自评已归档锁定${scoreTxt}` : '本卷已呈卷 · 请当场完成本卷自评（占总评 15%）'}</strong>
+      <p>${done ? '已实时同步至「修养 → 四方评价与画像」，可点击查看明细或前往查看四方总评。' : '点击右侧按钮直接在本页弹出官方 15% 自评窗，提交后与「修养」四方总评同步。'}</p>
     </div>
     <div class="dser-ops">
-      <button type="button" class="dser-btn ${done ? 'is-secondary' : 'is-primary'}" data-a="openSelfEval">${done ? '查看四方评价与画像 →' : '立即前往完成本卷自评 →'}</button>
+      <button type="button" class="dser-btn ${done ? 'is-secondary' : 'is-primary'}" data-a="openSelfEval">${done ? '查看本卷自评' : '完成本卷自评'}</button>
+      <button type="button" class="dser-link" data-a="gotoXiuyangEval">去修养看四方评价 →</button>
     </div>
   </aside>`;
 }
@@ -5002,7 +4999,17 @@ document.addEventListener('click', e => {
     SFX.play('tap', { freq: 520 });
     const subId = s.submissionId || parent?.DaoanAssessmentUI?.getSelfEvalStatus?.(1)?.submissionId || '';
     try {
-      window.parent.postMessage({ type: 'daoan:openSelfEval', chapterId: 1, submissionId: subId }, window.location.origin);
+      window.parent.postMessage({ type: 'daoan:openSelfEvalModal', chapterId: 1, submissionId: subId, auto: false }, window.location.origin);
+    } catch (_) {
+      parent?.DaoanOpenSelfEvalModal?.(1, subId, { auto: false });
+    }
+    return;
+  }
+  if (a === 'gotoXiuyangEval') {
+    SFX.play('tap', { freq: 520 });
+    const subId = s.submissionId || parent?.DaoanAssessmentUI?.getSelfEvalStatus?.(1)?.submissionId || '';
+    try {
+      window.parent.postMessage({ type: 'daoan:gotoXiuyangEval', chapterId: 1, submissionId: subId }, window.location.origin);
     } catch (_) {
       parent?.DaoanOpenSelfEval?.(1, subId);
     }
@@ -5659,6 +5666,11 @@ const _unsubMonkey = parent.DaoanMonkeyAgent?.subscribe?.((_snap, evt) => {
   if (evt === 'message' || evt === 'clear' || evt === 'lock' || evt === 'blocked' || evt === 'status') {
     syncFloatingMonkey();
     syncProofTraceText();
+  }
+});
+window.addEventListener('message', e => {
+  if (e.origin === window.location.origin && e.data?.type === 'daoan:selfEvalUpdated' && Number(e.data.chapterId) === 1) {
+    if (s.scene === 'report' || s.scene === 'end') redraw();
   }
 });
 window.addEventListener('pagehide', () => { _unsubMonkey?.(); });

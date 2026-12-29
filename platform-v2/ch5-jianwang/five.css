@@ -79,6 +79,22 @@ html, body {
   opacity: 0.08;
   transition: opacity 0.45s ease;
 }
+body.brief #scene {
+  opacity: 1 !important;
+}
+body.brief #scene::after {
+  background:
+    radial-gradient(ellipse at 50% 48%, rgba(8, 12, 16, 0.14) 0%, rgba(6, 10, 14, 0.44) 68%, rgba(4, 7, 10, 0.72) 100%),
+    linear-gradient(180deg, rgba(6, 10, 14, 0.40) 0%, transparent 18%, transparent 82%, rgba(4, 7, 10, 0.64) 100%) !important;
+}
+body.brief main {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100svh;
+  padding: 24px clamp(16px, 3vw, 40px) 32px;
+  overflow-y: auto;
+}
 #fxCanvas {
   position: absolute;
   inset: 0;

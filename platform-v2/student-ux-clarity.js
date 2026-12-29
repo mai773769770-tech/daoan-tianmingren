@@ -107,89 +107,96 @@
       guideBtn.id = 'uxGuideBtn';
       guideBtn.className = 'ux-guide-btn';
       guideBtn.textContent = '? 指引';
-      guideBtn.setAttribute('data-ux-tip', '重看 4 步新手引导');
-      guideBtn.title = '重看 4 步新手引导';
+      guideBtn.setAttribute('data-ux-tip', '重看 5 步新手引导');
+      guideBtn.title = '重看 5 步新手引导';
       guideBtn.addEventListener('click', () => startOnboarding(true));
       rightBar.prepend(guideBtn);
     }
   }
 
-  /* ==================== 3. 首页轻量化「当前主线引导条」（绝不与右侧主按钮打架） ==================== */
+  /* ==================== 3. 首页「当前主线」暗漆古风待办清单（Checklist） ==================== */
+  let checklistCollapsed = false;
+
+  function isSelfEvalSubmitted(chId) {
+    const st = global.DaoanAssessmentUI?.getSelfEvalStatus?.(chId);
+    if (st?.submitted) return true;
+    const records = global.DaoanAssessmentStore?.all?.() || [];
+    return records.some(r => Number(r.chapterId) === Number(chId) && r?.reviews?.self?.status === 'submitted');
+  }
+
   function computeChapterChecklist(chId) {
     const ch = global.getChapter?.(chId);
-    if (!ch) return { items: [], doneCount: 0, totalCount: 0, nextStep: 'brief', nextLabel: '进入本卷' };
+    if (!ch) return { items: [], doneCount: 0, totalCount: 0, nextItem: null };
+    const selfDone = isSelfEvalSubmitted(chId);
 
+    let items;
     if (chId === 1) {
       const s = global.DaoanCh1?.getState?.() || {};
-      const items = [
-        { label: '5 题资质门槛', done: !!(s.gate?.attempted || s.gatePassed || s.gateBypassed || ch.qualPassed), step: 'qual' },
-        { label: '摇签领国与核验', done: !!(s.id || (Array.isArray(s.weighings) && s.weighings.length > 0)), step: 'draw' },
-        { label: '打坐静思封签', done: !!s.sealed, step: 'meditate' },
-        { label: '上传专题报告', done: !!s.done, step: 'submit' }
+      items = [
+        { label: '资质门槛（5 题）', done: !!(s.gate?.attempted || s.gatePassed || s.gateBypassed || ch.qualPassed), step: 'qual' },
+        { label: '摇签读原件与归一换算', done: !!(s.id && Array.isArray(s.weighings) && s.weighings.length > 0), step: s.id ? 'translate' : 'draw' },
+        { label: '听雪打坐无 AI 封签', done: !!s.sealed, step: 'meditate' },
+        { label: '上传专题报告正式呈卷', done: !!s.done, step: 'submit' },
+        { label: '本卷自评（15%）', done: selfDone, action: 'selfeval', requiresSubmit: !s.done }
       ];
-      const next = items.find(i => !i.done) || items[items.length - 1];
-      return { items, doneCount: items.filter(i => i.done).length, totalCount: items.length, nextStep: next.step, nextLabel: next.label };
-    }
-    if (chId === 2) {
+    } else if (chId === 2) {
       const s = global.DaoanCh2?.getState?.() || {};
-      const items = [
-        { label: '5 题资质门槛', done: !!global.DaoanQualification?.hasSubmitted?.(2), step: 'qual' },
-        { label: '四类取证与拼图', done: Object.keys(s.decisions || {}).length >= 7 && [0, 1, 2, 3, 4].every(i => (s.assignments?.[i] || []).length > 0), step: Object.keys(s.decisions || {}).length >= 7 ? 'puzzle' : 'evidence' },
-        { label: '独立首判', done: !!s.thoughtDone, step: 'meditate' },
-        { label: 'PPT 与音频呈卷', done: !!s.submittedId, step: 'submit' }
+      items = [
+        { label: '资质门槛（5 题）', done: !!global.DaoanQualification?.hasSubmitted?.(2), step: 'qual' },
+        { label: '四类取证与五方拼图', done: Object.keys(s.decisions || {}).length >= 7 && [0, 1, 2, 3, 4].every(i => (s.assignments?.[i] || []).length > 0), step: Object.keys(s.decisions || {}).length >= 7 ? 'puzzle' : 'evidence' },
+        { label: '独立首判与三维析因', done: !!s.thoughtDone && [0, 1, 2].every(i => !!(s.personAnalysis?.[i] || '').trim()), step: s.thoughtDone ? 'matrix' : 'meditate' },
+        { label: '上传 PPT 与音频呈卷', done: !!s.submittedId, step: 'submit' },
+        { label: '本卷自评（15%）', done: selfDone, action: 'selfeval', requiresSubmit: !s.submittedId }
       ];
-      const next = items.find(i => !i.done) || items[items.length - 1];
-      return { items, doneCount: items.filter(i => i.done).length, totalCount: items.length, nextStep: next.step, nextLabel: next.label };
-    }
-    if (chId === 3) {
+    } else if (chId === 3) {
       const s = global.DaoanCh3?.getState?.() || {};
-      const items = [
-        { label: '5 题 ADAS 门槛', done: !!(s.schemaVersion === 6 && (s.gate?.attempted || s.gatePassed || s.gateBypassed)), step: 'gate' },
-        { label: '上传思维导图', done: !!(s.schemaVersion === 6 && Array.isArray(s.files) && s.files.length > 0), step: 'upload' },
-        { label: '反思并呈卷', done: !!(s.schemaVersion === 6 && s.submission), step: 'upload' }
+      items = [
+        { label: '资质门槛（5 题）', done: !!(s.schemaVersion === 6 && (s.gate?.attempted || s.gatePassed || s.gateBypassed)), step: 'gate' },
+        { label: '上传 ADAS 思维导图', done: !!(s.schemaVersion === 6 && Array.isArray(s.files) && s.files.length > 0), step: 'upload' },
+        { label: '填写心得并正式呈卷', done: !!(s.schemaVersion === 6 && s.submission), step: 'upload' },
+        { label: '本卷自评（15%）', done: selfDone, action: 'selfeval', requiresSubmit: !(s.schemaVersion === 6 && s.submission) }
       ];
-      const next = items.find(i => !i.done) || items[items.length - 1];
-      return { items, doneCount: items.filter(i => i.done).length, totalCount: items.length, nextStep: next.step, nextLabel: next.label };
-    }
-    if (chId === 4) {
+    } else if (chId === 4) {
       const s = global.DaoanCh4?.getState?.() || {};
-      const items = [
-        { label: '门槛与规范阅读', done: !!global.DaoanQualification?.hasSubmitted?.(4), step: 'qualify' },
-        { label: '选点与隐患诊断', done: !!(s.site?.location?.trim() && s.site?.standards?.trim() && s.site?.survey?.trim()), step: 'diagnosis' },
-        { label: '整改处方与报告', done: !!s.submittedId, step: 'prescription' }
+      items = [
+        { label: '资质门槛与规范阅读', done: !!global.DaoanQualification?.hasSubmitted?.(4), step: 'qualify' },
+        { label: '选点建档与隐患诊断', done: !!(s.site?.location?.trim() && s.site?.standards?.trim() && s.site?.survey?.trim()), step: 'diagnosis' },
+        { label: '整改处方与报告呈卷', done: !!s.submittedId, step: 'prescription' },
+        { label: '本卷自评（15%）', done: selfDone, action: 'selfeval', requiresSubmit: !s.submittedId }
       ];
-      const next = items.find(i => !i.done) || items[items.length - 1];
-      return { items, doneCount: items.filter(i => i.done).length, totalCount: items.length, nextStep: next.step, nextLabel: next.label };
-    }
-    if (chId === 5) {
+    } else if (chId === 5) {
       const s = global.DaoanCh5?.getState?.() || {};
-      const items = [
-        { label: '5 题资质门槛', done: !!(s.gate?.attempted || s.gatePassed || s.gateBypassed || ch.qualPassed), step: 'gate' },
-        { label: '案前静思封存', done: !!s.initialSeal, step: 'meditate' },
-        { label: '21 表验印与表 13', done: Object.keys(s.audits || {}).length >= 21 || !!s.submission, step: '2' },
-        { label: '定案复盘呈卷', done: !!s.submission, step: '5' }
+      items = [
+        { label: '资质门槛（5 题）', done: !!(s.gate?.attempted || s.gatePassed || s.gateBypassed || ch.qualPassed), step: 'gate' },
+        { label: '案前静思独立封存', done: !!s.initialSeal, step: 'meditate' },
+        { label: '21 表验印与表 13 反算', done: Object.keys(s.audits || {}).length >= 21 || !!s.submission, step: '2' },
+        { label: '撕封定案正式呈卷', done: !!s.submission, step: '5' },
+        { label: '本卷自评（15%）', done: selfDone, action: 'selfeval', requiresSubmit: !s.submission }
       ];
-      const next = items.find(i => !i.done) || items[items.length - 1];
-      return { items, doneCount: items.filter(i => i.done).length, totalCount: items.length, nextStep: next.step, nextLabel: next.label };
+    } else {
+      const s = global.DaoanCh6?.getState?.() || {};
+      items = [
+        { label: '门槛与无 AI 独立首判', done: !!global.DaoanQualification?.hasSubmitted?.(6) && !!s.meditation?.sealed, step: global.DaoanQualification?.hasSubmitted?.(6) ? 'meditate' : 'qual' },
+        { label: '四色取证与国标查规', done: ['red', 'blue', 'green', 'yellow'].every(k => s.evidence?.[k]?.savedAt) && (s.citations || []).length > 0, step: 'evidence' },
+        { label: '三方听证与四档裁决', done: ['M1', 'M2', 'M3'].every(m => s.verdicts?.[m]?.band && s.verdicts?.[m]?.reason?.trim()), step: (s.hearings || []).length >= 2 ? 'verdict' : 'hearing' },
+        { label: '铸安魂正式呈卷', done: !!s.submittedId, step: 'soul' },
+        { label: '本卷自评（15%）', done: selfDone, action: 'selfeval', requiresSubmit: !s.submittedId }
+      ];
     }
-    const s = global.DaoanCh6?.getState?.() || {};
-    const items = [
-      { label: '门槛与独立首判', done: !!global.DaoanQualification?.hasSubmitted?.(6) && !!s.meditation?.sealed, step: global.DaoanQualification?.hasSubmitted?.(6) ? 'meditate' : 'qual' },
-      { label: '四色取证与查规', done: ['red', 'blue', 'green', 'yellow'].every(k => s.evidence?.[k]?.savedAt) && (s.citations || []).length > 0, step: 'evidence' },
-      { label: '听证与四档裁决', done: ['M1', 'M2', 'M3'].every(m => s.verdicts?.[m]?.band && s.verdicts?.[m]?.reason?.trim()), step: (s.hearings || []).length >= 2 ? 'verdict' : 'hearing' },
-      { label: '铸安魂呈卷', done: !!s.submittedId, step: 'soul' }
-    ];
-    const next = items.find(i => !i.done) || items[items.length - 1];
-    return { items, doneCount: items.filter(i => i.done).length, totalCount: items.length, nextStep: next.step, nextLabel: next.label };
+    const nextItem = items.find(i => !i.done) || null;
+    return {
+      items,
+      doneCount: items.filter(i => i.done).length,
+      totalCount: items.length,
+      nextItem
+    };
   }
 
   function findChaptersMissingSelfEval() {
     const missing = [];
-    const records = global.DaoanAssessmentStore?.all?.() || [];
     for (const ch of (global.D?.chapters || [])) {
       if (ch.status !== 'completed') continue;
-      const hasSelf = records.some(r => Number(r.chapterId) === Number(ch.id) && r?.reviews?.self?.status === 'submitted');
-      if (!hasSelf) missing.push(ch);
+      if (!isSelfEvalSubmitted(ch.id)) missing.push(ch);
     }
     return missing;
   }
@@ -207,65 +214,101 @@
     if (!bar) {
       bar = document.createElement('aside');
       bar.id = 'homeMainlineCard';
-      bar.className = 'ux-mainline-strip';
-      bar.setAttribute('aria-label', '当前主线进度');
+      bar.className = 'ux-mainline-strip ux-checklist-card';
+      bar.setAttribute('aria-label', '当前主线待办清单');
       document.getElementById('homeHero').before(bar);
     }
+    bar.classList.toggle('is-collapsed', !!checklistCollapsed);
 
     const recoveryId = global.DaoanChapterAccess?.getRecoveryChapterId?.();
-    const targetCh = getCurrentMainlineChapter();
+    const pendingSelf = findChaptersMissingSelfEval();
+    const targetCh = getCurrentMainlineChapter() || pendingSelf[0] || null;
 
     if (!targetCh) {
-      const pendingSelf = findChaptersMissingSelfEval();
-      if (pendingSelf.length > 0) {
-        const firstCh = pendingSelf[0];
-        bar.innerHTML = `
-          <div class="ux-ms-top">
-            <span class="ux-ms-label">卷末自评待补全</span>
-            <span class="ux-ms-ratio">待评 ${pendingSelf.length} 卷</span>
+      bar.innerHTML = `
+        <header class="ux-cl-head">
+          <div class="ux-cl-head-left">
+            <strong class="ux-cl-title">六卷修习圆满</strong>
           </div>
-          <div class="ux-ms-row">
-            <span class="ux-ms-title">六卷已呈卷</span>
-            <button type="button" class="ux-ms-link" data-mc-selfeval="${firstCh.id}">去补全${esc(firstCh.vol)}自评 →</button>
-          </div>`;
-      } else {
-        bar.innerHTML = `
-          <div class="ux-ms-top">
-            <span class="ux-ms-label">修习圆满</span>
-            <span class="ux-ms-ratio">6 / 6 卷</span>
+          <div class="ux-cl-head-right">
+            <span class="ux-cl-ratio is-done tabular">已完成 6 / 6</span>
+            <button type="button" class="ux-cl-toggle" data-mc-toggle aria-expanded="${!checklistCollapsed}" title="${checklistCollapsed ? '展开清单' : '收起清单'}">${checklistCollapsed ? '展开 ▾' : '收起 ▴'}</button>
           </div>
-          <div class="ux-ms-row">
-            <span class="ux-ms-title">全部呈卷与自评已完成</span>
-            <button type="button" class="ux-ms-link" data-mc-view="xiuyang">查看成绩 →</button>
-          </div>`;
-      }
+        </header>
+        <div class="ux-cl-body">
+          <p class="ux-cl-all-done">全部六卷呈卷与 15% 自评已完成，可随时查看四方总评与摘箍进度。</p>
+          <div class="ux-cl-foot">
+            <button type="button" class="ux-cl-cta" data-mc-view="xiuyang">查看成绩</button>
+          </div>
+        </div>`;
       return;
     }
 
     const checklist = computeChapterChecklist(targetCh.id);
-    const pendingItems = checklist.items.filter(i => !i.done);
-    const shownTodos = pendingItems.slice(0, 2);
+    const todoCount = checklist.totalCount - checklist.doneCount;
     const viewingOther = Number(global.state?.selectedChapterId) !== Number(targetCh.id);
+    const nextItem = checklist.nextItem;
+    const onlySelfEvalLeft = !!(nextItem && nextItem.action === 'selfeval' && !nextItem.requiresSubmit);
+    const ctaText = onlySelfEvalLeft
+      ? '去自评'
+      : (checklist.doneCount === 0 ? `进入${targetCh.vol}` : '继续推进');
+
+    let markedFirstTodo = false;
+    const listHtml = checklist.items.map(item => {
+      const isNext = !item.done && !markedFirstTodo;
+      if (isNext) markedFirstTodo = true;
+      const isSelfAction = item.action === 'selfeval';
+      const dataAttrs = isSelfAction
+        ? (item.requiresSubmit
+            ? `data-mc-chapter="${targetCh.id}" data-mc-step="submit"`
+            : `data-mc-selfeval-modal="${targetCh.id}"`)
+        : `data-mc-chapter="${targetCh.id}" data-mc-step="${esc(item.step || 'brief')}"`;
+      const rightTag = item.done
+        ? '<span class="ux-cl-state is-done">已完成</span>'
+        : isNext
+          ? '<span class="ux-cl-state is-next">下一步 →</span>'
+          : '<span class="ux-cl-state is-todo">待办 →</span>';
+      return `<button type="button" class="ux-cl-item ${item.done ? 'is-done' : 'is-todo'} ${isNext ? 'is-next' : ''}" ${dataAttrs}>
+        <span class="ux-cl-check" aria-hidden="true">${item.done ? '✓' : ''}</span>
+        <span class="ux-cl-text">${esc(item.label)}</span>
+        ${rightTag}
+      </button>`;
+    }).join('');
+
+    const ctaAttrs = onlySelfEvalLeft
+      ? `data-mc-selfeval-modal="${targetCh.id}"`
+      : `data-mc-chapter="${targetCh.id}" data-mc-step="${esc(checklist.doneCount === 0 ? 'brief' : (nextItem?.step || 'brief'))}"`;
 
     bar.innerHTML = `
-      <div class="ux-ms-top">
-        <span class="ux-ms-label">${recoveryId ? '独立环节待封签' : '当前主线'}</span>
-        <span class="ux-ms-ratio">${checklist.doneCount} / ${checklist.totalCount}</span>
-      </div>
-      <div class="ux-ms-row">
-        <strong class="ux-ms-title">${esc(targetCh.vol)}《${esc(targetCh.title)}》</strong>
-        ${viewingOther ? `<button type="button" class="ux-ms-link" data-mc-focus="${targetCh.id}">回到主线 →</button>` : ''}
-      </div>
-      ${shownTodos.length ? `<div class="ux-ms-todos" aria-label="本卷待办">
-        ${shownTodos.map((item, idx) => `<button type="button" class="ux-ms-todo" data-mc-chapter="${targetCh.id}" data-mc-step="${esc(item.step)}" title="直达：${esc(item.label)}">${idx === 0 ? '待办：' : '· '}${esc(item.label)}</button>`).join('')}
-        ${pendingItems.length > 2 ? `<span class="ux-ms-more">等 ${pendingItems.length} 项</span>` : ''}
-      </div>` : ''}`;
+      <header class="ux-cl-head">
+        <div class="ux-cl-head-left">
+          <strong class="ux-cl-title">${esc(targetCh.vol)} · ${esc(targetCh.title)}</strong>
+          ${recoveryId ? '<span class="ux-cl-lock-pill">待封签</span>' : ''}
+        </div>
+        <div class="ux-cl-head-right">
+          <span class="ux-cl-ratio tabular">${todoCount > 0 ? `待办 ${todoCount} / ${checklist.totalCount}` : `已完成 ${checklist.totalCount} / ${checklist.totalCount}`}</span>
+          <button type="button" class="ux-cl-toggle" data-mc-toggle aria-expanded="${!checklistCollapsed}" title="${checklistCollapsed ? '展开待办清单' : '收起待办清单'}">${checklistCollapsed ? '展开 ▾' : '收起 ▴'}</button>
+        </div>
+      </header>
+      <div class="ux-cl-body">
+        <div class="ux-cl-list" role="list" aria-label="本卷待办清单">${listHtml}</div>
+        <div class="ux-cl-foot">
+          <button type="button" class="ux-cl-cta" ${ctaAttrs}>${esc(ctaText)}</button>
+          ${viewingOther ? `<button type="button" class="ux-cl-back" data-mc-focus="${targetCh.id}">回到主线</button>` : ''}
+        </div>
+      </div>`;
   }
 
   function bindMainlineDelegation() {
     document.addEventListener('click', e => {
-      const btn = e.target?.closest?.('[data-mc-chapter], [data-mc-selfeval], [data-mc-view], [data-mc-focus]');
+      const btn = e.target?.closest?.('[data-mc-toggle], [data-mc-chapter], [data-mc-selfeval], [data-mc-selfeval-modal], [data-mc-view], [data-mc-focus]');
       if (!btn) return;
+      if (btn.hasAttribute('data-mc-toggle')) {
+        checklistCollapsed = !checklistCollapsed;
+        renderHomeMainline();
+        global.playSfx?.('playNavClick');
+        return;
+      }
       if (btn.hasAttribute('data-mc-focus')) {
         const fid = Number(btn.getAttribute('data-mc-focus'));
         if ([1, 2, 3, 4, 5, 6].includes(fid) && global.state) {
@@ -273,6 +316,12 @@
           global.renderHome?.();
           global.playSfx?.('playNavClick');
         }
+        return;
+      }
+      if (btn.hasAttribute('data-mc-selfeval-modal')) {
+        const cid = Number(btn.getAttribute('data-mc-selfeval-modal'));
+        if (global.DaoanOpenSelfEvalModal) global.DaoanOpenSelfEvalModal(cid, '', { auto: false });
+        else global.DaoanOpenSelfEval?.(cid);
         return;
       }
       if (btn.hasAttribute('data-mc-selfeval')) {
@@ -356,16 +405,58 @@
     </div>`;
   }
 
-  /* ==================== 5. 首次进入 4 步轻气泡引导 ==================== */
+  /* ==================== 5. 首次进入 5 步实景交互引导（真点击推进 · 绝不黑盒瞬移） ==================== */
   const ONBOARD_STEPS = [
-    { selector: '#uxMainlineStrip, .ux-mainline-strip', title: '① 主线与进关', desc: '看这里掌握当前进度与待办；每卷先答 5 道资质门槛题（3/5 解锁 AI），上传成果最大支持 200 MB，打坐环节禁用 AI 须独立封签。' },
-    { selector: '#homePins .shrine-pin.selected, #homePins .shrine-pin', title: '② 六卷地图与双击进关', desc: '单击地图卷节点可预览本卷简介，双击节点（或点右侧主按钮）直接进入该卷开始修行。' },
-    { selector: '.topbar .nav-tab[data-tab="xiuyang"]', title: '③ 呈卷后务必去「修养」自评（15%）', desc: '每卷呈卷后，一定要进「修养 → 四方评价与画像」完成本卷自评（占总评 15%，AI 40% + 教师 30% + 行业 15% + 自评 15%），并查看 AI 循证反馈与个人画像。' },
-    { selector: '.topbar .nav-tab[data-tab="faqi"]', title: '④ 老猴子 AI 与随身资料库', desc: '顶栏「法器 / 材料」及关内右上角「行囊」与右下角老猴子头像，可随时查 46 份原版报告、国标与交警原表，过门槛即可让老猴子帮翻译、辨口径、理思路。' }
+    {
+      view: 'home',
+      selectors: ['#homeMainlineCard', '.ux-checklist-card'],
+      title: '① 当前主线待办清单',
+      desc: '看这里一眼掌握当前章节还差哪些未完成步骤，点击任意待办行即可直接跳转对应环节；点右上角可随时收起欣赏山水全图。',
+      nextLabel: '下一步'
+    },
+    {
+      view: 'home',
+      selectors: ['#homePins .shrine-pin.selected', '#homePins .shrine-pin'],
+      title: '② 六卷山水地图',
+      desc: '地图上的 6 座土地庙对应六大交通安全实战项目：单击节点预览本卷简介，双击节点（或点右侧主按钮）直接进入该卷开始修行。',
+      nextLabel: '下一步'
+    },
+    {
+      view: 'home',
+      selectors: ['.topbar .nav-tab[data-tab="xiuyang"]'],
+      interactive: true,
+      title: '③ 先点击顶栏「修养」',
+      desc: '想查看本卷 15% 自评与全部总评成绩，先亲手点击上方高亮的「修养」按钮进入修养页面。',
+      nextLabel: '点此进入修养'
+    },
+    {
+      view: 'xiuyang-default',
+      selectors: ['#xiuyangBody .ink-list-btn[data-xiuyang-tab="eval"]'],
+      interactive: true,
+      title: '④ 再点击「四方评价与画像」',
+      desc: '现在你已进入「修养」页面，接着亲手点击高亮的「四方评价与画像」页签，进入 15% 自评与四方总评中心。',
+      nextLabel: '打开四方评价'
+    },
+    {
+      view: 'xiuyang-eval',
+      selectors: [
+        '#assessmentStudentHost .as-seat-card[data-as-role="self"]',
+        '#assessmentStudentHost #asWorkspaceCard',
+        '#assessmentStudentHost .as-empty-card',
+        '#assessmentStudentHost .as-workbench',
+        '#assessmentStudentHost'
+      ],
+      title: '⑤ 这里就是 15% 正式自评区',
+      desc: '每做完一卷呈卷后，章末会自动弹出本卷自评窗口；平时也可以随时按刚才的路径（顶栏「修养」→「四方评价与画像」）回来填写或查看全部成绩。',
+      nextLabel: '完成指引'
+    }
   ];
 
   let onboardIdx = -1;
   let onboardEls = null;
+  let onboardRepositionTimer = null;
+  let onboardElevatedEl = null;
+  let onboardTargetClickCleanup = null;
 
   function onboardStorageKey() {
     const acc = global.__DAOAN_AUTH__?.studentSession?.account || 'guest';
@@ -377,8 +468,73 @@
   function markOnboardingSeen() {
     try { localStorage.setItem(onboardStorageKey(), '1'); } catch (_) {}
   }
-  function closeOnboarding(markDone = true) {
+  function clearOnboardTimers() {
+    if (onboardRepositionTimer) {
+      clearTimeout(onboardRepositionTimer);
+      onboardRepositionTimer = null;
+    }
+  }
+  function clearOnboardInteractive() {
+    if (onboardTargetClickCleanup) {
+      onboardTargetClickCleanup();
+      onboardTargetClickCleanup = null;
+    }
+    if (onboardElevatedEl) {
+      onboardElevatedEl.classList.remove('ux-ob-elevated');
+      onboardElevatedEl = null;
+    }
+  }
+  function ensureOnboardView(stepView) {
+    if (stepView === 'home') {
+      if (global.state?.view !== 'home') {
+        global.openView?.('home', { leaveProject: true, silent: true });
+      }
+      return;
+    }
+    if (stepView === 'xiuyang-default') {
+      if (global.state) {
+        if (!global.state.xiuyangTab || global.state.xiuyangTab === 'eval') {
+          global.state.xiuyangTab = 'roots';
+        }
+      }
+      if (global.state?.view !== 'xiuyang') {
+        global.openView?.('xiuyang', { leaveProject: true, silent: true });
+      } else {
+        global.renderXiuyang?.();
+      }
+      return;
+    }
+    if (stepView === 'xiuyang-eval') {
+      if (global.state) {
+        global.state.xiuyangTab = 'eval';
+        if (![1, 2, 3, 4, 5, 6].includes(Number(global.state.evalChapterId))) {
+          global.state.evalChapterId = Number(global.state.selectedChapterId) || 1;
+        }
+      }
+      if (global.state?.view !== 'xiuyang') {
+        global.openView?.('xiuyang', { leaveProject: true, silent: true });
+      } else {
+        global.renderXiuyang?.();
+      }
+    }
+  }
+  function resolveOnboardTarget(step) {
+    const list = Array.isArray(step.selectors) ? step.selectors : [step.selector];
+    for (const sel of list) {
+      if (!sel) continue;
+      const el = document.querySelector(sel);
+      if (el) {
+        const r = el.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0) return el;
+      }
+    }
+    return null;
+  }
+  function closeOnboarding(markDone = true, restoreHome = true) {
+    clearOnboardTimers();
+    clearOnboardInteractive();
     if (markDone) markOnboardingSeen();
+    const shouldReturnHome = restoreHome && (global.state?.view === 'xiuyang' || (onboardIdx >= 0 && ONBOARD_STEPS[onboardIdx]?.view !== 'home'));
     onboardIdx = -1;
     if (onboardEls) {
       onboardEls.backdrop.remove();
@@ -388,17 +544,42 @@
     }
     window.removeEventListener('resize', positionOnboarding);
     document.removeEventListener('keydown', onOnboardKeydown, true);
+    if (shouldReturnHome) {
+      global.openView?.('home', { leaveProject: true, silent: true });
+    }
   }
   function onOnboardKeydown(e) {
-    if (e.key === 'Escape') { e.preventDefault(); closeOnboarding(true); }
+    if (e.key === 'Escape') { e.preventDefault(); closeOnboarding(true, true); }
+  }
+  function bindInteractiveTarget(stepIdx, target) {
+    clearOnboardInteractive();
+    const step = ONBOARD_STEPS[stepIdx];
+    if (!step?.interactive || !target) return;
+    target.classList.add('ux-ob-elevated');
+    onboardElevatedEl = target;
+    const onDocClick = (e) => {
+      if (onboardIdx !== stepIdx) return;
+      const curTarget = resolveOnboardTarget(step) || target;
+      if (!curTarget || !(e.target === curTarget || curTarget.contains(e.target))) return;
+      clearOnboardInteractive();
+      setTimeout(() => {
+        if (onboardIdx === stepIdx) {
+          onboardIdx = stepIdx + 1;
+          renderOnboardingStep();
+        }
+      }, 60);
+    };
+    document.addEventListener('click', onDocClick, true);
+    onboardTargetClickCleanup = () => document.removeEventListener('click', onDocClick, true);
   }
   function positionOnboarding() {
     if (onboardIdx < 0 || !onboardEls) return;
     const step = ONBOARD_STEPS[onboardIdx];
-    const target = document.querySelector(step.selector);
-    const { ring, card } = onboardEls;
+    const target = resolveOnboardTarget(step);
+    const { ring, card, backdrop } = onboardEls;
+    backdrop.classList.toggle('is-pass-through', !!step.interactive);
     const vw = window.innerWidth, vh = window.innerHeight;
-    if (target && target.getBoundingClientRect().width > 0) {
+    if (target) {
       const r = target.getBoundingClientRect();
       const pad = 6;
       const left = Math.max(4, r.left - pad);
@@ -411,32 +592,60 @@
       ring.style.width = Math.round(width) + 'px';
       ring.style.height = Math.round(height) + 'px';
 
-      const cw = Math.min(352, vw - 24);
-      const ch = card.offsetHeight || 176;
-      const topSafe = 68;
+      const cw = Math.min(368, vw - 24);
+      const ch = card.offsetHeight || 184;
+      const topSafe = 72;
       let cl = left;
-      let ct = top + height + 12;
-      if (ct + ch > vh - 12) ct = top - ch - 12;
+      let ct = top + height + 14;
+      if (ct + ch > vh - 12) ct = top - ch - 14;
       if (ct < topSafe) {
         ct = Math.max(topSafe, Math.min(vh - ch - 12, top));
-        if (left + width + 12 + cw <= vw - 12) cl = left + width + 12;
-        else if (left - cw - 12 >= 12) cl = left - cw - 12;
-        else ct = Math.max(topSafe, top + height + 12);
+        if (left + width + 14 + cw <= vw - 12) cl = left + width + 14;
+        else if (left - cw - 14 >= 12) cl = left - cw - 14;
+        else ct = Math.max(topSafe, Math.min(vh - ch - 12, top + height + 14));
       }
       cl = Math.max(12, Math.min(vw - cw - 12, cl));
       ct = Math.max(topSafe, Math.min(vh - ch - 12, ct));
       card.style.left = Math.round(cl) + 'px';
       card.style.top = Math.round(ct) + 'px';
+      if (step.interactive && onboardElevatedEl !== target) {
+        bindInteractiveTarget(onboardIdx, target);
+      }
     } else {
       ring.style.display = 'none';
-      const cw = Math.min(336, vw - 24);
+      const cw = Math.min(352, vw - 24);
       card.style.left = Math.round((vw - cw) / 2) + 'px';
       card.style.top = Math.round(Math.max(80, (vh - 180) / 2)) + 'px';
     }
   }
+  function scheduleEvalReposition(stepIdx, attempt = 0) {
+    clearOnboardTimers();
+    if (onboardIdx !== stepIdx || !onboardEls) return;
+    const step = ONBOARD_STEPS[stepIdx];
+    const hasSpecific = !!(
+      document.querySelector('#assessmentStudentHost .as-seat-card[data-as-role="self"]') ||
+      document.querySelector('#assessmentStudentHost .as-empty-card')
+    );
+    positionOnboarding();
+    if (!hasSpecific && attempt < 16) {
+      onboardRepositionTimer = setTimeout(() => scheduleEvalReposition(stepIdx, attempt + 1), 80);
+    } else if (hasSpecific) {
+      const target = resolveOnboardTarget(step);
+      if (target) {
+        const rect = target.getBoundingClientRect();
+        if (rect.top < 72 || rect.bottom > window.innerHeight - 24) {
+          try { target.scrollIntoView({ behavior: 'instant', block: 'center' }); } catch (_) { target.scrollIntoView(); }
+        }
+      }
+      requestAnimationFrame(positionOnboarding);
+    }
+  }
   function renderOnboardingStep() {
-    if (onboardIdx < 0 || onboardIdx >= ONBOARD_STEPS.length) { closeOnboarding(true); return; }
+    clearOnboardTimers();
+    clearOnboardInteractive();
+    if (onboardIdx < 0 || onboardIdx >= ONBOARD_STEPS.length) { closeOnboarding(true, true); return; }
     const step = ONBOARD_STEPS[onboardIdx];
+    ensureOnboardView(step.view);
     const total = ONBOARD_STEPS.length;
     const isLast = onboardIdx === total - 1;
     onboardEls.card.innerHTML = `
@@ -454,21 +663,28 @@
         </div>
         <div class="ux-ob-btns">
           ${onboardIdx > 0 ? '<button type="button" class="ux-ob-btn" data-ob="prev">上一步</button>' : ''}
-          <button type="button" class="ux-ob-btn is-primary" data-ob="next">${isLast ? '开始修习' : '下一步'}</button>
+          <button type="button" class="ux-ob-btn is-primary" data-ob="next">${esc(step.nextLabel || (isLast ? '完成指引' : '下一步'))}</button>
         </div>
       </div>`;
-    positionOnboarding();
+    if (step.view === 'xiuyang-eval') {
+      scheduleEvalReposition(onboardIdx, 0);
+    } else {
+      positionOnboarding();
+      requestAnimationFrame(positionOnboarding);
+    }
   }
   function startOnboarding(force = false) {
     if (!force) {
       if (global.DaoanReview?.active || global.__DAOAN_AUTH__?.mode !== 'student' || hasSeenOnboarding()) return;
       if (new URLSearchParams(location.search).has('chapter') || new URLSearchParams(location.search).get('assessment') === '1') return;
     }
-    if (global.state?.view !== 'home') global.openView?.('home', { leaveProject: true });
-    closeOnboarding(false);
+    if (global.state?.view !== 'home') global.openView?.('home', { leaveProject: true, silent: true });
+    closeOnboarding(false, false);
     const backdrop = document.createElement('div');
     backdrop.className = 'ux-onboard-backdrop';
-    backdrop.addEventListener('click', () => closeOnboarding(true));
+    backdrop.addEventListener('click', () => {
+      if (!ONBOARD_STEPS[onboardIdx]?.interactive) closeOnboarding(true, true);
+    });
     const ring = document.createElement('div');
     ring.className = 'ux-onboard-ring';
     const card = document.createElement('div');
@@ -480,11 +696,17 @@
       const btn = e.target?.closest?.('[data-ob]');
       if (!btn) return;
       const act = btn.getAttribute('data-ob');
-      if (act === 'skip') closeOnboarding(true);
+      if (act === 'skip') closeOnboarding(true, true);
       else if (act === 'prev') { onboardIdx = Math.max(0, onboardIdx - 1); renderOnboardingStep(); }
       else if (act === 'next') {
-        if (onboardIdx >= ONBOARD_STEPS.length - 1) closeOnboarding(true);
-        else { onboardIdx += 1; renderOnboardingStep(); }
+        if (onboardIdx >= ONBOARD_STEPS.length - 1) { closeOnboarding(true, true); return; }
+        const curStep = ONBOARD_STEPS[onboardIdx];
+        if (curStep?.interactive) {
+          const target = resolveOnboardTarget(curStep);
+          if (target) { target.click(); return; }
+        }
+        onboardIdx += 1;
+        renderOnboardingStep();
       }
     });
     document.body.append(backdrop, ring, card);

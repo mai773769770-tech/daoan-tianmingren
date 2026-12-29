@@ -342,3 +342,281 @@
   background:linear-gradient(90deg,transparent,#041718c8 22%,#081c20d4 78%,transparent);
 }
 @keyframes pulse{50%{scale:1.14;box-shadow:0 0 32px #ffdb9b}}
+
+/* ===== 02. 全六卷统一共享任务卷轴（DaoanRitual.missionScroll · 4px 间距系统） ===== */
+.missionScroll.msUnified {
+  font-family: var(--sans, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, sans-serif);
+}
+.missionScroll.msUnified.unfurling .msCanvas {
+  animation: scrollUnroll 0.72s cubic-bezier(0.18, 0.82, 0.26, 1) both;
+}
+.missionScroll.msUnified.unfurling .msInner {
+  animation: msContentFade 0.42s ease-out 0.24s both;
+}
+.missionScroll.msUnified.unfurling .msRoller.left {
+  animation: msRollerL 0.72s cubic-bezier(0.18, 0.82, 0.26, 1) both;
+}
+.missionScroll.msUnified.unfurling .msRoller.right {
+  animation: msRollerR 0.72s cubic-bezier(0.18, 0.82, 0.26, 1) both;
+}
+@keyframes scrollUnroll {
+  0% { clip-path: inset(0 46% 0 46%); opacity: 0.72; }
+  100% { clip-path: inset(0 0% 0 0%); opacity: 1; }
+}
+
+.missionScroll.msUnified .msInner {
+  padding: 32px 40px 28px;
+  grid-template-columns: 1.04fr 1px 1fr;
+  gap: 32px;
+  color: #1f140a;
+}
+.missionScroll.msUnified .msEyebrowRow {
+  gap: 12px;
+}
+.missionScroll.msUnified .msEyebrow {
+  font: 600 13px/1.4 var(--display-zh, "Songti SC", serif);
+  letter-spacing: 0.2em;
+  color: #7c4d1e;
+}
+.missionScroll.msUnified .msSealStamp {
+  padding: 4px 8px;
+  font-size: 12px;
+  line-height: 1.2;
+}
+.missionScroll.msUnified .msTitle {
+  font-family: var(--display-zh, "Songti SC", serif);
+  font-weight: 700;
+  font-synthesis: none;
+  font-size: clamp(32px, 3.1vw, 44px);
+  letter-spacing: 0.12em;
+  line-height: 1.25;
+  color: #1c1107;
+  margin: 8px 0 12px;
+}
+.missionScroll.msUnified .msLead {
+  margin: 0 0 16px;
+  font: 400 14px/1.7 var(--sans, -apple-system, sans-serif);
+  color: #3c2815;
+}
+.missionScroll.msUnified .msDeliverable {
+  margin-top: auto;
+  padding: 16px;
+  border-radius: 6px;
+  background: rgba(158, 47, 36, 0.065);
+  border: 1px solid rgba(158, 47, 36, 0.22);
+  border-left: 3px solid #9e2f24;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.missionScroll.msUnified .msDeliverableHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.missionScroll.msUnified .msDeliverableTitle {
+  font: 700 13.5px/1.3 var(--display-zh, "Songti SC", serif);
+  letter-spacing: 0.12em;
+  color: #8c2317;
+}
+.missionScroll.msUnified .msDeliverableTag {
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: rgba(158, 47, 36, 0.10);
+  border: 1px solid rgba(158, 47, 36, 0.28);
+  color: #7e2015;
+  font: 600 11.5px/1.2 var(--sans, -apple-system, sans-serif);
+}
+.missionScroll.msUnified .msDeliverableText {
+  margin: 0;
+  font: 500 13.5px/1.65 var(--sans, -apple-system, sans-serif);
+  color: #24170b;
+}
+.missionScroll.msUnified .msDeliverableNote {
+  margin: 0;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(132, 88, 38, 0.28);
+  font: 400 12.5px/1.55 var(--sans, -apple-system, sans-serif);
+  color: #5b3f23;
+}
+.missionScroll.msUnified .msExtraRow {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  font: 500 12.5px/1.5 var(--sans, -apple-system, sans-serif);
+  color: #5a3e22;
+}
+.missionScroll.msUnified .msExtraRow a,
+.missionScroll.msUnified .msExtraRow button {
+  color: #8f2619;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  background: none;
+  border: 0;
+  padding: 4px 0;
+  cursor: pointer;
+}
+.missionScroll.msUnified .msExtraRow a:hover,
+.missionScroll.msUnified .msExtraRow button:hover {
+  color: #6b1a10;
+}
+
+.missionScroll.msUnified .msRightHead {
+  margin-bottom: 16px;
+}
+.missionScroll.msUnified .msRoadmap {
+  gap: 12px;
+  padding: 0;
+}
+.missionScroll.msUnified .msRoadmap::before {
+  left: 15px;
+  top: 16px;
+  bottom: 16px;
+}
+.missionScroll.msUnified .msStep {
+  gap: 12px;
+}
+.missionScroll.msUnified .msStepBody b {
+  font: 700 15px/1.35 var(--display-zh, "Songti SC", serif);
+  letter-spacing: 0.08em;
+  color: #241408;
+  margin-bottom: 4px;
+}
+.missionScroll.msUnified .msStepBody p {
+  font: 400 13px/1.6 var(--sans, -apple-system, sans-serif);
+  color: #49321b;
+}
+
+.missionScroll.msUnified .msFooterAction {
+  margin-top: auto;
+  padding-top: 20px;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+}
+.missionScroll.msUnified .msPrimaryCta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 12px 24px;
+  border-radius: 6px;
+  border: 1px solid #7f2219;
+  background: #a82c1d;
+  color: #fbf8f1 !important;
+  font: 600 15px/1.2 var(--sans, -apple-system, sans-serif);
+  letter-spacing: 0.06em;
+  box-shadow: 0 6px 18px rgba(132, 34, 24, 0.28);
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.14s ease, box-shadow 0.16s ease;
+}
+.missionScroll.msUnified .msPrimaryCta:hover:not(:disabled) {
+  background: #8f2216;
+  border-color: #6b1a10;
+  color: #ffffff !important;
+  box-shadow: 0 8px 22px rgba(132, 34, 24, 0.36);
+  transform: translateY(-1px);
+}
+.missionScroll.msUnified .msPrimaryCta .msCtaArrow {
+  transition: transform 0.16s ease;
+}
+.missionScroll.msUnified .msPrimaryCta:hover:not(:disabled) .msCtaArrow {
+  transform: translateX(4px);
+}
+
+@media (max-width: 960px) {
+  .missionScrollStage {
+    width: min(760px, 94vw);
+  }
+  .missionScroll.msUnified .msInner {
+    grid-template-columns: 1fr;
+    gap: 20px;
+    padding: 24px 24px;
+  }
+  .missionScroll.msUnified .msDivider {
+    display: none;
+  }
+  .missionScroll.msUnified .msFooterAction {
+    padding-top: 16px;
+    justify-content: stretch;
+  }
+  .missionScroll.msUnified .msPrimaryCta {
+    width: 100%;
+  }
+}
+
+@media (max-width: 760px) {
+  .missionScrollStage {
+    width: 100%;
+  }
+  .missionScroll.msUnified {
+    flex-direction: column;
+  }
+  .missionScroll.msUnified.unfurling .msCanvas {
+    animation: scrollUnrollMobile 0.56s cubic-bezier(0.18, 0.82, 0.26, 1) both;
+  }
+  .missionScroll.msUnified.unfurling .msRoller.left,
+  .missionScroll.msUnified.unfurling .msRoller.right {
+    animation: none;
+  }
+  @keyframes scrollUnrollMobile {
+    0% { clip-path: inset(38% 0 38% 0); opacity: 0.78; }
+    100% { clip-path: inset(0 0 0 0); opacity: 1; }
+  }
+  .missionScroll.msUnified .msRoller {
+    width: 100%;
+    height: 16px;
+    flex-direction: row;
+    margin: 0;
+  }
+  .missionScroll.msUnified .msRollerShaft {
+    height: 14px;
+    width: auto;
+    background: linear-gradient(180deg, #1a0c05 0%, #6b3d1a 35%, #d3a566 55%, #4e2912 85%, #120804 100%);
+  }
+  .missionScroll.msUnified .msRollerShaft::before,
+  .missionScroll.msUnified .msRollerShaft::after {
+    display: none;
+  }
+  .missionScroll.msUnified .msRollerCap {
+    width: 12px;
+    height: 16px;
+    margin: 0;
+    border-radius: 3px;
+  }
+  .missionScroll.msUnified .msCanvas {
+    border-top: 0;
+    border-bottom: 0;
+    border-inline: 3px solid #6b4621;
+  }
+  .missionScroll.msUnified .msInner {
+    padding: 20px 16px;
+    gap: 16px;
+  }
+  .missionScroll.msUnified .msTitle {
+    font-size: 28px;
+  }
+  .missionScroll.msUnified .msDeliverable {
+    padding: 12px 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .missionScroll.unfurling .msCanvas,
+  .missionScroll.unfurling .msInner,
+  .missionScroll.unfurling .msRoller.left,
+  .missionScroll.unfurling .msRoller.right {
+    animation: none !important;
+  }
+  .missionScroll.msUnified .msPrimaryCta,
+  .missionScroll.msUnified .msPrimaryCta .msCtaArrow {
+    transition: none !important;
+  }
+}

@@ -1530,33 +1530,69 @@ body.scale > main {
   gap: 12px;
   flex-wrap: wrap;
 }
-.report .reportTopBriefRow {
+.report .reportSubHeadRow {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding-top: 16px;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 8px;
 }
-.report .reportTopBriefMain {
-  flex: 1;
-  min-width: 0;
+.report .reportQuietTools {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font: 500 13px/1.4 var(--sans);
+  color: #62421f;
 }
-.report .reportTopBriefMain .assignBrief {
-  margin: 0 !important;
+.report .reportQuietLink {
+  background: none !important;
   border: 0 !important;
-  background: transparent !important;
-  padding: 0 !important;
+  padding: 4px 0 !important;
+  color: #62421f !important;
+  font: 500 13px/1.4 var(--sans) !important;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
 }
-.report .reportExportBtn.isCompact {
-  flex-shrink: 0;
+.report .reportQuietLink:hover {
+  color: #9e2f24 !important;
+}
+.report .reportBriefStrip {
+  margin-top: 16px;
+  padding: 12px 16px;
+  border-left: 3px solid #9e2f24;
+  background: rgba(154, 108, 42, 0.08);
+  border-radius: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.report .reportBriefStrip p {
+  margin: 0;
+  font: 400 13.5px/1.6 var(--sans);
+  color: #3a2410;
+}
+.report .reportBriefStrip strong {
+  color: #1f1208;
+}
+.report .reportUploadHero {
+  padding: 20px 24px !important;
+  border-radius: 8px !important;
+}
+.report .reportUploadCta {
+  height: 40px;
+  padding: 0 20px !important;
+  border-radius: 6px !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   white-space: nowrap;
-  padding: 8px 14px !important;
-  font-size: 13px !important;
 }
 .report .reportSectionFlat {
-  margin-top: 20px;
-  padding-top: 20px;
-  border-top: 1px solid rgba(138, 96, 46, .22);
+  margin-top: 24px;
+  padding-top: 24px;
+  border-top: 1px solid rgba(138, 96, 46, .20);
 }
 .report .reportFieldHead {
   display: flex;
@@ -1581,11 +1617,11 @@ body.scale > main {
 }
 .report .miniLockedSeal.isPaper {
   display: inline-block;
-  padding: 1px 6px;
+  padding: 2px 8px;
   font-size: 11px;
   color: #8b2818;
   border: 1px solid rgba(154, 48, 30, .5);
-  border-radius: 2px;
+  border-radius: 4px;
   background: rgba(164, 52, 32, .08);
 }
 .report .reportScrollWrap :is(.scrollTab, .reportSummaryToggle) {
@@ -1614,12 +1650,12 @@ body.scale > main {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px 24px;
+  gap: 12px 24px;
 }
 .report .reportAiDeclOpt {
   display: inline-flex !important;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   margin: 0 !important;
   cursor: pointer;
   font: 14px/1.5 var(--sans) !important;
@@ -1629,11 +1665,11 @@ body.scale > main {
 .report .reportScrollWrap .reflInkArea.isPaperRefl {
   width: 100%;
   margin: 0;
-  padding: 12px 14px !important;
+  padding: 12px 16px !important;
   background: #f5ebd6 !important;
   color: #1f1a16 !important;
   border: 1px solid rgba(140, 102, 54, .44) !important;
-  border-radius: 4px;
+  border-radius: 6px;
   font: 14.5px/1.65 var(--sans) !important;
   resize: vertical;
 }
@@ -1642,8 +1678,8 @@ body.scale > main {
   color: #5b4c3d !important;
 }
 .report .reportSubmitFooter {
-  margin-top: 22px;
-  padding-top: 18px;
+  margin-top: 24px;
+  padding-top: 20px;
   border-top: 1px solid rgba(138, 96, 46, .28);
   display: flex;
   align-items: center;
@@ -1667,8 +1703,8 @@ body.scale > main {
   background: linear-gradient(180deg, #a63222 0%, #832215 100%) !important;
   border-color: #c8523e !important;
   color: #fff6e8 !important;
-  padding: 11px 28px !important;
-  min-height: 46px;
+  padding: 12px 28px !important;
+  min-height: 44px;
 }
 .report .reportSubmitBtn.isCinnabar:disabled {
   opacity: .52;
@@ -1676,14 +1712,14 @@ body.scale > main {
 }
 @media (max-width: 720px) {
   .report .reportDesk.isCenteredScroll {
-    padding: 14px 10px 24px;
+    padding: 16px 12px 24px;
   }
   .report .reportDesk.isCenteredScroll .reportScrollWrap {
     width: 100%;
-    padding: 18px 16px 22px;
+    padding: 20px 16px 24px;
   }
-  .report .reportTopBriefRow {
-    flex-direction: column;
+  .report .reportUploadHero {
+    padding: 16px !important;
   }
   .report .reportSubmitFooter {
     flex-direction: column;

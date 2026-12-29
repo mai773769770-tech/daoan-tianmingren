@@ -4,17 +4,18 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>道安天命人 · 交通安全审计师成长计划</title>
-<link rel="stylesheet" href="ch2-shouwang.css?v=20261229-ux10" />
-<link rel="stylesheet" href="gate-scroll.css?v=20261229-ux7" />
-<link rel="stylesheet" href="chapter-common.css?v=20261229-ux7" />
-<link rel="stylesheet" href="qualification.css?v=20261229-ux10" />
-<link rel="stylesheet" href="ch4-bamai.css?v=20261229-ux10" />
-<link rel="stylesheet" href="ch6-shenhuan.css?v=20261229-ux7" />
-<link rel="stylesheet" href="ch1-reports.css?v=20261229-ux11" />
-<link rel="stylesheet" href="yingshentu.css?v=6b91d6e18062" />
+<link rel="stylesheet" href="ritual-scroll.css?v=20261229-ux12" />
+<link rel="stylesheet" href="ch2-shouwang.css?v=20261229-ux12" />
+<link rel="stylesheet" href="gate-scroll.css?v=20261229-ux12" />
+<link rel="stylesheet" href="chapter-common.css?v=20261229-ux12" />
+<link rel="stylesheet" href="qualification.css?v=20261229-ux12" />
+<link rel="stylesheet" href="ch4-bamai.css?v=20261229-ux12" />
+<link rel="stylesheet" href="ch6-shenhuan.css?v=20261229-ux12" />
+<link rel="stylesheet" href="ch1-reports.css?v=20261229-ux12" />
+<link rel="stylesheet" href="yingshentu.css?v=20261229-ux12" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%23a83226'/%3E%3Ctext x='16' y='22' text-anchor='middle' fill='%23f8efe4' font-family='serif' font-size='18'%3E道%3C/text%3E%3C/svg%3E" />
-<link rel="stylesheet" href="monkey-dialog.css?v=20261229-ux8" />
-<link rel="stylesheet" href="review-mode.css?v=20261229-ux7" />
+<link rel="stylesheet" href="monkey-dialog.css?v=20261229-ux12" />
+<link rel="stylesheet" href="review-mode.css?v=20261229-ux12" />
 <script src="review-mode.js?v=b719b39f91ff"></script>
 <script>
 (function () {
@@ -2558,16 +2559,16 @@
   /* 宣纸展卷（装备） */
   .parchment-sheet {
     background: linear-gradient(135deg, #ecdec2 0%, #dfcda8 58%, #ccb68a 100%);
-    color: #241b13; padding: 34px 38px;
+    color: #241b13; padding: 32px 36px;
     border-left: 14px solid #4e3824; border-right: 18px solid #694c31;
     box-shadow: -14px 22px 48px rgba(0,0,0,0.78);
   }
 
-  .sub-nav { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 26px; }
+  .sub-nav { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 24px; }
   .sub-btn {
     position: relative;
     background: none; border: none; border-bottom: 1px solid rgba(207,169,104,0.14);
-    color: var(--ink-3); padding: 7px 18px; font-family: var(--kaiti); font-size: 16.5px;
+    color: var(--ink-3); padding: 8px 16px; font-family: var(--kaiti); font-size: 16.5px;
     line-height: 1.35;
     letter-spacing: 0.1em;
     cursor: pointer; white-space: nowrap; transition: color 0.18s ease, text-shadow 0.18s ease;
@@ -2878,11 +2879,11 @@
     .cert-stage { gap: 16px; }
   }
 </style>
-<link rel="stylesheet" href="chapter-pack.css?v=20261229-ux8" />
-<link rel="stylesheet" href="assessment.css?v=20261229-ux7" />
-<link rel="stylesheet" href="student-ux-clarity.css?v=20261229-ux11" />
-<link rel="stylesheet" href="ui-select.css?v=20261229-ux7">
-<script src="ui-select.js?v=20261229-ux7" defer></script>
+<link rel="stylesheet" href="chapter-pack.css?v=20261229-ux12" />
+<link rel="stylesheet" href="assessment.css?v=20261229-ux12" />
+<link rel="stylesheet" href="student-ux-clarity.css?v=20261229-ux12" />
+<link rel="stylesheet" href="ui-select.css?v=20261229-ux12">
+<script src="ui-select.js?v=20261229-ux12" defer></script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute;">
@@ -2907,7 +2908,7 @@
     <span class="nav-sep"></span>
     <button class="nav-tab" data-tab="zhuangbei" onclick="openView('zhuangbei')">装备</button>
     <span class="nav-sep"></span>
-    <button class="nav-tab" data-tab="cailiao" onclick="state.selectedMatId='CH1-REPORTS';openView('cailiao')">材料</button>
+    <button class="nav-tab" data-tab="cailiao" onclick="openView('cailiao')">材料</button>
     <span class="nav-sep"></span>
     <button class="nav-tab" data-tab="yingshentu" onclick="openView('yingshentu')">影神图</button>
     <span class="nav-sep"></span>
@@ -3065,38 +3066,37 @@
 
 <div class="toast" id="toastBox"></div>
 
-<script src="api-client.js?v=20261229-ux7"></script>
-<script src="data.js?v=cf03cad929ca"></script>
+<script src="api-client.js?v=20261229-ux12"></script>
+<script src="data.js?v=20261229-ux12"></script>
 <script src="ch1-reports-data.js?v=01331ee73d2e"></script>
 <script src="ch1-country-archives-data.js?v=2de340618359"></script>
-<script src="ch1-reports.js?v=20261229-ux7"></script>
-<script src="ch1-country-archives.js?v=20261229-ux7"></script>
-<script src="sfx.js?v=20261229-ux11"></script>
+<script src="ch1-reports.js?v=20261229-ux12"></script>
+<script src="sfx.js?v=20261229-ux12"></script>
 <script src="gate-quiz-bank.js?v=57dc8b275719"></script>
-<script src="monkey-agent.js?v=20261229-ux8"></script>
-<script src="monkey-dialog.js?v=20261229-ux8"></script>
-<script src="student-ux-clarity.js?v=20261229-ux11"></script>
-<script src="ch1-wuzhou.js?v=20261229-ux10"></script>
-<script src="ch3-zhixing.js?v=20261229-ux10"></script>
-<script src="ch5-jianwang.js?v=20261229-ux10"></script>
-<script src="yingshentu.js?v=a796b1d5c12c"></script>
-<script src="chapter-pack.js?v=20261229-ux8"></script>
-<script src="submission-store.js?v=20261229-ux7"></script>
+<script src="monkey-agent.js?v=20261229-ux12"></script>
+<script src="monkey-dialog.js?v=20261229-ux12"></script>
+<script src="student-ux-clarity.js?v=20261229-ux12"></script>
+<script src="ch1-wuzhou.js?v=20261229-ux12"></script>
+<script src="ch3-zhixing.js?v=20261229-ux12"></script>
+<script src="ch5-jianwang.js?v=20261229-ux12"></script>
+<script src="yingshentu.js?v=20261229-ux12"></script>
+<script src="chapter-pack.js?v=20261229-ux12"></script>
+<script src="submission-store.js?v=20261229-ux12"></script>
 <script src="assessment-data.js?v=20261221-rubric-v3"></script>
 <script src="assessment-core.js?v=bb2870ef7d7b"></script>
 <script src="assessment-store.js?v=20261222-del3"></script>
-<script src="assessment-ui.js?v=20261222-del3"></script>
-<script src="ritual-scroll.js?v=3c1e0801a497"></script>
-<script src="gate-scroll-view.js?v=20261229-ux7"></script>
+<script src="assessment-ui.js?v=20261229-ux12"></script>
+<script src="ritual-scroll.js?v=20261229-ux12"></script>
+<script src="gate-scroll-view.js?v=20261229-ux12"></script>
 <script src="qualification-data.js?v=08354ab8a853"></script>
-<script src="qualification.js?v=20261222-gate-a1"></script>
-<script src="chapter-meditation.js?v=20261229-ux10"></script>
-<script src="ch2-shouwang.js?v=20261229-ux7"></script>
+<script src="qualification.js?v=20261229-ux12"></script>
+<script src="chapter-meditation.js?v=20261229-ux12"></script>
+<script src="ch2-shouwang.js?v=20261229-ux12"></script>
 <script src="ch4-requirements.js?v=62fa937ffb1a"></script>
-<script src="ch4-bamai.js?v=20261229-ux7"></script>
+<script src="ch4-bamai.js?v=20261229-ux12"></script>
 <script src="ch6-shenhuan-legacy-data.js?v=cf0f78153e98"></script>
 <script src="ch6-shenhuan-data.js?v=6b737b16c164"></script>
-<script src="ch6-shenhuan.js?v=20261229-ux7"></script>
+<script src="ch6-shenhuan.js?v=20261229-ux12"></script>
 <script>
 const D = window.DAOAN_DATA;
 const SFX = window.DaoanSFX;
@@ -3171,10 +3171,8 @@ const state = {
   submittedSnapshots: [
     { ver: '快照 v1', time: '2026-12-09 16:40', chapter: '卷三', status: '待评价（等待双师评阅与 AI 自动评分）' }
   ],
-  selectedScrollCh: 1,
   evalChapterId: 3,
   selectedStdCode: 'JTG B05-2015',
-  selectedMatId: 'CH1-REPORTS',
   xiuyangTab: 'roots',
   selectedRootId: 3,
   selectedRankIdx: 1,
@@ -4847,7 +4845,6 @@ function renderXiuyang() {
     { id: 'growth', label: '天命人成长引擎', sub: '职级与三项修为', meta: '猴子猴孙' },
     { id: 'eval', label: '四方评价与画像', sub: '六关量表与四维画像', meta: '40/30/15/15' },
     { id: 'shrine', label: '土地庙上香复盘', sub: '阶段检查点记录', meta: `${state.shrineSaves.length} 存档` },
-    { id: 'scroll', label: '章末可交互画卷', sub: '六回叙事长卷', meta: '六回长卷' },
     { id: 'cert', label: '摘箍仪式', sub: '自动达标结课认证', meta: '结课认证' }
   ];
 
@@ -4891,27 +4888,6 @@ function renderXiuyang() {
     right = '<div id="assessmentStudentHost"></div>';
   } else if (state.xiuyangTab === 'shrine') {
     right = renderShrineStage();
-  } else if (state.xiuyangTab === 'scroll') {
-    const scrCh = getChapter(state.selectedScrollCh);
-    right = `
-      <div>
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px;">
-          <h2 class="ink-h2">章末可交互画卷</h2>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            ${D.chapters.map(c => `<button class="sub-btn ${c.id===state.selectedScrollCh?'active':''}" onclick="playSfx('playScrollTurn');state.selectedScrollCh=${c.id};renderXiuyang()">${c.vol}</button>`).join('')}
-          </div>
-        </div>
-        <div style="border-top:4px solid #6b5332;border-bottom:4px solid #6b5332;box-shadow:0 22px 54px rgba(0,0,0,0.85);overflow:hidden;position:relative;">
-          <img src="${scrCh.scrollImg}" alt="${scrCh.title}" style="width:100%;height:400px;object-fit:cover;display:block;filter:${scrCh.status==='locked'?'grayscale(1) brightness(0.3)':'none'};" />
-          <div style="position:absolute;left:0;right:0;bottom:0;padding:18px 24px;background:linear-gradient(transparent,rgba(10,8,6,0.95));display:flex;justify-content:space-between;align-items:flex-end;">
-            <div>
-              <div class="kaiti" style="font-size:24px;color:var(--gold-bright);">${scrCh.vol} · ${scrCh.title}</div>
-              <div class="sans" style="font-size:13px;color:var(--ink-2);">${scrCh.topic}</div>
-            </div>
-            ${scrCh.status!=='locked'?`<button class="brush-ink-btn" onclick="openProject(${scrCh.id},'brief')">回看本卷</button>`:''}
-          </div>
-        </div>
-      </div>`;
   } else if (state.xiuyangTab === 'cert') {
     const totalChapters = D.chapters.length;
     const doneChapters = D.chapters.filter(c => c.status === 'completed').length;
@@ -4969,7 +4945,7 @@ function renderXiuyang() {
     </div>
     <div class="split-2 xiuyang-workspace">
       <aside class="ink-list">
-        ${tabs.map(t => `<button class="ink-list-btn ${state.xiuyangTab===t.id?'active':''}" onclick="playSfx('playNavClick');state.xiuyangTab='${t.id}';if('${t.id}'==='growth'){state.rankSwitchDir=0;state.revealLockedRank=false;}renderXiuyang()">
+        ${tabs.map(t => `<button class="ink-list-btn ${state.xiuyangTab===t.id?'active':''}" data-xiuyang-tab="${t.id}" onclick="playSfx('playNavClick');state.xiuyangTab='${t.id}';if('${t.id}'==='growth'){state.rankSwitchDir=0;state.revealLockedRank=false;}renderXiuyang()">
           <span class="ink-list-text"><span class="ink-list-main">${t.label}</span><span class="ink-list-sub">${t.sub}</span></span>
           <span class="ink-list-meta">${t.meta}</span>
         </button>`).join('')}
@@ -5136,57 +5112,9 @@ function renderZhuangbei() {
     </div>`;
 }
 
-/* ======== 6. 材料（黑悟空「行囊」三栏：左材料表 / 中个人证据核验 / 右3D器物台） ======== */
+/* ======== 6. 材料 · 典籍库（直接展示 46 份五洲原典原件 PDF 藏卷） ======== */
 function renderCailiao() {
-  const cur = D.materials.find(m => m.id === state.selectedMatId) || D.materials[0];
-  if (cur.id === 'CH1-REPORTS') {
-    window.DaoanCh1Reports.render(document.getElementById('cailiaoBody'), {
-      onBack: () => { state.selectedMatId = 'M-301'; renderCailiao(); }
-    });
-    return;
-  }
-  const matNavLabel = (m) => {
-    const map = {
-      'M-301': ['卷三项目任务书', '智驾主动安全边界核查', '任务书'],
-      'M-302': ['样本 #C07 专属包', '个人样本 · 暴雨夜高速锥桶', '个人样本'],
-      'M-303': ['华村立交 CAD 图纸', '平面线形与纵断面节选', '工程图纸'],
-      'M-304': ['大连湾隧道报告', '洞口照度实测与运营审计', '案例报告']
-    };
-    return map[m.id] || [m.name.split('：')[0], m.chapter, m.type];
-  };
-  document.getElementById('cailiaoBody').innerHTML = `
-    <div class="sec-head">
-      <div><h1 class="ink-h1">材料</h1></div>
-      <button class="back-home-btn" onclick="openView('home')">← 返回主页</button>
-    </div>
-    <div class="split-3">
-      <aside class="ink-list">
-        ${D.materials.map(m => {
-          const [main, sub, badge] = matNavLabel(m);
-          return `<button class="ink-list-btn ${m.id===cur.id?'active':''}" onclick="playSfx('playNavClick');state.selectedMatId='${m.id}';renderCailiao()">
-            <span class="ink-list-text"><span class="ink-list-main">${main}</span><span class="ink-list-sub">${sub}</span></span>
-            <span class="ink-list-meta">${badge}</span>
-          </button>`;
-        }).join('')}
-      </aside>
-      <div style="padding-top:4px;">
-        <div class="sans" style="font-size:12px;color:var(--gold);margin-bottom:6px;">${cur.scope} · ${cur.version} · ${cur.size}</div>
-        <h2 class="ink-h1 stage-title" style="font-size:26px;">${cur.name}</h2>
-        <div class="wukong-divider"><img src="../wukong-ui-refs/08_ui_ornaments_icons/ui_divider_circle.png" alt=""/></div>
-        <div class="kaiti" style="color:var(--gold-bright);font-size:18px;margin:18px 0 10px;">个人教学包与证据核验</div>
-        <div class="sans" style="display:flex;flex-direction:column;gap:10px;font-size:13.5px;color:var(--ink-2);margin-bottom:24px;">
-          <div style="padding-left:12px;border-left:2px solid var(--gold-bright);color:var(--ink);">个人领题样本：样本 #C07 暴雨夜锥桶行车记录与毫米波日志（按个人课程账号隔离）</div>
-          <div style="padding-left:12px;border-left:2px solid rgba(207,169,104,0.3);">课程教学包（已开放）：GB/T 39901 干湿路面制动阈值对照表</div>
-          <div style="padding-left:12px;border-left:2px solid rgba(207,169,104,0.16);color:var(--muted);">课程教学包（按节点核验）：智驾发布会话术与免责小字摘录</div>
-        </div>
-        <div class="kaiti" style="color:var(--gold);font-size:16px;margin-bottom:8px;">已提交快照</div>
-        ${state.submittedSnapshots.map(s => `<div class="sans" style="font-size:12.5px;color:var(--ink-2);padding:5px 0;border-bottom:1px solid rgba(207,169,104,0.1);">${s.ver} · ${s.chapter} · ${s.status}</div>`).join('')}
-      </div>
-      <div class="artifact-stage">
-        <img src="${cur.artifactImg || 'assets/artifact_blueprint_tube.png'}" alt="${cur.name}" />
-        <div class="kaiti" style="color:var(--gold);font-size:14px;margin-top:10px;">${cur.artifactCap || '行囊证物台 · 个人账号隔离存档'}</div>
-      </div>
-    </div>`;
+  window.DaoanCh1Reports.render(document.getElementById('cailiaoBody'));
 }
 
 /* ======== 7. 影神图（卷五二十一张真实交警报表） ======== */
@@ -5543,7 +5471,6 @@ chapterPack = window.DaoanChapterPack.mount({
     if (id === 'map') return renderPackMap(host);
     if (id === 'faqi' && [2,4,6].includes(state.activeChapterId) && !DaoanQualification.passed(state.activeChapterId)) { host.innerHTML='<p class="ch2-note">请先通过本关门槛资质测试。</p>'; return; }
     if (state.activeChapterId === 6 && ['cailiao','zhuangbei'].includes(id)) return DaoanCh6.renderTool(id,host);
-    if (id === 'cailiao' && state.activeChapterId === 1) state.selectedMatId = 'CH1-REPORTS';
     if (state.activeChapterId === 3) {
       const handled = window.DaoanCh3.safeTools(id, host);
       if (handled) return typeof handled === 'function' ? handled : undefined;
@@ -5584,10 +5511,21 @@ window.DaoanOpenSelfEval = function (chapterId, submissionId) {
   openView('xiuyang', { leaveProject: true });
 };
 
+window.DaoanOpenSelfEvalModal = function (chapterId, submissionId, opts) {
+  const chNum = Number(chapterId);
+  const validCh = [1, 2, 3, 4, 5, 6].includes(chNum) ? chNum : (state.activeChapterId || 1);
+  return window.DaoanAssessmentUI?.openSelfEvalModal?.(validCh, submissionId || '', opts || {});
+};
+
 window.addEventListener('message', event => {
   if (event.origin !== window.location.origin) return;
   const data = event.data;
-  if (data && data.type === 'daoan:openSelfEval') {
+  if (!data) return;
+  if (data.type === 'daoan:openSelfEvalModal') {
+    window.DaoanOpenSelfEvalModal(data.chapterId, data.submissionId, { auto: !!data.auto });
+  } else if (data.type === 'daoan:openSelfEval') {
+    window.DaoanOpenSelfEvalModal(data.chapterId, data.submissionId, { auto: false });
+  } else if (data.type === 'daoan:gotoXiuyangEval') {
     window.DaoanOpenSelfEval(data.chapterId, data.submissionId);
   }
 });

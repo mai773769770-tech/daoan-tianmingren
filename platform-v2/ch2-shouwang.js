@@ -4,7 +4,7 @@
   const localStore=global.DaoanReview?.active?global.DaoanReview.storage:localStorage;
   const store = global.DaoanSubmissions;
   const esc = store.escape;
-  const STEPS = [['brief','入章 · 接令'],['qual','门槛 · 资质测试'],['evidence','一 · 四类取证'],['puzzle','二 · 兼听拼图'],['meditate','三 · 独立首判'],['matrix','四 · 三维析因'],['submit','五 · 对策与呈卷']];
+  const STEPS = [['brief','序 · 任务书'],['qual','一 · 资质门槛'],['evidence','二 · 四类取证'],['puzzle','三 · 兼听拼图'],['meditate','四 · 独立首判'],['matrix','五 · 三维析因'],['submit','终 · 对策呈卷']];
   const sources = ['警方通报','目击者','当事人陈述','环境资料'];
   const roles = ['机动车驾驶员','电动车骑乘者','行人','道路环境','调查者'];
   const dimensions = ['生理','心理','行为'];
@@ -18,17 +18,17 @@
     { id:'E1', source:3, title:'早高峰道路', text:'需求书描述：城区日常通勤道路，早高峰接送学时段，人车混行，非机动车与步行人员交汇频繁。', answer:'fact', explanation:'环境描述可用于提出排查方向，但没有路宽、车速、信号或几何测量，不能虚构现场参数。', roles:[3] }
   ];
   const defaults = () => ({ step:'brief', accepted:false, source:0, inspected:{}, decisions:{}, attempts:[], assignments:{}, focusRole:0, chain:{}, thinking:false, thoughtDone:false, judgment:'', rationale:'', boundary:'', meditationStartedAt:null, meditationSealedAt:null, meditationElapsedSeconds:null, person:0, matrix:{}, personAnalysis:{}, files:[], submittedId:null, submittedAt:null, saving:false });
-  let game = defaults(), loaded = false, loadError = '', saveQueue = Promise.resolve(), storageFailed = false;
+  let game = defaults(), loaded = false, loadError = '', saveQueue = Promise.resolve(), storageFailed = false, missionScrollFresh = true;
   let lockMirrorFailed = false;
   let uploadProgress = { active:false, percent:0, loaded:0, total:0, fileName:'', index:0, count:0 };
   const STEP_LEADS = {
-    brief: '阅读扬州南通西路事故通报，点击下方主按钮领取守护令开始取证。',
+    brief: '',
     qual: '完成 5 题门槛资质小测（答对 ≥ 3 题解锁老猴子 AI），再进入取证环节。',
     evidence: '逐一辨认 4 类来源共 7 张线索卡（可核事实 / 待核线索 / 排除材料）。',
     puzzle: '点击 5 个视角拼片关联证据，并在下方写出「经过链」与「待核链」。',
     meditate: '无 AI 独立写出你的初步判断与依据并火漆封签。',
     matrix: '分别完成 3 类参与者的生理、心理与行为综合分析。',
-    submit: '上传 PPT 与配套音频（单份最大 200 MB），齐备后钤印呈卷。'
+    submit: '上传 PPT 与配套音频（单份最大 200 MB），齐备后正式呈卷。'
   };
   function isStepDone(id) {
     if (game.submittedId) return true;
@@ -113,6 +113,7 @@
     if(!STEPS.some(s=>s[0]===step)) return;
     if(game.thinking&&!game.thoughtDone&&step!=='meditate'){say('独立首判尚未封签','请先完成首判与依据，再离开静思。');step='meditate';}
     if(!['brief','qual'].includes(step)&&!global.DaoanQualification.canEnter(2)&&!(game.thinking&&!game.thoughtDone&&step==='meditate'))step='qual';
+    if(step==='brief'&&game.step!=='brief') missionScrollFresh = true;
     game.step=step; global.state.projTab=step; remember(); global.playSfx('playScrollTurn'); renderProject();
   }
   const choices = [['fact','可核事实'],['verify','待核线索'],['exclude','排除材料']];
@@ -269,11 +270,11 @@
       <details class="ux-step-guide"><summary>查看本步作业要求与考核要点（PPT + 音频讲解）</summary>
         <div class="ch2-deliverable-guide"><span class="ch2-stamp">护安策</span><div><h3>一份方案，四方守护</h3><p class="ch2-note">内容要求：由本人独立完成，以扬州南通西路真实案例为例，综合分析机动车驾驶员、电动车骑乘者与行人的生理、心理和行为影响因素，并围绕人、车、路、管提出针对性改善与管理对策。</p><p class="ch2-note">作业形式：制作专题 PPT（.ppt / .pptx，建议结构完整、图文并茂，15 页作质量参考，不设页数硬锁）并录制配套音频讲解（支持 MP3 / WAV / M4A / OGG / WEBM / AAC / FLAC）。</p><p class="ch2-note">考核要点：<br>（1）兼听五方证据、审慎界定待核边界，提出针对性改善与管理对策；<br>（2）PPT 结构清晰、图文并茂，音频讲解表达清楚。</p></div></div>
       </details>
-      <div class="ch2-upload chapter-upload" ondragover="event.preventDefault();this.classList.add('is-over')" ondragleave="this.classList.remove('is-over')" ondrop="event.preventDefault();this.classList.remove('is-over');DaoanCh2.addFiles(event.dataTransfer.files)"><div class="chapter-upload-icon" aria-hidden="true"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18V5m0 0-4.5 4.5M14 5l4.5 4.5"/><path d="M5 18.5v2.5a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-2.5"/></svg></div><div class="chapter-upload-copy"><h3>呈交成果 · 留下守护之策</h3><p>将PPT与音频拖入此处，或点击右侧选择文件（在人、车、路、管四维对策直接写入 PPT 即可，无需重复填表）。</p><small>PPT / PPTX、MP3 / WAV / M4A / OGG / WEBM / AAC / FLAC · 单份不超过 200 MB · 最多 6 份</small></div><div class="chapter-upload-action"><label class="chapter-upload-cta"><span>选择成果文件</span><span aria-hidden="true">↑</span><input id="ch2Files" type="file" multiple aria-label="选择PPT与音频成果文件" accept=".ppt,.pptx,.mp3,.wav,.m4a,.ogg,.webm,.aac,.flac" onchange="DaoanCh2.addFiles(this.files);this.value=''" ${game.saving?'disabled':''}></label><span class="chapter-upload-count" role="status">${game.files.length?'已收 '+game.files.length+' 份成果':'尚未选择成果'}</span></div></div>
+      <div class="ch2-upload chapter-upload" ondragover="event.preventDefault();this.classList.add('is-over')" ondragleave="this.classList.remove('is-over')" ondrop="event.preventDefault();this.classList.remove('is-over');DaoanCh2.addFiles(event.dataTransfer.files)"><div class="chapter-upload-icon" aria-hidden="true"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18V5m0 0-4.5 4.5M14 5l4.5 4.5"/><path d="M5 18.5v2.5a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-2.5"/></svg></div><div class="chapter-upload-copy"><h3>上传专题 PPT 与音频讲解</h3><p>人、车、路、管四维改善对策直接写入 PPT 即可，拖拽或点击右侧选择文件。</p><small>.ppt / .pptx、.mp3 / .wav / .m4a / .ogg / .webm / .aac / .flac · 单份 ≤ 200 MB · 最多 6 份</small></div><div class="chapter-upload-action"><label class="chapter-upload-cta"><span>选择文件</span><span aria-hidden="true">↑</span><input id="ch2Files" type="file" multiple aria-label="选择PPT与音频成果文件" accept=".ppt,.pptx,.mp3,.wav,.m4a,.ogg,.webm,.aac,.flac" onchange="DaoanCh2.addFiles(this.files);this.value=''" ${game.saving?'disabled':''}></label><span class="chapter-upload-count" role="status">${game.files.length?'已选 '+game.files.length+' 份':'未选择文件'}</span></div></div>
       <div id="ch2UploadProgressHost">${global.DaoanClarity?.renderUploadProgressHtml?.(uploadProgress) || ''}</div>
       ${game.files.map((f,i)=>`<div class="ch2-file chapter-file-card"><span class="chapter-file-badge">${f.kind==='slides'?'PPT':'音'}</span><span class="chapter-file-copy">${esc(f.name)}<small>${f.kind==='slides'?'改善对策':'音频讲解'} · ${store.size(f.size)}</small></span><button type="button" class="chapter-file-remove" aria-label="移除${esc(f.name)}" onclick="DaoanCh2.removeFile(${i})" ${game.saving?'disabled':''}>移除</button></div>`).join('')}
       <div class="ch2-actions chapter-submit-actions">
-        ${btn(game.saving?'正在上传并封存…':'钤印呈卷 · 上传成果','submit()',true,!!gaps.length||game.saving||!!loadError||isPreview())}
+        ${btn(game.saving?'正在呈卷…':'正式呈卷','submit()',true,!!gaps.length||game.saving||!!loadError||isPreview())}
         ${missingPanel || '<p class="ch2-status">过程与附件已收齐，可以正式呈卷。</p>'}
       </div>${isPreview()?note('教师备课预览 · 可体验取证流程，不能代学生提交成果。'):''}${scopeNote()}`;
   }
@@ -284,11 +285,37 @@
     return `<div class="ch2-receipt ch2-complete"><span class="ch2-stamp" style="color:#c8765b;border-color:#c8765b">已呈卷</span><h2>兼听则明，守望归途</h2><p class="ch2-status">成果已上传 · 教师与 AI 循证评价同步启用</p>${note(esc(game.submittedAt?new Date(game.submittedAt).toLocaleString('zh-CN'):''))}${note('你的线索辨析、五方拼图、独立判断、三维分析和改善对策已随附件封存，系统将自动进行 AI 过程循证评价。')}${selfReminder}<div class="ch2-actions">${btn('启程卷三',"nextChapter()",true)}</div>${review}<details class="ch2-review"><summary>门槛测试回顾</summary>${global.DaoanQualification.review(global.DaoanQualification.snapshot(2))}</details>${scopeNote()}</div>`;
   }
   function brief() {
-    return `<div class="ch2-split"><div><div class="ch2-kicker">第二回 · 守望归途 / 兼听拼图</div><h2>归途未尽，兼听见明</h2>${note('“道安天命人，一起三方卷入的真实交通事故摆在眼前。老猴子只给你事故信息的碎片，真相要你兼听判断。”')}<div class="ch2-route">${STEPS.slice(1).map(([id,label],i)=>`<button onclick="DaoanCh2.go('${id}')"><b>0${i+1}</b>${label.slice(4)}</button>`).join('')}</div>${note('个人独立取证，不等待组员。查清已知，标明未知，再为人、车、路、管提出改善对策。')}<div class="ch2-actions">${btn(game.accepted?'重回取证案台':'领取守护令 · 展开线索','accept()',true)}</div></div><article class="ch2-paper"><span class="ch2-stamp">事故通报</span><h3>扬州 · 南通西路</h3><p>2026 年 11 月 25 日 8 时许，早高峰接送学时段。李某某（男，60 岁）驾驶小车送孙子上学，因操作不当先撞电动车，随后又碰到行人。</p><p>3 人受伤，其中 1 人重伤抢救无效死亡，另 2 人生命体征平稳。已排除酒驾毒驾，驾驶员被依法控制，责任仍在调查。</p><p>城区通勤道路，人车混行，非机动车与步行人员交汇频繁。</p><p><small>来源：课程需求说明书对事故通报的转述，未附原始通报链接。后续补充卡片中的模拟陈述均明确标注。</small></p></article></div>`;
+    const unfurl = missionScrollFresh;
+    missionScrollFresh = false;
+    const ctaLabel = game.submittedId
+      ? '查看已封存呈卷'
+      : (global.DaoanQualification?.canEnter?.(2) ? '继续取证案台' : '启卷入关 · 进入资质门槛');
+    return global.DaoanRitual.missionScroll({
+      unfurl,
+      label: '卷二任务书：守望归途',
+      eyebrow: '第二回 · 任务书',
+      seal: '任务书',
+      title: '卷二 · 守望归途',
+      lead: '扬州南通西路早高峰事故溯源：李某某驾小车送学先撞电动车后碰行人（1 亡 2 伤，已排除酒驾毒驾，责任调查中）。请兼听五方线索、审慎界定待核边界。',
+      deliverableTitle: '最终交付要求',
+      deliverableTag: 'PPT + 音频讲解 · 单份 ≤ 200 MB',
+      deliverableText: '提交人、车、路、管四维改善方案专题 PPT（.ppt/.pptx）及配套音频讲解（单份 ≤ 200 MB）。',
+      deliverableNote: '正式呈卷后将自动弹出官方 15% 自评窗口，也可随时在「修养 → 四方评价与画像」查看与同步。',
+      stepsTitle: '本卷你要做什么',
+      steps: [
+        { num: '一', title: '资质门槛', desc: '完成 5 题门槛测试（答对 ≥ 3 题解锁老猴子 AI），未过也可暂不解锁继续入关。' },
+        { num: '二', title: '四类取证与五方拼图', desc: '逐卡辨认 7 张线索真伪，将证据关联至驾驶员、骑乘者、行人、环境与调查者五方视角。' },
+        { num: '三', title: '无 AI 独立首判与三维析因', desc: '在静思室独立写下初步判断并封签，再分三类参与者完成生理、心理与行为综合分析。' },
+        { num: '四', title: '上传 PPT 与音频并自评', desc: '上传改善方案 PPT 与配套音频正式呈卷，并当场完成本卷 15% 自评。' }
+      ],
+      ctaLabel,
+      ctaId: 'acceptOrderBtn',
+      ctaAttr: 'onclick="DaoanCh2.startFromMission()"'
+    });
   }
   function renderProject() {
     syncLock();
-    document.getElementById('projMuralBg').style.backgroundImage=`url('${chapter().scrollImg}')`;
+    document.getElementById('projMuralBg').style.backgroundImage=`url('assets/ch2-scene-bg.jpg')`;
     document.getElementById('projVolSeal').textContent='卷二';
     document.getElementById('projTitle').textContent='守望归途 · 兼听拼图';
     document.getElementById('projMeta').textContent=`${global.D.course.className} · ${global.D.student.name} · 个人独立取证 · ${game.submittedId?'成果已上传':game.thinking&&!game.thoughtDone?'无 AI 独立首判中':'五方取证进行中'}`;
@@ -300,9 +327,11 @@
     if(loaded&&!loadError&&game.step==='meditate')global.DaoanMeditationStage.mount(2,body);
     else {
       global.DaoanMeditationStage.unmount(2);
-      const stepStrip = loaded && !loadError && game.step !== 'qual'
+      const isScrollStep = game.step === 'brief' || game.step === 'qual';
+      const stepStrip = loaded && !loadError && !isScrollStep
         ? global.DaoanClarity?.renderStepLeadHtml(STEP_LEADS[game.step]) || '' : '';
-      body.innerHTML=`<div class="ch2-stage ch2-stage--${game.step}">${stepStrip}${!loaded?note('正在展开守护案卷…'):loadError?note(esc(loadError)):({brief,qual:()=>global.DaoanQualification.render(2),evidence,puzzle,matrix,submit:submitView})[game.step]()}</div>`;
+      const contentHtml = !loaded ? note('正在展开守护案卷…') : loadError ? note(esc(loadError)) : ({brief,qual:()=>global.DaoanQualification.render(2),evidence,puzzle,matrix,submit:submitView})[game.step]();
+      body.innerHTML=`<div class="ch2-stage ch2-stage--${game.step}">${isScrollStep ? contentHtml : `<div class="ch-stage-inner">${stepStrip}${contentHtml}</div>`}</div>`;
       body.querySelectorAll('[data-ux-locate-step]').forEach(el => {
         el.addEventListener('click', () => locateMissing(el.getAttribute('data-ux-locate-step'), el.getAttribute('data-ux-locate-sel'), el.getAttribute('data-ux-locate-extra')));
       });
@@ -345,7 +374,10 @@
       });
       game.submittedId=id; game.submittedAt=submittedAt; game.saving=false; uploadProgress.active=false; progress(); remember();
       global.state.submittedSnapshots.unshift({ver:'卷二上传回执',time:submittedAt,chapter:'卷二',status:'已上传 · 教师可查看'});
-      say('兼听则明，守望归途','成果与过程已保存至云端，系统将自动触发 AI 过程循证评价，教师与行业导师均可查阅。');
+      say('兼听则明，守望归途','成果与过程已保存至云端，系统将自动触发 AI 过程循证评价，请顺手完成本卷 15% 自评。');
+      renderProject();
+      global.DaoanOpenSelfEvalModal?.(2, id, { auto: true });
+      return;
     } catch (err) { game.saving=false; uploadProgress.active=false; say('上传未完成', err?.message || '上传失败，文件与草稿仍保留在当前页面，请检查网络或文件后重试。'); }
     renderProject();
   }
@@ -426,7 +458,8 @@
     getHeader,
     STEPS,meditationHost,getMeditationProfile,pause:value=>global.DaoanMeditationStage.pause(2,value),syncSound:()=>global.DaoanMeditationStage.syncSound(2),getState:()=>game,init,renderProject,go,addFiles,submit,syncProgress:progress,zoomAtlas,
     resetAtlas(){atlasCamera={scale:1,x:0,y:0};atlasTransform();},
-    accept(){game.accepted=true;remember();go('evidence');},
+    startFromMission(){game.accepted=true;remember();if(game.submittedId){go('submit');return;}go(global.DaoanQualification.canEnter(2)?'evidence':'qual');},
+    accept(){game.accepted=true;remember();go(global.DaoanQualification.canEnter(2)?'evidence':'qual');},
     selectSource(i){game.source=i;remember();renderProject();},
     classify(id,value){const c=cards.find(c=>c.id===id);if(!c||!choices.some(x=>x[0]===value))return;game.decisions[id]=value;game.attempts.push({id,value,correct:value===c.answer,time:new Date().toISOString()});remember();global.playSfx('playSeal');renderProject();},
     selectRole(i){game.focusRole=i;renderProject();},

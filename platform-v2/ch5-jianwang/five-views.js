@@ -35,6 +35,39 @@ window.JW5Views = ({ state, data, C, esc, btn, field, header, monkey, advance, c
     </section>`;
   }
 
+  function mission({ scrollFresh = true } = {}) {
+    const s = state();
+    const gPassed = C.isGatePassed(s);
+    const gBypassed = C.isGateBypassed(s);
+    const ctaLabel = s.submission
+      ? '查看已封存定案卷'
+      : (gPassed || gBypassed)
+        ? (s.initialSeal ? '继续 21 图数据侦探' : '继续进入案前预判')
+        : '启卷入关 · 进入资质门槛';
+    return window.DaoanRitual.missionScroll({
+      unfurl: scrollFresh,
+      label: '卷五任务书：鉴往知来',
+      eyebrow: '第五回 · 任务书',
+      seal: '任务书',
+      title: '卷五 · 鉴往知来',
+      lead: '21 份真实交警事故统计原表皆藏案情：从独立预判出发，验明口径、亲手 Excel 绘图并串联证据链。',
+      deliverableTitle: '最终交付要求',
+      deliverableTag: '21 表验印 + Excel 绘卷 + 表 13 反算定案',
+      deliverableText: '完成案前无 AI 预判封存、21 份原表口径核验、上传本人 Excel 绘图、跨表串联推理、表 13 同比反算与撕封定案呈卷。',
+      deliverableNote: '正式呈卷后将自动弹出官方 15% 自评窗口，也可随时在「修养 → 四方评价与画像」查看与同步。',
+      stepsTitle: '本卷你要做什么',
+      steps: [
+        { num: '一', title: '资质门槛与案前静思', desc: '通过 5 题门槛测试解锁老猴子 AI，再无 AI 独立封存案前直觉预判。' },
+        { num: '二', title: '21 表逐验与 Excel 绘卷', desc: '逐卷核对统计口径（全项/快报）与总体关系（总量/子集），上传亲手绘制的 Excel 图。' },
+        { num: '三', title: '线索串联与表 13 拨雾', desc: '将不同原表与图证串联成推理链，反算表 13 基期数据并解读趋势机理。' },
+        { num: '四', title: '撕封定案与当场自评', desc: '拆封对照初判完成复盘定案呈卷，并当场完成本卷 15% 自评。' }
+      ],
+      ctaLabel,
+      ctaId: 'acceptOrderBtn',
+      ctaAttr: 'data-act="enterFromMission"'
+    });
+  }
+
   function gate({ questions = [], idx = 0, reviewOpen = false, retaking = false, scrollFresh = false, returnStep = null, returnLabel = '' } = {}) {
     const s = state();
     const g = C.ensureGate(s);
@@ -479,8 +512,9 @@ window.JW5Views = ({ state, data, C, esc, btn, field, header, monkey, advance, c
     const stampDate = new Date((submitted ? a.at : s.initialSeal?.at) || Date.now()).toLocaleDateString('zh-CN');
     const selfSt = submitted && typeof parent !== 'undefined' && parent?.DaoanAssessmentUI?.getSelfEvalStatus
       ? parent.DaoanAssessmentUI.getSelfEvalStatus(5)
-      : { submitted: false, submissionId: a?.id || '' };
+      : { submitted: false, submissionId: a?.id || '', score: null };
     const selfDone = !!selfSt.submitted;
+    const selfScoreTxt = selfDone && selfSt.score != null ? ` · ${Number(selfSt.score).toFixed(1)} 分` : '';
 
     return `<article class="final-xuan-paper ${submitted ? 'is-submitted' : ''}" aria-label="卷五定案复盘宣纸全卷">
       <div class="xuan-inner-frame">
@@ -493,15 +527,16 @@ window.JW5Views = ({ state, data, C, esc, btn, field, header, monkey, advance, c
           </div>
         </header>
 
-        ${submitted ? `<aside class="daoan-self-eval-reminder is-paper ${selfDone ? 'is-done' : 'is-pending'}" data-self-eval-chapter="5" role="region" aria-label="卷五自评提醒">
+        ${submitted ? `<aside class="daoan-self-eval-reminder is-paper ${selfDone ? 'is-done' : 'is-pending'}" data-self-eval-chapter="5" role="region" aria-label="卷五本卷自评">
           <div class="dser-copy">
-            <span class="dser-tag">${selfDone ? '自评已锁定' : '15% 自评待完成'}</span>
-            <strong>${selfDone ? '本卷 15% 自评已完成并锁定' : '本卷已呈卷！还差一步：请完成本卷自评（占总评 15%）'}</strong>
-            <p>${selfDone ? '你的本卷自评已归档锁定，可随时查看四方总评与四维数字画像更新。' : '四方评价由 AI 40% · 教师 30% · 行业 15% · 自评 15% 构成；自评可随时完成，不阻塞前往卷六。'}</p>
+            <span class="dser-tag">${selfDone ? `已完成本卷自评${selfScoreTxt}` : '待完成本卷自评 · 占总评 15%'}</span>
+            <strong>${selfDone ? `本卷 15% 自评已归档锁定${selfScoreTxt}` : '本卷已呈卷 · 请当场完成本卷自评（占总评 15%）'}</strong>
+            <p>${selfDone ? '已同步至「修养 → 四方评价与画像」，可点击查看明细或前往查看四方总评。' : '点击右侧按钮直接弹出官方 15% 自评窗，提交后与「修养」四方总评实时同步。'}</p>
           </div>
           <div class="dser-ops">
-            <button type="button" class="dser-btn ${selfDone ? 'is-secondary' : 'is-primary'}" data-act="openSelfEval">${selfDone ? '查看四方评价与画像 →' : '立即前往完成本卷自评 →'}</button>
-            <button type="button" class="dser-btn is-next" data-act="nextChapter">前往卷六 · 审患护安 →</button>
+            <button type="button" class="dser-btn ${selfDone ? 'is-secondary' : 'is-primary'}" data-act="openSelfEval">${selfDone ? '查看本卷自评' : '完成本卷自评'}</button>
+            <button type="button" class="dser-link" data-act="gotoXiuyangEval">去修养看四方评价 →</button>
+            <button type="button" class="dser-btn is-next" data-act="nextChapter">前往卷六 →</button>
           </div>
         </aside>` : ''}
 
@@ -615,5 +650,5 @@ window.JW5Views = ({ state, data, C, esc, btn, field, header, monkey, advance, c
     </div>`;
   }
 
-  return { gate, initial, gallery, mist, xChart, finale, review, card, stampMark, repairPanel };
+  return { mission, gate, initial, gallery, mist, xChart, finale, review, card, stampMark, repairPanel };
 };

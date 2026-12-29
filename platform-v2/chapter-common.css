@@ -91,6 +91,33 @@ body.has-common-chapter-stage #view-project .mural-content > :not(#projBody),
 body.has-common-chapter-stage #noaiRibbon { display:none!important; }
 body.has-common-chapter-stage #view-project .mural-content { position:static; width:100%; max-width:none; min-height:100%; margin:0; padding:0; }
 body.has-common-chapter-stage #projBody { min-height:100%; }
-body.has-common-chapter-stage #projBody > :is(.ch2-stage,.ch4-stage,.ch6-stage) { max-width:1340px; margin-inline:auto; min-height:calc(100svh - var(--chapter-header-height)); }
-body.has-common-chapter-stage #projBody > :is(.ch2-stage--qual,.ch4-stage--qualify,.ch6-stage--qual) { display:flex; align-items:center; max-width:none; }
+body.has-common-chapter-stage #projBody > :is(.ch2-stage,.ch4-stage,.ch6-stage) {
+  max-width:none;
+  width:100%;
+  margin-inline:0;
+  min-height:calc(100svh - var(--chapter-header-height));
+  box-sizing:border-box;
+  border-block:0;
+}
+body.has-common-chapter-stage #projBody > :is(.ch2-stage--brief,.ch4-stage--brief,.ch6-stage--brief) {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:24px clamp(16px,3.2vw,40px) 32px;
+}
+body.has-common-chapter-stage #projBody > :is(.ch2-stage--qual,.ch4-stage--qualify,.ch6-stage--qual) {
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  max-width:none;
+  padding:24px clamp(16px,3.2vw,40px) 32px;
+}
+body.has-common-chapter-stage #projBody > :is(.ch2-stage--qual,.ch4-stage--qualify,.ch6-stage--qual) > .ch-stage-inner,
+body.has-common-chapter-stage #projBody > :is(.ch2-stage,.ch4-stage,.ch6-stage) > .ch-stage-inner {
+  width:100%;
+  max-width:1240px;
+  margin-inline:auto;
+  box-sizing:border-box;
+}
 body.has-common-chapter-stage #projBody > .chapter-meditation-frame { height:calc(100svh - var(--chapter-header-height)); }
