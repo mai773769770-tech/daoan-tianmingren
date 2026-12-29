@@ -428,7 +428,8 @@ html[data-theme="paper"] .ink-input:disabled {
 html[data-theme="paper"] .ink-switch-track { background: #d6cbb8 !important; border-color: rgba(45, 36, 26, 0.18) !important; }
 html[data-theme="paper"] .ink-switch input:checked + .ink-switch-track { background: #2d5c4e !important; }
 html[data-theme="paper"] .help-card,
-html[data-theme="paper"] .toast {
+html[data-theme="paper"] .toast,
+html[data-theme="paper"] #toast {
   background: #fbf8f1 !important;
   color: #1f1a16 !important;
   border: 1px solid rgba(45, 36, 26, 0.16) !important;
@@ -1431,7 +1432,7 @@ html[data-theme="paper"] .atlas-progress,
 html[data-theme="paper"] .gallery-top-bar,
 html[data-theme="paper"] .board-toolbar,
 html[data-theme="paper"] .sit-footbar,
-html[data-theme="paper"] footer {
+html[data-theme="paper"] footer:not(.gsFoot) {
   background: rgba(251, 248, 241, 0.96) !important;
   color: #1f1a16 !important;
   border-color: rgba(45, 36, 26, 0.14) !important;

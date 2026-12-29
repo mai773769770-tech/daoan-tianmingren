@@ -1,7 +1,7 @@
 /* Host-owned, account-isolated chapter five adapter (v14: unified gate scroll + ch1-aligned meditation). */
 (function (g) {
   const localStore=g.DaoanReview?.active?g.DaoanReview.storage:localStorage;
-  const BUILD = 'v=22&build=20261229-ux2';
+  const BUILD = 'v=22&build=20261229-ux3';
   let frame, latest, lastStored, conflict = false, demoId = '', demoStep = 1, demoEntryChecked = false, demoReturnLegacy = false, demoReturnArchive = false, pendingStep = null, prevGatePassed = null, prevNoAi = null;
   const subscribers = new Set();
   const safeUuid = () => g.DaoanApi?.uuid ? g.DaoanApi.uuid() : (Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10));
