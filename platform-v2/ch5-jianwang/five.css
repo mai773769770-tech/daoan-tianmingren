@@ -3655,6 +3655,13 @@ body.has-excel-coach main { padding-bottom: 96px; }
   border-left: 3px solid #a83226;
   color: #1f1a16;
 }
+.daoan-self-eval-reminder.is-presubmit {
+  background: rgba(248, 241, 224, 0.72);
+  border: 1px dashed rgba(154, 108, 42, 0.38);
+  border-left: 1px dashed rgba(154, 108, 42, 0.38);
+  border-radius: 10px;
+}
+.daoan-self-eval-reminder.is-presubmit .dser-tag { background: rgba(154, 108, 42, 0.12); color: #7c4d1e; }
 .daoan-self-eval-reminder.is-done {
   background: rgba(238, 246, 242, 0.95);
   border-color: rgba(45, 92, 78, 0.36);

@@ -210,13 +210,45 @@
 .as-ch-state.is-none { color: var(--as-muted); border-color: var(--as-border); }
 
 .as-empty-card {
-  padding: 24px;
-  background: var(--as-surface-1);
-  border: 1px solid var(--as-border);
-  border-left: 3px solid var(--as-accent);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 24px;
+  padding: 20px 24px;
+  border-radius: 12px;
+  background: rgba(34, 30, 25, 0.55);
+  border: 1px dashed rgba(212, 184, 134, 0.34);
 }
-.as-empty-card h3 { margin: 0 0 8px; color: var(--as-accent); font-family: var(--song, serif); font-size: 18px; }
-.as-empty-card p { margin: 0; color: var(--as-ink-2); font-size: 13.5px; }
+.as-light .as-empty-card {
+  background: rgba(251, 248, 241, 0.72);
+  border: 1px dashed rgba(138, 102, 54, 0.36);
+}
+.as-empty-copy { flex: 1 1 260px; min-width: 0; }
+.as-empty-card h3 { margin: 0 0 8px; color: var(--as-accent); font-family: var(--song, serif); font-size: 18px; line-height: 1.35; }
+.as-empty-card p { margin: 0; color: var(--as-ink-2); font-size: 13.5px; line-height: 1.65; }
+.as-empty-actions { flex-shrink: 0; }
+.as-empty-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 8px 20px;
+  border-radius: 8px;
+  border: 1px solid rgba(214, 73, 52, 0.85);
+  background: #b93c2c;
+  color: #fff8ee;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+.as-empty-cta:hover { background: #c94635; border-color: #e25a46; }
+@media (max-width: 680px) {
+  .as-empty-card { flex-direction: column; align-items: stretch; padding: 16px 20px; }
+  .as-empty-copy { flex: 0 0 auto; }
+  .as-empty-cta { width: 100%; }
+}
 
 /* ========== Layer 2: Chapter Total + 4-Actor Seat Overview ========== */
 .as-overview-card {
@@ -731,6 +763,22 @@
   border-left: 3px solid #e6c684;
   color: #f4ece0;
 }
+.daoan-self-eval-reminder.is-dark.is-presubmit {
+  background: rgba(34, 30, 25, 0.55);
+  border: 1px dashed rgba(212, 184, 134, 0.34);
+  border-left: 1px dashed rgba(212, 184, 134, 0.34);
+  border-radius: 12px;
+  padding: 16px 20px;
+}
+.daoan-self-eval-reminder.is-paper.is-presubmit {
+  background: rgba(248, 241, 224, 0.72);
+  border: 1px dashed rgba(154, 108, 42, 0.38);
+  border-left: 1px dashed rgba(154, 108, 42, 0.38);
+  border-radius: 10px;
+  padding: 16px 20px;
+}
+.is-dark.is-presubmit .dser-tag { background: rgba(212, 184, 134, 0.14); color: #ecc87d; }
+.is-paper.is-presubmit .dser-tag { background: rgba(154, 108, 42, 0.12); color: #7c4d1e; }
 .daoan-self-eval-reminder.is-dark.is-done {
   background: rgba(20, 30, 26, 0.88);
   border-color: rgba(99, 150, 127, 0.45);

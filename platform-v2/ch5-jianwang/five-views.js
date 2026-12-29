@@ -81,14 +81,16 @@ window.JW5Views = ({ state, data, C, esc, btn, field, header, monkey, advance, c
 
     if (passed && !isRetaking) {
       const passScore = recordedScore !== null ? recordedScore : questions.length;
-      const passPoints = passScore * 2;
+      const submitCount = Number(g.attempts) || (g.attempted ? 1 : 0);
+      const justSubmitted = !!(g.lastSubmittedAt && (Date.now() - Number(g.lastSubmittedAt)) < 1800);
       const canRetakeScore = !s.submission && !g.demoBypass && !g.legacyCompat && questions.length > 0 && passScore < questions.length;
       const canShowReview = questions.length > 0 && (g.demoBypass || g.legacyCompat || passScore >= questions.length);
       const statusLine = (sc, tot) => {
         const pts = sc * 2;
-        if (sc >= tot && tot > 0) return `<strong>${sc}/${tot}</strong> 题全对（${pts} 分）· 已解锁老猴子 AI`;
-        if (sc >= 3) return `答对 <strong>${sc}/${tot}</strong> 题（${pts} 分）· 已解锁老猴子 AI`;
-        return `答对 <strong>${sc}/${tot}</strong> 题（${pts} 分）· 满 3 题解锁 AI`;
+        const prefix = submitCount > 0 ? `第 ${submitCount} 次已提交 · ` : '';
+        if (sc >= tot && tot > 0) return `✓ ${prefix}答对 <strong>${sc}/${tot}</strong> 题（${pts}/10 分）· 满分通关，老猴子 AI 已解锁`;
+        if (sc >= 3) return `✓ ${prefix}答对 <strong>${sc}/${tot}</strong> 题（${pts}/10 分）· 已解锁老猴子 AI`;
+        return `${prefix}答对 <strong>${sc}/${tot}</strong> 题（${pts}/10 分）· 满 3 题解锁 AI`;
       };
       const passStatus = g.demoBypass
         ? '演示通道已启用 · 已解锁老猴子 AI'
@@ -101,7 +103,7 @@ window.JW5Views = ({ state, data, C, esc, btn, field, header, monkey, advance, c
           <span class="gsPassBadge" aria-label="已解锁老猴子 AI">已解锁 AI</span>
         </header>
 
-        <div class="gsAnnotation isPass" role="status">
+        <div class="gsAnnotation isPass ${justSubmitted ? 'isJustSubmitted' : ''}" role="status" aria-live="polite">
           <div class="gsAnnotationText">${passStatus}</div>
         </div>
 
@@ -121,7 +123,7 @@ window.JW5Views = ({ state, data, C, esc, btn, field, header, monkey, advance, c
           ${returnStep
             ? `<button type="button" id="gateReturnAfterPassBtn" class="gsPrimaryBtn gatePrimaryBtn" data-act="gateReturnPrev"><span>返回「${esc(returnLabel)}」继续</span><span class="gsBtnArrow" aria-hidden="true">→</span></button>`
             : `<button type="button" id="gateEnterBtn" class="gsPrimaryBtn gatePrimaryBtn" data-act="gateEnterChapter"><span>${s.initialSeal ? '返回影神图鉴继续探案' : '进入案前预判'}</span><span class="gsBtnArrow" aria-hidden="true">→</span></button>`}
-          ${canRetakeScore ? `<button type="button" id="gateRetakeScoreBtn" class="gsSecondaryBtn gateRetakeBtn" data-act="gateRetakeForScore">重考刷高分</button>` : ''}
+          ${canRetakeScore ? `<button type="button" id="gateRetakeScoreBtn" class="gsSecondaryBtn gateRetakeBtn" data-act="gateRetakeForScore">修改错题刷高分</button>` : ''}
           ${canShowReview ? `<button type="button" id="toggleGateReviewBtn" class="gsReviewToggle gateReviewToggle" data-act="toggleGateReview">${reviewOpen ? '收起解析 ▴' : '查看 5 题解析 ▾'}</button>` : ''}
         </div>
 
@@ -157,55 +159,77 @@ window.JW5Views = ({ state, data, C, esc, btn, field, header, monkey, advance, c
       });
     }
 
+    const NUMS = ['壹', '贰', '叁', '肆', '伍'];
     const safeIdx = Math.max(0, Math.min(questions.length - 1, idx));
     const q = questions[safeIdx];
     const picked = answers[safeIdx] || '';
     const answeredCount = questions.filter((_, i) => !!answers[i]).length;
     const allAnswered = answeredCount === questions.length;
-    const isWrongHere = !isRetaking && wrongSet.has(safeIdx);
-    const wrongList = isRetaking ? [] : (g.wrongIndices || []).slice().sort((a, b) => a - b);
-    const hasAttempted = !!(g.attempted || (g.attempts || 0) > 0);
+    const submitCount = Number(g.attempts) || (g.attempted ? 1 : 0);
+    const hasAttempted = !!(g.attempted || submitCount > 0);
+    const showGradedMarks = hasAttempted && submitCount > 0;
+    const lastSub = g.lastSubmittedAnswers || null;
+    const isDirtyIndex = i => !!(showGradedMarks && lastSub && String(answers[i] || '') !== String(lastSub[i] || ''));
+    const isDirtyAny = !!(showGradedMarks && lastSub && questions.some((_, i) => isDirtyIndex(i)));
+    const isWrongHere = showGradedMarks && wrongSet.has(safeIdx) && !isDirtyIndex(safeIdx);
+    const wrongList = showGradedMarks ? (g.wrongIndices || []).slice().sort((a, b) => a - b) : [];
     const isRetestReturn = !isRetaking && !!returnStep;
     const showDualActions = !isRetaking && (hasAttempted || isRetestReturn || C.isGateBypassed(s));
     const failScore = recordedScore !== null ? recordedScore : Math.max(0, questions.length - wrongList.length);
     const showFailBanner = !isRetaking && (wrongList.length > 0 || (hasAttempted && !passed));
     const retakeScore = recordedScore !== null ? recordedScore : 3;
+    const justSubmitted = !!(g.lastSubmittedAt && (Date.now() - Number(g.lastSubmittedAt)) < 1800);
     const statusLine = (sc, tot) => {
       const pts = sc * 2;
-      if (sc >= tot && tot > 0) return `<strong>${sc}/${tot}</strong> 题全对（${pts} 分）· 已解锁老猴子 AI`;
-      if (sc >= 3) return `答对 <strong>${sc}/${tot}</strong> 题（${pts} 分）· 已解锁老猴子 AI`;
-      return `答对 <strong>${sc}/${tot}</strong> 题（${pts} 分）· 满 3 题解锁 AI`;
+      const prefix = submitCount > 0 ? `第 ${submitCount} 次已提交 · ` : '';
+      if (sc >= tot && tot > 0) return `✓ ${prefix}答对 <strong>${sc}/${tot}</strong> 题（${pts}/10 分）· 满分通关，老猴子 AI 已解锁`;
+      if (sc >= 3) return `✓ ${prefix}答对 <strong>${sc}/${tot}</strong> 题（${pts}/10 分）· 已解锁老猴子 AI`;
+      return `${prefix}答对 <strong>${sc}/${tot}</strong> 题（${pts}/10 分），需答对 ≥3 题解锁 AI（标 ✗ 题可修改后重新提交）`;
     };
 
     const quizInner = `
       <header class="gsHead gateCardHead">
-        <h2 class="gsHeading gateHeading">卷五 · ${isRetaking ? '重考刷高分' : '资质门槛'}</h2>
+        <h2 class="gsHeading gateHeading">卷五 · ${isRetaking ? '修改错题刷高分' : '资质门槛'}</h2>
         <div class="gsHeadRight">
           <nav class="gsSteps gateStepBar" role="tablist" aria-label="五道资质门槛题进度">
             ${questions.map((_, i) => {
               const isCur = i === safeIdx;
               const isAns = !!answers[i];
-              const isRev = !isRetaking && wrongSet.has(i);
-              const cls = ['gsStepNode', 'gateStepNode', isCur ? 'isCurrent' : '', isAns ? 'isAnswered' : '', isRev ? 'isNeedsReview' : ''].filter(Boolean).join(' ');
-              return `<button type="button" class="${cls}" data-act="gateJump" data-idx="${i}" role="tab" aria-selected="${isCur}" aria-label="第 ${i + 1} 题${isRev ? '（待重审）' : isAns ? '（已答）' : '（未答）'}">${i + 1}</button>`;
+              const isMod = showGradedMarks && isDirtyIndex(i);
+              const isWrong = showGradedMarks && !isMod && wrongSet.has(i);
+              const isRight = showGradedMarks && !isMod && !isWrong && isAns;
+              const mark = isMod ? '•' : isWrong ? '✗' : isRight ? '✓' : '';
+              const stateDesc = isMod ? '已修改待重交' : isWrong ? '答错待修改' : isRight ? '答对' : isAns ? '已答' : '未答';
+              const cls = [
+                'gsStepNode', 'gateStepNode',
+                isCur ? 'isCurrent' : '',
+                isMod ? 'isModified' : isWrong ? 'isNeedsReview' : isRight ? 'isCorrect' : isAns ? 'isAnswered' : ''
+              ].filter(Boolean).join(' ');
+              return `<button type="button" class="${cls}" data-act="gateJump" data-idx="${i}" role="tab" aria-selected="${isCur}" aria-label="第 ${i + 1} 题（${stateDesc}）"><span>${NUMS[i] || (i + 1)}</span>${mark ? `<span class="gsMark" aria-hidden="true">${mark}</span>` : ''}</button>`;
             }).join('')}
           </nav>
           <span class="gsStepCount" aria-hidden="true">${safeIdx + 1} / ${questions.length}</span>
         </div>
       </header>
 
-      ${isRetaking ? `
+      ${isDirtyAny ? `
+        <div class="gsAnnotation isDirty gateDirtyBanner" role="status" aria-live="polite">
+          <div class="gsAnnotationText">已修改答案，请点击下方「<strong>重新提交验分</strong>」更新成绩（上次：第 ${submitCount} 次 · 答对 ${isRetaking ? retakeScore : failScore}/${questions.length} 题）</div>
+          ${isRetaking ? `<div class="gsRetryChips gateRetryChips"><button type="button" id="gateCancelRetakeBtn" class="gsRetryChip gateRetryChip" data-act="gateCancelRetake">返回通关页</button></div>` : ''}
+        </div>
+      ` : isRetaking ? `
         <div class="gsAnnotation isRetest gateRetestBanner" role="status" aria-live="polite">
           <div class="gsAnnotationText">${statusLine(retakeScore, questions.length)}</div>
           <div class="gsRetryChips gateRetryChips">
+            ${wrongList.map(i => `<button type="button" class="gsRetryChip gateRetryChip ${i === safeIdx ? 'isActive' : ''}" data-act="gateJump" data-idx="${i}">改第 ${i + 1} 题</button>`).join('')}
             <button type="button" id="gateCancelRetakeBtn" class="gsRetryChip gateRetryChip" data-act="gateCancelRetake">返回通关页</button>
           </div>
         </div>
       ` : showFailBanner ? `
-        <div class="gsAnnotation gateRetryBanner" role="status" aria-live="polite">
+        <div class="gsAnnotation gateRetryBanner ${justSubmitted ? 'isJustSubmitted' : ''}" role="status" aria-live="polite">
           <div class="gsAnnotationText gateRetryTitle">${statusLine(failScore, questions.length)}</div>
           ${wrongList.length > 0 ? `<div class="gsRetryChips gateRetryChips">
-            ${wrongList.map(i => `<button type="button" class="gsRetryChip gateRetryChip ${i === safeIdx ? 'isActive' : ''}" data-act="gateJump" data-idx="${i}">第 ${i + 1} 题</button>`).join('')}
+            ${wrongList.map(i => `<button type="button" class="gsRetryChip gateRetryChip ${i === safeIdx ? 'isActive' : ''}" data-act="gateJump" data-idx="${i}">改第 ${i + 1} 题</button>`).join('')}
           </div>` : ''}
         </div>
       ` : (isRetestReturn ? `
@@ -218,7 +242,7 @@ window.JW5Views = ({ state, data, C, esc, btn, field, header, monkey, advance, c
         <h3 class="gsStem gateStem" id="gateStem"><span class="gsStemNum gateStemNum">${q.index}.</span>${esc(q.stem)}</h3>
         ${isWrongHere ? `
           <div class="gsHint gateHintBox" role="note">
-            <span class="gsHintTag gateHintTag">提示</span>
+            <span class="gsHintTag gateHintTag">本题答错</span>
             <span>${esc(q.hint)}</span>
           </div>
         ` : ''}
@@ -237,16 +261,16 @@ window.JW5Views = ({ state, data, C, esc, btn, field, header, monkey, advance, c
         <button type="button" class="gsSecondaryBtn gateSecBtn" data-act="gatePrev" ${safeIdx === 0 ? 'disabled' : ''}>← 上一题</button>
         <span class="gsProgressNote gateProgressNote">已答 ${answeredCount} / ${questions.length}</span>
         <div class="gsFootRight gateFootRight">
-          ${safeIdx < questions.length - 1 ? `<button type="button" class="${(allAnswered || showDualActions) ? 'gsSecondaryBtn gateSecBtn' : 'gsPrimaryBtn gateNextBtn'}" data-act="gateNext" ${!picked && !allAnswered ? 'disabled' : ''}><span>下一题</span><span class="gsBtnArrow" aria-hidden="true">→</span></button>` : ''}
-          ${(!showDualActions && (safeIdx === questions.length - 1 || allAnswered)) ? `<button type="button" id="gateSubmitBtn" class="gsPrimaryBtn gateSubmitBtn ${allAnswered ? 'armed' : 'dormant'}" data-act="gateSubmit" ${allAnswered ? '' : 'disabled'}><span>${isRetaking ? '提交更新分数' : '提交核验'}</span><span class="gsBtnArrow" aria-hidden="true">→</span></button>` : ''}
+          ${safeIdx < questions.length - 1 ? `<button type="button" class="${(allAnswered || showDualActions || isDirtyAny) ? 'gsSecondaryBtn gateSecBtn' : 'gsPrimaryBtn gateNextBtn'}" data-act="gateNext" ${!picked && !allAnswered ? 'disabled' : ''}><span>下一题</span><span class="gsBtnArrow" aria-hidden="true">→</span></button>` : ''}
+          ${(!showDualActions && (safeIdx === questions.length - 1 || allAnswered || isDirtyAny)) ? `<button type="button" id="gateSubmitBtn" class="gsPrimaryBtn gateSubmitBtn ${allAnswered ? 'armed' : 'dormant'}" data-act="gateSubmit" ${allAnswered ? '' : 'disabled'}><span>${isDirtyAny || isRetaking ? '重新提交验分' : '提交核验'}</span><span class="gsBtnArrow" aria-hidden="true">→</span></button>` : ''}
         </div>
       </footer>
 
       ${showDualActions ? `
         <div class="gsDualBar gateDualBar" role="group" aria-label="资质未过双路径操作">
           <div class="gsDualButtons gateDualButtons">
-            <button type="button" id="gateSubmitBtn" class="gsPrimaryBtn gateSubmitBtn ${allAnswered ? 'armed' : 'dormant'}" data-act="gateRetryOrSubmit">
-              <span>重新作答解锁 AI</span>
+            <button type="button" id="gateSubmitBtn" class="gsPrimaryBtn gateSubmitBtn ${allAnswered ? 'armed' : 'dormant'}" data-act="gateRetryOrSubmit" ${isDirtyAny && !allAnswered ? 'disabled' : ''}>
+              <span>${isDirtyAny ? '重新提交验分' : '修改错题'}</span>
               <span class="gsBtnArrow" aria-hidden="true">→</span>
             </button>
             ${isRetestReturn
@@ -538,7 +562,13 @@ window.JW5Views = ({ state, data, C, esc, btn, field, header, monkey, advance, c
             <button type="button" class="dser-link" data-act="gotoXiuyangEval">去修养看四方评价 →</button>
             <button type="button" class="dser-btn is-next" data-act="nextChapter">前往卷六 →</button>
           </div>
-        </aside>` : ''}
+        </aside>` : `<aside class="daoan-self-eval-reminder is-paper is-presubmit" data-self-eval-chapter="5" role="region" aria-label="卷五本卷自评提示">
+          <div class="dser-copy">
+            <span class="dser-tag">章末自评 · 占总评 15%</span>
+            <strong>定案呈卷后将自动弹出本卷自评窗口</strong>
+            <p>正式呈卷后可当场完成本卷 15% 官方自评，并与「修养 → 四方评价与画像」实时双向同步。</p>
+          </div>
+        </aside>`}
 
         <section class="xuan-band xuan-compare-band">
           <div class="xuan-col xuan-col-pred">

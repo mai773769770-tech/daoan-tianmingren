@@ -264,7 +264,7 @@ main > section.gsStage,
   line-height: 1;
 }
 
-/* 单行极简 5 步题号点（32×28px 统一尺码） */
+/* 单行极简 5 步题号点（支持 壹～伍 + ✓/✗/• 状态标） */
 .gsSteps {
   position: relative;
   display: inline-flex;
@@ -276,9 +276,10 @@ main > section.gsStage,
 .gsStepNode {
   position: relative;
   z-index: 1;
-  width: 32px;
+  min-width: 36px;
   height: 28px;
-  padding: 0;
+  padding: 0 8px;
+  gap: 2px;
   border-radius: 6px;
   display: inline-flex;
   align-items: center;
@@ -292,7 +293,13 @@ main > section.gsStage,
   line-height: 1;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
+  white-space: nowrap;
   transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.gsStepNode .gsMark {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
 }
 .gsStepNode:hover {
   background: #ffffff;
@@ -311,20 +318,30 @@ main > section.gsStage,
   text-align: right;
 }
 
-/* 已作答：清雅青黛 */
+/* 已作答 / 交卷答对：清雅青玉 */
 .gsStepNode.isAnswered,
-.gsStepNode.is-answered {
-  background: rgba(45, 92, 78, 0.12);
-  border-color: rgba(45, 92, 78, 0.45);
-  color: #21483c;
+.gsStepNode.is-answered,
+.gsStepNode.isCorrect,
+.gsStepNode.is-correct {
+  background: rgba(45, 92, 78, 0.14);
+  border-color: rgba(45, 92, 78, 0.50);
+  color: #1c4a3c;
 }
 
-/* 待重审：克制朱砂框 */
+/* 交卷答错（✗）：克制朱砂框 */
 .gsStepNode.isNeedsReview,
 .gsStepNode.is-wrong {
-  background: rgba(158, 47, 36, 0.09);
-  border: 1.5px solid rgba(158, 47, 36, 0.58);
+  background: rgba(158, 47, 36, 0.10);
+  border: 1.5px solid rgba(158, 47, 36, 0.62);
   color: #9e2f24;
+}
+
+/* 已修改待重交（•）：暖琥珀标 */
+.gsStepNode.isModified,
+.gsStepNode.is-modified {
+  background: rgba(184, 124, 36, 0.16);
+  border: 1.5px solid rgba(184, 124, 36, 0.68);
+  color: #7a4c0b;
 }
 
 /* 当前选中 */
@@ -340,8 +357,14 @@ main > section.gsStage,
   border-color: #7f2219;
   color: #fbf8f1;
 }
+.gsStepNode.isCurrent.isModified,
+.gsStepNode.is-current.is-modified {
+  background: #9a6212;
+  border-color: #784b0c;
+  color: #fbf8f1;
+}
 
-/* ---------- 极简一行状态条（未过提示 / 已解锁状态） ---------- */
+/* ---------- 极简一行状态条（未过提示 / 已修改待重交 / 已解锁状态） ---------- */
 .gsAnnotation {
   display: flex;
   align-items: center;
@@ -355,12 +378,35 @@ main > section.gsStage,
   border-left: 3px solid #9e2f24;
   color: #7a2117;
 }
+.gsAnnotation.isDirty,
+.gsAnnotation.is-dirty {
+  background: rgba(184, 124, 36, 0.12);
+  border-color: rgba(184, 124, 36, 0.42);
+  border-left-color: #b87c24;
+  color: #6b4209;
+}
 .gsAnnotation.isRetest,
 .gsAnnotation.isPass {
   background: rgba(45, 92, 78, 0.08);
   border-color: rgba(45, 92, 78, 0.26);
   border-left-color: #2d5c4e;
   color: #1e463a;
+}
+.gsAnnotation.isJustSubmitted {
+  animation: gsBannerPulse 0.68s ease-out;
+}
+@keyframes gsBannerPulse {
+  0% { transform: scale(0.99); box-shadow: 0 0 0 0 rgba(184, 60, 40, 0.36); }
+  45% { transform: scale(1); box-shadow: 0 0 0 6px rgba(184, 60, 40, 0.16); }
+  100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(184, 60, 40, 0); }
+}
+.gsAnnotation.isPass.isJustSubmitted {
+  animation-name: gsBannerPulsePass;
+}
+@keyframes gsBannerPulsePass {
+  0% { transform: scale(0.99); box-shadow: 0 0 0 0 rgba(45, 92, 78, 0.40); }
+  45% { transform: scale(1); box-shadow: 0 0 0 6px rgba(45, 92, 78, 0.18); }
+  100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(45, 92, 78, 0); }
 }
 
 .gsAnnotationText {

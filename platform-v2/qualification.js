@@ -114,7 +114,8 @@
       hint:bankHints[i]?.hint||'请结合题干关键词与教材/规范要点再审视各选项差异。'
     }));
     const lastScore=Number.isFinite(Number(r.lastScore))?Number(r.lastScore):(last?last.score:null);
-    const wrongIndices=!ok&&submitted?(Array.isArray(r.wrongIndices)?r.wrongIndices:computeWrongIndices(id,last?.answers||{})):[];
+    const lastSubMap=last?.answers?Object.fromEntries(questions(id).flatMap((q,i)=>Number.isInteger(last.answers[q.id])?[[i,'ABCD'[last.answers[q.id]]]]:[])):null;
+    const wrongIndices=submitted?(Array.isArray(r.wrongIndices)?r.wrongIndices:computeWrongIndices(id,last?.answers||{})):[];
     const retStep=ui.returnStep&&!['brief','qual','qualify'].includes(ui.returnStep)?ui.returnStep:'';
     const resultNote=r.error||'';
     let html=global.DaoanGateScrollView.render({
@@ -127,12 +128,12 @@
       returnLabel:retStep?stepLabel(id,retStep):'',
       attempted:submitted,
       bypassed:bypassed(id),
-      gate:{answers,lastScore,wrongIndices,resultNote},
+      gate:{answers,lastScore,wrongIndices,resultNote,attempts:(r.attempts||[]).length,lastSubmittedAnswers:lastSubMap,lastSubmittedAt:ui.lastSubmittedAt||0},
       threshold:3,
       vol:({2:'卷二',4:'卷四',6:'卷六'})[id],
       chapterTitle:data.chapters[id].title,
-      continueLabel:'资质已通 · 进入本关',
-      bypassLabel:'暂不解锁 AI，直接入关',
+      continueLabel:'进入本关',
+      bypassLabel:'暂不用 AI，继续入关',
       passNote:id===4?'门槛资质已核验，老猴子可协助本关隐患分析、规范查证与整改方案梳理。':'门槛资质已核验。进入打坐禁字诀时，老猴子仍将暂退封缄；完成独立作答并封签后恢复。',
       unfurl:ui.unfurl,
       allowBypass:true,
@@ -185,7 +186,7 @@
         passed:finalPassed,
         bypassed:finalPassed?false:!!r.bypassed,
         lastScore:attemptScore,
-        wrongIndices:finalPassed?[]:wrongIndices,
+        wrongIndices:wrongIndices,
         attempts:[...(r.attempts||[]),attempt],
         retrying:false
       };
@@ -193,17 +194,19 @@
       if(!inspecting(id))await store.putDraft(next,'qualification-'+id);
       records[id]=next;
       const wasRetaking=!!ui.retaking;
+      const attemptNum=next.attempts.length;
       ui.retaking=false;
       delete ui.prevAnswersBackup;
-      ui.unfurl=true;
+      ui.unfurl=false;
+      ui.lastSubmittedAt=Date.now();
       if(!finalPassed&&wrongIndices.length)ui.index=wrongIndices[0];
       global.playSfx?.(finalPassed?'playConfirm':'playSeal');
       if(wasRetaking){
-        global.toast('重考完成 · 门槛实分已更新',`本次答对 ${attemptScore}/5 题，权威门槛分已更新为 ${attemptScore*2}/10 分。`);
+        global.toast(`✓ 资质卷已提交（第 ${attemptNum} 次）`,`答对 ${attemptScore}/5 题（计 ${attemptScore*2}/10 分），权威门槛分已更新。`);
       }else if(finalPassed){
-        global.toast('已通过门槛解锁老猴子',`答对 ${attemptScore}/5 题（计 ${attemptScore*2}/10 分），老猴子法器已启封。`);
+        global.toast(`✓ 资质卷已提交（第 ${attemptNum} 次）`,`答对 ${attemptScore}/5 题（计 ${attemptScore*2}/10 分），已解锁老猴子 AI。`);
       }else{
-        global.toast('已记录本次 5 题实分',`当前答对 ${attemptScore}/5 题（计 ${attemptScore*2}/10 分，未达 3 题解锁线），可重新作答或暂不解锁 AI 直接入关。`);
+        global.toast(`已提交（第 ${attemptNum} 次）`,`答对 ${attemptScore}/5 题（计 ${attemptScore*2}/10 分），可修改标 ✗ 错题后重新提交。`);
       }
     }catch(err){r.busy=false;global.toast('测试结果未保存',err?.message||'本次答案仍保留，请检查网络连接或浏览器存储后再次提交。');}
     refresh(id);
@@ -219,8 +222,6 @@
       const r=records[id],ui=view(id);
       if(!loaded||r.error||r.busy||(passed(id)&&!ui.retaking)||!questions(id).some(q=>q.id===key&&Number.isInteger(value)&&value>=0&&value<q.options.length))return;
       r.answers[key]=value;
-      const qIdx=questions(id).findIndex(q=>q.id===key);
-      if(Array.isArray(r.wrongIndices)&&qIdx>=0)r.wrongIndices=r.wrongIndices.filter(x=>x!==qIdx);
       remember(id).catch(()=>global.toast('答案草稿未保存','请检查浏览器存储后重试。'));
       refresh(id);
     },
@@ -236,7 +237,12 @@
       if(!loaded||r.busy||r.error||!passed(id)||isChapterSubmitted(id))return;
       ui.retaking=true;
       ui.prevAnswersBackup=structuredClone(r.answers||{});
-      r.answers={};r.wrongIndices=[];ui.index=0;ui.unfurl=false;
+      const last=lastAttempt(id);
+      if(last?.answers&&(!Array.isArray(r.wrongIndices)||!r.wrongIndices.length)){
+        r.wrongIndices=computeWrongIndices(id,last.answers);
+      }
+      ui.index=Array.isArray(r.wrongIndices)&&r.wrongIndices.length?r.wrongIndices[0]:0;
+      ui.unfurl=false;
       refresh(id);
     },
     cancelRetake(id){
@@ -280,11 +286,9 @@
       const wrongs=Array.isArray(r.wrongIndices)?r.wrongIndices:[];
       if(hasSubmitted(id)&&wrongs.length>0&&!answersDirtySinceSubmit(id)){
         const firstWrong=wrongs[0];
-        wrongs.forEach(idx=>{const q=questions(id)[idx];if(q)delete r.answers[q.id];});
         ui.index=firstWrong;
-        remember(id).catch(()=>{});
         refresh(id);
-        global.toast('已重置待重审题目',`请重选第 ${firstWrong+1} 题后再次点击核验。`);
+        global.toast(`已定位至第 ${firstWrong+1} 题（✗）`,'改选新答案后，直接点击下方「重新提交验分」更新成绩。');
       }else{
         submit(id);
       }

@@ -107,14 +107,35 @@
 }
 .ch2-stage--puzzle::before { content:''; position:absolute; z-index:-1; inset:0; pointer-events:none; background:url('assets/ch2-road-atlas.svg') center/cover; opacity:.05; }
 .ch2-puzzle { max-width:1000px; margin-top:24px; }
-.ch2-atlas-head { display:flex; justify-content:space-between; gap:12px; align-items:baseline; flex-wrap:wrap; padding:0 18px; color:#ebd7ae; font:19px var(--kaiti); letter-spacing:.12em; }
+.ch2-panel {
+  background: rgba(34, 30, 25, 0.92);
+  border: 1px solid rgba(222, 194, 140, 0.22);
+  border-radius: 12px;
+  padding: 24px;
+  margin-top: 16px;
+}
+.ch2-panel-section {
+  padding-top: 20px;
+  margin-top: 20px;
+  border-top: 1px solid rgba(222, 194, 140, 0.16);
+}
+.ch2-panel .ch2-field textarea {
+  padding: 12px 16px;
+  border: 1px solid rgba(222, 194, 140, 0.24);
+  border-radius: 8px;
+  background: rgba(18, 16, 13, 0.86);
+}
+.ch2-panel .ch2-persons { margin: 0 0 16px; gap: 8px; }
+.ch2-panel .ch2-token { border-radius: 8px; padding: 8px 16px; }
+.ch2-atlas-head { display:flex; justify-content:space-between; gap:12px; align-items:center; flex-wrap:wrap; padding:0 0 12px; color:#ebd7ae; font:19px var(--kaiti); letter-spacing:.12em; }
+.ch2-atlas-head-right { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
 .ch2-atlas-head b { font:27px Georgia,serif; color:#f0cf8c; margin-left:12px; }
 .ch2-atlas-head small { color:#ac9b79; font:14px Georgia,serif; }
 .ch2-atlas-hint { color:#a29780; font:12px var(--sans); letter-spacing:.03em; }
 .ch2-atlas-viewport { position:relative; overflow:hidden; background:radial-gradient(ellipse at 50% 55%,rgba(47,81,73,.18),transparent 72%); mask-image:linear-gradient(90deg,transparent,#000 3%,#000 97%,transparent); }
 .ch2-puzzle-board { overflow:hidden; touch-action:pan-y; }
 .ch2-puzzle-board.is-panning { cursor:grabbing; touch-action:none; }
-.ch2-atlas-controls { position:absolute; top:10px; left:20px; z-index:2; display:flex; align-items:center; gap:4px; background:#091517b3; border-bottom:1px solid #c7ae6744; padding:2px 4px; color:#b7a27b; }
+.ch2-atlas-controls { display:inline-flex; align-items:center; gap:4px; background:rgba(18,16,13,.88); border:1px solid rgba(222,194,140,.24); border-radius:8px; padding:4px 8px; color:#b7a27b; }
 .ch2-atlas-controls button { background:none; border:0; color:#dac18e; padding:5px 8px; font:13px var(--sans); }
 .ch2-atlas-controls button:hover { color:#ffdf99; background:#d8b67315; }
 .ch2-atlas-controls span { font:11px var(--sans); min-width:34px; text-align:center; }

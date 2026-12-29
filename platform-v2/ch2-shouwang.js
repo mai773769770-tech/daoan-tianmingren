@@ -185,7 +185,7 @@
     const centers=[[140,130],[340,130],[540,130],[190,310],[490,310]];
     const labels=[['机动车','驾驶员'],['电动车','骑乘者'],['行人'],['道路环境'],['调查者']];
     const joined=roles.filter((_,i)=>(game.assignments[i]||[]).length).length;
-    return `<div class="ch2-puzzle"><div class="ch2-atlas-head"><span>兼听舆图 <b>${joined}</b><small> / 5</small></span><span class="ch2-atlas-hint">点击选片 · 拖入线索 · Ctrl + 滚轮缩放</span></div><div class="ch2-atlas-viewport"><div class="ch2-atlas-controls"><button type="button" onclick="DaoanCh2.zoomAtlas(.2)" aria-label="放大兼听舆图">＋</button><span id="ch2ZoomLevel">100%</span><button type="button" onclick="DaoanCh2.zoomAtlas(-.2)" aria-label="缩小兼听舆图">－</button><button type="button" onclick="DaoanCh2.resetAtlas()">复位</button></div><svg id="ch2AtlasBoard" class="ch2-puzzle-board" viewBox="0 0 680 448" role="group" aria-label="五方兼听拼图，点击拼片关联证据">
+    return `<div class="ch2-puzzle"><div class="ch2-atlas-head"><span>兼听舆图 <b>${joined}</b><small> / 5</small></span><div class="ch2-atlas-head-right"><span class="ch2-atlas-hint">点击选片 · 拖入线索 · Ctrl + 滚轮缩放</span><div class="ch2-atlas-controls"><button type="button" onclick="DaoanCh2.zoomAtlas(.2)" aria-label="放大兼听舆图">＋</button><span id="ch2ZoomLevel">100%</span><button type="button" onclick="DaoanCh2.zoomAtlas(-.2)" aria-label="缩小兼听舆图">－</button><button type="button" onclick="DaoanCh2.resetAtlas()">复位</button></div></div></div><div class="ch2-atlas-viewport"><svg id="ch2AtlasBoard" class="ch2-puzzle-board" viewBox="0 0 680 448" role="group" aria-label="五方兼听拼图，点击拼片关联证据">
       <defs><filter id="ch2-piece-shadow" x="-20%" y="-25%" width="150%" height="160%"><feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#000" flood-opacity=".65"/><feDropShadow dx="0" dy="0" stdDeviation="3" flood-color="#c7b477" flood-opacity=".2"/></filter><radialGradient id="ch2-map-haze"><stop stop-color="#b4bd8f" stop-opacity=".06"/><stop offset="1" stop-color="#061416" stop-opacity=".62"/></radialGradient><pattern id="ch2-road-art" x="40" y="40" width="600" height="360" patternUnits="userSpaceOnUse"><image href="assets/ch2-road-atlas.svg" width="600" height="360"/></pattern><pattern id="ch2-chart-grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#b6b18b" stroke-opacity=".1"/></pattern></defs>
       <g id="ch2AtlasCamera"><rect x="6" y="6" width="668" height="430" fill="url(#ch2-chart-grid)"/><ellipse cx="340" cy="220" rx="325" ry="204" fill="url(#ch2-map-haze)"/>
       <g class="ch2-map-calibration" aria-hidden="true"><path d="M16 40h10m-10 90h10m-10 90h10m-10 90h10m-10 90h10M654 40h10m-10 90h10m-10 90h10m-10 90h10m-10 90h10"/><text x="32" y="26">SHOU WANG · FIELD ATLAS</text><text x="509" y="428">教学意象 · 非现场测绘</text></g>
@@ -198,17 +198,22 @@
       <div class="ch2-sources">${sources.map((s,i)=>`<button class="ch2-token" aria-pressed="${game.source===i}" onclick="DaoanCh2.selectSource(${i})">${s} · ${cards.filter(c=>c.source===i&&game.decisions[c.id]).length}/${cards.filter(c=>c.source===i).length}</button>`).join('')}</div>
       <div class="ch2-meter"><i style="width:${read/cards.length*100}%"></i></div>
       ${cards.filter(c=>c.source===game.source).map(c=>`<article class="ch2-clue"><div class="ch2-kicker">${esc(c.title)}</div><p>${esc(c.text)}</p><div class="ch2-options">${choices.map(([v,label])=>`<button aria-pressed="${game.decisions[c.id]===v}" onclick="DaoanCh2.classify('${c.id}','${v}')">${label}</button>`).join('')}</div>${game.decisions[c.id]?'<div class="ch2-feedback" role="status">选择已记录 · 呈卷后可回顾原答与参考解析</div>':''}</article>`).join('')}
-      <div class="ch2-actions">${btn('展开五方拼图',"go('puzzle')",true)}<span class="ch2-status">已辨 ${read}/${cards.length} 张 · 可修正，不因答错锁关</span></div>`;
+      <div class="ch2-actions">${btn('五方拼图',"go('puzzle')",true)}<span class="ch2-status">已辨 ${read}/${cards.length} 张 · 可修正，不因答错锁关</span></div>`;
   }
   function puzzle() {
     const idx=game.focusRole, ids=game.assignments[idx]||[];
     const joined=roles.filter((_,i)=>(game.assignments[i]||[]).length).length;
     return `<div class="ch2-kicker">五方兼听 · 证据落位</div><h2>让缺角的叙事重新完整</h2>${note('“你只听了一方之词，拼图缺了一角，责任的天平已经歪了。” 点击拼图片，再为它选择支持或待核验的线索。')}
-      ${puzzleBoard()}
-      <div class="ch2-kicker">正在拼合 · ${roles[idx]} / ${joined} 角已亮</div><div class="ch2-evidence-row">${cards.filter(c=>c.id!=='W2'&&game.decisions[c.id]).map(c=>`<label><input type="checkbox" ${ids.includes(c.id)?'checked':''} onchange="DaoanCh2.bindEvidence(${idx},'${c.id}',this.checked)">${esc(c.title)}<span class="ch2-clue-handle" data-clue="${c.id}" title="拖动此处，将线索系入拼片" aria-hidden="true" onclick="event.preventDefault()">⠿</span></label>`).join('') || note('先在取证案台辨认线索，再回来系证。')}</div>
-      ${ids.length?note('证据关联已记录，待核材料仍需查证。'):''}
-      <div class="ch2-split">${field('chain','event','经过链：已知发生了什么？','注明线索编号，按碰撞时序描述，勿补写未见事实。')}${field('chain','gap','待核链：还缺哪些信息？','监控轨迹、操作记录、参与者位置、头盔情况……')}</div>
-      <div class="ch2-actions">${btn('入静室 · 独立首判',"go('meditate')",true)}</div>`;
+      <section class="ch2-panel">
+        ${puzzleBoard()}
+        <div class="ch2-panel-section">
+          <div class="ch2-kicker">正在拼合 · ${roles[idx]} / ${joined} 角已亮</div>
+          <div class="ch2-evidence-row">${cards.filter(c=>c.id!=='W2'&&game.decisions[c.id]).map(c=>`<label><input type="checkbox" ${ids.includes(c.id)?'checked':''} onchange="DaoanCh2.bindEvidence(${idx},'${c.id}',this.checked)">${esc(c.title)}<span class="ch2-clue-handle" data-clue="${c.id}" title="拖动此处，将线索系入拼片" aria-hidden="true" onclick="event.preventDefault()">⠿</span></label>`).join('') || note('先在取证案台辨认线索，再回来系证。')}</div>
+          ${ids.length?note('证据关联已记录，待核材料仍需查证。'):''}
+        </div>
+        <div class="ch2-panel-section ch2-split">${field('chain','event','经过链：已知发生了什么？','注明线索编号，按碰撞时序描述，勿补写未见事实。')}${field('chain','gap','待核链：还缺哪些信息？','监控轨迹、操作记录、参与者位置、头盔情况……')}</div>
+        <div class="ch2-actions">${btn('独立首判',"go('meditate')",true)}</div>
+      </section>`;
   }
   function analysisForPerson(i) {
     if(Object.prototype.hasOwnProperty.call(game.personAnalysis||{},i)) return game.personAnalysis[i];
@@ -220,9 +225,13 @@
   }
   function matrix() {
     const who=roles[game.person];
-    return `<div class="ch2-kicker">三类参与者 × 三维人因</div><h2>一场事故，不止一种解释</h2><div class="ch2-persons">${roles.slice(0,3).map((r,i)=>`<button class="ch2-token" aria-pressed="${game.person===i}" onclick="DaoanCh2.selectPerson(${i})">${r}<small data-analysis-person="${i}"> · ${analysisForPerson(i).trim()?'已填写':'待填写'}</small></button>`).join('')}</div>${note('每类参与者在一个回答中综合分析生理、心理与行为因素，写明观察或假设、依据与待核问题。年龄、受伤或未戴头盔均不能独立替代责任认定。')}
-      ${field('personAnalysis',game.person,`${who} · 生理、心理与行为综合分析`,'综合分析感知与反应、注意分配与风险感知、操作与防护行为；区分已知事实与待核假设，并注明依据。')}
-      <div class="ch2-actions">${btn('整理对策 · 呈卷上传',"go('submit')",true)}</div>`;
+    return `<div class="ch2-kicker">三类参与者 × 三维人因</div><h2>一场事故，不止一种解释</h2>
+      <section class="ch2-panel">
+        <div class="ch2-persons">${roles.slice(0,3).map((r,i)=>`<button class="ch2-token" aria-pressed="${game.person===i}" onclick="DaoanCh2.selectPerson(${i})">${r}<small data-analysis-person="${i}"> · ${analysisForPerson(i).trim()?'已填写':'待填写'}</small></button>`).join('')}</div>
+        ${note('每类参与者在一个回答中综合分析生理、心理与行为因素，写明观察或假设、依据与待核问题。年龄、受伤或未戴头盔均不能独立替代责任认定。')}
+        ${field('personAnalysis',game.person,`${who} · 生理、心理与行为综合分析`,'综合分析感知与反应、注意分配与风险感知、操作与防护行为；区分已知事实与待核假设，并注明依据。')}
+        <div class="ch2-actions">${btn('前往呈卷',"go('submit')",true)}</div>
+      </section>`;
   }
   function missingItems() {
     const items = [];
@@ -266,17 +275,22 @@
     const missingPanel = gapItems.length && global.DaoanClarity?.renderMissingPanelHtml
       ? global.DaoanClarity.renderMissingPanelHtml(gapItems, { heading: `尚缺 ${gapItems.length} 项未完成` })
       : '';
+    const preSelfReminder = global.DaoanAssessmentUI?.renderSelfEvalReminder?.(2, { theme: 'dark', submitted: false }) || '';
     return `<div class="ch2-kicker">对策工坊 · 个人呈卷匣</div><h2>把守护写进方案，呈卷归档</h2>
-      <details class="ux-step-guide"><summary>查看本步作业要求与考核要点（PPT + 音频讲解）</summary>
-        <div class="ch2-deliverable-guide"><span class="ch2-stamp">护安策</span><div><h3>一份方案，四方守护</h3><p class="ch2-note">内容要求：由本人独立完成，以扬州南通西路真实案例为例，综合分析机动车驾驶员、电动车骑乘者与行人的生理、心理和行为影响因素，并围绕人、车、路、管提出针对性改善与管理对策。</p><p class="ch2-note">作业形式：制作专题 PPT（.ppt / .pptx，建议结构完整、图文并茂，15 页作质量参考，不设页数硬锁）并录制配套音频讲解（支持 MP3 / WAV / M4A / OGG / WEBM / AAC / FLAC）。</p><p class="ch2-note">考核要点：<br>（1）兼听五方证据、审慎界定待核边界，提出针对性改善与管理对策；<br>（2）PPT 结构清晰、图文并茂，音频讲解表达清楚。</p></div></div>
-      </details>
-      <div class="ch2-upload chapter-upload" ondragover="event.preventDefault();this.classList.add('is-over')" ondragleave="this.classList.remove('is-over')" ondrop="event.preventDefault();this.classList.remove('is-over');DaoanCh2.addFiles(event.dataTransfer.files)"><div class="chapter-upload-icon" aria-hidden="true"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18V5m0 0-4.5 4.5M14 5l4.5 4.5"/><path d="M5 18.5v2.5a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-2.5"/></svg></div><div class="chapter-upload-copy"><h3>上传专题 PPT 与音频讲解</h3><p>人、车、路、管四维改善对策直接写入 PPT 即可，拖拽或点击右侧选择文件。</p><small>.ppt / .pptx、.mp3 / .wav / .m4a / .ogg / .webm / .aac / .flac · 单份 ≤ 200 MB · 最多 6 份</small></div><div class="chapter-upload-action"><label class="chapter-upload-cta"><span>选择文件</span><span aria-hidden="true">↑</span><input id="ch2Files" type="file" multiple aria-label="选择PPT与音频成果文件" accept=".ppt,.pptx,.mp3,.wav,.m4a,.ogg,.webm,.aac,.flac" onchange="DaoanCh2.addFiles(this.files);this.value=''" ${game.saving?'disabled':''}></label><span class="chapter-upload-count" role="status">${game.files.length?'已选 '+game.files.length+' 份':'未选择文件'}</span></div></div>
-      <div id="ch2UploadProgressHost">${global.DaoanClarity?.renderUploadProgressHtml?.(uploadProgress) || ''}</div>
-      ${game.files.map((f,i)=>`<div class="ch2-file chapter-file-card"><span class="chapter-file-badge">${f.kind==='slides'?'PPT':'音'}</span><span class="chapter-file-copy">${esc(f.name)}<small>${f.kind==='slides'?'改善对策':'音频讲解'} · ${store.size(f.size)}</small></span><button type="button" class="chapter-file-remove" aria-label="移除${esc(f.name)}" onclick="DaoanCh2.removeFile(${i})" ${game.saving?'disabled':''}>移除</button></div>`).join('')}
-      <div class="ch2-actions chapter-submit-actions">
-        ${btn(game.saving?'正在呈卷…':'正式呈卷','submit()',true,!!gaps.length||game.saving||!!loadError||isPreview())}
-        ${missingPanel || '<p class="ch2-status">过程与附件已收齐，可以正式呈卷。</p>'}
-      </div>${isPreview()?note('教师备课预览 · 可体验取证流程，不能代学生提交成果。'):''}${scopeNote()}`;
+      <section class="ch2-panel">
+        <details class="ux-step-guide"><summary>查看本步作业要求与考核要点（PPT + 音频讲解）</summary>
+          <div class="ch2-deliverable-guide"><span class="ch2-stamp">护安策</span><div><h3>一份方案，四方守护</h3><p class="ch2-note">内容要求：由本人独立完成，以扬州南通西路真实案例为例，综合分析机动车驾驶员、电动车骑乘者与行人的生理、心理和行为影响因素，并围绕人、车、路、管提出针对性改善与管理对策。</p><p class="ch2-note">作业形式：制作专题 PPT（.ppt / .pptx，建议结构完整、图文并茂，15 页作质量参考，不设页数硬锁）并录制配套音频讲解（支持 MP3 / WAV / M4A / OGG / WEBM / AAC / FLAC）。</p><p class="ch2-note">考核要点：<br>（1）兼听五方证据、审慎界定待核边界，提出针对性改善与管理对策；<br>（2）PPT 结构清晰、图文并茂，音频讲解表达清楚。</p></div></div>
+        </details>
+        <div class="ch2-upload chapter-upload" ondragover="event.preventDefault();this.classList.add('is-over')" ondragleave="this.classList.remove('is-over')" ondrop="event.preventDefault();this.classList.remove('is-over');DaoanCh2.addFiles(event.dataTransfer.files)"><div class="chapter-upload-icon" aria-hidden="true"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18V5m0 0-4.5 4.5M14 5l4.5 4.5"/><path d="M5 18.5v2.5a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-2.5"/></svg></div><div class="chapter-upload-copy"><h3>上传专题 PPT 与音频讲解</h3><p>人、车、路、管四维改善对策直接写入 PPT 即可，拖拽或点击右侧选择文件。</p><small>.ppt / .pptx、.mp3 / .wav / .m4a / .ogg / .webm / .aac / .flac · 单份 ≤ 200 MB · 最多 6 份</small></div><div class="chapter-upload-action"><label class="chapter-upload-cta"><span>选择文件</span><span aria-hidden="true">↑</span><input id="ch2Files" type="file" multiple aria-label="选择PPT与音频成果文件" accept=".ppt,.pptx,.mp3,.wav,.m4a,.ogg,.webm,.aac,.flac" onchange="DaoanCh2.addFiles(this.files);this.value=''" ${game.saving?'disabled':''}></label><span class="chapter-upload-count" role="status">${game.files.length?'已选 '+game.files.length+' 份':'未选择文件'}</span></div></div>
+        <div id="ch2UploadProgressHost">${global.DaoanClarity?.renderUploadProgressHtml?.(uploadProgress) || ''}</div>
+        ${game.files.map((f,i)=>`<div class="ch2-file chapter-file-card"><span class="chapter-file-badge">${f.kind==='slides'?'PPT':'音'}</span><span class="chapter-file-copy">${esc(f.name)}<small>${f.kind==='slides'?'改善对策':'音频讲解'} · ${store.size(f.size)}</small></span><button type="button" class="chapter-file-remove" aria-label="移除${esc(f.name)}" onclick="DaoanCh2.removeFile(${i})" ${game.saving?'disabled':''}>移除</button></div>`).join('')}
+        <div class="ch2-actions chapter-submit-actions">
+          ${btn(game.saving?'正在呈卷…':'正式呈卷','submit()',true,!!gaps.length||game.saving||!!loadError||isPreview())}
+          ${missingPanel || '<p class="ch2-status">过程与附件已收齐，可以正式呈卷。</p>'}
+        </div>
+        ${preSelfReminder}
+        ${isPreview()?note('教师备课预览 · 可体验取证流程，不能代学生提交成果。'):''}${scopeNote()}
+      </section>`;
   }
   function scopeNote() { return note('本地预览：文件保存在当前浏览器。请用同一浏览器、同一地址打开教师端查阅；尚未发送到服务器或其他设备。'); }
   function receipt() {
@@ -327,6 +341,14 @@
     if(loaded&&!loadError&&game.step==='meditate')global.DaoanMeditationStage.mount(2,body);
     else {
       global.DaoanMeditationStage.unmount(2);
+      if (loaded && !loadError && game.step === 'brief' && global.DaoanRitual?.isMissionUnfurling?.(body)) {
+        const ctaLabel = game.submittedId
+          ? '查看已封存呈卷'
+          : (global.DaoanQualification?.canEnter?.(2) ? '继续取证案台' : '启卷入关 · 进入资质门槛');
+        global.DaoanRitual.patchMissionCta(body, ctaLabel);
+        global.updateChrome();
+        return;
+      }
       const isScrollStep = game.step === 'brief' || game.step === 'qual';
       const stepStrip = loaded && !loadError && !isScrollStep
         ? global.DaoanClarity?.renderStepLeadHtml(STEP_LEADS[game.step]) || '' : '';

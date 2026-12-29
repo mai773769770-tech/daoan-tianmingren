@@ -744,6 +744,13 @@ function redraw(focusAction) {
   }
   const [, , fn] = scenes[s.scene];
   if (window.GuanlanStage) publishChapter();
+  if (s.scene === 'home' && window.DaoanRitual?.isMissionUnfurling?.(main)) {
+    const ctaLabel = gatePassed() ? (s.id ? '继续本局研读' : '启程摇签 · 领取本局国别') : (gateBypassed() ? '继续研读（AI 待补考）' : '启卷入关 · 进入资质门槛');
+    window.DaoanRitual.patchMissionCta(main, ctaLabel);
+    syncMonkeyContextToHost();
+    syncFloatingMonkey();
+    return;
+  }
   main.innerHTML = fn();
   if (preservedPdfFrame && s.scene === 'proof') {
     const placeholder = $('#fullPdfFrame');
@@ -952,27 +959,29 @@ async function submitGateQuiz() {
 
   g.lastScore = lastScore;
   g.lastSubmittedAnswers = { ...g.answers };
+  g.lastSubmittedAt = Date.now();
   g.questionVersion = parent.DAOAN_GATE_QUIZ_BANK?.schemaVersion || window.DAOAN_GATE_QUIZ_BANK?.schemaVersion || '2026-12-16-gate-quiz-v1';
   const finalPassed = wasPassed || passed;
+  const attemptNum = g.attempts;
   if (wasRetaking) {
     gateRetaking = false;
     delete g.prevAnswersBackup;
     g.passed = true;
     g.bypassed = false;
-    g.wrongIndices = [];
-    save(`卷一门槛重考刷分（答对 ${lastScore}/5 题 · 计 ${lastScore * 2}/10 分）`);
+    g.wrongIndices = wrongIndices;
+    save(`卷一门槛重考刷分（第 ${attemptNum} 次 · 答对 ${lastScore}/5 题 · 计 ${lastScore * 2}/10 分）`);
     SFX.play('cinnabarSeal');
     const retScene = getGateReturnScene();
     redraw(retScene ? 'gateReturnPrev' : 'gateToDraw');
-    toast(`重考完成 · 当前权威门槛分已更新为 ${lastScore * 2}/10 分（答对 ${lastScore}/5 题）！`);
+    toast(`✓ 资质卷已提交（第 ${attemptNum} 次）：答对 ${lastScore}/5 题（计 ${lastScore * 2}/10 分），权威门槛分已更新。`);
   } else if (finalPassed) {
     g.passed = true;
     g.passedAt = g.passedAt || Date.now();
     g.bypassed = false;
-    g.wrongIndices = [];
+    g.wrongIndices = wrongIndices;
     monkeyGatePopOpen = false;
     gateReviewOpen = false;
-    save(`通过卷一 5 题资质门槛（答对 ${lastScore}/5 题 · 计 ${lastScore * 2}/10 分）`);
+    save(`通过卷一 5 题资质门槛（第 ${attemptNum} 次 · 答对 ${lastScore}/5 题 · 计 ${lastScore * 2}/10 分）`);
     SFX.play('cinnabarSeal');
     setTimeout(() => SFX.play('balanceLevel'), 150);
     if (!s.low) {
@@ -980,13 +989,13 @@ async function submitGateQuiz() {
     }
     const retScene = getGateReturnScene();
     redraw(retScene ? 'gateReturnPrev' : 'gateToDraw');
-    toast(`已通过门槛解锁老猴子（答对 ${lastScore}/5 题 · 计 ${lastScore * 2}/10 分）！`);
+    toast(`✓ 资质卷已提交（第 ${attemptNum} 次）：答对 ${lastScore}/5 题（计 ${lastScore * 2}/10 分），已解锁老猴子 AI。`);
   } else {
     gateIdx = wrongIndices[0] ?? 0;
-    save(`卷一资质门槛已记录实分（答对 ${lastScore}/5 题 · 计 ${lastScore * 2}/10 分，待重审第 ${wrongIndices.map(i => i + 1).join('、')} 题）`);
+    save(`卷一资质门槛已记录实分（第 ${attemptNum} 次 · 答对 ${lastScore}/5 题 · 计 ${lastScore * 2}/10 分）`);
     SFX.play('stoneDull');
     redraw('gateJump-' + gateIdx);
-    toast(`当前答对 ${lastScore}/5 题（计 ${lastScore * 2}/10 分，未达 3 题解锁线），可重新作答或暂不解锁 AI 直接入关。`);
+    toast(`已提交（第 ${attemptNum} 次）：答对 ${lastScore}/5 题（计 ${lastScore * 2}/10 分），可修改标 ✗ 错题后重新提交。`);
   }
 }
 
@@ -3686,6 +3695,13 @@ function reportView() {
                   ? act('toEnd', '<span>回顾长卷</span><span class="inkArrow" aria-hidden="true">→</span>', 'btnInkD reportSubmitBtn isCinnabar armed')
                   : act('submit', '<span>正式呈卷</span><span class="inkArrow" aria-hidden="true">→</span>', 'btnInkD reportSubmitBtn isCinnabar ' + (canSubmit ? 'armed' : 'dormant'), !allReady, 'id="submitReportBtn"')}
               </div>
+              ${locked ? ch1SelfEvalReminderHtml() : `<aside class="daoan-self-eval-reminder is-paper is-presubmit" data-self-eval-chapter="1" role="region" aria-label="卷一本卷自评提示">
+                <div class="dser-copy">
+                  <span class="dser-tag">章末自评 · 占总评 15%</span>
+                  <strong>正式呈卷后将自动弹出本卷自评窗口</strong>
+                  <p>提交专题报告后可当场按官方 15% 量表完成自评，并与「修养 → 四方评价与画像」实时双向同步。</p>
+                </div>
+              </aside>`}
             </div>
           ` : reportTraceHtml()}
         </div>
@@ -5082,10 +5098,6 @@ document.addEventListener('click', e => {
     if (Number.isInteger(qIndex) && ['A', 'B', 'C', 'D'].includes(optKey)) {
       s.gate = s.gate || { answers: {}, wrongIndices: [], attempts: 0, passed: false, passedAt: null, demoBypass: false };
       s.gate.answers[qIndex] = optKey;
-      // 重选后即时清除本题旧待重审标记，方便直观看出哪些错题尚未改过
-      if (Array.isArray(s.gate.wrongIndices) && s.gate.wrongIndices.includes(qIndex)) {
-        s.gate.wrongIndices = s.gate.wrongIndices.filter(x => x !== qIndex);
-      }
       SFX.play('tap', { freq: 432 });
       save();
       redraw('gatePick-' + key);
@@ -5098,10 +5110,12 @@ document.addEventListener('click', e => {
     gateRetaking = true;
     gateReviewOpen = false;
     g.prevAnswersBackup = { ...g.answers };
-    g.answers = {};
-    g.wrongIndices = [];
-    gateLastSubmittedAnswers = null;
-    gateIdx = 0;
+    gateLastSubmittedAnswers = { ...(g.lastSubmittedAnswers || g.answers) };
+    const qs = getCh1GateQuestions();
+    if (!Array.isArray(g.wrongIndices) || !g.wrongIndices.length) {
+      g.wrongIndices = qs.flatMap((q, i) => (g.answers[i] !== q.answer ? [i] : []));
+    }
+    gateIdx = g.wrongIndices[0] ?? 0;
     gateScrollFresh = false;
     SFX.play('tap', { freq: 420 });
     redraw('gateOpt-0');
@@ -5125,14 +5139,15 @@ document.addEventListener('click', e => {
   }
   if (a === 'gateRetryOrSubmit') {
     const g = ensureGateState();
-    if (gateAttempted() && g.wrongIndices.length > 0 && !gateAnswersDirtySinceSubmit()) {
+    const qs = getCh1GateQuestions();
+    const lastSub = g.lastSubmittedAnswers || gateLastSubmittedAnswers;
+    const isDirty = !lastSub || qs.some((_, i) => (g.answers[i] || '') !== (lastSub[i] || ''));
+    if (gateAttempted() && g.wrongIndices.length > 0 && !isDirty) {
       const firstWrong = g.wrongIndices[0];
-      g.wrongIndices.forEach(idx => { delete g.answers[idx]; });
       gateIdx = firstWrong;
       SFX.play('tap', { freq: 416 });
-      save();
       redraw('gateOpt-0');
-      toast(`已重置待重审的第 ${firstWrong + 1} 题，请重选后再点击核验。`);
+      toast(`已定位至第 ${firstWrong + 1} 题（✗），改选新答案后点击下方「重新提交验分」更新成绩。`);
       return;
     }
     submitGateQuiz();

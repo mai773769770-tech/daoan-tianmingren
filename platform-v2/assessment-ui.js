@@ -409,10 +409,18 @@
         </nav>
       </div>
 
-      ${!row ? `<div class="as-empty-card">
-        <h3>卷${VOL_CHARS[ch.id - 1]} · ${esc(ch.title)} 暂无已提交成果</h3>
-        <p>${selectedStudent ? `${esc(selectedStudent.name)} 本卷尚未正式呈卷，可切换其他卷次或等待呈卷后再评分。` : context.mode === 'student' ? '完成本卷学习并正式呈卷后，即可在此提交你的 15% 自评并查看四方总评。' : '当前卷次尚无学生呈卷记录，请切换上方其他已有呈卷的卷次。'}</p>
-      </div>` : `
+      ${!row ? (() => {
+        const isStu = context.mode === 'student';
+        const unlocked = isStu ? (g.DaoanChapterAccess?.canOpen ? g.DaoanChapterAccess.canOpen(ch.id) : (g.getChapter?.(ch.id)?.status !== 'locked')) : false;
+        const activeFallback = isStu ? (g.DaoanClarity?.getCurrentMainlineChapter?.() || 1) : ch.id;
+        return `<div class="as-empty-card">
+          <div class="as-empty-copy">
+            <h3>卷${VOL_CHARS[ch.id - 1]} · ${esc(ch.title)} 暂无已提交成果</h3>
+            <p>${selectedStudent ? `${esc(selectedStudent.name)} 本卷尚未正式呈卷，可切换其他卷次或等待呈卷后再评分。` : isStu ? (unlocked ? '完成本卷学习并正式呈卷后，即可在此提交你的 15% 自评并查看四方总评。' : `本卷尚未解锁，请先完成当前前置卷（卷${VOL_CHARS[activeFallback - 1]}）解锁后再进入本卷。`) : '当前卷次尚无学生呈卷记录，请切换上方其他已有呈卷的卷次。'}</p>
+          </div>
+          ${isStu ? `<div class="as-empty-actions"><button type="button" class="as-empty-cta" data-as="goto-chapter" data-chapter="${ch.id}">${unlocked ? '去完成' : '前往前置卷'}</button></div>` : ''}
+        </div>`;
+      })() : `
 
       ${!record && !backendMode ? `<div class="as-empty-card"><p>该成果尚未按本版量表建立评价，原成果和历史评阅保持原样。</p>${actor.role ? '<button type="button" class="as-btn-primary" data-as="create">对该成果启用本版量表</button>' : ''}</div>` : ''}
 
@@ -558,6 +566,21 @@
 
     host.querySelector('[data-as=refresh]')?.addEventListener('click', redraw);
     host.querySelector('[data-as=refresh-inline]')?.addEventListener('click', redraw);
+    host.querySelector('[data-as="goto-chapter"]')?.addEventListener('click', e => {
+      const targetId = Number(e.currentTarget?.dataset?.chapter) || ch.id;
+      const canOpen = g.DaoanChapterAccess?.canOpen ? g.DaoanChapterAccess.canOpen(targetId) : (g.getChapter?.(targetId)?.status !== 'locked');
+      if (canOpen && typeof g.openProject === 'function') {
+        g.DaoanChapterPack?.closeTool?.();
+        g.openProject(targetId);
+        return;
+      }
+      const nextId = g.DaoanClarity?.getCurrentMainlineChapter?.() || 1;
+      g.toast?.(`卷${VOL_CHARS[targetId - 1]}尚未解锁`, `请先完成卷${VOL_CHARS[nextId - 1]}并呈卷，已为你跳转至当前可推进章节。`);
+      if (typeof g.openProject === 'function') {
+        g.DaoanChapterPack?.closeTool?.();
+        g.openProject(nextId);
+      }
+    });
     host.querySelector('[data-as=goto-ai-settings]')?.addEventListener('click', () => {
       if (typeof g.openSec === 'function') g.openSec('ai-settings');
     });
@@ -670,6 +693,16 @@
     const status = getSelfEvalStatus(cid);
     const subId = opts.submissionId || status.submissionId || '';
     const theme = opts.theme === 'paper' ? 'is-paper' : 'is-dark';
+    const isPreSubmit = opts.submitted === false && !subId && !status.submitted;
+    if (isPreSubmit) {
+      return `<aside class="daoan-self-eval-reminder ${theme} is-presubmit" data-self-eval-chapter="${cid}" role="region" aria-label="卷${VOL_CHARS[cid - 1]}本卷自评提示">
+        <div class="dser-copy">
+          <span class="dser-tag">章末自评 · 占总评 15%</span>
+          <strong>正式呈卷后将自动弹出本卷自评窗口</strong>
+          <p>提交成果后可当场按官方 15% 量表完成本卷自评，并与「修养 → 四方评价与画像」实时双向同步。</p>
+        </div>
+      </aside>`;
+    }
     const done = !!status.submitted;
     const scoreBadge = done && status.score != null ? ` · ${show(status.score)} 分` : '';
     const openModalAttr = opts.buttonAttr

@@ -180,14 +180,14 @@ body.scene-intro main {
 }
 
 .scene-intro .missionScrollStage {
-  width: min(1160px, 100%);
+  width: min(1140px, 91vw);
 }
-.scene-intro .msInner {
+.scene-intro .missionScroll:not(.msUnified) .msInner {
   padding: 26px 34px 24px;
   gap: 28px;
   grid-template-columns: 1.12fr 1px 0.95fr;
 }
-.scene-intro .msTitle {
+.scene-intro .missionScroll:not(.msUnified) .msTitle {
   font-size: clamp(34px, 3.2vw, 48px);
   margin: 6px 0 12px;
   color: #191008;
@@ -1266,6 +1266,15 @@ body.scene-upload main {
   border: 1px solid rgba(168, 50, 38, 0.36);
   border-left: 3px solid #a83226;
   color: #1f1a16;
+}
+.refl-self-eval-note {
+  margin: 12px 0 0;
+  padding: 12px 16px;
+  border-radius: 8px;
+  border: 1px dashed rgba(212, 184, 134, 0.34);
+  background: rgba(34, 30, 25, 0.55);
+  color: #ddd2be;
+  font: 400 12.5px/1.6 var(--sans, sans-serif);
 }
 .daoan-self-eval-reminder.is-done {
   background: rgba(238, 246, 242, 0.95);

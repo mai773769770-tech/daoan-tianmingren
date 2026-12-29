@@ -1901,7 +1901,9 @@ body.scale > main {
   .realReportIntro{font-size:10px}
   .realReportLink{font-size:11px}
 }
-.daoan-self-eval-reminder{display:flex;align-items:center;justify-content:space-between;gap:12px 16px;flex-wrap:wrap;padding:13px 16px;margin:0 0 14px;text-align:left;background:linear-gradient(100deg,rgba(247,236,214,.96),rgba(252,247,236,.96));border:1px solid rgba(168,50,38,.36);border-left:3px solid #a83226;color:#23180c}
+.daoan-self-eval-reminder{display:flex;align-items:center;justify-content:space-between;gap:12px 16px;flex-wrap:wrap;padding:16px 20px;margin:16px 0 0;border-radius:10px;text-align:left;background:linear-gradient(100deg,rgba(247,236,214,.96),rgba(252,247,236,.96));border:1px solid rgba(168,50,38,.36);border-left:3px solid #a83226;color:#23180c}
+.daoan-self-eval-reminder.is-presubmit{background:rgba(248,241,224,.72);border:1px dashed rgba(154,108,42,.38);border-left:1px dashed rgba(154,108,42,.38)}
+.daoan-self-eval-reminder.is-presubmit .dser-tag{background:rgba(154,108,42,.12);color:#7c4d1e}
 .daoan-self-eval-reminder.is-done{background:rgba(238,246,242,.95);border-color:rgba(45,92,78,.36);border-left-color:#2d5c4e}
 .daoan-self-eval-reminder .dser-copy{flex:1 1 260px;min-width:0}
 .daoan-self-eval-reminder .dser-tag{display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;margin-bottom:4px;background:rgba(168,50,38,.12);color:#a83226}

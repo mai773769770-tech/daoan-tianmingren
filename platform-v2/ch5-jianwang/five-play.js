@@ -544,11 +544,16 @@
     document.querySelector('.teacher-float-wrap')?.remove();
 
     const showLocalHud = s.step >= 2;
-    const bodyHtml = s.step === -1 ? missionView() : [gateView, initial, gallery, board, mist, finale][s.step]();
-    main.innerHTML = (showLocalHud ? progress() : '')
-      + (s.repairReturn && s.step !== 5 && s.step >= 2 ? `<div class="repair-return">${btn('返回定案', 'returnFinal')}</div>` : '')
-      + bodyHtml;
-    X.hydrateImages?.();
+    if (s.step === -1 && window.DaoanRitual?.isMissionUnfurling?.(main)) {
+      const ctaLabel = s.submission ? '查看定案复盘卷' : (C.canEnterChapter(s) ? '继续进入案前预判' : '启卷入关 · 进入资质门槛');
+      window.DaoanRitual.patchMissionCta(main, ctaLabel);
+    } else {
+      const bodyHtml = s.step === -1 ? missionView() : [gateView, initial, gallery, board, mist, finale][s.step]();
+      main.innerHTML = (showLocalHud ? progress() : '')
+        + (s.repairReturn && s.step !== 5 && s.step >= 2 ? `<div class="repair-return">${btn('返回定案', 'returnFinal')}</div>` : '')
+        + bodyHtml;
+      X.hydrateImages?.();
+    }
 
     if (showLocalHud) {
       document.body.prepend(main.querySelector('.atlas-progress'));
@@ -680,6 +685,8 @@
       return;
     }
     gateLastSubmittedAnswers = { ...g.answers };
+    g.lastSubmittedAnswers = { ...g.answers };
+    g.lastSubmittedAt = Date.now();
     const wasRetaking = gateRetaking;
     let res;
     const bankVersion = parent.DAOAN_GATE_QUIZ_BANK?.schemaVersion || window.DAOAN_GATE_QUIZ_BANK?.schemaVersion || '2026-12-16-gate-quiz-v1';
@@ -692,8 +699,8 @@
         res.wrongIndices = Array.isArray(srv.wrongIndices) ? srv.wrongIndices : res.wrongIndices;
         g.lastScore = res.correctCount;
         g.passed = res.passed;
-        if (res.passed) { g.bypassed = false; g.wrongIndices = []; }
-        else g.wrongIndices = res.wrongIndices;
+        g.bypassed = res.passed ? false : g.bypassed;
+        g.wrongIndices = res.wrongIndices;
         g.serverVerified = true;
         g.gateAuthoritySource = srv.progress?.gateAuthoritySource || 'server_gate_submit_v2';
         g.gateGradedAt = srv.progress?.gateGradedAt || new Date().toISOString();
@@ -705,7 +712,7 @@
       }
     } else {
       res = C.evaluateGate(s, qs);
-      if (res.passed) g.wrongIndices = [];
+      g.wrongIndices = res.wrongIndices;
     }
     if (wasRetaking) {
       gateRetaking = false;
@@ -717,21 +724,22 @@
     H.ai?.notify?.();
     parent.updateChrome?.();
     const sc = Number.isFinite(Number(g.lastScore)) ? Number(g.lastScore) : res.correctCount;
+    const attemptNum = Number(g.attempts) || 1;
     if (wasRetaking) {
       sound('playSeal');
-      gateScrollFresh = true;
+      gateScrollFresh = false;
       render();
-      toast(`重考完成 · 当前权威门槛分已更新为 ${sc * 2}/10 分（答对 ${sc}/5 题）！`);
+      toast(`✓ 资质卷已提交（第 ${attemptNum} 次）：答对 ${sc}/5 题（计 ${sc * 2}/10 分），权威门槛分已更新。`);
     } else if (res.passed) {
       sound('playSeal');
-      gateScrollFresh = true;
+      gateScrollFresh = false;
       render();
-      toast(`已通过门槛解锁老猴子（答对 ${sc}/5 题 · 计 ${sc * 2}/10 分）！`);
+      toast(`✓ 资质卷已提交（第 ${attemptNum} 次）：答对 ${sc}/5 题（计 ${sc * 2}/10 分），已解锁老猴子 AI。`);
     } else {
       sound('playConfirm');
       gateIdx = res.wrongIndices[0] ?? 0;
       render();
-      toast(`当前答对 ${sc}/5 题（计 ${sc * 2}/10 分，未达 3 题解锁线），可重新作答或暂不解锁 AI 直接入关。`);
+      toast(`已提交（第 ${attemptNum} 次）：答对 ${sc}/5 题（计 ${sc * 2}/10 分），可修改标 ✗ 错题后重新提交。`);
     }
   }
 
@@ -868,7 +876,6 @@
       const key = b.dataset.key;
       const g = C.ensureGate(s);
       g.answers[idx] = key;
-      g.wrongIndices = (g.wrongIndices || []).filter(i => i !== idx);
       sound('playConfirm');
       save();
       render();
@@ -880,10 +887,12 @@
       gateRetaking = true;
       gateReviewOpen = false;
       g.prevAnswersBackup = { ...g.answers };
-      g.answers = {};
-      g.wrongIndices = [];
-      gateLastSubmittedAnswers = null;
-      gateIdx = 0;
+      gateLastSubmittedAnswers = { ...(g.lastSubmittedAnswers || g.answers) };
+      const qs = getGateQuestions();
+      if (!Array.isArray(g.wrongIndices) || !g.wrongIndices.length) {
+        g.wrongIndices = qs.flatMap((q, i) => (g.answers[i] !== q.answer ? [i] : []));
+      }
+      gateIdx = g.wrongIndices[0] ?? 0;
       gateScrollFresh = false;
       sound('playNavClick');
       render();
@@ -920,14 +929,15 @@
     }
     if (a === 'gateRetryOrSubmit') {
       const g = C.ensureGate(s);
-      if ((g.attempted || g.attempts > 0) && g.wrongIndices.length > 0 && !gateAnswersDirtySinceSubmit()) {
+      const qs = getGateQuestions();
+      const lastSub = g.lastSubmittedAnswers || gateLastSubmittedAnswers;
+      const isDirty = !lastSub || qs.some((_, i) => (g.answers[i] || '') !== (lastSub[i] || ''));
+      if ((g.attempted || g.attempts > 0) && g.wrongIndices.length > 0 && !isDirty) {
         const firstWrong = g.wrongIndices[0];
-        g.wrongIndices.forEach(i => { delete g.answers[i]; });
         gateIdx = firstWrong;
         sound('playConfirm');
-        save();
         render();
-        toast(`已重置待重审的第 ${firstWrong + 1} 题，请重选后再点击核验。`);
+        toast(`已定位至第 ${firstWrong + 1} 题（✗），改选新答案后点击下方「重新提交验分」更新成绩。`);
         return;
       }
       submitGateQuiz();

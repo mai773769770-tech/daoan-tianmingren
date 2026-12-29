@@ -6,15 +6,41 @@
   }[c]));
 
   let unfurlSettleTimer = 0;
+  let unfurlAnimBound = false;
+  function settleUnfurlingNodes() {
+    if (typeof document === 'undefined') return;
+    document.querySelectorAll('.missionScroll.unfurling').forEach(el => {
+      el.classList.remove('unfurling');
+    });
+  }
   function scheduleUnfurlSettle() {
     if (typeof document === 'undefined') return;
+    if (!unfurlAnimBound) {
+      unfurlAnimBound = true;
+      document.addEventListener('animationend', e => {
+        if (!e || (e.animationName !== 'scrollUnroll' && e.animationName !== 'scrollUnrollMobile' && e.animationName !== 'msPaperUnfurl')) return;
+        const scroll = e.target?.closest?.('.missionScroll.unfurling');
+        if (scroll) scroll.classList.remove('unfurling');
+      }, true);
+    }
     if (unfurlSettleTimer) clearTimeout(unfurlSettleTimer);
     unfurlSettleTimer = setTimeout(() => {
       unfurlSettleTimer = 0;
-      document.querySelectorAll('.missionScroll.unfurling').forEach(el => {
-        el.classList.remove('unfurling');
-      });
-    }, 780);
+      settleUnfurlingNodes();
+    }, 840);
+  }
+  function isMissionUnfurling(container) {
+    const scope = container || (typeof document !== 'undefined' ? document : null);
+    return !!(scope && scope.querySelector && scope.querySelector('.missionScroll.unfurling'));
+  }
+  function patchMissionCta(container, label) {
+    const scope = container || (typeof document !== 'undefined' ? document : null);
+    const btn = scope?.querySelector?.('#acceptOrderBtn, .missionScroll .msPrimaryCta');
+    if (!btn || !label) return false;
+    const textSpan = btn.querySelector('span:first-child');
+    if (textSpan) textSpan.textContent = label;
+    else btn.textContent = label;
+    return true;
   }
 
   function mission({ left = '', right = '', unfurl = true, label = '审计任务书', extraClass = '' }) {
@@ -181,5 +207,5 @@
     </section>`;
   }
 
-  global.DaoanRitual = { mission, missionScroll, gateScroll };
+  global.DaoanRitual = { mission, missionScroll, gateScroll, isMissionUnfurling, patchMissionCta };
 })(window);

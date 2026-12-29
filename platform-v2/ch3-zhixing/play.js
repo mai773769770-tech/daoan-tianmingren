@@ -181,7 +181,7 @@
   let lightboxItem = null;
   let toolsModalOpen = false;
   let noticeTimer = null;
-  let introUnfurl = false;
+  let introUnfurl = true;
   let gateUnfurl = false;
   let paused = false;
 
@@ -308,7 +308,8 @@
         gateIdx = firstEmpty >= 0 ? firstEmpty : 0;
       }
     }
-    if (nextScene !== 'intro') introUnfurl = false;
+    if (nextScene === 'intro' && s.scene !== 'intro') introUnfurl = true;
+    else if (nextScene !== 'intro') introUnfurl = false;
     if (nextScene !== 'gate') gateUnfurl = false;
     s.scene = nextScene;
     if (!opts.silent) sound('playScrollTurn');
@@ -594,36 +595,38 @@
 
     s.gate.lastScore = lastScore;
     s.gate.lastSubmittedAnswers = { ...s.gate.answers };
+    s.gate.lastSubmittedAt = Date.now();
     s.gate.questionVersion = bankVersion;
     const finalPassed = wasPassed || passed;
+    const attemptNum = s.gate.attempts;
     if (wasRetaking) {
       gateRetaking = false;
       delete s.gate.prevAnswersBackup;
       s.gate.passed = true;
       s.gate.bypassed = false;
-      s.gate.wrongIndices = [];
+      s.gate.wrongIndices = wrongIndices;
       sound('playConfirm');
-      save(`卷三门槛重考刷分（答对 ${lastScore}/5 题 · 计 ${lastScore * 2}/10 分）`);
+      save(`卷三门槛重考刷分（第 ${attemptNum} 次 · 答对 ${lastScore}/5 题 · 计 ${lastScore * 2}/10 分）`);
       parent.DaoanMonkeyAgent?.notifyLockChange?.();
       render();
-      toast(`重考完成 · 当前权威门槛分已更新为 ${lastScore * 2}/10 分（答对 ${lastScore}/5 题）！`);
+      toast(`✓ 资质卷已提交（第 ${attemptNum} 次）：答对 ${lastScore}/5 题（计 ${lastScore * 2}/10 分），权威门槛分已更新。`);
     } else if (finalPassed) {
       s.gate.passed = true;
       s.gate.passedAt = s.gate.passedAt || Date.now();
       s.gate.bypassed = false;
-      s.gate.wrongIndices = [];
+      s.gate.wrongIndices = wrongIndices;
       monkeyGatePopOpen = false;
       sound('playConfirm');
-      save(`通过卷三 5 题 ADAS 资质门槛（答对 ${lastScore}/5 题 · 计 ${lastScore * 2}/10 分）`);
+      save(`通过卷三 5 题 ADAS 资质门槛（第 ${attemptNum} 次 · 答对 ${lastScore}/5 题 · 计 ${lastScore * 2}/10 分）`);
       parent.DaoanMonkeyAgent?.notifyLockChange?.();
       render();
-      toast(`已通过门槛解锁老猴子（答对 ${lastScore}/5 题 · 计 ${lastScore * 2}/10 分）！`);
+      toast(`✓ 资质卷已提交（第 ${attemptNum} 次）：答对 ${lastScore}/5 题（计 ${lastScore * 2}/10 分），已解锁老猴子 AI。`);
     } else {
       gateIdx = wrongIndices[0] ?? 0;
       sound('playSeal');
-      save(`卷三资质门槛已记录实分（答对 ${lastScore}/5 题 · 计 ${lastScore * 2}/10 分，待重审第 ${wrongIndices.map(i => i + 1).join('、')} 题）`);
+      save(`卷三资质门槛已记录实分（第 ${attemptNum} 次 · 答对 ${lastScore}/5 题 · 计 ${lastScore * 2}/10 分）`);
       render();
-      toast(`当前答对 ${lastScore}/5 题（计 ${lastScore * 2}/10 分，未达 3 题解锁线），可重新作答或暂不解锁 AI 直接入关。`);
+      toast(`已提交（第 ${attemptNum} 次）：答对 ${lastScore}/5 题（计 ${lastScore * 2}/10 分），可修改标 ✗ 错题后重新提交。`);
     }
   }
 
@@ -711,18 +714,22 @@
     return canvas.toDataURL('image/png');
   }
 
-  /* ======== Scene Views ======== */
-  function renderIntro() {
-    const ctaText = s.submission
+  function introCtaText() {
+    return s.submission
       ? '查看回顾长卷'
       : gatePassed()
         ? '前往思维导图呈卷'
         : gateBypassed()
           ? '继续进入上传页（AI 待补考）'
           : '启卷入关 · 进入资质门槛';
+  }
 
+  /* ======== Scene Views ======== */
+  function renderIntro() {
+    const shouldUnfurl = introUnfurl;
+    introUnfurl = false;
     return window.DaoanRitual.missionScroll({
-      unfurl: introUnfurl,
+      unfurl: shouldUnfurl,
       label: '卷三任务书：智行合一',
       eyebrow: '第三回 · 任务书',
       seal: '任务书',
@@ -739,17 +746,18 @@
         { num: '三', title: '上传导图与呈卷', desc: '上传思维导图、细节图与参考资料，填写调研心得后正式呈卷。' },
         { num: '四', title: '当场自评与解析复盘', desc: '完成官方 15% 自评量表，展开 5 道门槛真题解析并解锁卷四。' }
       ],
-      ctaLabel: ctaText,
+      ctaLabel: introCtaText(),
       ctaId: 'acceptOrderBtn',
       ctaAttr: 'data-action="enterFromIntro"'
     });
   }
 
-  function formatGateStatus(score, total) {
+  function formatGateStatus(score, total, submitCount) {
     const pts = score * 2;
-    if (score >= total && total > 0) return `<strong>${score}/${total}</strong> 题全对（${pts} 分）· 已解锁老猴子 AI`;
-    if (score >= 3) return `答对 <strong>${score}/${total}</strong> 题（${pts} 分）· 已解锁老猴子 AI`;
-    return `答对 <strong>${score}/${total}</strong> 题（${pts} 分）· 满 3 题解锁 AI`;
+    const prefix = submitCount > 0 ? `第 ${submitCount} 次已提交 · ` : '';
+    if (score >= total && total > 0) return `✓ ${prefix}答对 <strong>${score}/${total}</strong> 题（${pts}/10 分）· 满分通关，老猴子 AI 已解锁`;
+    if (score >= 3) return `✓ ${prefix}答对 <strong>${score}/${total}</strong> 题（${pts}/10 分）· 已解锁老猴子 AI`;
+    return `${prefix}答对 <strong>${score}/${total}</strong> 题（${pts}/10 分），需答对 ≥3 题解锁 AI（标 ✗ 题可修改后重新提交）`;
   }
 
   function renderGate() {
@@ -758,20 +766,22 @@
     const returnLabel = returnScene === 'end' ? '终 · 回顾长卷' : (returnScene ? '二 · 思维导图呈卷' : '');
     const shouldUnfurl = gateUnfurl;
     gateUnfurl = false;
+    const submitCount = Number(s.gate.attempts) || (s.gate.attempted ? 1 : 0);
+    const justSubmitted = !!(s.gate.lastSubmittedAt && (Date.now() - Number(s.gate.lastSubmittedAt)) < 1800);
 
     if (gatePassed() && !gateRetaking) {
       const passScore = Number.isFinite(Number(s.gate.lastScore)) ? Number(s.gate.lastScore) : qs.length;
       const canRetakeScore = !s.submission && !s.gate.demoBypass && qs.length > 0 && passScore < qs.length;
       const passStatus = s.gate.demoBypass
         ? '演示通道已启用 · 已解锁老猴子 AI'
-        : formatGateStatus(passScore, qs.length);
+        : formatGateStatus(passScore, qs.length, submitCount);
       const passInner = `
         <header class="gsHead gate-head">
           <h2 class="gsHeading gate-heading">卷三 · 资质门槛</h2>
           <span class="gsPassBadge" aria-label="已解锁老猴子 AI">已解锁 AI</span>
         </header>
 
-        <div class="gsAnnotation isPass" role="status">
+        <div class="gsAnnotation isPass ${justSubmitted ? 'isJustSubmitted' : ''}" role="status" aria-live="polite">
           <div class="gsAnnotationText">${passStatus}</div>
         </div>
 
@@ -821,49 +831,69 @@
       });
     }
 
+    const NUMS = ['壹', '贰', '叁', '肆', '伍'];
     if (gateIdx < 0 || gateIdx >= qs.length) gateIdx = 0;
     const q = qs[gateIdx];
     const picked = s.gate.answers[gateIdx] || '';
     const answeredCount = qs.filter((_, i) => !!s.gate.answers[i]).length;
     const allAnswered = answeredCount === qs.length;
     const isRetaking = gatePassed() && gateRetaking;
-    const wrongSet = isRetaking ? new Set() : new Set(s.gate.wrongIndices || []);
-    const wrongList = isRetaking ? [] : (s.gate.wrongIndices || []).slice().sort((a, b) => a - b);
-    const isWrongHere = !isRetaking && wrongSet.has(gateIdx);
+    const lastSub = s.gate.lastSubmittedAnswers || gateLastSubmittedAnswers || null;
+    const hasAttempted = !!(s.gate.attempted || submitCount > 0);
+    const showGradedMarks = hasAttempted && submitCount > 0;
+    const isDirtyIndex = i => !!(showGradedMarks && lastSub && String(s.gate.answers[i] || '') !== String(lastSub[i] || ''));
+    const isDirtyAny = !!(showGradedMarks && lastSub && qs.some((_, i) => isDirtyIndex(i)));
+    const wrongSet = showGradedMarks ? new Set(s.gate.wrongIndices || []) : new Set();
+    const wrongList = showGradedMarks ? (s.gate.wrongIndices || []).slice().sort((a, b) => a - b) : [];
+    const isWrongHere = showGradedMarks && wrongSet.has(gateIdx) && !isDirtyIndex(gateIdx);
     const isRetestReturn = !isRetaking && !!returnScene;
-    const showDualActions = !isRetaking && (!!s.gate.attempted || isRetestReturn || gateBypassed());
+    const showDualActions = !isRetaking && (hasAttempted || isRetestReturn || gateBypassed());
     const recordedScore = Number.isFinite(Number(s.gate.lastScore)) ? Number(s.gate.lastScore) : Math.max(0, qs.length - wrongList.length);
-    const showFailBanner = !isRetaking && (wrongList.length > 0 || (!!s.gate.attempted && !gatePassed()));
+    const showFailBanner = !isRetaking && (wrongList.length > 0 || (hasAttempted && !gatePassed()));
 
     const quizInner = `
       <header class="gsHead gate-head">
-        <h2 class="gsHeading gate-heading">卷三 · ${isRetaking ? '重考刷高分' : '资质门槛'}</h2>
+        <h2 class="gsHeading gate-heading">卷三 · ${isRetaking ? '修改错题刷高分' : '资质门槛'}</h2>
         <div class="gsHeadRight">
           <nav class="gsSteps gate-step-bar" role="tablist" aria-label="五道资质门槛题进度">
             ${qs.map((_, i) => {
               const isCur = i === gateIdx;
               const isAns = !!s.gate.answers[i];
-              const isRev = !isRetaking && wrongSet.has(i);
-              const cls = ['gsStepNode', 'gate-step-node', isCur ? 'is-current' : '', isAns ? 'is-answered' : '', isRev ? 'is-wrong' : ''].filter(Boolean).join(' ');
-              return `<button type="button" class="${cls}" data-action="gateJump" data-idx="${i}" role="tab" aria-selected="${isCur}" aria-label="第 ${i + 1} 题${isRev ? '（待重审）' : isAns ? '（已答）' : '（未答）'}">${i + 1}</button>`;
+              const isMod = showGradedMarks && isDirtyIndex(i);
+              const isWrong = showGradedMarks && !isMod && wrongSet.has(i);
+              const isRight = showGradedMarks && !isMod && !isWrong && isAns;
+              const mark = isMod ? '•' : isWrong ? '✗' : isRight ? '✓' : '';
+              const stateDesc = isMod ? '已修改待重交' : isWrong ? '答错待修改' : isRight ? '答对' : isAns ? '已答' : '未答';
+              const cls = [
+                'gsStepNode', 'gate-step-node',
+                isCur ? 'is-current' : '',
+                isMod ? 'isModified' : isWrong ? 'is-wrong' : isRight ? 'isCorrect' : isAns ? 'is-answered' : ''
+              ].filter(Boolean).join(' ');
+              return `<button type="button" class="${cls}" data-action="gateJump" data-idx="${i}" role="tab" aria-selected="${isCur}" aria-label="第 ${i + 1} 题（${stateDesc}）"><span>${NUMS[i] || (i + 1)}</span>${mark ? `<span class="gsMark" aria-hidden="true">${mark}</span>` : ''}</button>`;
             }).join('')}
           </nav>
           <span class="gsStepCount" aria-hidden="true">${gateIdx + 1} / ${qs.length}</span>
         </div>
       </header>
 
-      ${isRetaking ? `
+      ${isDirtyAny ? `
+        <div class="gsAnnotation isDirty gate-dirty-banner" role="status" aria-live="polite">
+          <div class="gsAnnotationText">已修改答案，请点击下方「<strong>重新提交验分</strong>」更新成绩（上次：第 ${submitCount} 次 · 答对 ${recordedScore}/${qs.length} 题）</div>
+          ${isRetaking ? `<div class="gsRetryChips gate-retry-chips"><button type="button" id="gateCancelRetakeBtn" class="gsRetryChip gate-retry-chip" data-action="gateCancelRetake">返回通关页</button></div>` : ''}
+        </div>
+      ` : isRetaking ? `
         <div class="gsAnnotation isRetest gate-retest-banner" role="status" aria-live="polite">
-          <div class="gsAnnotationText">${formatGateStatus(recordedScore, qs.length)}</div>
+          <div class="gsAnnotationText">${formatGateStatus(recordedScore, qs.length, submitCount)}</div>
           <div class="gsRetryChips gate-retry-chips">
+            ${wrongList.map(idx => `<button type="button" class="gsRetryChip gate-retry-chip ${idx === gateIdx ? 'is-active' : ''}" data-action="gateJump" data-idx="${idx}">改第 ${idx + 1} 题</button>`).join('')}
             <button type="button" id="gateCancelRetakeBtn" class="gsRetryChip gate-retry-chip" data-action="gateCancelRetake">返回通关页</button>
           </div>
         </div>
       ` : showFailBanner ? `
-        <div class="gsAnnotation gateRetryBanner gate-retry-banner" role="status" aria-live="polite">
-          <div class="gsAnnotationText gate-retry-title">${formatGateStatus(recordedScore, qs.length)}</div>
+        <div class="gsAnnotation gateRetryBanner gate-retry-banner ${justSubmitted ? 'isJustSubmitted' : ''}" role="status" aria-live="polite">
+          <div class="gsAnnotationText gate-retry-title">${formatGateStatus(recordedScore, qs.length, submitCount)}</div>
           ${wrongList.length > 0 ? `<div class="gsRetryChips gate-retry-chips">
-            ${wrongList.map(idx => `<button type="button" class="gsRetryChip gate-retry-chip ${idx === gateIdx ? 'is-active' : ''}" data-action="gateJump" data-idx="${idx}">第 ${idx + 1} 题</button>`).join('')}
+            ${wrongList.map(idx => `<button type="button" class="gsRetryChip gate-retry-chip ${idx === gateIdx ? 'is-active' : ''}" data-action="gateJump" data-idx="${idx}">改第 ${idx + 1} 题</button>`).join('')}
           </div>` : ''}
         </div>
       ` : (isRetestReturn ? `
@@ -876,7 +906,7 @@
         <h3 class="gsStem gate-stem" id="gateStem"><span class="gsStemNum gate-stem-num">${q.index}.</span>${esc(q.stem)}</h3>
         ${isWrongHere ? `
           <div class="gsHint gate-hint-box" role="note">
-            <span class="gsHintTag gate-hint-tag">提示</span>
+            <span class="gsHintTag gate-hint-tag">本题答错</span>
             <span>${esc(q.hint)}</span>
           </div>
         ` : ''}
@@ -895,16 +925,16 @@
         <button type="button" class="gsSecondaryBtn" data-action="gatePrev" ${gateIdx === 0 ? 'disabled' : ''}>← 上一题</button>
         <span class="gsProgressNote gate-progress-note">已答 ${answeredCount} / ${qs.length}</span>
         <div class="gsFootRight gate-foot-right">
-          ${gateIdx < qs.length - 1 ? `<button type="button" class="${(allAnswered || showDualActions) ? 'gsSecondaryBtn' : 'gsPrimaryBtn'}" data-action="gateNext" ${!picked && !allAnswered ? 'disabled' : ''}><span>下一题</span><span class="gsBtnArrow" aria-hidden="true">→</span></button>` : ''}
-          ${(!showDualActions && (gateIdx === qs.length - 1 || allAnswered)) ? `<button type="button" id="gateSubmitBtn" class="gsPrimaryBtn ${allAnswered ? '' : 'is-dormant'}" data-action="gateSubmit" ${allAnswered ? '' : 'disabled'}><span>${isRetaking ? '提交更新分数' : '提交核验'}</span><span class="gsBtnArrow" aria-hidden="true">→</span></button>` : ''}
+          ${gateIdx < qs.length - 1 ? `<button type="button" class="${(allAnswered || showDualActions || isDirtyAny) ? 'gsSecondaryBtn' : 'gsPrimaryBtn'}" data-action="gateNext" ${!picked && !allAnswered ? 'disabled' : ''}><span>下一题</span><span class="gsBtnArrow" aria-hidden="true">→</span></button>` : ''}
+          ${(!showDualActions && (gateIdx === qs.length - 1 || allAnswered || isDirtyAny)) ? `<button type="button" id="gateSubmitBtn" class="gsPrimaryBtn ${allAnswered ? '' : 'is-dormant'}" data-action="gateSubmit" ${allAnswered ? '' : 'disabled'}><span>${isDirtyAny || isRetaking ? '重新提交验分' : '提交核验'}</span><span class="gsBtnArrow" aria-hidden="true">→</span></button>` : ''}
         </div>
       </footer>
 
       ${showDualActions ? `
         <div class="gsDualBar gate-dual-bar" role="group" aria-label="资质未过双路径操作">
           <div class="gsDualButtons gate-dual-buttons">
-            <button type="button" id="gateSubmitBtn" class="gsPrimaryBtn" data-action="gateRetryOrSubmit">
-              <span>重新作答解锁 AI</span>
+            <button type="button" id="gateSubmitBtn" class="gsPrimaryBtn" data-action="gateRetryOrSubmit" ${isDirtyAny && !allAnswered ? 'disabled' : ''}>
+              <span>${isDirtyAny ? '重新提交验分' : '修改错题'}</span>
               <span class="gsBtnArrow" aria-hidden="true">→</span>
             </button>
             ${isRetestReturn
@@ -1051,6 +1081,7 @@
                   <span>正式呈卷 →</span>
                 </button>`}
           </div>
+          ${!locked ? `<p class="refl-self-eval-note">章末自评（占 15%）：正式呈卷后将自动弹出本卷自评窗口，并与「修养 → 四方评价与画像」实时同步。</p>` : ''}
         </aside>
       </div>
     </section>`;
@@ -1332,7 +1363,13 @@
 
   function render() {
     document.body.className = `scene-${s.scene}${paused ? ' is-paused' : ''}`;
-    if (s.scene === 'intro') main.innerHTML = renderIntro();
+    if (s.scene === 'intro') {
+      if (window.DaoanRitual?.isMissionUnfurling?.(main)) {
+        window.DaoanRitual.patchMissionCta(main, introCtaText());
+      } else {
+        main.innerHTML = renderIntro();
+      }
+    }
     else if (s.scene === 'gate') main.innerHTML = renderGate();
     else if (s.scene === 'upload') main.innerHTML = renderUpload();
     else main.innerHTML = renderEnd();
@@ -1376,9 +1413,6 @@
       const key = btn.dataset.key;
       if (!Number.isNaN(idx) && key) {
         s.gate.answers[idx] = key;
-        if (Array.isArray(s.gate.wrongIndices) && s.gate.wrongIndices.includes(idx)) {
-          s.gate.wrongIndices = s.gate.wrongIndices.filter(x => x !== idx);
-        }
         sound('playNavClick');
         save();
         render();
@@ -1390,10 +1424,12 @@
       if (!gatePassed() || s.submission) return;
       gateRetaking = true;
       s.gate.prevAnswersBackup = { ...s.gate.answers };
-      s.gate.answers = {};
-      s.gate.wrongIndices = [];
-      gateLastSubmittedAnswers = null;
-      gateIdx = 0;
+      gateLastSubmittedAnswers = { ...(s.gate.lastSubmittedAnswers || s.gate.answers) };
+      const qs = getGateQuestions();
+      if (!Array.isArray(s.gate.wrongIndices) || !s.gate.wrongIndices.length) {
+        s.gate.wrongIndices = qs.flatMap((q, i) => (s.gate.answers[i] !== q.answer ? [i] : []));
+      }
+      gateIdx = s.gate.wrongIndices[0] ?? 0;
       sound('playNavClick');
       render();
       return;
@@ -1445,10 +1481,12 @@
         render();
         return;
       }
-      if (s.gate.wrongIndices.length > 0 && !answersChangedSinceLastSubmit()) {
+      const lastSub = s.gate.lastSubmittedAnswers || gateLastSubmittedAnswers;
+      const isDirty = !lastSub || qs.some((_, i) => (s.gate.answers[i] || '') !== (lastSub[i] || ''));
+      if (s.gate.wrongIndices.length > 0 && !isDirty) {
         gateIdx = s.gate.wrongIndices[0];
         sound('playNavClick');
-        toast(`已定位至待重审的第 ${gateIdx + 1} 题，请修改选项后再次点击核验。`);
+        toast(`已定位至第 ${gateIdx + 1} 题（✗），改选新答案后点击下方「重新提交验分」更新成绩。`);
         render();
         return;
       }

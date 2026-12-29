@@ -25,9 +25,8 @@
       <header class="dcp-topbar">
         <div class="dcp-brand"><span class="dcp-brand-seal">道安<br>天命</span><span class="dcp-chapter-title"></span><span class="dcp-noai-tag" hidden>打坐 · 禁字诀</span><span class="dcp-gate-tag" hidden>门槛未启 · 法器锁定</span></div>
         <nav class="dcp-jade-rail" aria-label="章节进度玉珠"></nav>
-        <div class="dcp-top-right"><button type="button" class="dcp-pouch" aria-expanded="false" aria-controls="daoan-pack-curtain" data-ux-tip="随身工具箱（查资料 · 问AI · 看进度 · 按 Tab 随时开关）" title="随身工具箱（查资料 · 问AI · 看进度 · 按 Tab 随时开关）">${svg('<path d="M8 3h8l-2 4c6 4 7 12 1 14H9C3 19 4 11 10 7zM8 7h8M9 11l3 2 3-2"/>')}<span>行囊</span><kbd>Tab</kbd></button><button type="button" class="dcp-sound" aria-label="切换玄石音" data-ux-tip="开关界面交互提示音"></button></div>
+        <div class="dcp-top-right"><button type="button" class="dcp-pouch" aria-expanded="false" aria-controls="daoan-pack-curtain" data-ux-tip="点击打开随身行囊（查资料 · 问AI · 看进度 · 按 Tab 也可开关）" title="点击打开随身行囊（按 Tab 也可开关）">${svg('<path d="M8 3h8l-2 4c6 4 7 12 1 14H9C3 19 4 11 10 7zM8 7h8M9 11l3 2 3-2"/>')}<span>行囊</span><kbd>Tab</kbd></button><button type="button" class="dcp-sound" aria-label="切换玄石音" data-ux-tip="开关界面交互提示音"></button></div>
       </header>
-      <div class="dcp-hotzone" aria-hidden="true"></div><div class="dcp-edge-cue" aria-hidden="true">顶边移入 · 或按 Tab 打开随身行囊（查资料/问AI/看成绩）</div>
       <section class="dcp-curtain" id="daoan-pack-curtain" aria-label="随身行囊松烟墨帘" inert>
         <div class="dcp-curtain-inner"><div class="dcp-curtain-head"><span class="dcp-vertical-seal">行囊</span><div><div class="dcp-curtain-title">随身行囊 · 工具箱</div><div class="dcp-curtain-sub">查资料 · 问AI · 看成绩 · 不离本关</div></div></div>
         <nav class="dcp-tools" aria-label="随身工具">${tools.map(([id, name, sub, path, tip]) => `<button type="button" class="dcp-tool" data-tool="${id}" data-ux-tip="${escape(tip || (name + ' · ' + sub))}" title="${escape(tip || (name + ' · ' + sub))}" aria-label="${name} · ${sub}">${svg(path)}<span class="dcp-tool-name">${name}</span><span class="dcp-tool-sub">${sub}</span>${id === 'faqi' ? '<span class="dcp-seal-strip" hidden><span>禁</span></span>' : ''}</button>`).join('')}</nav>
@@ -271,9 +270,11 @@
       else if (global.DaoanSFX) global.DaoanSFX.setEnabled(!global.DaoanSFX.isEnabled());
       syncSound();
     });
-    listen(find('.dcp-hotzone'), 'pointerenter', () => setCurtain(true, false));
-    listen(curtain, 'pointerenter', () => clearTimeout(leaveTimer));
-    listen(curtain, 'pointerleave', () => { if (!pinned) leaveTimer = setTimeout(() => setCurtain(false, false), 420); });
+    listen(document, 'pointerdown', e => {
+      if (!active || !open || activeTool) return;
+      if (curtain.contains(e.target) || find('.dcp-pouch')?.contains(e.target)) return;
+      setCurtain(false, false, false);
+    }, { capture: true });
     listen(find('.dcp-backdrop'), 'click', () => closeTool());
     listen(find('.dcp-return'), 'click', () => closeTool());
     listen(document, 'pointerover', e => { if (active && e.target.closest('.dcp-tool, .dcp-pouch, .dcp-map, .dcp-jade-node, .dcp-return')) sound('playHover'); });
