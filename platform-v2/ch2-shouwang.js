@@ -20,6 +20,33 @@
   const defaults = () => ({ step:'brief', accepted:false, source:0, inspected:{}, decisions:{}, attempts:[], assignments:{}, focusRole:0, chain:{}, thinking:false, thoughtDone:false, judgment:'', rationale:'', boundary:'', meditationStartedAt:null, meditationSealedAt:null, meditationElapsedSeconds:null, person:0, matrix:{}, personAnalysis:{}, files:[], submittedId:null, submittedAt:null, saving:false });
   let game = defaults(), loaded = false, loadError = '', saveQueue = Promise.resolve(), storageFailed = false;
   let lockMirrorFailed = false;
+  let uploadProgress = { active:false, percent:0, loaded:0, total:0, fileName:'', index:0, count:0 };
+  const STEP_LEADS = {
+    brief: '阅读扬州南通西路事故通报，点击下方主按钮领取守护令开始取证。',
+    qual: '完成 5 题门槛资质小测（答对 ≥ 3 题解锁老猴子 AI），再进入取证环节。',
+    evidence: '逐一辨认 4 类来源共 7 张线索卡（可核事实 / 待核线索 / 排除材料）。',
+    puzzle: '点击 5 个视角拼片关联证据，并在下方写出「经过链」与「待核链」。',
+    meditate: '无 AI 独立写出你的初步判断与依据并火漆封签。',
+    matrix: '分别完成 3 类参与者的生理、心理与行为综合分析。',
+    submit: '上传 PPT 与配套音频（单份最大 200 MB），齐备后钤印呈卷。'
+  };
+  function isStepDone(id) {
+    if (game.submittedId) return true;
+    if (id === 'brief') return !!game.accepted;
+    if (id === 'qual') return !!global.DaoanQualification?.hasSubmitted?.(2);
+    if (id === 'evidence') return cards.every(c => !!game.decisions[c.id]);
+    if (id === 'puzzle') return roles.every((_, i) => (game.assignments[i] || []).length > 0) && !!game.chain.event?.trim() && !!game.chain.gap?.trim();
+    if (id === 'meditate') return !!game.thoughtDone;
+    if (id === 'matrix') return [0, 1, 2].every(i => !!analysisForPerson(i).trim());
+    if (id === 'submit') return !!game.submittedId;
+    return false;
+  }
+  function updateUploadProgressDom() {
+    const host = document.getElementById('ch2UploadProgressHost');
+    if (host && global.DaoanClarity?.renderUploadProgressHtml) {
+      host.innerHTML = global.DaoanClarity.renderUploadProgressHtml(uploadProgress);
+    }
+  }
   const lockKey = () => 'daoan:ch2:thinking:' + store.draftId();
   const btn = (text, action, primary=false, disabled=false) => `<button type="button" class="${primary?'brush-gold-cta chapter-action-primary':'brush-ink-btn chapter-action-secondary'}" onclick="DaoanCh2.${action}" ${disabled?'disabled':''}>${text}</button>`;
   const note = text => `<p class="ch2-note">${text}</p>`;
@@ -186,28 +213,57 @@
       ${field('personAnalysis',game.person,`${who} · 生理、心理与行为综合分析`,'综合分析感知与反应、注意分配与风险感知、操作与防护行为；区分已知事实与待核假设，并注明依据。')}
       <div class="ch2-actions">${btn('整理对策 · 呈卷上传',"go('submit')",true)}</div>`;
   }
+  function missingItems() {
+    const items = [];
+    if (!global.DaoanQualification.hasSubmitted(2)) items.push({ label: '完成本关 5 题门槛资质作答（至少提交 1 次完整 5 题）', step: 'qual', selector: '.gsStage, .ch2-stage' });
+    if (!game.accepted) items.push({ label: '领取事故任务（点击“领取守护令”）', step: 'brief', selector: '.ch2-actions .chapter-action-primary' });
+    const firstUnclassified = cards.find(c => !game.decisions[c.id]);
+    if (firstUnclassified) items.push({ label: '辨认全部七张线索卡（尚缺：' + firstUnclassified.title + '）', step: 'evidence', selector: '.ch2-clue', extra: 'source:' + firstUnclassified.source });
+    const firstMissingRole = roles.findIndex((_, i) => !(game.assignments[i] || []).length);
+    if (firstMissingRole >= 0) items.push({ label: '为五方视角分别关联线索（尚缺：' + roles[firstMissingRole] + '）', step: 'puzzle', selector: '.ch2-evidence-row', extra: 'role:' + firstMissingRole });
+    if (!game.chain.event?.trim() || !game.chain.gap?.trim()) items.push({ label: '填写经过链与待核链', step: 'puzzle', selector: '.ch2-split textarea' });
+    if (!game.thoughtDone) items.push({ label: '完成无 AI 独立首判并封签', step: 'meditate', selector: '#ch2MeditationStage' });
+    const firstMissingPerson = [0, 1, 2].find(i => !analysisForPerson(i).trim());
+    if (firstMissingPerson !== undefined) items.push({ label: '完成三类参与者综合分析（尚缺：' + roles[firstMissingPerson] + '）', step: 'matrix', selector: '.ch2-field textarea', extra: 'person:' + firstMissingPerson });
+    if (!game.files.some(f => f.kind === 'slides')) items.push({ label: '上传 PPT / PPTX 方案文件（支持最大 200 MB）', step: 'submit', selector: '.ch2-upload' });
+    if (!game.files.some(f => f.kind === 'audio')) items.push({ label: '上传配套音频讲解（支持最大 200 MB）', step: 'submit', selector: '.ch2-upload' });
+    return items;
+  }
   function missing() {
-    const gaps=[];
-    if(!global.DaoanQualification.hasSubmitted(2)) gaps.push('完成本关 5 题门槛资质作答（至少提交 1 次完整 5 题）');
-    if(!game.accepted) gaps.push('领取事故任务');
-    if(cards.some(c=>!game.decisions[c.id])) gaps.push('辨认全部七张线索卡');
-    if(roles.some((_,i)=>!(game.assignments[i]||[]).length)) gaps.push('为五方视角分别关联线索');
-    if(!game.chain.event?.trim()||!game.chain.gap?.trim()) gaps.push('填写经过链与待核链');
-    if(!game.thoughtDone) gaps.push('完成无 AI 独立首判');
-    if([0,1,2].some(i=>!analysisForPerson(i).trim())) gaps.push('完成三类参与者的综合分析');
-    if(!game.files.some(f=>f.kind==='slides')) gaps.push('上传 PPT / PPTX');
-    if(!game.files.some(f=>f.kind==='audio')) gaps.push('上传音频讲解');
-    return gaps;
+    return missingItems().map(it => it.label);
+  }
+  function locateMissing(step, selector, extra) {
+    if (extra) {
+      const [k, v] = String(extra).split(':');
+      if (k === 'source' && Number.isInteger(Number(v))) game.source = Number(v);
+      if (k === 'role' && Number.isInteger(Number(v))) game.focusRole = Number(v);
+      if (k === 'person' && Number.isInteger(Number(v))) game.person = Number(v);
+    }
+    if (step && step !== game.step) {
+      go(step);
+    } else {
+      renderProject();
+    }
+    setTimeout(() => {
+      if (selector) global.DaoanClarity?.flashTarget?.(selector);
+    }, 80);
   }
   function submitView() {
     if(game.submittedId) return receipt();
-    const gaps=missing();
-    return `<div class="ch2-kicker">对策工坊 · 个人呈卷匣</div><h2>把守护写进方案，呈卷归档</h2>${note('在人、车、路、管四个方向形成改善对策，直接整理进PPT，附上音频讲解后在此上传，无需重复填写网页对策表单。')}
-      <div class="ch2-deliverable-guide"><span class="ch2-stamp">护安策</span><div><h3>一份方案，四方守护</h3><p class="ch2-note">内容要求：由本人独立完成，以扬州南通西路真实案例为例，综合分析机动车驾驶员、电动车骑乘者与行人的生理、心理和行为影响因素，并围绕人、车、路、管提出针对性改善与管理对策。</p><p class="ch2-note">作业形式：制作专题 PPT（.ppt / .pptx，建议结构完整、图文并茂，15 页作质量参考，不设页数硬锁）并录制配套音频讲解（支持 MP3 / WAV / M4A / OGG / WEBM / AAC / FLAC）。</p><p class="ch2-note">考核要点：<br>（1）兼听五方证据、审慎界定待核边界，提出针对性改善与管理对策；<br>（2）PPT 结构清晰、图文并茂，音频讲解表达清楚。</p></div></div>
-      <div class="ch2-upload chapter-upload" ondragover="event.preventDefault();this.classList.add('is-over')" ondragleave="this.classList.remove('is-over')" ondrop="event.preventDefault();this.classList.remove('is-over');DaoanCh2.addFiles(event.dataTransfer.files)"><div class="chapter-upload-icon" aria-hidden="true"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18V5m0 0-4.5 4.5M14 5l4.5 4.5"/><path d="M5 18.5v2.5a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-2.5"/></svg></div><div class="chapter-upload-copy"><h3>呈交成果 · 留下守护之策</h3><p>将PPT与音频拖入此处，或点击下方朱砂签选取文件。</p><small>PPT / PPTX、MP3 / WAV / M4A / OGG / WEBM / AAC / FLAC · 单份不超过50 MB · 最多6份</small></div><div class="chapter-upload-action"><label class="chapter-upload-cta"><span>选择成果文件</span><span aria-hidden="true">↑</span><input id="ch2Files" type="file" multiple aria-label="选择PPT与音频成果文件" accept=".ppt,.pptx,.mp3,.wav,.m4a,.ogg,.webm,.aac,.flac" onchange="DaoanCh2.addFiles(this.files);this.value=''" ${game.saving?'disabled':''}></label><span class="chapter-upload-count" role="status">${game.files.length?'已收 '+game.files.length+' 份成果':'尚未选择成果'}</span></div></div>
+    const gapItems = missingItems();
+    const gaps = gapItems.map(g => g.label);
+    const missingPanel = gapItems.length && global.DaoanClarity?.renderMissingPanelHtml
+      ? global.DaoanClarity.renderMissingPanelHtml(gapItems, { heading: `呈卷前还差 ${gapItems.length} 项未完成（点任意一项直达对应位置）` })
+      : '';
+    return `<div class="ch2-kicker">对策工坊 · 个人呈卷匣</div><h2>把守护写进方案，呈卷归档</h2>
+      <details class="ux-step-guide"><summary>查看本步作业要求与考核要点（PPT + 音频讲解）</summary>
+        <div class="ch2-deliverable-guide"><span class="ch2-stamp">护安策</span><div><h3>一份方案，四方守护</h3><p class="ch2-note">内容要求：由本人独立完成，以扬州南通西路真实案例为例，综合分析机动车驾驶员、电动车骑乘者与行人的生理、心理和行为影响因素，并围绕人、车、路、管提出针对性改善与管理对策。</p><p class="ch2-note">作业形式：制作专题 PPT（.ppt / .pptx，建议结构完整、图文并茂，15 页作质量参考，不设页数硬锁）并录制配套音频讲解（支持 MP3 / WAV / M4A / OGG / WEBM / AAC / FLAC）。</p><p class="ch2-note">考核要点：<br>（1）兼听五方证据、审慎界定待核边界，提出针对性改善与管理对策；<br>（2）PPT 结构清晰、图文并茂，音频讲解表达清楚。</p></div></div>
+      </details>
+      <div class="ch2-upload chapter-upload" ondragover="event.preventDefault();this.classList.add('is-over')" ondragleave="this.classList.remove('is-over')" ondrop="event.preventDefault();this.classList.remove('is-over');DaoanCh2.addFiles(event.dataTransfer.files)"><div class="chapter-upload-icon" aria-hidden="true"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18V5m0 0-4.5 4.5M14 5l4.5 4.5"/><path d="M5 18.5v2.5a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-2.5"/></svg></div><div class="chapter-upload-copy"><h3>呈交成果 · 留下守护之策</h3><p>将PPT与音频拖入此处，或点击右侧选择文件（在人、车、路、管四维对策直接写入 PPT 即可，无需重复填表）。</p><small>PPT / PPTX、MP3 / WAV / M4A / OGG / WEBM / AAC / FLAC · 单份不超过 200 MB · 最多 6 份</small></div><div class="chapter-upload-action"><label class="chapter-upload-cta"><span>选择成果文件</span><span aria-hidden="true">↑</span><input id="ch2Files" type="file" multiple aria-label="选择PPT与音频成果文件" accept=".ppt,.pptx,.mp3,.wav,.m4a,.ogg,.webm,.aac,.flac" onchange="DaoanCh2.addFiles(this.files);this.value=''" ${game.saving?'disabled':''}></label><span class="chapter-upload-count" role="status">${game.files.length?'已收 '+game.files.length+' 份成果':'尚未选择成果'}</span></div></div>
+      <div id="ch2UploadProgressHost">${global.DaoanClarity?.renderUploadProgressHtml?.(uploadProgress) || ''}</div>
       ${game.files.map((f,i)=>`<div class="ch2-file chapter-file-card"><span class="chapter-file-badge">${f.kind==='slides'?'PPT':'音'}</span><span class="chapter-file-copy">${esc(f.name)}<small>${f.kind==='slides'?'改善对策':'音频讲解'} · ${store.size(f.size)}</small></span><button type="button" class="chapter-file-remove" aria-label="移除${esc(f.name)}" onclick="DaoanCh2.removeFile(${i})" ${game.saving?'disabled':''}>移除</button></div>`).join('')}
-      ${gaps.length?note('待收齐：'+gaps.map(esc).join('；')):'<p class="ch2-status">过程与附件已收齐，可以正式呈卷。</p>'}
-      <div class="ch2-actions">${btn(game.saving?'正在保存成果…':'钤印呈卷 · 上传成果','submit()',true,!!gaps.length||game.saving||!!loadError||isPreview())}</div>${isPreview()?note('教师备课预览 · 可体验取证流程，不能代学生提交成果。'):''}${scopeNote()}`;
+      ${missingPanel || '<p class="ch2-status">过程与附件已收齐，可以正式呈卷。</p>'}
+      <div class="ch2-actions">${btn(game.saving?'正在上传并封存…':'钤印呈卷 · 上传成果','submit()',true,!!gaps.length||game.saving||!!loadError||isPreview())}</div>${isPreview()?note('教师备课预览 · 可体验取证流程，不能代学生提交成果。'):''}${scopeNote()}`;
   }
   function scopeNote() { return note('本地预览：文件保存在当前浏览器。请用同一浏览器、同一地址打开教师端查阅；尚未发送到服务器或其他设备。'); }
   function receipt() {
@@ -233,7 +289,19 @@
     if(loaded&&!loadError&&game.step==='meditate')global.DaoanMeditationStage.mount(2,body);
     else {
       global.DaoanMeditationStage.unmount(2);
-      body.innerHTML=`<div class="ch2-stage ch2-stage--${game.step}">${!loaded?note('正在展开守护案卷…'):loadError?note(esc(loadError)):({brief,qual:()=>global.DaoanQualification.render(2),evidence,puzzle,matrix,submit:submitView})[game.step]()}</div>`;
+      const stepStrip = loaded && !loadError && game.step !== 'qual' && global.DaoanClarity?.renderStepStripHtml
+        ? global.DaoanClarity.renderStepStripHtml(STEPS, game.step, isStepDone, {
+            label: '卷二流程',
+            isDisabled: id => !!(game.submittedId && !['submit', 'qual'].includes(id))
+          }) + (STEP_LEADS[game.step] ? `<div class="ux-step-lead"><span><strong>本步做什么：</strong>${esc(STEP_LEADS[game.step])}</span></div>` : '')
+        : '';
+      body.innerHTML=`<div class="ch2-stage ch2-stage--${game.step}">${stepStrip}${!loaded?note('正在展开守护案卷…'):loadError?note(esc(loadError)):({brief,qual:()=>global.DaoanQualification.render(2),evidence,puzzle,matrix,submit:submitView})[game.step]()}</div>`;
+      body.querySelectorAll('[data-ux-step]').forEach(el => {
+        el.addEventListener('click', () => go(el.getAttribute('data-ux-step')));
+      });
+      body.querySelectorAll('[data-ux-locate-step]').forEach(el => {
+        el.addEventListener('click', () => locateMissing(el.getAttribute('data-ux-locate-step'), el.getAttribute('data-ux-locate-sel'), el.getAttribute('data-ux-locate-extra')));
+      });
     }
     if(game.step==='puzzle')bindAtlas();
     if(storageFailed||lockMirrorFailed) body.insertAdjacentHTML('beforeend',note('浏览器存储受限，请勿刷新，检查权限后重试。'));
@@ -245,28 +313,36 @@
     for(const f of Array.from(list)) {
       const ext=f.name.split('.').pop().toLowerCase();
       const kind=['ppt','pptx'].includes(ext)?'slides':['mp3','wav','m4a','ogg','webm','aac','flac'].includes(ext)?'audio':null;
-      if(!kind||!f.size||f.size>50*1048576) { errors.push(f.name); continue; }
+      if(!kind||!f.size||f.size>200*1048576) { errors.push(f.name); continue; }
       if(game.files.length>=6) { errors.push(f.name); continue; }
       if(!game.files.some(x=>x.name===f.name&&x.size===f.size)) game.files.push({name:f.name,size:f.size,type:f.type,kind,blob:f});
     }
     remember(); renderProject();
-    if(errors.length) say('部分文件未加入', '请使用支持的格式、非空且不超过 50 MB，最多六份附件：'+errors.join('、'));
+    if(errors.length) say('部分文件未加入', '请使用支持的格式、非空且不超过 200 MB，最多六份附件：'+errors.join('、'));
   }
   async function submit() {
     if(game.saving||game.submittedId) return;
     if(isPreview()) { say('教师备课预览','预览中不能提交学生成果。'); return; }
     const gaps=missing(); if(gaps.length) { say('卷宗尚未收齐',gaps.join('；')); return; }
     if(game.thinking&&!game.thoughtDone) { say('请先封存首判','独立判断完成后才能提交。'); return; }
-    game.saving=true; renderProject();
+    game.saving=true;
+    const totalBytes = game.files.reduce((acc, f) => acc + (Number(f.size) || 0), 0);
+    uploadProgress = { active:true, percent:0, loaded:0, total:totalBytes, fileName: game.files[0]?.name || '', index:1, count:game.files.length };
+    renderProject();
     const submittedAt=new Date().toISOString();
     const id='ch2-'+(global.DaoanApi?.uuid ? global.DaoanApi.uuid() : (Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10)));
     const process=structuredClone({ qualification:global.DaoanQualification.snapshot(2), decisions:game.decisions, attempts:game.attempts, assignments:game.assignments, chain:game.chain, judgment:game.judgment, rationale:game.rationale, boundary:game.boundary, meditationStartedAt:game.meditationStartedAt, meditationSealedAt:game.meditationSealedAt, meditationElapsedSeconds:game.meditationElapsedSeconds, matrix:game.matrix, personAnalysis:Object.fromEntries([0,1,2].map(i=>[i,analysisForPerson(i)])), strategyInAttachments:true, thoughtDone:game.thoughtDone });
     try {
-      await store.submit({id,...store.identity(),studentName:global.D.student.name,studentNo:global.D.student.studentNo,chapterTitle:'卷二 · 守望归途',submittedAt,files:game.files,process,assessmentMode:'teacher-view-only',viewedAt:null});
-      game.submittedId=id; game.submittedAt=submittedAt; game.saving=false; progress(); remember();
+      await store.submit({id,...store.identity(),studentName:global.D.student.name,studentNo:global.D.student.studentNo,chapterTitle:'卷二 · 守望归途',submittedAt,files:game.files,process,assessmentMode:'teacher-view-only',viewedAt:null}, {
+        onProgress: (percent, loadedBytes, total, meta) => {
+          uploadProgress = { active:true, percent, loaded:loadedBytes, total, fileName:meta?.fileName || '', index:meta?.index || 1, count:meta?.count || game.files.length };
+          updateUploadProgressDom();
+        }
+      });
+      game.submittedId=id; game.submittedAt=submittedAt; game.saving=false; uploadProgress.active=false; progress(); remember();
       global.state.submittedSnapshots.unshift({ver:'卷二上传回执',time:submittedAt,chapter:'卷二',status:'已上传 · 教师可查看'});
       say('兼听则明，守望归途','成果与过程已保存至云端，系统将自动触发 AI 过程循证评价，教师与行业导师均可查阅。');
-    } catch { game.saving=false; say('上传未完成','浏览器存储失败，文件与草稿仍保留在当前页面，请检查存储空间后重试。'); }
+    } catch (err) { game.saving=false; uploadProgress.active=false; say('上传未完成', err?.message || '上传失败，文件与草稿仍保留在当前页面，请检查网络或文件后重试。'); }
     renderProject();
   }
   let sealingMeditation=false;

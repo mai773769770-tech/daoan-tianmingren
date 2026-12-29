@@ -247,7 +247,7 @@ def get_settings() -> Settings:
 
     upload_dir = Path(_env_lookup("UPLOAD_DIR", str(BACKEND_DIR / "data" / "uploads")))
     storage_backend = _env_lookup("STORAGE_BACKEND", "local").lower()
-    max_upload_mb = int(_env_lookup("MAX_UPLOAD_MB", "50") or "50")
+    max_upload_mb = int(_env_lookup("MAX_UPLOAD_MB", "200") or "200")
     cookie_secure = _env_lookup("COOKIE_SECURE", "auto").lower()
     if cookie_secure not in ("auto", "true", "false"):
         cookie_secure = "auto"

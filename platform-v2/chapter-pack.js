@@ -2,14 +2,14 @@
 (function (global) {
   'use strict';
   const tools = [
-    ['map', '地图', '六境', '<path d="M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16M5 13l2-3m4 1 2 2m4-3 2-2"/>'],
-    ['faqi', '法器', '老猴子', '<path d="M8 4h8l2 4-3 4 2 7H7l2-7-3-4zM8 8h8M9 12h6M10 4V2m4 2V2"/>'],
-    ['cailiao', '材料', '典籍库', '<path d="M4 4h7l1 2 1-2h7v15h-7l-1 2-1-2H4zM12 6v15M7 8h2m6 0h2M7 12h2m6 0h2"/>'],
-    ['zhuangbei', '装备', '审计尺', '<path d="M4 18.5 18.5 4l1.8 1.8L5.8 20.3zM9.5 13l1.6 1.6m1.4-4.6 1.6 1.6m1.4-4.6 1.6 1.6M5 5.5h5.5V11"/>'],
-    ['yingshentu', '影神图', '原表', '<rect x="4" y="4.5" width="16" height="15" rx="1"/><path d="m4.5 15.5 4.2-4.2 3.2 2.8 3.6-4.4 4 4.8"/><circle cx="9" cy="8" r="1"/>'],
-    ['xiuyang', '修养', '六根', '<circle cx="12" cy="12" r="8"/><path d="m12 5.5 2.3 4.3 4.2 2.2-4.2 2.2-2.3 4.3-2.3-4.3L5.5 12l4.2-2.2z"/>'],
-    ['gongji', '功绩', '结算', '<path d="M6 3h12v8a6 6 0 0 1-12 0zM9 21h6M12 17v4M6 5H3v4l4 3m11-7h3v4l-4 3"/>'],
-    ['shezhi', '设置', '视听', '<circle cx="12" cy="12" r="3.4"/><path d="M12 3.5v2.4m0 12.2v2.4M3.5 12h2.4m12.2 0h2.4M6 6l1.7 1.7m8.6 8.6L18 18m0-12-1.7 1.7m-8.6 8.6L6 18"/>']
+    ['map', '地图', '六卷切换', '<path d="M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16M5 13l2-3m4 1 2 2m4-3 2-2"/>', '查看六卷总进度并随时切换已解锁关卡'],
+    ['faqi', '法器', '老猴子AI', '<path d="M8 4h8l2 4-3 4 2 7H7l2-7-3-4zM8 8h8M9 12h6M10 4V2m4 2V2"/>', '老猴子 AI 助手（DeepSeek，过本卷 5 题门槛解锁）'],
+    ['cailiao', '典籍', '文献资料库', '<path d="M4 4h7l1 2 1-2h7v15h-7l-1 2-1-2H4zM12 6v15M7 8h2m6 0h2M7 12h2m6 0h2"/>', '原始文献、46 份真实国际报告与项目任务书资料库'],
+    ['zhuangbei', '装备', '国标规范', '<path d="M4 18.5 18.5 4l1.8 1.8L5.8 20.3zM9.5 13l1.6 1.6m1.4-4.6 1.6 1.6m1.4-4.6 1.6 1.6M5 5.5h5.5V11"/>', '国家标准条款摘录与安全审计工具尺'],
+    ['yingshentu', '影神图', '数据图鉴', '<rect x="4" y="4.5" width="16" height="15" rx="1"/><path d="m4.5 15.5 4.2-4.2 3.2 2.8 3.6-4.4 4 4.8"/><circle cx="9" cy="8" r="1"/>', '角色与 21 张事故统计表知识点图鉴'],
+    ['xiuyang', '修养', '成长与自评', '<circle cx="12" cy="12" r="8"/><path d="m12 5.5 2.3 4.3 4.2 2.2-4.2 2.2-2.3 4.3-2.3-4.3L5.5 12l4.2-2.2z"/>', '查看学习成长轨迹、六根进度与卷末自评'],
+    ['gongji', '功绩', '我的成绩', '<path d="M6 3h12v8a6 6 0 0 1-12 0zM9 21h6M12 17v4M6 5H3v4l4 3m11-7h3v4l-4 3"/>', '查看四方评分（AI/教师/行业/自评）与结算'],
+    ['shezhi', '设置', '主题与音效', '<circle cx="12" cy="12" r="3.4"/><path d="M12 3.5v2.4m0 12.2v2.4M3.5 12h2.4m12.2 0h2.4M6 6l1.7 1.7m8.6 8.6L18 18m0-12-1.7 1.7m-8.6 8.6L6 18"/>', '切换素纸浅色/玄墨深色模式、动效与提示音']
   ];
   const svg = path => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
   const escape = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
@@ -25,12 +25,12 @@
       <header class="dcp-topbar">
         <div class="dcp-brand"><span class="dcp-brand-seal">道安<br>天命</span><span class="dcp-chapter-title"></span><span class="dcp-noai-tag" hidden>打坐 · 禁字诀</span><span class="dcp-gate-tag" hidden>门槛未启 · 法器锁定</span></div>
         <nav class="dcp-jade-rail" aria-label="章节进度玉珠"></nav>
-        <div class="dcp-top-right"><button type="button" class="dcp-pouch" aria-expanded="false" aria-controls="daoan-pack-curtain">${svg('<path d="M8 3h8l-2 4c6 4 7 12 1 14H9C3 19 4 11 10 7zM8 7h8M9 11l3 2 3-2"/>')}<span>行囊</span><kbd>Tab</kbd></button><button type="button" class="dcp-sound" aria-label="切换玄石音"></button></div>
+        <div class="dcp-top-right"><button type="button" class="dcp-theme-btn" data-ux-theme-toggle="1" data-compact="1" title="切换素纸阅读（浅色）/玄墨沉浸（深色）">素纸</button><button type="button" class="dcp-pouch" aria-expanded="false" aria-controls="daoan-pack-curtain" data-ux-tip="随身工具箱（查资料 · 问AI · 看进度 · 按 Tab 随时开关）" title="随身工具箱（查资料 · 问AI · 看进度 · 按 Tab 随时开关）">${svg('<path d="M8 3h8l-2 4c6 4 7 12 1 14H9C3 19 4 11 10 7zM8 7h8M9 11l3 2 3-2"/>')}<span>行囊</span><kbd>Tab</kbd></button><button type="button" class="dcp-sound" aria-label="切换玄石音" data-ux-tip="开关界面交互提示音"></button></div>
       </header>
-      <div class="dcp-hotzone" aria-hidden="true"></div><div class="dcp-edge-cue" aria-hidden="true">顶边移入 · 或按 Tab 垂落松烟墨帘</div>
+      <div class="dcp-hotzone" aria-hidden="true"></div><div class="dcp-edge-cue" aria-hidden="true">顶边移入 · 或按 Tab 打开随身行囊（查资料/问AI/看成绩）</div>
       <section class="dcp-curtain" id="daoan-pack-curtain" aria-label="随身行囊松烟墨帘" inert>
-        <div class="dcp-curtain-inner"><div class="dcp-curtain-head"><span class="dcp-vertical-seal">行囊</span><div><div class="dcp-curtain-title">随身行囊</div><div class="dcp-curtain-sub">不离本关 · 随启随合</div></div></div>
-        <nav class="dcp-tools" aria-label="随身工具">${tools.map(([id, name, sub, path]) => `<button type="button" class="dcp-tool" data-tool="${id}" aria-label="${name} · ${sub}">${svg(path)}<span class="dcp-tool-name">${name}</span><span class="dcp-tool-sub">${sub}</span>${id === 'faqi' ? '<span class="dcp-seal-strip" hidden><span>禁</span></span>' : ''}</button>`).join('')}</nav>
+        <div class="dcp-curtain-inner"><div class="dcp-curtain-head"><span class="dcp-vertical-seal">行囊</span><div><div class="dcp-curtain-title">随身行囊 · 工具箱</div><div class="dcp-curtain-sub">查资料 · 问AI · 看成绩 · 不离本关</div></div></div>
+        <nav class="dcp-tools" aria-label="随身工具">${tools.map(([id, name, sub, path, tip]) => `<button type="button" class="dcp-tool" data-tool="${id}" data-ux-tip="${escape(tip || (name + ' · ' + sub))}" title="${escape(tip || (name + ' · ' + sub))}" aria-label="${name} · ${sub}">${svg(path)}<span class="dcp-tool-name">${name}</span><span class="dcp-tool-sub">${sub}</span>${id === 'faqi' ? '<span class="dcp-seal-strip" hidden><span>禁</span></span>' : ''}</button>`).join('')}</nav>
         <div class="dcp-curtain-right"><button type="button" class="dcp-map">← 返回六境地图</button><button type="button" class="dcp-collapse">收起 ▴</button></div></div>
       </section>
       <div class="dcp-backdrop"></div>
@@ -214,7 +214,12 @@
       if (next.steps || Object.hasOwn(next, 'currentStep')) {
         const steps = config.steps || [];
         const index = steps.findIndex(s => s.id === config.currentStep);
-        find('.dcp-jade-rail').innerHTML = steps.map((step, i) => `<button type="button" class="dcp-jade-node ${i === index ? 'is-active' : step.done ?? i < index ? 'is-done' : ''}" data-step="${escape(step.id)}" aria-label="${escape(step.label)}" ${i === index ? 'aria-current="step"' : ''} ${step.disabled ? 'disabled' : ''}><span class="dcp-jade-bead"></span><span class="dcp-jade-tip">${escape(step.label)}</span></button>`).join('');
+        find('.dcp-jade-rail').innerHTML = steps.map((step, i) => {
+          const isCur = i === index;
+          const isDone = !isCur && (step.done ?? i < index);
+          const stateText = isCur ? '当前步' : (isDone ? '已完成 ✓' : '待完成');
+          return `<button type="button" class="dcp-jade-node ${isCur ? 'is-active' : isDone ? 'is-done' : ''}" data-step="${escape(step.id)}" aria-label="${escape(step.label)}（${stateText}）" ${isCur ? 'aria-current="step"' : ''} ${step.disabled ? 'disabled' : ''}><span class="dcp-jade-bead"></span><span class="dcp-jade-tip">${isDone ? '✓ ' : (isCur ? '● ' : '')}${escape(step.label)} · ${stateText}</span></button>`;
+        }).join('');
       }
       if (Object.hasOwn(next, 'noAiLock')) setNoAiLock(next.noAiLock);
       if (Object.hasOwn(next, 'gateLocked')) setGateLock(next.gateLocked, { message: next.gateLockMessage, tag: next.gateTag });
@@ -234,6 +239,17 @@
       destroy() { setActive(false); listeners.abort(); clearTimeout(leaveTimer); clearTimeout(noticeTimer); root.remove(); if (current === api) current = null; }
     };
     listen(find('.dcp-pouch'), 'click', () => setCurtain(!open));
+    const themeBtn = find('.dcp-theme-btn');
+    if (themeBtn) {
+      const syncPackThemeBtn = () => {
+        const isPaper = global.DaoanTheme?.isPaper?.();
+        themeBtn.textContent = isPaper ? '玄墨' : '素纸';
+        themeBtn.setAttribute('aria-pressed', String(!!isPaper));
+      };
+      syncPackThemeBtn();
+      listen(themeBtn, 'click', () => global.DaoanTheme?.toggle?.());
+      listen(global, 'daoan:themechange', syncPackThemeBtn);
+    }
     listen(find('.dcp-collapse'), 'click', () => setCurtain(false));
     listen(find('.dcp-map'), 'click', () => { setCurtain(false); config.onMap?.(); });
     listen(find('.dcp-tools'), 'click', e => { const button = e.target.closest('[data-tool]'); if (button) openTool(button.dataset.tool); });

@@ -234,17 +234,83 @@
     return data;
   }
 
-  async function uploadFile(file, chapterId, kind) {
+  async function uploadFile(file, chapterId, kind, options) {
+    const opts = typeof options === 'function' ? { onProgress: options } : (options || {});
+    const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null;
     const fd = new FormData();
     fd.append('file', file, file.name || 'upload.bin');
     fd.append('chapter_id', String(chapterId));
     fd.append('kind', String(kind || 'attachment'));
-    const data = await request('/files/upload', {
-      method: 'POST',
-      portal: 'student',
-      body: fd
+
+    if (!onProgress || typeof global.XMLHttpRequest !== 'function') {
+      const data = await request('/files/upload', {
+        method: 'POST',
+        portal: 'student',
+        body: fd
+      });
+      return data.file;
+    }
+
+    return new Promise((resolve, reject) => {
+      const xhr = new global.XMLHttpRequest();
+      const portal = 'student';
+      const totalFallback = Number(file?.size) || 0;
+      xhr.open('POST', apiUrl('/files/upload'), true);
+      xhr.withCredentials = true;
+      const headers = getAuthHeaders(portal);
+      for (const [k, v] of Object.entries(headers)) {
+        try { xhr.setRequestHeader(k, v); } catch (_) {}
+      }
+      if (xhr.upload) {
+        xhr.upload.onprogress = evt => {
+          const total = evt.lengthComputable && evt.total > 0 ? evt.total : totalFallback;
+          const loaded = Number(evt.loaded) || 0;
+          const pct = total > 0 ? Math.min(99, Math.round((loaded / total) * 100)) : 0;
+          try { onProgress(pct, loaded, total); } catch (_) {}
+        };
+      }
+      xhr.onload = () => {
+        let data = null;
+        const ct = xhr.getResponseHeader('content-type') || '';
+        const text = xhr.responseText || '';
+        if (ct.includes('application/json') || text.trim().startsWith('{')) {
+          try { data = JSON.parse(text); } catch (_) { data = text ? { message: text } : {}; }
+        } else {
+          data = text ? { message: text } : {};
+        }
+        const ok = xhr.status >= 200 && xhr.status < 300;
+        if (!ok || (data && data.ok === false)) {
+          const code = data && (data.code || data.error) ? (data.code || data.error) : 'HTTP_' + xhr.status;
+          if (xhr.status === 403 && code === 'PASSWORD_CHANGE_REQUIRED') {
+            maybeRedirectPasswordChange(portal);
+          }
+          const err = new Error((data && (data.message || data.detail)) || ('上传失败（HTTP ' + xhr.status + '）'));
+          err.status = xhr.status;
+          err.code = code;
+          err.data = data;
+          const retryHeader = xhr.getResponseHeader('retry-after');
+          const retryVal = (data && data.retryAfter) || (retryHeader ? Number(retryHeader) : null);
+          if (retryVal && Number.isFinite(Number(retryVal))) err.retryAfter = Number(retryVal);
+          reject(err);
+          return;
+        }
+        try { onProgress(100, totalFallback, totalFallback); } catch (_) {}
+        resolve(data && data.file);
+      };
+      xhr.onerror = () => {
+        const err = new Error('网络中断，文件上传失败，请检查网络后重试。');
+        err.status = 0;
+        err.code = 'NETWORK_ERROR';
+        reject(err);
+      };
+      xhr.onabort = () => {
+        const err = new Error('上传已取消。');
+        err.status = 0;
+        err.code = 'UPLOAD_ABORTED';
+        reject(err);
+      };
+      xhr.send(fd);
     });
-    return data.file;
   }
 
   async function fetchBlob(url, portal) {

@@ -5557,3 +5557,95 @@ def test_chapter_access_patch_post_commit_concurrent_delete_and_overwrite_no_500
     assert body2["student"]["unlockAllChapters"] is True
     assert "开放卷一～卷六全部关卡" in body2["message"]
     assert injected_flip["done"] is True
+
+
+def test_upload_limit_default_200mb_streaming_cutoff_and_extractor_oom_guard(tmp_path, monkeypatch):
+    """Verify default MAX_UPLOAD_MB=200, streaming oversize 413 cutoff without residue, and 180MB OOM fast-skip in extractor."""
+    from types import SimpleNamespace
+    from backend.config import get_settings
+    from backend.file_extractor import extract_submission_files
+    from backend.storage import LocalDiskStorage
+
+    # 1. Default MAX_UPLOAD_MB is 200 MiB when env var is unset
+    monkeypatch.delenv("MAX_UPLOAD_MB", raising=False)
+    monkeypatch.setenv("APP_ENV", "development")
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{(tmp_path / 'cfg.db').as_posix()}")
+    monkeypatch.setenv("UPLOAD_DIR", str(tmp_path / "cfg_uploads"))
+    default_settings = get_settings()
+    assert default_settings.max_upload_bytes == 200 * 1024 * 1024
+
+    # 2. Streaming oversize cutoff (temp MAX_UPLOAD_MB=1 MiB so test stays fast and zero-bloat)
+    monkeypatch.setenv("MAX_UPLOAD_MB", "1")
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{(tmp_path / 'stream.db').as_posix()}")
+    monkeypatch.setenv("UPLOAD_DIR", str(tmp_path / "stream_uploads"))
+    monkeypatch.setenv("AUTO_SEED", "true")
+    monkeypatch.setenv("DEMO_MODE", "true")
+    monkeypatch.setenv("SERVE_STATIC", "false")
+    from backend.main import create_app
+
+    app = create_app(get_settings())
+    with TestClient(app) as client:
+        stu = _login_student(client, "2023080412", "陆青川", default_student_password("2023080412"))
+        headers = {"Authorization": f"Bearer {stu['token']}"}
+
+        # Valid 200KB PPTX (ZIP magic) succeeds under 1MB limit
+        ok_pptx = b"PK\x03\x04" + b"\x00" * (200 * 1024)
+        r_ok = client.post(
+            "/api/files/upload",
+            headers=headers,
+            data={"chapter_id": "2", "kind": "slides"},
+            files={"file": ("small.pptx", ok_pptx, "application/vnd.openxmlformats-officedocument.presentationml.presentation")},
+        )
+        assert r_ok.status_code == 200, r_ok.text
+        assert r_ok.json()["file"]["sizeBytes"] == len(ok_pptx)
+
+        # Oversize >1MB MP3 (ID3 magic) is aborted mid-stream with 413 and zero .tmp residue
+        oversize_mp3 = b"ID3\x03\x00\x00\x00\x00\x00\x00" + b"\x11" * (1024 * 1024 + 4096)
+        r_big = client.post(
+            "/api/files/upload",
+            headers=headers,
+            data={"chapter_id": "2", "kind": "audio"},
+            files={"file": ("huge.mp3", oversize_mp3, "audio/mpeg")},
+        )
+        assert r_big.status_code == 413, r_big.text
+        assert r_big.json()["error"] == "FILE_TOO_LARGE"
+        assert "1 MB" in r_big.json()["message"]
+        upload_root = tmp_path / "stream_uploads"
+        assert list(upload_root.rglob("*.tmp")) == []
+        # Only the valid small.pptx should exist on disk
+        stored_files = [p for p in upload_root.rglob("*") if p.is_file()]
+        assert len(stored_files) == 1 and stored_files[0].suffix == ".pptx"
+
+    # 3. Extractor OOM guard: 180MB PPTX and 180MB MP3 must skip BEFORE calling storage.open_file()
+    class _SpyStorage(LocalDiskStorage):
+        def __init__(self, root):
+            super().__init__(root)
+            self.opened = []
+
+        def open_file(self, storage_key: str):
+            self.opened.append(storage_key)
+            return super().open_file(storage_key)
+
+    spy = _SpyStorage(tmp_path / "spy_uploads")
+    stored_stub = spy.put_file(b"PK\x03\x04stub", "big.pptx", namespace="ch2")
+    big_pptx_row = SimpleNamespace(
+        id="f-big-pptx",
+        original_name="huge_presentation.pptx",
+        kind="slides",
+        size_bytes=180 * 1024 * 1024,
+        sha256="sha-big-pptx",
+        storage_key=stored_stub.storage_key,
+    )
+    big_mp3_row = SimpleNamespace(
+        id="f-big-mp3",
+        original_name="narration_180mb.mp3",
+        kind="audio",
+        size_bytes=180 * 1024 * 1024,
+        sha256="sha-big-mp3",
+        storage_key="ch2/xx/nonexistent.mp3",
+    )
+    summaries = extract_submission_files([big_pptx_row, big_mp3_row], spy)
+    assert spy.opened == [], f"Oversized 180MB files must never be read into memory, opened={spy.opened}"
+    by_id = {item["fileId"]: item for item in summaries}
+    assert by_id["f-big-pptx"]["extractStatus"] == "too_large"
+    assert by_id["f-big-mp3"]["extractStatus"] == "binary_media"

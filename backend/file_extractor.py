@@ -771,6 +771,24 @@ def extract_submission_files(
             )
             continue
 
+        # Fast-path oversized non-text attachments BEFORE opening or reading disk (protects 2c2g RAM for 200MB PPTX/PDF)
+        if size_bytes > MAX_READ_BYTES and ext not in TEXT_EXTS:
+            summaries.append(
+                {
+                    "fileId": fid,
+                    "name": name,
+                    "kind": kind,
+                    "ext": ext,
+                    "sizeBytes": size_bytes,
+                    "extractStatus": "too_large",
+                    "statusLabel": "附件体积超过在线正文提取上限（20MB），已跳过正文读取仅保留元数据",
+                    "previewText": "",
+                    "truncated": False,
+                    **({"metaNote": meta_note} if meta_note else {}),
+                }
+            )
+            continue
+
         try:
             with storage.open_file(storage_key) as fp:
                 raw = fp.read(MAX_READ_BYTES + 1)
@@ -783,7 +801,7 @@ def extract_submission_files(
                         "ext": ext,
                         "sizeBytes": size_bytes,
                         "extractStatus": "too_large",
-                        "statusLabel": "附件体积超过在线正文提取上限（20MB）",
+                        "statusLabel": "附件体积超过在线正文提取上限（20MB），已跳过正文读取仅保留元数据",
                         "previewText": "",
                         "truncated": False,
                         **({"metaNote": meta_note} if meta_note else {}),

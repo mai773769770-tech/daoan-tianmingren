@@ -8,7 +8,7 @@
     frame.id=`ch${id}MeditationStage`;
     frame.title=`${label[id]} · 雪夜打坐`;
     frame.className='chapter-meditation-frame';
-    frame.src='ch1-guanlan/index.html?v=20261227-unlock3';
+    frame.src='ch1-guanlan/index.html?v=20261229-ux1';
     return frame;
   }
   function pause(id,value){const frame=frames.get(id);if(!frame?.isConnected)return;frame.inert=!!value;frame.contentWindow.GuanlanStage?.pause(!!value);}
@@ -16,7 +16,7 @@
     let frame=frames.get(id);
     if(!frame){
       frame=create(id);frames.set(id,frame);
-      frame.addEventListener('load',()=>{const shell=global.DaoanChapterPack.getState();pause(id,!!shell.curtainOpen||!!shell.activeTool);});
+      frame.addEventListener('load',()=>{global.DaoanTheme?.syncFrame?.(frame);const shell=global.DaoanChapterPack.getState();pause(id,!!shell.curtainOpen||!!shell.activeTool);});
     }
     if(frame.parentElement!==host)host.replaceChildren(frame);
   }

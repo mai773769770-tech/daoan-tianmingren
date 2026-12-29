@@ -3316,10 +3316,10 @@ function buildMaterialMarkdown() {
 
 async function handleReportFile(f) {
   if (!f || s.done) return;
-  const maxBytes = 50 * 1024 * 1024; // 50 MiB
+  const maxBytes = 200 * 1024 * 1024; // 200 MiB
   const inlineLimit = 1572864; // 1.5 MiB fallback only when offline
   if (!f.size || f.size > maxBytes) {
-    reportInlineTip = '请选择非空且不超过 50 MB 的专题报告文件（.docx / .doc / .pdf）。';
+    reportInlineTip = '请选择非空且不超过 200 MB 的专题报告文件（.docx / .doc / .pdf）。';
     SFX.play('stoneDull');
     syncReportReadyState();
     return;
@@ -3341,8 +3341,19 @@ async function handleReportFile(f) {
     uploading = true;
     reportInlineTip = `正在上传专题报告「${f.name}」至服务端……`;
     syncReportReadyState();
+    const renderProg = (pct, loaded, total) => {
+      const host = document.getElementById('ch1UploadProgressHost');
+      if (host && parent.DaoanClarity?.renderUploadProgressHtml) {
+        host.innerHTML = parent.DaoanClarity.renderUploadProgressHtml({
+          active: true, percent: pct, loaded, total: total || f.size, fileName: f.name, index: 1, count: 1
+        });
+      }
+    };
+    renderProg(0, 0, f.size);
     try {
-      const meta = await parent.DaoanApi.uploadFile(f, 1, 'report');
+      const meta = await parent.DaoanApi.uploadFile(f, 1, 'report', {
+        onProgress: (pct, loaded, total) => renderProg(pct, loaded, total)
+      });
       if (game !== s || s.done) return;
       s.file = {
         serverId: meta.id,
@@ -3361,6 +3372,8 @@ async function handleReportFile(f) {
       toast(`专题报告已上传至云端：${s.file.name}`);
       redraw('submit');
     } catch (err) {
+      const host = document.getElementById('ch1UploadProgressHost');
+      if (host) host.innerHTML = '';
       reportInlineTip = err?.message || '专题报告上传失败，请检查文件格式与网络后重试。';
       SFX.play('stoneDull');
       toast(reportInlineTip);
@@ -3696,12 +3709,13 @@ function reportView() {
                   <div class="reportDropIcon">${uploadIconSvg}</div>
                   <div class="reportDropText">
                     <h4>上传项目专题报告（Word / PDF）</h4>
-                    <p>${locked ? '本卷已以核心摘要直封呈卷。' : '点击选择文件或拖拽 .docx / .doc / .pdf 至此处（最大 20 MB）'}</p>
+                    <p>${locked ? '本卷已以核心摘要直封呈卷。' : '点击选择文件或拖拽 .docx / .doc / .pdf 至此处（最大 200 MB）'}</p>
                   </div>
                   ${!locked ? `<label class="reportUploadCta" id="reportUploadLabel">选择 Word / PDF 报告<input type="file" id="file" accept=".docx,.doc,.pdf,.md,.txt"></label>` : ''}
                 </div>
               `}
             </div>
+            <div id="ch1UploadProgressHost"></div>
 
             <div class="reportExportBar" aria-label="一键导出本关整理素材">
               <div class="reportExportCopy">
@@ -4456,7 +4470,7 @@ document.addEventListener('input', handleNoteSyncEvent);
 document.addEventListener('change', handleNoteSyncEvent);
 document.addEventListener('compositionend', handleNoteSyncEvent);
 
-// 项目专题报告上传（点击选择 + 拖拽上传，支持 .docx / .doc / .pdf，最大 20 MB）
+// 项目专题报告上传（点击选择 + 拖拽上传，支持 .docx / .doc / .pdf，最大 200 MB）
 document.addEventListener('change', e => {
   if (e.target.id !== 'file' || s.done) return;
   const f = e.target.files?.[0];

@@ -612,16 +612,35 @@
     const fileIds = Array.isArray(options.fileIds) ? [...options.fileIds].filter(Boolean) : [];
     const rawFiles = Array.isArray(options.rawFiles) ? options.rawFiles : [];
 
+    const onProgress = typeof options.onProgress === 'function' ? options.onProgress : null;
+    const pendingRaw = rawFiles.filter(rf => !rf?.serverId && rf?.blob instanceof Blob);
+    const totalUploadBytes = pendingRaw.reduce((sum, rf) => sum + (Number(rf.blob.size || rf.size) || 0), 0);
+    let completedBytes = 0;
+    let fileIdx = 0;
+
     for (const rf of rawFiles) {
       if (rf?.serverId) {
         if (!fileIds.includes(rf.serverId)) fileIds.push(rf.serverId);
       } else if (rf?.blob instanceof Blob) {
+        fileIdx += 1;
         const fileObj = rf.blob instanceof File
           ? rf.blob
           : new File([rf.blob], rf.name || 'attachment.bin', { type: rf.type || 'application/octet-stream' });
-        const meta = await global.DaoanApi.uploadFile(fileObj, ch, rf.kind || 'attachment');
+        const fSize = Number(fileObj.size) || 0;
+        const meta = await global.DaoanApi.uploadFile(fileObj, ch, rf.kind || 'attachment', onProgress ? {
+          onProgress: (_pct, loaded, total) => {
+            const aggTotal = totalUploadBytes || total || fSize;
+            const aggLoaded = Math.min(aggTotal, completedBytes + Math.min(fSize || total, loaded));
+            const aggPct = aggTotal > 0 ? Math.min(99, Math.round((aggLoaded / aggTotal) * 100)) : _pct;
+            onProgress(aggPct, aggLoaded, aggTotal, { fileName: fileObj.name, index: fileIdx, count: pendingRaw.length });
+          }
+        } : undefined);
+        completedBytes += fSize;
         if (!fileIds.includes(meta.id)) fileIds.push(meta.id);
       }
+    }
+    if (onProgress && pendingRaw.length) {
+      onProgress(100, totalUploadBytes, totalUploadBytes, { fileName: '正在封存提交…', index: pendingRaw.length, count: pendingRaw.length });
     }
 
     const cleanSnap = stripNonJson(options.processSnapshot || {});
@@ -650,7 +669,7 @@
     return { ok: true, submission: sub };
   }
 
-  async function submit(record) {
+  async function submit(record, options = {}) {
     if (global.DaoanReview?.active) throw new Error('演示检阅不提交学生成果');
     if (global.__DAOAN_AUTH__?.mode === 'teacher_preview') throw new Error('教师备课预览不能提交学生成果');
     const processOnly = [4, 6].includes(record.chapterId) && record.submissionKind === 'chapter-process';
@@ -658,18 +677,36 @@
     if (!processOnly && !rawFiles.length) throw new Error('请选择实际成果文件');
 
     if (isStudentAuthed()) {
+      const onProgress = typeof options?.onProgress === 'function' ? options.onProgress : (typeof record?.onProgress === 'function' ? record.onProgress : null);
       const uploadedFiles = [];
       const fileIds = [];
+      const pendingFiles = rawFiles.filter(f => !f.serverId && f.blob instanceof Blob);
+      const totalUploadBytes = pendingFiles.reduce((sum, f) => sum + (Number(f.blob.size || f.size) || 0), 0);
+      let completedBytes = 0;
+      let fileIdx = 0;
       for (const f of rawFiles) {
         if (f.serverId) {
           fileIds.push(f.serverId);
           uploadedFiles.push(f);
         } else if (f.blob instanceof Blob) {
+          fileIdx += 1;
           const fileObj = f.blob instanceof File ? f.blob : new File([f.blob], f.name || 'attachment.bin', { type: f.type || 'application/octet-stream' });
-          const meta = await global.DaoanApi.uploadFile(fileObj, record.chapterId, f.kind || 'attachment');
+          const fSize = Number(fileObj.size) || 0;
+          const meta = await global.DaoanApi.uploadFile(fileObj, record.chapterId, f.kind || 'attachment', onProgress ? {
+            onProgress: (pct, loaded, total) => {
+              const aggTotal = totalUploadBytes || total || fSize;
+              const aggLoaded = Math.min(aggTotal, completedBytes + Math.min(fSize || total, loaded));
+              const aggPct = aggTotal > 0 ? Math.min(99, Math.round((aggLoaded / aggTotal) * 100)) : pct;
+              onProgress(aggPct, aggLoaded, aggTotal, { fileName: fileObj.name, index: fileIdx, count: pendingFiles.length });
+            }
+          } : undefined);
+          completedBytes += fSize;
           fileIds.push(meta.id);
           uploadedFiles.push(meta);
         }
+      }
+      if (onProgress && pendingFiles.length) {
+        onProgress(100, totalUploadBytes, totalUploadBytes, { fileName: '文件已上传完成，正在落印封存…', index: pendingFiles.length, count: pendingFiles.length });
       }
       const idempotencyKey = record.idempotencyKey || getOrCreateSubmissionIdemKey(record.chapterId);
       const res = await global.DaoanApi.post('/submissions', {

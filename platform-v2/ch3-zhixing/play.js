@@ -465,14 +465,26 @@
       }
       if (file.size > C.maxFileSizeBytes) {
         sound('playSeal');
-        toast(`文件超过 20 MB 上限，已跳过：${file.name}`);
+        toast(`文件超过 200 MB 上限，已跳过：${file.name}`);
         continue;
       }
       try {
         let serverMeta = null;
         if (isStudentBackend()) {
+          const progHost = document.getElementById('ch3UploadProgressHost');
+          const showProg = (pct, loaded, total) => {
+            if (progHost && parent.DaoanClarity?.renderUploadProgressHtml) {
+              progHost.innerHTML = parent.DaoanClarity.renderUploadProgressHtml({
+                active: true, percent: pct, loaded, total: total || file.size, fileName: file.name, index: 1, count: 1
+              });
+            }
+          };
+          showProg(0, 0, file.size);
           toast(`正在上传「${file.name}」至服务端……`);
-          serverMeta = await parent.DaoanApi.uploadFile(file, 3, 'mindmap');
+          serverMeta = await parent.DaoanApi.uploadFile(file, 3, 'mindmap', {
+            onProgress: (pct, loaded, total) => showProg(pct, loaded, total)
+          });
+          if (progHost) progHost.innerHTML = '';
         }
         const record = await readFileAsPreview(file, C.imageExts.includes(ext));
         if (serverMeta) {
@@ -1010,7 +1022,7 @@
           <div class="dropzone-copy">
             <strong>拖拽文件至此，或点击选择上传</strong>
             <p>支持一次或分批上传整体思维导图、细节图及参考资料（至少 1 份）</p>
-            <p class="dropzone-formats">.png / .jpg / .jpeg / .webp / .pdf / .xmind / .mm / .doc / .docx · 单文件 ≤ 20 MB</p>
+            <p class="dropzone-formats">.png / .jpg / .jpeg / .webp / .pdf / .xmind / .mm / .doc / .docx · 单文件 ≤ 200 MB</p>
           </div>
           <button type="button" id="pickFilesBtn" class="btn-ink-secondary" data-action="triggerUploadPick" ${locked ? 'disabled' : ''}>选择文件上传</button>
         </div>`;
@@ -1058,6 +1070,7 @@
             ${hasUploaded && !locked ? `<button type="button" id="addMoreFilesBtn" class="mini-btn is-gold" data-action="triggerUploadPick">+ 添加文件</button>` : ''}
           </header>
           <input type="file" id="unifiedFilesInput" accept="${esc(C.uploadAccept)}" multiple hidden>
+          <div id="ch3UploadProgressHost"></div>
           ${uploadBodyHtml}
         </section>
 
@@ -1068,6 +1081,13 @@
             ${locked ? `<span class="refl-locked-note">已随卷锁定</span>` : ''}
           </header>
           <textarea id="reflectionInput" class="refl-textarea" placeholder="简要反思你的文献/报告提炼体会、思维导图组织逻辑，以及课外调研的新收获（不少于 10 字；呈卷后锁定自评15%，双师与 AI 成绩待评）…" ${locked ? 'readonly' : ''}>${esc(s.reflection)}</textarea>
+          ${!locked && !ready ? `<div class="ux-missing-panel" role="region" aria-label="呈卷待完成定位" style="margin:10px 0 4px;padding:10px 12px;">
+            <div class="ux-missing-head" style="margin-bottom:7px;"><span>呈卷前还差 ${(!hasFiles() ? 1 : 0) + (!hasReflection() ? 1 : 0)} 项（点击直达）</span></div>
+            <div class="ux-missing-list">
+              ${!hasFiles() ? '<button type="button" class="ux-missing-item" data-action="locateUpload"><span>① 上传至少 1 份思维导图/资料</span><span class="ux-missing-item-go">定位 →</span></button>' : ''}
+              ${!hasReflection() ? `<button type="button" class="ux-missing-item" data-action="locateReflection"><span>${!hasFiles() ? '②' : '①'} 填写自评反思（还差 ${Math.max(1, 10 - s.reflection.trim().length)} 字）</span><span class="ux-missing-item-go">定位 →</span></button>` : ''}
+            </div>
+          </div>` : ''}
           <div class="submit-dock">
             ${locked
               ? `<button type="button" id="goReviewBtn" class="btn-seal-submit is-ready" data-action="goEnd">
@@ -1508,6 +1528,15 @@
       }
       save('从资质门槛返回上传页');
       go(target);
+      return;
+    }
+
+    if (action === 'locateUpload') {
+      parent.DaoanClarity?.flashTarget?.('#uploadZoneCard', document);
+      return;
+    }
+    if (action === 'locateReflection') {
+      parent.DaoanClarity?.flashTarget?.('#reflectionInput', document);
       return;
     }
 

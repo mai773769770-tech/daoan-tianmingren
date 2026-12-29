@@ -1,0 +1,1093 @@
+/* ==========================================================================
+ * 道安天命人 · 双主题视觉系统（提亮玄墨沉浸 + 暖宣素纸阅读）
+ * - 默认暗色（玄墨沉浸）：系统拉高背景层级、正文/次文对比度与卡片边框清晰度，告别发闷难读
+ * - 浅色模式（html[data-theme="paper"] 素纸阅读）：沿用教师端高定暖宣纸美学，实时穿透全六卷与所有 iframe
+ * ========================================================================== */
+
+/* ==================== 1. 提亮默认玄墨暗色主题（WCAG AA+ 可读性升级） ==================== */
+:root:not([data-theme="paper"]) {
+  --lacquer: #15120f;
+  --lacquer-2: #1f1a15;
+  --ink: #fbf6ec;
+  --ink-2: rgba(242, 232, 216, 0.90);
+  --ink-3: rgba(224, 212, 192, 0.78);
+  --muted: rgba(204, 191, 170, 0.68);
+  --ink-faint: rgba(182, 169, 148, 0.50);
+  --gold: #d9b26a;
+  --gold-bright: #f5d896;
+  --gold-soft: rgba(235, 203, 142, 0.88);
+}
+
+/* 暗色模式：适度提亮主页暗角与顶栏通透度，保留水墨意境同时大幅提升可读性 */
+html:not([data-theme="paper"]) .home-art {
+  filter: brightness(1.06) contrast(1.03);
+}
+html:not([data-theme="paper"]) .nav-tab {
+  color: rgba(238, 226, 208, 0.82);
+}
+html:not([data-theme="paper"]) .ink-list-btn {
+  color: rgba(234, 223, 205, 0.86);
+}
+html:not([data-theme="paper"]) .ink-veil {
+  background: linear-gradient(180deg, rgba(30, 24, 19, 0.84) 0%, rgba(22, 18, 14, 0.72) 100%);
+  border: 1px solid rgba(217, 178, 106, 0.28);
+}
+html:not([data-theme="paper"]) .dcp-tool-sub {
+  color: #e6dac4;
+}
+html:not([data-theme="paper"]) .ch2-stage {
+  background: linear-gradient(110deg, rgba(24, 21, 17, 0.96), rgba(32, 27, 21, 0.92));
+}
+html:not([data-theme="paper"]) .ch4-stage {
+  background: linear-gradient(110deg, rgba(20, 26, 26, 0.96), rgba(26, 32, 31, 0.92));
+}
+html:not([data-theme="paper"]) .ch4-note,
+html:not([data-theme="paper"]) .ch2-note,
+html:not([data-theme="paper"]) .ch6-note {
+  color: rgba(242, 232, 214, 0.88);
+}
+html:not([data-theme="paper"]) .ch6-stage {
+  --ch6-text: #f3ead8;
+  background: #171e20;
+}
+html:not([data-theme="paper"]) .ch6-field textarea,
+html:not([data-theme="paper"]) #projBody :is(.ch2-field, .ch6-field) textarea,
+html:not([data-theme="paper"]) .ink-textarea,
+html:not([data-theme="paper"]) .ink-input {
+  color: #fbf5e9;
+  background: rgba(28, 24, 20, 0.76);
+  border-color: rgba(222, 188, 126, 0.42);
+}
+html:not([data-theme="paper"]) .ch6-field textarea::placeholder,
+html:not([data-theme="paper"]) .ink-textarea::placeholder {
+  color: rgba(212, 200, 180, 0.60);
+}
+html:not([data-theme="paper"]) .ch2-stage--brief > .ch2-split > div,
+html:not([data-theme="paper"]) .ch2-stage--brief .ch2-note,
+html:not([data-theme="paper"]) .ch2-stage--brief .ch2-route button {
+  color: #2f2318;
+}
+
+/* 卷五暗色模式明度微提 */
+html:not([data-theme="paper"]) {
+  --desk: #221b15;
+  --desk-lit: #2a221a;
+  --card: #30271e;
+  --card-hover: #3b3025;
+}
+
+/* ==================== 2. 素纸阅读模式（暖宣纸浅色主题 · 全局穿透） ==================== */
+html[data-theme="paper"] {
+  --lacquer: #f5f0e5;
+  --lacquer-2: #ece4d4;
+  --paper: #fbf8f1;
+  --paper-deep: #e6dbc7;
+  --paper-ink: #1f1a16;
+  --paper-ink-2: #3d342c;
+  --paper-mute: #64594d;
+  --gold: #8c6428;
+  --gold-bright: #704c18;
+  --gold-soft: #6f5327;
+  --gold-dim: #9e8152;
+  --gold-line: rgba(140, 100, 40, 0.28);
+  --vermilion: #a83226;
+  --vermilion-deep: #852218;
+  --jade: #2d5c4e;
+  --jade-bright: #245345;
+  --ink: #1f1a16;
+  --ink-2: #3e352d;
+  --ink-3: #5d5246;
+  --muted: #6f6356;
+  --ink-faint: #8c8072;
+  /* 卷五/卷一/卷三通用变量兼容 */
+  --desk: #f3ede0;
+  --desk-lit: #faf6ed;
+  --card: #fbf8f1;
+  --card-hover: #f0e8d8;
+  --card-edge: rgba(31, 26, 22, 0.16);
+  --card-edge-strong: rgba(45, 92, 78, 0.42);
+  --pale: #241c14;
+  --mute: #5d5246;
+  --line: rgba(31, 26, 22, 0.14);
+  --ink-deep: #ece4d4;
+  color-scheme: light;
+}
+
+html[data-theme="paper"],
+html[data-theme="paper"] body {
+  background: #f5f0e5 !important;
+  color: #1f1a16 !important;
+}
+
+/* ---------- 顶栏（学生端主页与模块页） ---------- */
+html[data-theme="paper"] .topbar {
+  background: rgba(251, 248, 241, 0.94);
+  border-bottom: 1px solid rgba(31, 26, 22, 0.12);
+  backdrop-filter: blur(12px);
+}
+html[data-theme="paper"] .topbar::before {
+  background: linear-gradient(180deg, rgba(245, 240, 229, 0.96), rgba(245, 240, 229, 0.72) 55%, transparent);
+}
+html[data-theme="paper"] .brand-title {
+  color: #1f1a16;
+  text-shadow: none;
+}
+html[data-theme="paper"] .brand-subtitle {
+  color: #6b532f;
+}
+html[data-theme="paper"] .nav-tab {
+  color: #4d4338;
+  text-shadow: none;
+}
+html[data-theme="paper"] .nav-tab::before {
+  background: linear-gradient(90deg, transparent, rgba(45, 92, 78, 0.12) 18%, rgba(45, 92, 78, 0.14) 82%, transparent);
+  border-bottom: 2px solid #a83226;
+}
+html[data-theme="paper"] .nav-tab:hover:not(.active) {
+  color: #1f1a16;
+  text-shadow: none;
+}
+html[data-theme="paper"] .nav-tab.active {
+  color: #245345;
+  text-shadow: none;
+}
+html[data-theme="paper"] .nav-tab.is-gate-locked .nav-seal-strip {
+  border-color: rgba(140, 100, 40, 0.45);
+  background: rgba(246, 236, 212, 0.72);
+  color: #7c5218;
+}
+html[data-theme="paper"] .nav-tab.is-noai-sealed .nav-seal-strip {
+  border-color: rgba(168, 50, 38, 0.48);
+  background: rgba(253, 236, 235, 0.78);
+  color: #a83226;
+}
+html[data-theme="paper"] .is-gate-locked .dcp-seal-strip {
+  border-color: rgba(140, 100, 40, 0.48);
+  background: rgba(247, 238, 216, 0.80);
+}
+html[data-theme="paper"] .is-gate-locked .dcp-seal-strip span {
+  color: #7c5218;
+  border-color: rgba(140, 100, 40, 0.55);
+}
+html[data-theme="paper"] .nav-sep {
+  background: rgba(31, 26, 22, 0.18);
+}
+html[data-theme="paper"] .top-link {
+  color: #3f352c;
+  border-color: rgba(31, 26, 22, 0.18);
+  background: rgba(251, 248, 241, 0.85);
+}
+html[data-theme="paper"] .top-link:hover {
+  color: #1f1a16;
+  border-color: #2d5c4e;
+  background: #ffffff;
+}
+html[data-theme="paper"] .top-link.unsynced {
+  color: #a83226;
+  border-color: rgba(168, 50, 38, 0.45);
+  background: rgba(168, 50, 38, 0.08);
+}
+
+/* ---------- 主页地图与英雄区 ---------- */
+html[data-theme="paper"] .home-stage {
+  background: #efe7d8;
+}
+html[data-theme="paper"] .home-art {
+  filter: brightness(1.04) contrast(0.92) saturate(0.78) sepia(0.18);
+  opacity: 0.44;
+}
+html[data-theme="paper"] .home-edge-fade {
+  background:
+    radial-gradient(ellipse 68% 72% at 42% 50%, rgba(246, 241, 231, 0.18) 0%, rgba(245, 240, 229, 0.86) 80%, #f5f0e5 100%),
+    linear-gradient(90deg, rgba(245, 240, 229, 0.72) 0%, rgba(245, 240, 229, 0.15) 36%, rgba(245, 240, 229, 0.25) 60%, rgba(245, 240, 229, 0.92) 86%);
+}
+html[data-theme="paper"] .shrine-pin .pin-label {
+  background: rgba(251, 248, 241, 0.96) !important;
+  border: 1px solid rgba(31, 26, 22, 0.16);
+  border-left: 3px solid #8c6428;
+  box-shadow: 0 6px 18px rgba(31, 26, 22, 0.10);
+  padding: 6px 12px;
+}
+html[data-theme="paper"] .shrine-pin .pin-label::before {
+  display: none !important;
+}
+html[data-theme="paper"] .shrine-pin .pin-name {
+  color: #1f1a16;
+  text-shadow: none;
+}
+html[data-theme="paper"] .shrine-pin .pin-meta {
+  color: #5d5246;
+  text-shadow: none;
+}
+html[data-theme="paper"] .shrine-pin.selected .pin-label {
+  background: #ffffff;
+  border-color: #2d5c4e;
+  border-left-color: #a83226;
+}
+html[data-theme="paper"] .shrine-pin.locked .pin-name,
+html[data-theme="paper"] .shrine-pin.locked .pin-meta {
+  color: #7d7265;
+}
+html[data-theme="paper"] .home-hero {
+  background: rgba(251, 248, 241, 0.90);
+  border: 1px solid rgba(31, 26, 22, 0.14);
+  border-right: 3px solid #a83226;
+  padding: 22px 26px;
+  box-shadow: 0 12px 32px rgba(31, 26, 22, 0.09);
+  backdrop-filter: blur(8px);
+}
+html[data-theme="paper"] .hero-kicker,
+html[data-theme="paper"] .hero-topic,
+html[data-theme="paper"] .hero-task,
+html[data-theme="paper"] .hero-foot-meta {
+  text-shadow: none;
+}
+html[data-theme="paper"] .hero-kicker { color: #2d5c4e; font-weight: 600; }
+html[data-theme="paper"] .hero-topic { color: #1f1a16; }
+html[data-theme="paper"] .hero-task { color: #3d342c; }
+html[data-theme="paper"] .hero-foot-meta { color: #64594d; }
+html[data-theme="paper"] .hero-calligraphy {
+  filter: invert(0.86) sepia(0.32) contrast(1.15) brightness(0.76);
+}
+html[data-theme="paper"] .hud-bl,
+html[data-theme="paper"] .hud-bc,
+html[data-theme="paper"] .hud-br {
+  background: rgba(251, 248, 241, 0.90);
+  border: 1px solid rgba(31, 26, 22, 0.14);
+  padding: 8px 14px;
+  box-shadow: 0 4px 14px rgba(31, 26, 22, 0.08);
+}
+html[data-theme="paper"] .hud-track,
+html[data-theme="paper"] .boss-track {
+  background: rgba(31, 26, 22, 0.12);
+}
+html[data-theme="paper"] .hud-bc * {
+  text-shadow: none !important;
+  color: #3d342c !important;
+}
+html[data-theme="paper"] .spark-entry { color: #1f1a16; }
+html[data-theme="paper"] .hud-f1 { background: linear-gradient(90deg, #8c6428, #c49746); }
+
+/* ---------- 通用按钮与模块页面 ---------- */
+html[data-theme="paper"] .brush-gold-cta {
+  color: #fbf8f1;
+}
+html[data-theme="paper"] .brush-gold-cta::before {
+  background: linear-gradient(96deg, #b83a2c 0%, #9c2b20 55%, #822017 100%);
+  box-shadow: 0 8px 22px rgba(168, 50, 38, 0.28);
+}
+html[data-theme="paper"] .brush-ink-btn {
+  color: #2c241d;
+}
+html[data-theme="paper"] .brush-ink-btn::before {
+  background: #fbf8f1;
+  border: 1px solid rgba(31, 26, 22, 0.22);
+}
+html[data-theme="paper"] .brush-ink-btn:hover {
+  color: #245345;
+}
+html[data-theme="paper"] .back-home-btn {
+  color: #245345;
+}
+html[data-theme="paper"] .back-home-btn::before {
+  background: rgba(251, 248, 241, 0.92);
+  border: 1px solid rgba(45, 92, 78, 0.25);
+  border-left: 3px solid #2d5c4e;
+}
+html[data-theme="paper"] .back-home-btn:hover {
+  color: #1f1a16;
+}
+html[data-theme="paper"] .mural-page {
+  background: #f5f0e5;
+}
+html[data-theme="paper"] .mural-bg {
+  opacity: 0.06 !important;
+  filter: sepia(0.35) brightness(1.1);
+}
+html[data-theme="paper"] .mural-vignette {
+  background: radial-gradient(ellipse at 50% 25%, rgba(251, 248, 241, 0.2), rgba(245, 240, 229, 0.94));
+}
+html[data-theme="paper"] .giant-calligraphy {
+  color: rgba(31, 26, 22, 0.045);
+}
+html[data-theme="paper"] .ink-h1,
+html[data-theme="paper"] .ink-h2 {
+  color: #1f1a16;
+  text-shadow: none;
+}
+html[data-theme="paper"] .ink-veil {
+  background: #fbf8f1;
+  border: 1px solid rgba(31, 26, 22, 0.14);
+  box-shadow: 0 6px 20px rgba(31, 26, 22, 0.05);
+}
+html[data-theme="paper"] .ink-list-btn {
+  color: #4d4338;
+  border-bottom-color: rgba(31, 26, 22, 0.10);
+}
+html[data-theme="paper"] .ink-list-btn::before {
+  background: #fbf8f1;
+  border-left: 3px solid #2d5c4e;
+}
+html[data-theme="paper"] .ink-list-btn:hover:not(.active) {
+  color: #1f1a16;
+}
+html[data-theme="paper"] .ink-list-btn.active,
+html[data-theme="paper"] .ink-list-btn.active .ink-list-main {
+  color: #245345;
+  text-shadow: none;
+}
+html[data-theme="paper"] .ink-list-btn.active .ink-list-sub {
+  color: #4d4338;
+}
+html[data-theme="paper"] .ink-list-btn.active .ink-list-meta {
+  color: #8c6428;
+}
+html[data-theme="paper"] .ink-input,
+html[data-theme="paper"] .ink-textarea,
+html[data-theme="paper"] .shezhi-input-editable,
+html[data-theme="paper"] .shrine-note-input {
+  background: #ffffff !important;
+  color: #1f1a16 !important;
+  border: 1px solid rgba(31, 26, 22, 0.22) !important;
+}
+html[data-theme="paper"] .ink-input:disabled {
+  background: #efe8da !important;
+  color: #554b40 !important;
+}
+html[data-theme="paper"] .help-card,
+html[data-theme="paper"] .toast {
+  background: #fbf8f1;
+  color: #1f1a16;
+  border: 1px solid rgba(31, 26, 22, 0.18);
+  box-shadow: 0 18px 46px rgba(31, 26, 22, 0.18);
+}
+html[data-theme="paper"] .noai-ribbon {
+  background: #fdf2ef;
+  color: #7f2117;
+  border-bottom: 1px solid rgba(168, 50, 38, 0.35);
+}
+
+/* ---------- 法器工作台 / 修养 / 影神图 / 材料 / 设置 ---------- */
+html[data-theme="paper"] .faqi-dossier,
+html[data-theme="paper"] .faqi-chat-workbench,
+html[data-theme="paper"] .faqi-locked-stage,
+html[data-theme="paper"] .shezhi-stage,
+html[data-theme="paper"] .shrine-dossier,
+html[data-theme="paper"] .growth-dossier,
+html[data-theme="paper"] .roots-dossier {
+  background: #fbf8f1 !important;
+  color: #1f1a16 !important;
+  border: 1px solid rgba(31, 26, 22, 0.14) !important;
+}
+html[data-theme="paper"] .faqi-chat-head,
+html[data-theme="paper"] .faqi-chat-foot,
+html[data-theme="paper"] .faqi-covenant {
+  background: #f3ede0 !important;
+  color: #2b231b !important;
+  border-color: rgba(31, 26, 22, 0.12) !important;
+}
+html[data-theme="paper"] .faqi-msg.is-assistant,
+html[data-theme="paper"] .faqi-msg.is-user {
+  color: #1f1a16 !important;
+  background: #ffffff !important;
+  border: 1px solid rgba(31, 26, 22, 0.14) !important;
+}
+html[data-theme="paper"] .faqi-msg.is-user {
+  background: #edf4f1 !important;
+  border-color: rgba(45, 92, 78, 0.28) !important;
+}
+html[data-theme="paper"] .faqi-quick-chip,
+html[data-theme="paper"] .mfQuickChip {
+  background: #f5efe2 !important;
+  color: #2a221a !important;
+  border: 1px solid rgba(31, 26, 22, 0.18) !important;
+}
+html[data-theme="paper"] .faqi-quick-chip:hover,
+html[data-theme="paper"] .mfQuickChip:hover {
+  background: #e9f2ee !important;
+  border-color: #2d5c4e !important;
+  color: #1f4b3e !important;
+}
+html[data-theme="paper"] .faqi-chat-input {
+  background: #ffffff !important;
+  color: #1f1a16 !important;
+  border: 1px solid rgba(31, 26, 22, 0.22) !important;
+}
+html[data-theme="paper"] .shezhi-row,
+html[data-theme="paper"] .shezhi-account-block {
+  border-color: rgba(31, 26, 22, 0.12) !important;
+  color: #1f1a16 !important;
+}
+html[data-theme="paper"] .shezhi-row-title,
+html[data-theme="paper"] .shezhi-label,
+html[data-theme="paper"] .shrine-entry-ch {
+  color: #1f1a16 !important;
+}
+html[data-theme="paper"] .shezhi-row-desc,
+html[data-theme="paper"] .shezhi-hint,
+html[data-theme="paper"] .shrine-entry-note {
+  color: #54493e !important;
+}
+
+/* 卷一典籍库与影神图浅色适配 */
+html[data-theme="paper"] .ch1r-shell,
+html[data-theme="paper"] .yst-shell {
+  background: #fbf8f1 !important;
+  color: #1f1a16 !important;
+}
+html[data-theme="paper"] .ch1r-card,
+html[data-theme="paper"] .yst-card,
+html[data-theme="paper"] .yst-table-wrap {
+  background: #ffffff !important;
+  color: #1f1a16 !important;
+  border-color: rgba(31, 26, 22, 0.16) !important;
+}
+html[data-theme="paper"] .yst-shell table,
+html[data-theme="paper"] .yst-shell th,
+html[data-theme="paper"] .yst-shell td {
+  color: #1f1a16 !important;
+  border-color: rgba(31, 26, 22, 0.14) !important;
+}
+html[data-theme="paper"] .yst-shell th {
+  background: #efe8da !important;
+}
+
+/* ---------- 评估工作台（自动切换浅色变量） ---------- */
+html[data-theme="paper"] .as-workbench {
+  --as-surface-1: #fbf8f1;
+  --as-surface-2: #ffffff;
+  --as-surface-3: #f2ebdc;
+  --as-field: #ffffff;
+  --as-border: rgba(31, 26, 22, 0.14);
+  --as-border-strong: rgba(45, 92, 78, 0.48);
+  --as-ink: #1f1a16;
+  --as-ink-2: #4a4036;
+  --as-muted: #6c6053;
+  --as-accent: #2d5c4e;
+  --as-accent-ink: #fbf8f1;
+  --as-accent-soft: rgba(45, 92, 78, 0.09);
+  --as-done: #245747;
+  --as-done-soft: rgba(45, 92, 78, 0.12);
+  --as-draft: #8e6426;
+  --as-draft-soft: rgba(142, 108, 58, 0.14);
+  --as-warn: #a83226;
+  --as-warn-soft: rgba(168, 50, 38, 0.10);
+}
+
+/* ---------- 随身行囊（chapter-pack） ---------- */
+html[data-theme="paper"] .daoan-chapter-pack {
+  --dcp-gold: #8c6428;
+  --dcp-bright: #245345;
+  --dcp-ink: #2a221a;
+  --dcp-muted: #64594d;
+  color: #1f1a16;
+}
+html[data-theme="paper"] .dcp-topbar {
+  background: rgba(251, 248, 241, 0.96);
+  border-bottom: 1px solid rgba(31, 26, 22, 0.12);
+  backdrop-filter: blur(10px);
+}
+html[data-theme="paper"] .dcp-topbar::before {
+  display: none;
+}
+html[data-theme="paper"] .dcp-chapter-title,
+html[data-theme="paper"] .dcp-current-label {
+  color: #1f1a16;
+}
+html[data-theme="paper"] .dcp-home,
+html[data-theme="paper"] .dcp-demo,
+html[data-theme="paper"] .dcp-sound,
+html[data-theme="paper"] .dcp-pouch,
+html[data-theme="paper"] .dcp-theme-btn {
+  background: #ffffff;
+  color: #241d17;
+  border: 1px solid rgba(31, 26, 22, 0.22);
+}
+html[data-theme="paper"] .dcp-pouch:hover,
+html[data-theme="paper"] .is-curtain-open .dcp-pouch {
+  border-color: #2d5c4e;
+  color: #245345;
+  box-shadow: 0 2px 10px rgba(45, 92, 78, 0.15);
+}
+html[data-theme="paper"] .dcp-noai-tag {
+  background: #fdeceb;
+  color: #9e271c;
+  border-color: rgba(168, 50, 38, 0.45);
+}
+html[data-theme="paper"] .dcp-gate-tag {
+  background: #f9f1df;
+  color: #7c5218;
+  border-color: rgba(140, 100, 40, 0.42);
+}
+html[data-theme="paper"] .dcp-jade-bead {
+  background: #fbf8f1;
+  border-color: rgba(31, 26, 22, 0.34);
+}
+html[data-theme="paper"] .dcp-jade-node.is-done .dcp-jade-bead {
+  background: #2d5c4e;
+  border-color: #245345;
+}
+html[data-theme="paper"] .dcp-jade-node.is-active .dcp-jade-bead {
+  background: #a83226;
+  border-color: #852218;
+  box-shadow: 0 0 0 3px rgba(168, 50, 38, 0.18);
+}
+html[data-theme="paper"] .dcp-jade-tip {
+  background: #1f1a16;
+  color: #fbf8f1;
+}
+html[data-theme="paper"] .dcp-curtain {
+  background: rgba(251, 248, 241, 0.98);
+  border-bottom: 1px solid rgba(31, 26, 22, 0.16);
+  box-shadow: 0 18px 40px rgba(31, 26, 22, 0.14);
+}
+html[data-theme="paper"] .dcp-curtain-title,
+html[data-theme="paper"] .dcp-tool-name {
+  color: #1f1a16;
+}
+html[data-theme="paper"] .dcp-curtain-sub,
+html[data-theme="paper"] .dcp-tool-sub {
+  color: #5b5044;
+}
+html[data-theme="paper"] .dcp-tool:hover {
+  background: rgba(45, 92, 78, 0.08);
+  color: #245345;
+}
+html[data-theme="paper"] .dcp-tool::before {
+  display: none;
+}
+html[data-theme="paper"] .dcp-map,
+html[data-theme="paper"] .dcp-return {
+  background: #f5efe2;
+  color: #1f1a16;
+  border: 1px solid rgba(31, 26, 22, 0.22);
+}
+html[data-theme="paper"] .dcp-drawer {
+  background: #f6f1e7;
+  border: 1px solid rgba(31, 26, 22, 0.18);
+  border-top: 3px solid #2d5c4e;
+  box-shadow: -12px 16px 46px rgba(31, 26, 22, 0.22);
+}
+html[data-theme="paper"] .dcp-drawer-head {
+  background: #fbf8f1;
+  border-bottom-color: rgba(31, 26, 22, 0.12);
+}
+html[data-theme="paper"] .dcp-drawer-head h2 {
+  color: #1f1a16;
+}
+html[data-theme="paper"] .dcp-freeze-tag {
+  background: rgba(45, 92, 78, 0.10);
+  color: #245345;
+  border-color: rgba(45, 92, 78, 0.30);
+}
+html[data-theme="paper"] .dcp-notice {
+  background: #fbf8f1;
+  color: #1f1a16;
+  border: 1px solid rgba(31, 26, 22, 0.22);
+  border-left: 3px solid #a83226;
+  box-shadow: 0 14px 36px rgba(31, 26, 22, 0.20);
+}
+html[data-theme="paper"] .dcp-notice-text { color: #3a3128; }
+html[data-theme="paper"] .dcp-notice-badge { background: #f8eed9; color: #7c5218; border-color: rgba(140, 100, 40, 0.36); }
+html[data-theme="paper"] .dcp-map-scroll {
+  background: linear-gradient(90deg, rgba(246, 241, 231, 0.96), rgba(246, 241, 231, 0.84) 60%, rgba(246, 241, 231, 0.65)), url("assets/hero_map_hd.jpeg") center/cover no-repeat;
+}
+html[data-theme="paper"] .dcp-map-stop {
+  background: rgba(251, 248, 241, 0.92);
+  color: #1f1a16;
+  border: 1px solid rgba(31, 26, 22, 0.14);
+  border-left: 3px solid #8c6428;
+}
+html[data-theme="paper"] .dcp-map-stop small { color: #5b5044; }
+html[data-theme="paper"] .dcp-edge-cue {
+  background: rgba(251, 248, 241, 0.92);
+  color: #5b5044;
+  border-bottom-color: rgba(31, 26, 22, 0.16);
+}
+
+/* ---------- 悬浮老猴子对话抽屉 ---------- */
+html[data-theme="paper"] .monkeyFloatDrawer,
+html[data-theme="paper"] .monkeyGatePopover {
+  background: #fbf8f1 !important;
+  color: #1f1a16 !important;
+  border: 1px solid rgba(31, 26, 22, 0.18) !important;
+  border-top: 3px solid #2d5c4e !important;
+  box-shadow: 0 18px 46px rgba(31, 26, 22, 0.22) !important;
+}
+html[data-theme="paper"] .mfHead,
+html[data-theme="paper"] .mfFoot,
+html[data-theme="paper"] .mfForm {
+  background: #f2ebdc !important;
+  color: #2b231b !important;
+  border-color: rgba(31, 26, 22, 0.12) !important;
+}
+html[data-theme="paper"] .mfHeadTitle,
+html[data-theme="paper"] .mgpBadge {
+  color: #1f1a16 !important;
+}
+html[data-theme="paper"] .mfHeadSub,
+html[data-theme="paper"] .mgpText {
+  color: #4c4237 !important;
+}
+html[data-theme="paper"] .mfMsg {
+  background: #ffffff !important;
+  color: #1f1a16 !important;
+  border: 1px solid rgba(31, 26, 22, 0.14) !important;
+}
+html[data-theme="paper"] .mfMsg.isUser {
+  background: #ebf3ef !important;
+  border-color: rgba(45, 92, 78, 0.28) !important;
+}
+html[data-theme="paper"] .mfMsgWho {
+  color: #6b532f !important;
+}
+html[data-theme="paper"] .mfInput {
+  background: #ffffff !important;
+  color: #1f1a16 !important;
+  border: 1px solid rgba(31, 26, 22, 0.22) !important;
+}
+html[data-theme="paper"] .mfHoverTip {
+  background: #1f1a16;
+  color: #fbf8f1;
+}
+
+/* ---------- 卷二 / 卷四 / 卷六嵌入式舞台 ---------- */
+html[data-theme="paper"] #projBody .chapter-action-primary {
+  background: linear-gradient(106deg, #b5382a 0%, #992a1e 60%, #7d2016 100%);
+  color: #fbf8f1;
+  border-color: #8f261b;
+  border-left-color: #64150d;
+  text-shadow: none;
+  box-shadow: 0 8px 20px rgba(168, 50, 38, 0.24);
+}
+html[data-theme="paper"] #projBody .chapter-action-primary:not(:disabled):hover {
+  color: #ffffff;
+  filter: brightness(1.06);
+}
+html[data-theme="paper"] #projBody .chapter-action-secondary {
+  background: #ffffff;
+  color: #241d17;
+  border: 1px solid rgba(31, 26, 22, 0.24);
+}
+html[data-theme="paper"] #projBody .chapter-action-secondary:hover {
+  color: #245345;
+  border-color: #2d5c4e;
+}
+html[data-theme="paper"] #projBody .chapter-file-card {
+  background: #ffffff;
+  border: 1px solid rgba(31, 26, 22, 0.16);
+  border-left: 3px solid #2d5c4e;
+}
+html[data-theme="paper"] .chapter-file-badge {
+  color: #245345;
+  border-color: rgba(45, 92, 78, 0.35);
+  background: rgba(45, 92, 78, 0.08);
+}
+html[data-theme="paper"] .chapter-file-copy { color: #1f1a16; }
+html[data-theme="paper"] .chapter-file-copy small { color: #64594d; }
+html[data-theme="paper"] #projBody .chapter-file-remove { color: #a83226; }
+
+/* 卷二 */
+html[data-theme="paper"] .ch2-stage {
+  background: #f6f1e7 !important;
+  color: #1f1a16 !important;
+  border-color: rgba(31, 26, 22, 0.14);
+}
+html[data-theme="paper"] .ch2-stage--brief {
+  background: linear-gradient(90deg, rgba(246, 241, 231, 0.94), rgba(241, 233, 217, 0.90)) !important;
+}
+html[data-theme="paper"] .ch2-stage h2,
+html[data-theme="paper"] .ch2-stage h3 {
+  color: #1f1a16;
+  text-shadow: none;
+}
+html[data-theme="paper"] .ch2-kicker { color: #2d5c4e; font-weight: 600; }
+html[data-theme="paper"] .ch2-note,
+html[data-theme="paper"] .ch2-clue p,
+html[data-theme="paper"] .ch2-field {
+  color: #362d25 !important;
+}
+html[data-theme="paper"] .ch2-status,
+html[data-theme="paper"] .ch2-feedback {
+  color: #245345;
+}
+html[data-theme="paper"] .ch2-token,
+html[data-theme="paper"] .ch2-options button,
+html[data-theme="paper"] .ch2-evidence-row label,
+html[data-theme="paper"] .ch2-atlas-role-list button {
+  background: #ffffff;
+  color: #2c241d;
+  border-color: rgba(31, 26, 22, 0.18);
+}
+html[data-theme="paper"] .ch2-token[aria-pressed="true"],
+html[data-theme="paper"] .ch2-options button[aria-pressed="true"],
+html[data-theme="paper"] .ch2-atlas-role-list button[aria-pressed="true"] {
+  background: rgba(45, 92, 78, 0.10);
+  color: #1e4b3d;
+  border-color: #2d5c4e;
+}
+html[data-theme="paper"] .ch2-paper {
+  background: #fbf8f1;
+  border: 1px solid rgba(31, 26, 22, 0.14);
+  border-left: 4px solid #a83226;
+  box-shadow: 0 6px 18px rgba(31, 26, 22, 0.08);
+}
+html[data-theme="paper"] .ch2-route button {
+  color: #2c241d;
+  border-bottom-color: rgba(31, 26, 22, 0.18);
+}
+html[data-theme="paper"] .ch2-route b { color: #a83226; }
+
+/* 卷四 */
+html[data-theme="paper"] .ch4-stage {
+  background: #f6f1e7 !important;
+  color: #1f1a16 !important;
+  border-color: rgba(31, 26, 22, 0.14);
+}
+html[data-theme="paper"] .ch4-stage::before { opacity: 0.05; }
+html[data-theme="paper"] .ch4-brief {
+  background: linear-gradient(90deg, rgba(246, 241, 231, 0.96), rgba(242, 235, 220, 0.90)) !important;
+}
+html[data-theme="paper"] .ch4-brief-card,
+html[data-theme="paper"] .ch4-prescription-card,
+html[data-theme="paper"] .ch4-site-record,
+html[data-theme="paper"] .ch4-standard-reading,
+html[data-theme="paper"] .ch4-review-finding {
+  background: #fbf8f1 !important;
+  color: #1f1a16 !important;
+  border: 1px solid rgba(31, 26, 22, 0.14) !important;
+  box-shadow: 0 6px 18px rgba(31, 26, 22, 0.06);
+}
+html[data-theme="paper"] .ch4-stage h2,
+html[data-theme="paper"] .ch4-stage h3,
+html[data-theme="paper"] .ch4-review-finding h4 {
+  color: #1f1a16 !important;
+}
+html[data-theme="paper"] .ch4-kicker { color: #2d5c4e !important; font-weight: 600; }
+html[data-theme="paper"] .ch4-note,
+html[data-theme="paper"] .ch4-review-finding p,
+html[data-theme="paper"] .ch4-requirement-list {
+  color: #3a3128 !important;
+}
+html[data-theme="paper"] .ch4-route button {
+  background: #ffffff;
+  color: #241d17;
+  border: 1px solid rgba(31, 26, 22, 0.16);
+}
+html[data-theme="paper"] .ch4-route b { color: #a83226; }
+html[data-theme="paper"] .ch4-ai-decl {
+  background: #f2ebdc !important;
+  color: #1f1a16 !important;
+  border-color: rgba(31, 26, 22, 0.18) !important;
+}
+html[data-theme="paper"] .ch4-ai-decl span { color: #245345 !important; }
+html[data-theme="paper"] .ch4-source-link,
+html[data-theme="paper"] .ch4-image-pick {
+  color: #245345 !important;
+  border-color: rgba(45, 92, 78, 0.38) !important;
+  background: #ffffff !important;
+}
+html[data-theme="paper"] .ch4-status-strip {
+  background: #efe8da !important;
+  color: #1f1a16 !important;
+}
+
+/* 卷六 */
+html[data-theme="paper"] .ch6-stage {
+  --ch6-text: #1f1a16;
+  --ch6-line: rgba(31, 26, 22, 0.16);
+  background: #f6f1e7 !important;
+  color: #1f1a16 !important;
+}
+html[data-theme="paper"] .ch6-intro {
+  background: linear-gradient(90deg, rgba(246, 241, 231, 0.97), rgba(242, 235, 220, 0.92)) !important;
+}
+html[data-theme="paper"] .ch6-stage h2,
+html[data-theme="paper"] .ch6-stage h3,
+html[data-theme="paper"] .ch6-integrated-question h4,
+html[data-theme="paper"] .ch6-evidence-card b,
+html[data-theme="paper"] .ch6-role-quote blockquote,
+html[data-theme="paper"] .ch6-dossier summary {
+  color: #1f1a16 !important;
+}
+html[data-theme="paper"] .ch6-kicker,
+html[data-theme="paper"] .ch6-question-kicker {
+  color: #2d5c4e !important;
+  font-weight: 600;
+}
+html[data-theme="paper"] .ch6-note,
+html[data-theme="paper"] .ch6-lead,
+html[data-theme="paper"] .ch6-order > p,
+html[data-theme="paper"] .ch6-task-list,
+html[data-theme="paper"] .ch6-external-study,
+html[data-theme="paper"] .ch6-dossier,
+html[data-theme="paper"] .ch6-field,
+html[data-theme="paper"] .ch6-role-strip,
+html[data-theme="paper"] .ch6-final-words {
+  color: #362d25 !important;
+}
+html[data-theme="paper"] .ch6-order,
+html[data-theme="paper"] .ch6-case-file,
+html[data-theme="paper"] .ch6-hearing-floor,
+html[data-theme="paper"] .ch6-atlas,
+html[data-theme="paper"] .ch6-band,
+html[data-theme="paper"] .ch6-integrated-question,
+html[data-theme="paper"] .ch6-evidence-card,
+html[data-theme="paper"] .ch6-measure-tray > button,
+html[data-theme="paper"] .ch6-packet-pin,
+html[data-theme="paper"] .ch6-rounds > button {
+  background: #fbf8f1 !important;
+  color: #1f1a16 !important;
+  border-color: rgba(31, 26, 22, 0.16) !important;
+  box-shadow: 0 4px 14px rgba(31, 26, 22, 0.05);
+}
+html[data-theme="paper"] .ch6-packet-pin[aria-pressed="true"],
+html[data-theme="paper"] .ch6-measure-tray > button[aria-pressed="true"],
+html[data-theme="paper"] .ch6-band-choices button[aria-pressed="true"],
+html[data-theme="paper"] .ch6-rounds button[aria-pressed="true"] {
+  background: rgba(45, 92, 78, 0.10) !important;
+  color: #1f4b3e !important;
+  border-color: #2d5c4e !important;
+}
+html[data-theme="paper"] .ch6-band-choices button,
+html[data-theme="paper"] .ch6-band > button {
+  background: #ffffff;
+  color: #241d17;
+  border-color: rgba(31, 26, 22, 0.20);
+}
+html[data-theme="paper"] .ch6-field select {
+  background: #ffffff !important;
+  color: #1f1a16 !important;
+  border-color: rgba(31, 26, 22, 0.24) !important;
+}
+html[data-theme="paper"] .ch6-stage.ch6-stage--solemn {
+  background: linear-gradient(180deg, #f3ede0, #e8dfd0) !important;
+}
+html[data-theme="paper"] .ch6-solemn h2,
+html[data-theme="paper"] .ch6-solemn > p,
+html[data-theme="paper"] .ch6-solemn-time {
+  color: #1f1a16 !important;
+}
+
+/* ---------- 卷一 iframe（ch1-guanlan）素纸穿透 ---------- */
+html[data-theme="paper"] body.intro,
+html[data-theme="paper"] body.gate,
+html[data-theme="paper"] body.draw,
+html[data-theme="paper"] body.proof,
+html[data-theme="paper"] body.scale,
+html[data-theme="paper"] body.sit,
+html[data-theme="paper"] body.atlas,
+html[data-theme="paper"] body.report,
+html[data-theme="paper"] body.end {
+  background: #f5f0e5 !important;
+  color: #1f1a16 !important;
+}
+html[data-theme="paper"] #scene {
+  opacity: 0.22 !important;
+  filter: sepia(0.25) brightness(1.12);
+}
+html[data-theme="paper"] #scene:after {
+  background: linear-gradient(180deg, rgba(246, 241, 231, 0.80), rgba(246, 241, 231, 0.68) 45%, rgba(245, 240, 229, 0.92)) !important;
+}
+html[data-theme="paper"] #footbar {
+  background: rgba(251, 248, 241, 0.94) !important;
+  color: #4d4338 !important;
+  border-top: 1px solid rgba(31, 26, 22, 0.12) !important;
+}
+html[data-theme="paper"] main h1,
+html[data-theme="paper"] main h2,
+html[data-theme="paper"] main h3 {
+  color: #1f1a16 !important;
+  text-shadow: none !important;
+}
+html[data-theme="paper"] main p,
+html[data-theme="paper"] main small,
+html[data-theme="paper"] main .dim {
+  color: #3a3128;
+}
+html[data-theme="paper"] .paper,
+html[data-theme="paper"] .card,
+html[data-theme="paper"] .panel,
+html[data-theme="paper"] .proofCard,
+html[data-theme="paper"] .scaleCard,
+html[data-theme="paper"] .atlasPanel,
+html[data-theme="paper"] .sitCard,
+html[data-theme="paper"] .modalBody,
+html[data-theme="paper"] dialog#modal {
+  background: #fbf8f1 !important;
+  color: #1f1a16 !important;
+  border-color: rgba(31, 26, 22, 0.18) !important;
+}
+html[data-theme="paper"] .btnPrimary,
+html[data-theme="paper"] .inkBtnPrimary,
+html[data-theme="paper"] .reportUploadCta {
+  background: linear-gradient(105deg, #b5382a, #8f261b) !important;
+  color: #fbf8f1 !important;
+  border-color: #7d2016 !important;
+  text-shadow: none !important;
+}
+html[data-theme="paper"] .btnGhost,
+html[data-theme="paper"] .inkBtnGhost,
+html[data-theme="paper"] .reportExportBtn {
+  background: #ffffff !important;
+  color: #241d17 !important;
+  border: 1px solid rgba(31, 26, 22, 0.24) !important;
+}
+
+/* ---------- 卷三 iframe（ch3-zhixing）素纸穿透 ---------- */
+html[data-theme="paper"] .backdrop {
+  opacity: 0.22;
+  filter: sepia(0.2) brightness(1.1);
+}
+html[data-theme="paper"] .backdrop::after {
+  background: linear-gradient(180deg, rgba(246, 241, 231, 0.86), rgba(245, 240, 229, 0.94)) !important;
+}
+html[data-theme="paper"] .stage-foot {
+  background: rgba(251, 248, 241, 0.96) !important;
+  color: #4d4338 !important;
+  border-top: 1px solid rgba(31, 26, 22, 0.14) !important;
+}
+html[data-theme="paper"] .work-panel,
+html[data-theme="paper"] .intro-card,
+html[data-theme="paper"] .end-card,
+html[data-theme="paper"] .unified-dropzone,
+html[data-theme="paper"] .file-card {
+  background: #fbf8f1 !important;
+  color: #1f1a16 !important;
+  border-color: rgba(31, 26, 22, 0.16) !important;
+}
+html[data-theme="paper"] .work-panel h2,
+html[data-theme="paper"] .work-panel strong,
+html[data-theme="paper"] .intro-card h1,
+html[data-theme="paper"] .intro-card h2,
+html[data-theme="paper"] .end-card h1,
+html[data-theme="paper"] .end-card h2 {
+  color: #1f1a16 !important;
+}
+html[data-theme="paper"] .panel-sub,
+html[data-theme="paper"] .dropzone-copy p,
+html[data-theme="paper"] .dropzone-formats,
+html[data-theme="paper"] .file-card-meta span {
+  color: #554a3e !important;
+}
+html[data-theme="paper"] .reflection-textarea,
+html[data-theme="paper"] #stageMain textarea,
+html[data-theme="paper"] #stageMain input[type="text"] {
+  background: #ffffff !important;
+  color: #1f1a16 !important;
+  border: 1px solid rgba(31, 26, 22, 0.22) !important;
+}
+html[data-theme="paper"] .btn-ink-secondary,
+html[data-theme="paper"] .mini-btn,
+html[data-theme="paper"] .drop-more-bar {
+  background: #ffffff !important;
+  color: #241d17 !important;
+  border: 1px solid rgba(31, 26, 22, 0.22) !important;
+}
+html[data-theme="paper"] .btn-gold-primary,
+html[data-theme="paper"] .btn-cinnabar {
+  background: linear-gradient(105deg, #b5382a, #8f261b) !important;
+  color: #fbf8f1 !important;
+  border-color: #7d2016 !important;
+}
+
+/* ---------- 卷五 iframe（ch5-jianwang）素纸穿透 ---------- */
+html[data-theme="paper"] .desk,
+html[data-theme="paper"] .step-shell,
+html[data-theme="paper"] .card,
+html[data-theme="paper"] .table-card,
+html[data-theme="paper"] .side-card,
+html[data-theme="paper"] .hud-bar,
+html[data-theme="paper"] .canvas-stage,
+html[data-theme="paper"] .excel-panel,
+html[data-theme="paper"] #chartDialog {
+  background: #fbf8f1 !important;
+  color: #1f1a16 !important;
+  border-color: rgba(31, 26, 22, 0.16) !important;
+}
+html[data-theme="paper"] footer {
+  background: rgba(251, 248, 241, 0.96) !important;
+  color: #4d4338 !important;
+  border-top: 1px solid rgba(31, 26, 22, 0.14) !important;
+}
+html[data-theme="paper"] .primary,
+html[data-theme="paper"] button.primary {
+  background: linear-gradient(105deg, #b5382a, #8f261b) !important;
+  color: #fbf8f1 !important;
+  border-color: #7d2016 !important;
+}
+html[data-theme="paper"] input,
+html[data-theme="paper"] textarea,
+html[data-theme="paper"] select {
+  background-color: #ffffff;
+  color: #1f1a16;
+  border-color: rgba(31, 26, 22, 0.24);
+}
+html[data-theme="paper"] table th {
+  background: #efe8da !important;
+  color: #1f1a16 !important;
+}
+html[data-theme="paper"] table td {
+  color: #2c241d !important;
+  border-color: rgba(31, 26, 22, 0.12) !important;
+}
+
+/* ---------- 学生登录页（student-login.html） ---------- */
+html[data-theme="paper"] .gate-stage {
+  background: #f5f0e5 !important;
+}
+html[data-theme="paper"] .gate-art {
+  opacity: 0.24;
+  filter: sepia(0.22) brightness(1.08);
+}
+html[data-theme="paper"] .gate-scrim {
+  background: linear-gradient(90deg, rgba(245, 240, 229, 0.78), rgba(245, 240, 229, 0.92)) !important;
+}
+html[data-theme="paper"] .giant-watermark {
+  color: rgba(31, 26, 22, 0.05) !important;
+}
+html[data-theme="paper"] .hero-top-mark,
+html[data-theme="paper"] .dais-kicker {
+  color: #2d5c4e !important;
+}
+html[data-theme="paper"] .hero-heading,
+html[data-theme="paper"] .dais-title {
+  color: #1f1a16 !important;
+  text-shadow: none !important;
+}
+html[data-theme="paper"] .hero-subtitle,
+html[data-theme="paper"] .hero-epigraph,
+html[data-theme="paper"] .field-label,
+html[data-theme="paper"] .field-note,
+html[data-theme="paper"] .check-row {
+  color: #4a4036 !important;
+}
+html[data-theme="paper"] .login-dais {
+  background: rgba(251, 248, 241, 0.96) !important;
+  border: 1px solid rgba(31, 26, 22, 0.16) !important;
+  box-shadow: 0 18px 46px rgba(31, 26, 22, 0.12) !important;
+}
+html[data-theme="paper"] .auth-tab-btn {
+  color: #54493e !important;
+  border-color: rgba(31, 26, 22, 0.16) !important;
+}
+html[data-theme="paper"] .auth-tab-btn.active {
+  color: #245345 !important;
+  background: rgba(45, 92, 78, 0.10) !important;
+  border-color: #2d5c4e !important;
+}
+html[data-theme="paper"] .plan-d-submit {
+  background: linear-gradient(105deg, #b5382a, #8f261b) !important;
+  color: #fbf8f1 !important;
+  border-color: #7d2016 !important;
+}
+html[data-theme="paper"] .plan-d-submit::before {
+  display: none !important;
+}
+html[data-theme="paper"] .demo-chip,
+html[data-theme="paper"] .login-theme-btn {
+  background: #f3ede0 !important;
+  color: #1f1a16 !important;
+  border-color: rgba(31, 26, 22, 0.22) !important;
+}
+

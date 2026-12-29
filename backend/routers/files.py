@@ -1,4 +1,4 @@
-"""Streaming file upload & role-authenticated XSS-safe download endpoints (50MB max)."""
+"""Streaming file upload & role-authenticated XSS-safe download endpoints (200MB max)."""
 from __future__ import annotations
 
 import asyncio

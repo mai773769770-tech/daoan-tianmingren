@@ -3403,8 +3403,11 @@
     .mural-page { padding: 88px 20px 48px; }
   }
 </style>
-<link rel="stylesheet" href="chapter-pack.css?v=8eb6fe032592" />
+<link rel="stylesheet" href="chapter-pack.css?v=20261229-ux1" />
 <link rel="stylesheet" href="assessment.css?v=20261222-ux3" />
+<link rel="stylesheet" href="student-ux-clarity.css?v=20261229-ux1" />
+<link rel="stylesheet" href="theme-paper.css?v=20261229-ux1" />
+<script>(function(){try{if(localStorage.getItem('daoan_student_theme_v1')==='paper')document.documentElement.setAttribute('data-theme','paper');}catch(_){}})();</script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute;">
@@ -3587,7 +3590,7 @@
 
 <div class="toast" id="toastBox"></div>
 
-<script src="api-client.js?v=20261227-unlock3"></script>
+<script src="api-client.js?v=20261229-ux1"></script>
 <script src="data.js?v=cf03cad929ca"></script>
 <script src="ch1-reports-data.js?v=01331ee73d2e"></script>
 <script src="ch1-country-archives-data.js?v=2de340618359"></script>
@@ -3596,13 +3599,14 @@
 <script src="sfx.js?v=4f83928be2d4"></script>
 <script src="gate-quiz-bank.js?v=57dc8b275719"></script>
 <script src="monkey-agent.js?v=20261222-gate-a1"></script>
-<script src="monkey-dialog.js?v=20261222-gate-a1"></script>
-<script src="ch1-wuzhou.js?v=20261227-unlock3"></script>
-<script src="ch3-zhixing.js?v=20261227-unlock3"></script>
-<script src="ch5-jianwang.js?v=20261227-unlock3"></script>
+<script src="monkey-dialog.js?v=20261229-ux1"></script>
+<script src="student-ux-clarity.js?v=20261229-ux1"></script>
+<script src="ch1-wuzhou.js?v=20261229-ux1"></script>
+<script src="ch3-zhixing.js?v=20261229-ux1"></script>
+<script src="ch5-jianwang.js?v=20261229-ux1"></script>
 <script src="yingshentu.js?v=a796b1d5c12c"></script>
-<script src="chapter-pack.js?v=55d363e23d98"></script>
-<script src="submission-store.js?v=20261222-gate-a1"></script>
+<script src="chapter-pack.js?v=20261229-ux1"></script>
+<script src="submission-store.js?v=20261229-ux1"></script>
 <script src="assessment-data.js?v=20261221-rubric-v3"></script>
 <script src="assessment-core.js?v=bb2870ef7d7b"></script>
 <script src="assessment-store.js?v=20261222-del3"></script>
@@ -3612,12 +3616,12 @@
 <script src="qualification-data.js?v=08354ab8a853"></script>
 <script src="qualification.js?v=20261222-gate-a1"></script>
 <script src="chapter-meditation.js?v=20261227-unlock3"></script>
-<script src="ch2-shouwang.js?v=20261227-unlock3"></script>
+<script src="ch2-shouwang.js?v=20261229-ux1"></script>
 <script src="ch4-requirements.js?v=62fa937ffb1a"></script>
-<script src="ch4-bamai.js?v=20261227-unlock3"></script>
+<script src="ch4-bamai.js?v=20261229-ux1"></script>
 <script src="ch6-shenhuan-legacy-data.js?v=cf0f78153e98"></script>
 <script src="ch6-shenhuan-data.js?v=6b737b16c164"></script>
-<script src="ch6-shenhuan.js?v=20261227-unlock3"></script>
+<script src="ch6-shenhuan.js?v=20261229-ux1"></script>
 <script>
 const D = window.DAOAN_DATA;
 const SFX = window.DaoanSFX;
@@ -3944,7 +3948,10 @@ async function refreshStudentAuthAccess(opts = {}) {
       const evicted = enforceMountedChapterAccess({ reason: 'revoked', prevUnlock });
       if (!evicted) {
         updateChrome();
-        if (state.view === 'home') renderHome();
+        if (state.view === 'home') {
+        renderHome();
+        setTimeout(() => window.DaoanClarity?.startOnboarding?.(false), 380);
+      }
         if (isPlatformModuleVisible('xiuyang')) renderXiuyang();
         if (isPlatformModuleVisible('shezhi')) renderShezhi();
       }
@@ -3958,7 +3965,10 @@ async function refreshStudentAuthAccess(opts = {}) {
       const evicted = enforceMountedChapterAccess({ reason: 'auth_failed' });
       if (!evicted) {
         updateChrome();
-        if (state.view === 'home') renderHome();
+        if (state.view === 'home') {
+        renderHome();
+        setTimeout(() => window.DaoanClarity?.startOnboarding?.(false), 380);
+      }
         if (isPlatformModuleVisible('xiuyang')) renderXiuyang();
         if (isPlatformModuleVisible('shezhi')) renderShezhi();
       }
@@ -3996,6 +4006,7 @@ function toast(title, desc) {
 
 function updateChrome() {
   window.DaoanReview.unlock();
+  window.DaoanClarity?.hideTip?.();
   window.DaoanMonkeyDialog?.syncHost();
   document.querySelectorAll('.nav-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === state.view));
   const faqiNav = document.querySelector('.nav-tab[data-tab="faqi"]');
@@ -4136,7 +4147,7 @@ function renderHome() {
   syncChapterAccessRules();
   // 精准贴合 hero_map_hd.jpeg（巨佛石桥连廊六境长卷）中沿石桥拾级而上的 6 处地标右侧（绝不遮挡建筑本体）
   const pins = [
-    [21.8, 67.8], [43.2, 62.4], [34.6, 48.6], [49.8, 38.5], [27.2, 26.3], [57.8, 17.6]
+    [21.8, 67.8], [43.2, 62.4], [34.6, 48.6], [49.8, 38.5], [32.2, 26.3], [57.8, 17.6]
   ];
   document.getElementById('homePins').innerHTML = D.chapters.map((c, i) => {
     const [x, y] = pins[i];
@@ -4185,6 +4196,7 @@ function renderHome() {
       <span class="tabular" style="font-size:11px;color:var(--muted);width:24px;text-align:right;">${it.value}</span>
     </div>`).join('');
   document.getElementById('homeSparkNum').textContent = D.student.sparks;
+  window.DaoanClarity?.renderHomeMainline?.();
 }
 
 function _enterProjectNow(id, sub='brief') {
@@ -5978,6 +5990,19 @@ function renderShezhi() {
         <div class="shezhi-rows">
           <label class="shezhi-row shezhi-toggle-row">
             <span class="shezhi-row-info">
+              <span class="shezhi-row-title">阅读主题（素纸阅读 ⇄ 玄墨沉浸）</span>
+              <span class="shezhi-row-desc">开启后切换为暖宣纸浅色护眼阅读模式，并实时同步至全六卷、行囊、老猴子与自评工作台</span>
+            </span>
+            <span class="shezhi-row-ctrl">
+              <span class="shezhi-state-txt ${window.DaoanTheme?.isPaper?.() ? 'is-on' : ''}">${window.DaoanTheme?.isPaper?.() ? '素纸浅色' : '玄墨深色'}</span>
+              <span class="ink-switch">
+                <input type="checkbox" id="shezhiThemeToggle" ${window.DaoanTheme?.isPaper?.() ? 'checked' : ''} aria-label="切换素纸阅读浅色模式" />
+                <span class="ink-switch-track"><span class="ink-switch-thumb"></span></span>
+              </span>
+            </span>
+          </label>
+          <label class="shezhi-row shezhi-toggle-row">
+            <span class="shezhi-row-info">
               <span class="shezhi-row-title">水墨毛边与梅花动效</span>
               <span class="shezhi-row-desc">保留水墨飞白笔触、金箔毛边与土地庙梅花过渡，关闭后自动切换为低动效模式</span>
             </span>
@@ -6040,6 +6065,10 @@ function renderShezhi() {
       </aside>
       <div>${right}</div>
     </div>`;
+  const themeInput = document.getElementById('shezhiThemeToggle');
+  if (themeInput) {
+    themeInput.addEventListener('change', () => window.DaoanTheme?.toggle?.());
+  }
 }
 
 // 全站悬停极轻宣纸/竹简触感音效（内置节流，未解锁前静默零报错）
@@ -6271,7 +6300,10 @@ if (window.__DAOAN_AUTH__) {
         state.selectedChapterId = firstOpen.id;
         state.activeChapterId = firstOpen.id;
       }
-      if (state.view === 'home') renderHome();
+      if (state.view === 'home') {
+        renderHome();
+        setTimeout(() => window.DaoanClarity?.startOnboarding?.(false), 380);
+      }
       window.DaoanReview.mount();
       if (new URLSearchParams(location.search).get('assessment') === '1') { state.xiuyangTab='eval'; state.evalChapterId=Number(new URLSearchParams(location.search).get('evalChapter'))||1;openView('xiuyang');return; }
       const requestedChapter = Number(new URLSearchParams(location.search).get('chapter'));

@@ -51,7 +51,7 @@ window.ZHIXING_CONTENT = {
       desc: '封存已呈交文件与自评（20%），展开关卡三 5 道门槛真题权威解析复盘并解锁卷四。'
     }
   ],
-  maxFileSizeBytes: 20 * 1024 * 1024,
+  maxFileSizeBytes: 200 * 1024 * 1024,
   maxFiles: 20,
   uploadAccept: '.png,.jpg,.jpeg,.webp,.pdf,.xmind,.mm,.docx,.doc',
   uploadAllowedExts: ['png', 'jpg', 'jpeg', 'webp', 'pdf', 'xmind', 'mm', 'docx', 'doc'],
