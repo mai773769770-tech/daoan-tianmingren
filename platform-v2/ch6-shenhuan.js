@@ -245,12 +245,11 @@
       if(frame.parentElement!==body)body.replaceChildren(frame);
     }else{if(frame?.isConnected){frame.remove();frame=null;frameReady=false;}
       const stepStrip=loaded&&!loadError&&step!=='qual'&&global.DaoanClarity?.renderStepStripHtml
-        ? global.DaoanClarity.renderStepStripHtml(STEPS,step,isStepDone,{label:'卷六流程（8 步）',isDisabled:id=>!canOpen(id)||(!!lockedStep()&&lockedStep()!==id)})
-          +(STEP_LEADS[step]?`<div class="ux-step-lead"><span><strong>本步做什么：</strong>${esc(STEP_LEADS[step])}</span></div>`:'')
+        ? global.DaoanClarity.renderStepStripHtml(STEPS,step,isStepDone,{ariaLabel:'卷六流程',lead:STEP_LEADS[step]||'',isDisabled:id=>!canOpen(id)||(!!lockedStep()&&lockedStep()!==id)})
         : '';
       const curGaps=!game.submittedId&&!inspectReceipt?stepMissingItems(step):[];
       const gapPanel=curGaps.length&&global.DaoanClarity?.renderMissingPanelHtml
-        ? global.DaoanClarity.renderMissingPanelHtml(curGaps,{heading:`进入下一步前还差 ${curGaps.length} 项未完成（点击任意一项直达定位）`})
+        ? global.DaoanClarity.renderMissingPanelHtml(curGaps,{heading:`本步尚缺 ${curGaps.length} 项未完成`})
         : '';
       body.innerHTML=`<div class="ch6-stage ch6-stage--${step}${(game.submittedId||inspectReceipt)&&step==='soul'?' ch6-stage--completed':step==='soul'&&!game.solemn.completed?' ch6-stage--solemn':''}">${stepStrip}${loadError?note(esc(loadError)):(game.submittedId||inspectReceipt)&&step==='soul'?receipt():({brief,qual:()=>global.DaoanQualification.render(6),evidence,standards,hearing,verdict,soul})[step]()}${gapPanel}</div>`;
       body.querySelectorAll('[data-ux-step]').forEach(el=>el.addEventListener('click',()=>go(el.getAttribute('data-ux-step'))));

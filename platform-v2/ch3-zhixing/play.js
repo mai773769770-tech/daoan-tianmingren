@@ -1081,13 +1081,13 @@
             ${locked ? `<span class="refl-locked-note">已随卷锁定</span>` : ''}
           </header>
           <textarea id="reflectionInput" class="refl-textarea" placeholder="简要反思你的文献/报告提炼体会、思维导图组织逻辑，以及课外调研的新收获（不少于 10 字；呈卷后锁定自评15%，双师与 AI 成绩待评）…" ${locked ? 'readonly' : ''}>${esc(s.reflection)}</textarea>
-          ${!locked && !ready ? `<div class="ux-missing-panel" role="region" aria-label="呈卷待完成定位" style="margin:10px 0 4px;padding:10px 12px;">
-            <div class="ux-missing-head" style="margin-bottom:7px;"><span>呈卷前还差 ${(!hasFiles() ? 1 : 0) + (!hasReflection() ? 1 : 0)} 项（点击直达）</span></div>
+          ${!locked && !ready ? `<details class="ux-missing-bar" style="margin:12px 0 4px;">
+            <summary class="ux-missing-summary"><span>呈卷前尚缺 ${(!hasFiles() ? 1 : 0) + (!hasReflection() ? 1 : 0)} 项</span><span class="ux-missing-toggle">定位</span></summary>
             <div class="ux-missing-list">
               ${!hasFiles() ? '<button type="button" class="ux-missing-item" data-action="locateUpload"><span>① 上传至少 1 份思维导图/资料</span><span class="ux-missing-item-go">定位 →</span></button>' : ''}
               ${!hasReflection() ? `<button type="button" class="ux-missing-item" data-action="locateReflection"><span>${!hasFiles() ? '②' : '①'} 填写自评反思（还差 ${Math.max(1, 10 - s.reflection.trim().length)} 字）</span><span class="ux-missing-item-go">定位 →</span></button>` : ''}
             </div>
-          </div>` : ''}
+          </details>` : ''}
           <div class="submit-dock">
             ${locked
               ? `<button type="button" id="goReviewBtn" class="btn-seal-submit is-ready" data-action="goEnd">

@@ -1,58 +1,76 @@
-# 学生端体验清晰度与 200MB 扩容本地预览验收报告（2026-12-29）
+# 学生端 UX 精修与素纸阅读全站重构验收报告（第二轮）
 
-- **分支**：`mai773769770-tech/feat-student-ux-clarity`（仅本地提交，未 `git push`，未合入 `main`，未触碰成都服务器及 `8903/8905/8906/8910` 端口）
-- **本地持久化预览地址**：`http://127.0.0.1:8915/platform-v2/student-login.html`（隔离目录 `/tmp/daoan-ux-preview-8915/`）
-  - 演示学生账号：`2023080412` / `陆青川`（密码 `080412`，已通过教师端接口开启单人全关卡开放方便直达六卷试玩）
-  - 演示教师账号：`T202601` / `吴佩洁`（密码 `shuyuan2026`）
-
----
-
-## 一、四类学生实测痛点逐项治本清单
-
-### 1. 上传扩容 50MB → 200MB + 2c2g 内存防线 + 上传进度条
-- **后端**：`backend/config.py` 默认 `MAX_UPLOAD_MB` 由 `50` 升级至 **`200`**；`backend/routers/files.py` 与 `backend/storage.py` 维持 `128 KiB` 流式分块落盘与实时字节数截断（超限立即中断、删除 `.tmp` 临时文件并返回 `413 FILE_TOO_LARGE`）。
-- **2核2G 防 OOM 守卫**：`backend/file_extractor.py` 在 `extract_submission_files()` 打开磁盘文件前新增 `size_bytes > MAX_READ_BYTES (20MB)` 快速跳过，确保 180MB 大 PPTX/PDF/MP3 只保留元数据，绝不读入内存。
-- **Nginx & 部署脚本**：`deploy/aliyun/nginx-subpath.conf` 升级 `client_max_body_size 210m;`、`proxy_request_buffering off;`、`proxy_read_timeout 300s;`、`proxy_send_timeout 300s;`；同步更新 `deploy/aliyun/daoan-api.env.example` 与 `deploy/aliyun/setup-pg-and-swap.sh`。
-- **前端 & 进度条**：全局清零 `50MB` / `20MB` 残留限制，卷一/卷二/卷三/卷四全部同步至 **200 MB**；`platform-v2/api-client.js` 新增基于 `XMLHttpRequest.upload.onprogress` 的 `onProgress(percent, loaded, total)` 回调（保留 `withCredentials = true` 与同构错误处理），`platform-v2/submission-store.js` 支持多文件聚合进度，卷一/卷二/卷三/卷四均展示实时进度条（百分比 + 已传 MB / 总 MB + “大文件上传中，请勿关闭或刷新页面……”）。
-
-### 2. 主线清晰度 + 未完成项一键定位 + 按键直白解释 + 4 步首次新手引导
-- **首页「当前主线任务卡」**（`platform-v2/student-ux-clarity.js` / `student-ux-clarity.css`）：在桌面端左上与移动端顶部清晰呈现当前主线卷次、本卷完成进度（如 `0/4 项 · 总 0/6 卷`）、可点击待办清单徽章与唯一最高权重主按钮（若六卷全呈卷但缺自评，自动切换为「去补全第 X 卷自评 →」）。
-- **全六卷关内清晰步骤与缺项定位**：
-  - 卷二、卷四、卷六新增顶部「本卷流程一览」状态条（`✓ 已完成` / `● 当前步` / `○ 待完成`）、1 行「本步做什么」提示、长说明轻折叠（`details.ux-step-guide`）；
-  - 卷一、卷二、卷三、卷四、卷五、卷六均支持**未完成项具体清单 + 点击直达对应步骤/表单并闪烁高亮**（`.ux-missing-panel` + `.ux-locate-flash`）。
-- **古风按键直白解释 + 首次 4 步轻气泡引导**：
-  - 顶栏六大模块增加极简直白副标与悬停/聚焦说明气泡（`修养·成长自评`、`法器·AI助手`、`装备·国标规范`、`材料·文献资料`、`影神图·数据图鉴`、`设置·主题账号`）；
-  - `chapter-pack.js` 随身行囊与 `monkey-dialog.js` 悬浮老猴子全面补充直白功能说明；
-  - 首次进入 `student.html` 自动弹出 4 步聚焦引导（① 主线任务卡 ② 六卷地图 ③ 顶栏与行囊/素纸模式 ④ 老猴子 AI），按账号存入 `localStorage` 只弹一次，顶栏新增 `? 新手指引` 随时重看。
-
-### 3. 双主题切换（提亮玄墨沉浸 ⇄ 素纸阅读）全六卷实时穿透
-- **`platform-v2/theme-paper.css`**：
-  - 默认「玄墨沉浸」系统提亮背景、卡片、正文与次要文字对比度（WCAG AA+）；
-  - 新增「素纸阅读（浅色模式）」沿用教师端暖宣纸美学（`#f5f0e5` / `#fbf8f1` + 深墨 `#1f1a16` + 青黛 `#2d5c4e` + 朱砂 `#a83226`），在首页顶栏、关内行囊顶栏、设置页、学生登录页均可一键切换并持久化；
-  - 通过 `data-theme="paper"` 与 `postMessage({ type: 'daoan:theme' })` 实时穿透全部 6 卷（含卷一、卷三、卷五与打坐 iframe 子页面）、随身行囊、老猴子抽屉、古卷轴门槛与四方评价工作台。
+- **分支**：`mai773769770-tech/feat-student-ux-clarity`（本地分支，未 push、未合入 `main`、未触碰生产服务器及 `8903/8905/8906/8910`）
+- **本地预览地址**：`http://127.0.0.1:8915/platform-v2/student-login.html`（已隔离至 `/tmp/daoan-ux-preview-8915/`）
+  - 演示学生账号：`2023080412` / `陆青川` / `080412`（已开启全关卡，可直达全部 6 卷）
+  - 演示教师账号：`T202601` / `吴佩洁` / `shuyuan2026`
+  - 六关自由检阅模式：`http://127.0.0.1:8915/platform-v2/student.html?review=1`
+- **静态资源缓存版本**：`?v=20261229-ux2`
 
 ---
 
-## 二、自动化测试与三视口实拍审图记录
+## 一、核心改造清单（对照主人 3 大硬要求逐项落实）
 
-### 自动化验证结果
-- `pytest -q backend/tests/test_backend.py`：**63 passed**（原 62 项 + 新增 200MB 默认上限、流式超限 413 零残留拦截、180MB PPTX/MP3 提取器零磁盘读取 OOM 守卫测试，全程开启 `PRAGMA foreign_keys=ON`）
-- `tests/assessment-proxy.py`：**6 passed**
-- `tests/deepseek-proxy.py`：**7 passed (1 skipped)**
-- JS 语法检查（JavaScriptCore）与内联 `<script>` 校验：**全部通过**
-- `git diff --check`：**0 警告**；`student-login.html` 与全部新增模块：**0 内联 `onclick`**
-- 浏览器控制台错误（全流程涵盖首页、双主题、卷一/二/三/五 iframe 与三视口）：**0 JS 报错**，**0 横向溢出**
+### 1. 彻底根治素纸模式（`data-theme="paper"`）发黑残留
+- **根因排查与全量清扫**：
+  - 修正 `platform-v2/ch5-jianwang/index.html` 中 `theme-paper.css` 与 `five.css` 的动态加载级联顺序，确保素纸样式最后挂载生效；
+  - 补全 `ch2-shouwang.css`、`ch4-bamai.css`、`ch6-shenhuan.css` 中按步骤分拆的暗底修饰符（`.ch2-stage--evidence/--submit`、`.ch4-stage--diagnosis/--prescription`、`.ch6-stage--brief/--evidence` 等）；
+  - 精准映射 `student-login.html`、`ch1-reports.css`、`yingshentu.css`、`assessment.css`、`chapter-pack.css`、`ch1-guanlan/scene.css + embedded.css`、`ch3-zhixing/style.css`、`ch5-jianwang/five.css`、`review-mode.js` 全部真实选择器；
+  - 修正 `student.html` 内联浅白字样与 Vol 5 按钮规则作用域隔离，修复 `brush-gold-cta`、`plan-d-submit`、`ux-mc-primary`、`法器` 铜锁态、`修养` 六根曼陀罗、`卷一` 右侧归纳区与 `卷五` 听雪静思面板在素纸模式下的 WCAG AA+ 文本对比度。
+- **统一暖宣纸色板**：
+  - 主画布 `#f5f0e5`（背景图改用温润米白雾化渐变，彻底告别黑底压灰）
+  - 一级卡片/弹窗/抽屉 `#fbf8f1` + 细墨边 `rgba(45,36,26,0.14)` + 轻暖影
+  - 二级凹槽/表头 `#efe8da` / `#f3ede0`，输入控件 `#ffffff`
+  - 文字三阶：浓墨 `#1f1a16` / 淡墨 `#574d42` / 苍灰 `#7c7062`
+  - 主题交互色：青黛 `#2d5c4e`（选中/通过）、朱砂 `#9e2f24`（主 CTA/警示）、沉金 `#9a6d2a`（点缀）
+- **玄墨沉浸暗色模式零回归**：同步实拍确认暗色主界面、飞白金按钮与主线任务卡均保持通透锐利。
 
-### 三视口实拍截图归档（已逐张肉眼审看）
-| 截图 | 视口 | 验证重点 |
-| --- | --- | --- |
-| `01-home-dark-onboard-1500.png` | `1500×863` | 提亮玄墨首页 + 当前主线任务卡 + 首次 4 步轻气泡引导 + 顶栏直白副标 |
-| `02-home-paper-1500.png` | `1500×863` | 素纸阅读（暖宣浅色）首页，主线卡与六卷土地庙零遮挡，对比度清晰 |
-| `03-home-dark-1305.png` | `1305×863` | 提亮玄墨中屏适配 + 顶栏按键悬停气泡，0 横向溢出 |
-| `04-ch2-submit-dark-1500.png` | `1500×863` | 卷二流程一览条 + 200 MB 上传提示 + 实时上传进度条 + 9 项可点击缺项清单 |
-| `04b-ch2-locate-flash-1500.png` | `1500×863` | 点击卷二缺项自动跳转至「一 · 四类取证」并红框闪烁高亮目标线索卡 |
-| `05-ch1-paper-pouch-1500.png` | `1500×863` | 卷一 iframe 素纸浅色穿透 + 随身行囊展开（全部工具直白副标） |
-| `06-ch3-paper-iframe-1500.png` | `1500×863` | 卷三 iframe 素纸浅色穿透（资质门槛古卷轴清晰可读） |
-| `07-ch5-paper-iframe-1500.png` | `1500×863` | 卷五 iframe 素纸浅色穿透（资质门槛古卷轴清晰可读） |
-| `08-home-paper-mobile-390.png` | `390×844` | 移动端素纸首页，当前主线卡置顶不遮挡六卷列表，0 横向溢出 |
-| `09-ch2-paper-mobile-390.png` | `390×844` | 移动端素纸卷二流程条 + 折叠作业要求 + 200 MB 上传区，0 横向溢出 |
+### 2. 强减法（去除不必要冗余显示）
+- **顶栏单行清爽回归**：移除挤高顶栏的双行副标 `.nav-tab-sub`，恢复单行精致排布，功能解释收入悬停 Tooltip 气泡与随身行囊内对齐副标；移动端（`390px`）采用单行横滑，杜绝竖向折字。
+- **首页「当前主线卡」三层收敛**：仅保留「主线卷名 + 进度比」「最多 2~3 个待办短标签（超出收敛为 `等 N 项`）」「1 枚最高权重主按钮」，移除冗长说明与次级冗余按钮。
+- **关内缺项与头部减噪**：将卷二/卷三/卷四/卷五/卷六原本平铺占屏的缺项徽章统一收敛为 1 行可折叠摘要条 `<details class="ux-missing-bar">`（`尚缺 N 项未完成 · 查看并一键定位 ▾`），仅在点击展开或呈卷拦截时展开定位；合并重叠流程框为单层 `.ux-chapter-nav`；隐藏顶边冗余悬停条 `.dcp-edge-cue`。
+
+### 3. 亲密性原则（Proximity）与 4px 基准间距系统
+- 在共享样式 `:root` 建立全局 4px Token：`--sp-1: 4px`、`--sp-2: 8px`、`--sp-3: 12px`、`--sp-4: 16px`、`--sp-6: 24px`、`--sp-8: 32px`、`--sp-12: 48px`，圆角收口至 `--radius-sm/md/lg`（`6px / 8px / 12px`）。
+- 严格遵循「组内间距 < 组间间距」：标题与微标签 `4px/8px`、同组控件 `8px/12px`、卡片内边距 `16px/24px`、大功能区块间 `24px/32px`；同排按钮高度统一为 `32px/36px/40px`，消除零散像素值与错位感。
+
+---
+
+## 二、自动化回归与质量验证
+
+| 验证项 | 结果 |
+| --- | --- |
+| 后端 `pytest -q backend/tests/test_backend.py`（含 200MB 流式截断 + OOM 保护 + FK） | **63 passed / 63** |
+| `tests/assessment-proxy.py` | **6 passed / 6** |
+| `tests/deepseek-proxy.py` | **7 passed（1 skipped）** |
+| JSC 语法校验（全部修改 JS 与 5 个 HTML 内联脚本） | **ALL_JS_AND_HTML_OK** |
+| 新增与登录页内联 `onclick` 检查 | **0 inline onclick** |
+| `git diff --check` | **0 warnings** |
+| Orca 内置浏览器控制台错误（全程遍历登录/首页/六模块/六卷） | **0 console errors** |
+| 三视口横向溢出检测（`1500x863`、`1305x863`、`390x844`） | **0 overflow（390 === 390）** |
+| 本地预览服务 `http://127.0.0.1:8915` 存活检查 | **`/api/auth/config` 200，`student-login.html` 200** |
+
+---
+
+## 三、全覆盖肉眼实拍截图清单（共 18 张）
+
+| 序号 | 截图文件 | 覆盖页面 / 状态 | 视口 | 审看结论 |
+| --- | --- | --- | --- | --- |
+| 00 | `00-login-paper-1500.png` | 学生登录页（素纸模式） | 1500×863 | 暖宣纸底 + 朱砂白字主按钮，零黑块 |
+| 01 | `01-home-paper-1500.png` | 首页六境地图 + 精简当前主线卡（素纸） | 1500×863 | 单行顶栏、3 层主线卡、清晰白字朱砂 CTA |
+| 02 | `02-home-dark-1500.png` | 首页六境地图（玄墨沉浸暗色模式） | 1500×863 | 暗色通透精致、零回归 |
+| 03 | `03-home-paper-1305.png` | 首页中屏适配（素纸） | 1305×863 | 卷六节点零遮挡、右侧主按钮单行利落 |
+| 04 | `04-home-paper-mobile-390.png` | 首页移动端（素纸） | 390×844 | 顶栏单行横滑不折字、零横向溢出 |
+| 05 | `05-module-cailiao-paper-1500.png` | 顶栏「材料 · 典籍库」（素纸） | 1500×863 | 暖宣纸筛选台与目录，高对比清晰 |
+| 06 | `06-module-xiuyang-paper-1500.png` | 顶栏「修养 · 六根曼陀罗」（素纸） | 1500×863 | 圆形青瓷图腾 + 浓墨标注 + 青黛选中态 |
+| 07 | `07-module-faqi-paper-1500.png` | 顶栏「法器 · 老猴子」（素纸铜锁态） | 1500×863 | 铜锁提示/禁区文案/补考 CTA 全部高对比 |
+| 07b | `07b-module-zhuangbei-paper-1500.png` | 顶栏「装备 · 国标规范」（素纸） | 1500×863 | 温润书卷 + 朱砂白字「引用入本卷」 |
+| 07c | `07c-module-yingshentu-paper-1500.png` | 顶栏「影神图 · 二十一原表」（素纸） | 1500×863 | 清爽宣纸目录与静思封启提示 |
+| 07d | `07d-module-shezhi-paper-1500.png` | 顶栏「设置 · 身份与主题」（素纸） | 1500×863 | 4px 表单间距整齐，主按钮高对比 |
+| 08 | `08-ch1-paper-1500.png` | 卷一《五洲观澜》PDF 译云案台（素纸） | 1500×863 | 顶部玉珠清爽，右侧三项归纳高对比清晰 |
+| 09 | `09-ch2-paper-1500.png` | 卷二《守望归途》200MB 呈卷页（素纸） | 1500×863 | 单层流程条 + 1 行折叠缺项条 + 200MB 上传区 |
+| 10 | `10-ch3-paper-1500.png` | 卷三《智行合一》ADAS 呈卷页（素纸 iframe） | 1500×863 | iframe 全穿透素纸 + 200MB 上传 + 折叠缺项 |
+| 11 | `11-ch4-paper-1500.png` | 卷四《把脉通衢》四诊台（素纸） | 1500×863 | 纯净宣纸输入区与 4px 间距层级 |
+| 12 | `12-ch5-paper-1500.png` | 卷五《鉴往知来》听雪静思页（素纸 iframe） | 1500×863 | 级联修复生效，青黛选中态与计时器极清透 |
+| 13 | `13-ch6-paper-1500.png` | 卷六《审患护安》四色取证页（素纸） | 1500×863 | 宣纸四卷证据卡与单层流程条，零暗底残留 |
+| 14 | `14-pouch-paper-1500.png` | 关内「随身行囊 · 工具箱」展开态（素纸） | 1500×863 | 素纸墨帘展开自然，法器角标不压字 |

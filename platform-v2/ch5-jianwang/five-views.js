@@ -457,12 +457,12 @@ window.JW5Views = ({ state, data, C, esc, btn, field, header, monkey, advance, c
   function repairPanel() {
     const s = state();
     const items = C.blockers(s).filter(b => b.step !== 5);
-    return items.length ? `<aside class="repair-panel ux-missing-panel" tabindex="-1" role="region" aria-label="定案前尚有缺证清单">
-      <div class="ux-missing-head"><span>定案前还差 ${items.length} 项未完成（点击直达对应步骤与原卷）</span></div>
+    return items.length ? `<details class="repair-panel ux-missing-bar" tabindex="-1">
+      <summary class="ux-missing-summary"><span>定案前尚缺 ${items.length} 项证据</span><span class="ux-missing-toggle">查看并定位</span></summary>
       <div class="ux-missing-list">
-        ${items.map((b, i) => `<span style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;">${btn(`${'①②③④⑤⑥'[i] || (i + 1) + '.'} ${b.text} · 去第${b.step}步 →`, 'repairStep', 'ux-missing-item', 'data-step="' + b.step + '"')}${b.ids.map(id => btn('复核原卷' + id, 'review', 'ux-missing-item', 'data-id="' + id + '"')).join('')}</span>`).join('')}
+        ${items.map((b, i) => `<span style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;">${btn(`${'①②③④⑤⑥'[i] || (i + 1) + '.'} ${b.text} · 去第${b.step}步 →`, 'repairStep', 'ux-missing-item', 'data-step="' + b.step + '"')}${b.ids.map(id => btn('复核原卷' + id, 'review', 'ux-missing-item', 'data-id="' + id + '"')).join('')}</span>`).join('')}
       </div>
-    </aside>` : '';
+    </details>` : '';
   }
 
   function finalPaper(submitted = false) {

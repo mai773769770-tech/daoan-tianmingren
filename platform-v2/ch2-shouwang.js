@@ -253,7 +253,7 @@
     const gapItems = missingItems();
     const gaps = gapItems.map(g => g.label);
     const missingPanel = gapItems.length && global.DaoanClarity?.renderMissingPanelHtml
-      ? global.DaoanClarity.renderMissingPanelHtml(gapItems, { heading: `呈卷前还差 ${gapItems.length} 项未完成（点任意一项直达对应位置）` })
+      ? global.DaoanClarity.renderMissingPanelHtml(gapItems, { heading: `尚缺 ${gapItems.length} 项未完成` })
       : '';
     return `<div class="ch2-kicker">对策工坊 · 个人呈卷匣</div><h2>把守护写进方案，呈卷归档</h2>
       <details class="ux-step-guide"><summary>查看本步作业要求与考核要点（PPT + 音频讲解）</summary>
@@ -291,9 +291,10 @@
       global.DaoanMeditationStage.unmount(2);
       const stepStrip = loaded && !loadError && game.step !== 'qual' && global.DaoanClarity?.renderStepStripHtml
         ? global.DaoanClarity.renderStepStripHtml(STEPS, game.step, isStepDone, {
-            label: '卷二流程',
+            ariaLabel: '卷二流程',
+            lead: STEP_LEADS[game.step] || '',
             isDisabled: id => !!(game.submittedId && !['submit', 'qual'].includes(id))
-          }) + (STEP_LEADS[game.step] ? `<div class="ux-step-lead"><span><strong>本步做什么：</strong>${esc(STEP_LEADS[game.step])}</span></div>` : '')
+          })
         : '';
       body.innerHTML=`<div class="ch2-stage ch2-stage--${game.step}">${stepStrip}${!loaded?note('正在展开守护案卷…'):loadError?note(esc(loadError)):({brief,qual:()=>global.DaoanQualification.render(2),evidence,puzzle,matrix,submit:submitView})[game.step]()}</div>`;
       body.querySelectorAll('[data-ux-step]').forEach(el => {
@@ -323,7 +324,7 @@
   async function submit() {
     if(game.saving||game.submittedId) return;
     if(isPreview()) { say('教师备课预览','预览中不能提交学生成果。'); return; }
-    const gaps=missing(); if(gaps.length) { say('卷宗尚未收齐',gaps.join('；')); return; }
+    const gaps=missing(); if(gaps.length) { global.DaoanClarity?.revealMissingPanel?.(); say('卷宗尚未收齐',gaps.join('；')); return; }
     if(game.thinking&&!game.thoughtDone) { say('请先封存首判','独立判断完成后才能提交。'); return; }
     game.saving=true;
     const totalBytes = game.files.reduce((acc, f) => acc + (Number(f.size) || 0), 0);

@@ -3403,10 +3403,10 @@
     .mural-page { padding: 88px 20px 48px; }
   }
 </style>
-<link rel="stylesheet" href="chapter-pack.css?v=20261229-ux1" />
+<link rel="stylesheet" href="chapter-pack.css?v=20261229-ux2" />
 <link rel="stylesheet" href="assessment.css?v=20261222-ux3" />
-<link rel="stylesheet" href="student-ux-clarity.css?v=20261229-ux1" />
-<link rel="stylesheet" href="theme-paper.css?v=20261229-ux1" />
+<link rel="stylesheet" href="student-ux-clarity.css?v=20261229-ux2" />
+<link rel="stylesheet" href="theme-paper.css?v=20261229-ux2" />
 <script>(function(){try{if(localStorage.getItem('daoan_student_theme_v1')==='paper')document.documentElement.setAttribute('data-theme','paper');}catch(_){}})();</script>
 </head>
 <body>
@@ -3590,7 +3590,7 @@
 
 <div class="toast" id="toastBox"></div>
 
-<script src="api-client.js?v=20261229-ux1"></script>
+<script src="api-client.js?v=20261229-ux2"></script>
 <script src="data.js?v=cf03cad929ca"></script>
 <script src="ch1-reports-data.js?v=01331ee73d2e"></script>
 <script src="ch1-country-archives-data.js?v=2de340618359"></script>
@@ -3599,14 +3599,14 @@
 <script src="sfx.js?v=4f83928be2d4"></script>
 <script src="gate-quiz-bank.js?v=57dc8b275719"></script>
 <script src="monkey-agent.js?v=20261222-gate-a1"></script>
-<script src="monkey-dialog.js?v=20261229-ux1"></script>
-<script src="student-ux-clarity.js?v=20261229-ux1"></script>
-<script src="ch1-wuzhou.js?v=20261229-ux1"></script>
-<script src="ch3-zhixing.js?v=20261229-ux1"></script>
-<script src="ch5-jianwang.js?v=20261229-ux1"></script>
+<script src="monkey-dialog.js?v=20261229-ux2"></script>
+<script src="student-ux-clarity.js?v=20261229-ux2"></script>
+<script src="ch1-wuzhou.js?v=20261229-ux2"></script>
+<script src="ch3-zhixing.js?v=20261229-ux2"></script>
+<script src="ch5-jianwang.js?v=20261229-ux2"></script>
 <script src="yingshentu.js?v=a796b1d5c12c"></script>
-<script src="chapter-pack.js?v=20261229-ux1"></script>
-<script src="submission-store.js?v=20261229-ux1"></script>
+<script src="chapter-pack.js?v=20261229-ux2"></script>
+<script src="submission-store.js?v=20261229-ux2"></script>
 <script src="assessment-data.js?v=20261221-rubric-v3"></script>
 <script src="assessment-core.js?v=bb2870ef7d7b"></script>
 <script src="assessment-store.js?v=20261222-del3"></script>
@@ -3615,13 +3615,13 @@
 <script src="gate-scroll-view.js?v=20261222-gate-a1"></script>
 <script src="qualification-data.js?v=08354ab8a853"></script>
 <script src="qualification.js?v=20261222-gate-a1"></script>
-<script src="chapter-meditation.js?v=20261227-unlock3"></script>
-<script src="ch2-shouwang.js?v=20261229-ux1"></script>
+<script src="chapter-meditation.js?v=20261229-ux2"></script>
+<script src="ch2-shouwang.js?v=20261229-ux2"></script>
 <script src="ch4-requirements.js?v=62fa937ffb1a"></script>
-<script src="ch4-bamai.js?v=20261229-ux1"></script>
+<script src="ch4-bamai.js?v=20261229-ux2"></script>
 <script src="ch6-shenhuan-legacy-data.js?v=cf0f78153e98"></script>
 <script src="ch6-shenhuan-data.js?v=6b737b16c164"></script>
-<script src="ch6-shenhuan.js?v=20261229-ux1"></script>
+<script src="ch6-shenhuan.js?v=20261229-ux2"></script>
 <script>
 const D = window.DAOAN_DATA;
 const SFX = window.DaoanSFX;
@@ -4411,7 +4411,7 @@ function renderProject() {
             <img src="../wukong-ui-refs/03_six_roots_sparks/icon_spark_lingguangdian.png" alt="" style="width:20px;height:20px;"/>
             <span class="kaiti" style="color:var(--gold-bright);font-size:14px;letter-spacing:0.2em;">打坐即禁字诀 · 封禁神通，只凭真本事</span>
           </div>
-          <div class="kaiti" style="font-size:25px;color:#f8f1e6;margin-bottom:12px;">「${ch.meditationPrompt}」</div>
+          <div class="kaiti" style="font-size:25px;color:var(--ink);margin-bottom:12px;">「${ch.meditationPrompt}」</div>
           <p class="sans" style="font-size:12.5px;color:var(--ink-3);margin-bottom:14px;">建议静思五分钟，完成必答内容即可提前交答。只要涉及打坐环节均属无 AI 环节；开启后服务端跨页锁禁 DeepSeek 法器（切页与刷新均不可解除），仍可往「装备」查阅原版国标与图纸。</p>
           <textarea id="medInput" class="ink-textarea" placeholder="屏息静思，独立写下你的核心判断与规范依据……">${escapeAttr(ch.meditationAnswer || '')}</textarea>
           <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px;">
@@ -5334,7 +5334,7 @@ function renderXiuyang() {
           </div>
           <h2 class="ink-h1 stage-title">${sel.title}</h2>
           <div class="wukong-divider"><img src="../wukong-ui-refs/08_ui_ornaments_icons/ui_divider_circle.png" alt=""/></div>
-          <p class="kaiti" style="font-size:18px;color:#f1e8d8;letter-spacing:0.08em;margin-bottom:12px;">${sel.topic}</p>
+          <p class="kaiti" style="font-size:18px;color:var(--ink);letter-spacing:0.08em;margin-bottom:12px;">${sel.topic}</p>
           <p class="sans" style="font-size:13.5px;color:var(--ink-2);line-height:1.8;margin-bottom:20px;">${sel.personalTask}</p>
           <div class="root-detail-meta">
             <span>截止 <strong class="tabular">${sel.deadline}</strong></span>
