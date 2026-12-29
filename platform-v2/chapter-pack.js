@@ -9,7 +9,7 @@
     ['yingshentu', '影神图', '数据图鉴', '<rect x="4" y="4.5" width="16" height="15" rx="1"/><path d="m4.5 15.5 4.2-4.2 3.2 2.8 3.6-4.4 4 4.8"/><circle cx="9" cy="8" r="1"/>', '角色与 21 张事故统计表知识点图鉴'],
     ['xiuyang', '修养', '成长与自评', '<circle cx="12" cy="12" r="8"/><path d="m12 5.5 2.3 4.3 4.2 2.2-4.2 2.2-2.3 4.3-2.3-4.3L5.5 12l4.2-2.2z"/>', '查看学习成长轨迹、六根进度与卷末自评'],
     ['gongji', '功绩', '我的成绩', '<path d="M6 3h12v8a6 6 0 0 1-12 0zM9 21h6M12 17v4M6 5H3v4l4 3m11-7h3v4l-4 3"/>', '查看四方评分（AI/教师/行业/自评）与结算'],
-    ['shezhi', '设置', '主题与音效', '<circle cx="12" cy="12" r="3.4"/><path d="M12 3.5v2.4m0 12.2v2.4M3.5 12h2.4m12.2 0h2.4M6 6l1.7 1.7m8.6 8.6L18 18m0-12-1.7 1.7m-8.6 8.6L6 18"/>', '切换素纸浅色/玄墨深色模式、动效与提示音']
+    ['shezhi', '设置', '音效与账号', '<circle cx="12" cy="12" r="3.4"/><path d="M12 3.5v2.4m0 12.2v2.4M3.5 12h2.4m12.2 0h2.4M6 6l1.7 1.7m8.6 8.6L18 18m0-12-1.7 1.7m-8.6 8.6L6 18"/>', '管理动效、交互提示音、同步与账号']
   ];
   const svg = path => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
   const escape = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
@@ -25,7 +25,7 @@
       <header class="dcp-topbar">
         <div class="dcp-brand"><span class="dcp-brand-seal">道安<br>天命</span><span class="dcp-chapter-title"></span><span class="dcp-noai-tag" hidden>打坐 · 禁字诀</span><span class="dcp-gate-tag" hidden>门槛未启 · 法器锁定</span></div>
         <nav class="dcp-jade-rail" aria-label="章节进度玉珠"></nav>
-        <div class="dcp-top-right"><button type="button" class="dcp-theme-btn" data-ux-theme-toggle="1" data-compact="1" title="切换素纸阅读（浅色）/玄墨沉浸（深色）">素纸</button><button type="button" class="dcp-pouch" aria-expanded="false" aria-controls="daoan-pack-curtain" data-ux-tip="随身工具箱（查资料 · 问AI · 看进度 · 按 Tab 随时开关）" title="随身工具箱（查资料 · 问AI · 看进度 · 按 Tab 随时开关）">${svg('<path d="M8 3h8l-2 4c6 4 7 12 1 14H9C3 19 4 11 10 7zM8 7h8M9 11l3 2 3-2"/>')}<span>行囊</span><kbd>Tab</kbd></button><button type="button" class="dcp-sound" aria-label="切换玄石音" data-ux-tip="开关界面交互提示音"></button></div>
+        <div class="dcp-top-right"><button type="button" class="dcp-pouch" aria-expanded="false" aria-controls="daoan-pack-curtain" data-ux-tip="随身工具箱（查资料 · 问AI · 看进度 · 按 Tab 随时开关）" title="随身工具箱（查资料 · 问AI · 看进度 · 按 Tab 随时开关）">${svg('<path d="M8 3h8l-2 4c6 4 7 12 1 14H9C3 19 4 11 10 7zM8 7h8M9 11l3 2 3-2"/>')}<span>行囊</span><kbd>Tab</kbd></button><button type="button" class="dcp-sound" aria-label="切换玄石音" data-ux-tip="开关界面交互提示音"></button></div>
       </header>
       <div class="dcp-hotzone" aria-hidden="true"></div><div class="dcp-edge-cue" aria-hidden="true">顶边移入 · 或按 Tab 打开随身行囊（查资料/问AI/看成绩）</div>
       <section class="dcp-curtain" id="daoan-pack-curtain" aria-label="随身行囊松烟墨帘" inert>
@@ -232,7 +232,8 @@
           }
           return `${connHtml}<button type="button" class="dcp-jade-node ${isDone ? 'is-done' : 'is-todo'}" data-step="${escape(step.id)}" aria-label="第 ${i + 1}/${total} 步：${escape(step.label)}（${stateText}）" ${step.disabled ? 'disabled' : ''}><span class="dcp-step-dot" aria-hidden="true">${isDone ? '✓' : (i + 1)}</span><span class="dcp-jade-tip">${isDone ? '✓ ' : ''}${i + 1}/${total} · ${escape(step.label)}</span></button>`;
         }).join('');
-        rail.innerHTML = `<div class="dcp-stepper-desktop">${nodesHtml}</div><div class="dcp-stepper-mobile" aria-hidden="true"><span class="dcp-mobile-pill"><b>${index + 1}/${total}</b><span>${escape(activeShort || activeRaw)}</span></span><span class="dcp-mobile-track"><i style="width:${pct}%"></i></span></div>`;
+        const options = steps.map((step, i) => `<option value="${escape(step.id)}" ${i === index ? 'selected' : step.disabled ? 'disabled' : ''}>${i + 1}/${total} · ${escape(step.label)}</option>`).join('');
+        rail.innerHTML = `<div class="dcp-stepper-desktop">${nodesHtml}</div><div class="dcp-stepper-mobile"><span class="dcp-mobile-pill" aria-hidden="true"><b>${index + 1}/${total}</b><span>${escape(activeShort || activeRaw)}</span></span><span class="dcp-mobile-track" aria-hidden="true"><i style="width:${pct}%"></i></span><select class="dcp-mobile-select" aria-label="切换章节步骤" ${steps.length < 2 ? 'disabled' : ''}>${options}</select></div>`;
       }
       if (Object.hasOwn(next, 'noAiLock')) setNoAiLock(next.noAiLock);
       if (Object.hasOwn(next, 'gateLocked')) setGateLock(next.gateLocked, { message: next.gateLockMessage, tag: next.gateTag });
@@ -252,21 +253,17 @@
       destroy() { setActive(false); listeners.abort(); clearTimeout(leaveTimer); clearTimeout(noticeTimer); root.remove(); if (current === api) current = null; }
     };
     listen(find('.dcp-pouch'), 'click', () => setCurtain(!open));
-    const themeBtn = find('.dcp-theme-btn');
-    if (themeBtn) {
-      const syncPackThemeBtn = () => {
-        const isPaper = global.DaoanTheme?.isPaper?.();
-        themeBtn.textContent = isPaper ? '玄墨' : '素纸';
-        themeBtn.setAttribute('aria-pressed', String(!!isPaper));
-      };
-      syncPackThemeBtn();
-      listen(themeBtn, 'click', () => global.DaoanTheme?.toggle?.());
-      listen(global, 'daoan:themechange', syncPackThemeBtn);
-    }
     listen(find('.dcp-collapse'), 'click', () => setCurtain(false));
     listen(find('.dcp-map'), 'click', () => { setCurtain(false); config.onMap?.(); });
     listen(find('.dcp-tools'), 'click', e => { const button = e.target.closest('[data-tool]'); if (button) openTool(button.dataset.tool); });
     listen(find('.dcp-jade-rail'), 'click', e => { const button = e.target.closest('[data-step]'); if (button && !button.disabled) { sound('playNavClick'); config.onStep?.(button.dataset.step); } });
+    listen(find('.dcp-jade-rail'), 'change', e => {
+      if (!e.target.matches('.dcp-mobile-select')) return;
+      sound('playNavClick');
+      const step = e.target.value;
+      e.target.value = config.currentStep;
+      config.onStep?.(step);
+    });
     listen(find('.dcp-sound'), 'click', () => {
       if (config.onSoundToggle) config.onSoundToggle();
       else if (global.DaoanSFX) global.DaoanSFX.setEnabled(!global.DaoanSFX.isEnabled());

@@ -733,8 +733,8 @@
     .plan-d-submit.register-cta { font-size: 17px; letter-spacing: 0.08em; text-indent: 0.08em; }
   }
 </style>
-<link rel="stylesheet" href="theme-paper.css?v=20261229-ux4" />
-<script>(function(){try{if(localStorage.getItem('daoan_student_theme_v1')==='paper')document.documentElement.setAttribute('data-theme','paper');}catch(_){}})();</script>
+<link rel="stylesheet" href="student-ux-clarity.css?v=20261229-ux5" />
+<script>(function(){try{localStorage.removeItem('daoan_student_theme_v1');document.documentElement.removeAttribute('data-theme');}catch(_){}})();</script>
 </head>
 <body>
 <main class="gate-stage">
@@ -743,9 +743,8 @@
   <div class="giant-watermark" aria-hidden="true">天命</div>
 
   <div class="gate-frame">
-    <header class="hero-top-mark" style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+    <header class="hero-top-mark">
       <span>学生端独立入口 · 2026 秋季学期</span>
-      <button type="button" id="loginThemeToggle" class="login-theme-btn" style="padding:4px 11px;border:1px solid rgba(217,178,106,0.45);background:rgba(24,19,14,0.72);color:#f5d896;font:500 12px/1.3 var(--sans);cursor:pointer;">素纸阅读</button>
     </header>
 
     <div class="gate-columns">
@@ -1461,22 +1460,6 @@
       showPwdError(err.message || '修改密码失败，请重试。');
     }
   });
-  const loginThemeBtn = document.getElementById('loginThemeToggle');
-  if (loginThemeBtn) {
-    const syncLoginThemeBtn = () => {
-      const isPaper = document.documentElement.getAttribute('data-theme') === 'paper';
-      loginThemeBtn.textContent = isPaper ? '玄墨沉浸' : '素纸阅读';
-      loginThemeBtn.setAttribute('aria-pressed', String(isPaper));
-      loginThemeBtn.title = isPaper ? '切换至玄墨沉浸（深色）' : '切换至素纸阅读（浅色护眼）';
-    };
-    syncLoginThemeBtn();
-    loginThemeBtn.addEventListener('click', () => {
-      const next = document.documentElement.getAttribute('data-theme') === 'paper' ? 'dark' : 'paper';
-      document.documentElement.setAttribute('data-theme', next);
-      try { localStorage.setItem('daoan_student_theme_v1', next); } catch (_) {}
-      syncLoginThemeBtn();
-    });
-  }
 })();
 </script></body>
 </html>

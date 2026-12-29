@@ -1,5 +1,5 @@
 /* 典籍 · 文献资料库（五洲原典）— 4px 网格与亲密性分组规范
- * 同步服务于顶栏「材料」与关内随身行囊「典籍」浮层（玄墨深色 & 素纸浅色双主题兼容）
+ * 同步服务于顶栏「材料」与关内随身行囊「典籍」浮层。
  */
 .ch1r { min-width: 0; color: var(--ink-2); padding-bottom: 32px; }
 .ch1r-head { align-items: center; gap: 16px; margin-bottom: 24px; }

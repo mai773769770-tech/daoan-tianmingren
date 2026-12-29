@@ -322,15 +322,7 @@ body.scene-upload main {
   flex: 1;
 }
 
-/* ① Top Full-Width Compact Xuan-Paper Requirement Card */
-.task-banner-paper {
-  padding: 13px 20px 14px;
-  background: linear-gradient(125deg, #f5ecd9 0%, #ede0c4 62%, #e6d4b2 100%);
-  color: var(--paper-ink);
-  border-top: 3px solid #6b431b;
-  border-bottom: 2px solid #8c602e;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
-}
+/* Assignment heading and expandable requirements */
 .task-banner-top {
   display: flex;
   align-items: center;
@@ -1206,9 +1198,6 @@ body.scene-upload main {
   .ch3-spec-row, .tb-item {
     grid-template-columns: minmax(0, 1fr);
     gap: 3px;
-  }
-  .task-banner-paper {
-    padding: 12px 14px;
   }
   .work-panel {
     padding: 14px 13px;

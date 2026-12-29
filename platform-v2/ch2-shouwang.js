@@ -41,6 +41,16 @@
     if (id === 'submit') return !!game.submittedId;
     return false;
   }
+  function getHeader() {
+    const thinking = game.thinking && !game.thoughtDone;
+    return {
+      currentStep: game.step,
+      steps: STEPS.map(([id, label]) => ({ id, label, done: isStepDone(id), disabled:
+        game.submittedId ? !['submit', 'qual'].includes(id) :
+          thinking ? id !== 'meditate' : !['brief', 'qual'].includes(id) && !global.DaoanQualification.canEnter(2)
+      }))
+    };
+  }
   function updateUploadProgressDom() {
     const host = document.getElementById('ch2UploadProgressHost');
     if (host && global.DaoanClarity?.renderUploadProgressHtml) {
@@ -262,8 +272,10 @@
       <div class="ch2-upload chapter-upload" ondragover="event.preventDefault();this.classList.add('is-over')" ondragleave="this.classList.remove('is-over')" ondrop="event.preventDefault();this.classList.remove('is-over');DaoanCh2.addFiles(event.dataTransfer.files)"><div class="chapter-upload-icon" aria-hidden="true"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18V5m0 0-4.5 4.5M14 5l4.5 4.5"/><path d="M5 18.5v2.5a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-2.5"/></svg></div><div class="chapter-upload-copy"><h3>呈交成果 · 留下守护之策</h3><p>将PPT与音频拖入此处，或点击右侧选择文件（在人、车、路、管四维对策直接写入 PPT 即可，无需重复填表）。</p><small>PPT / PPTX、MP3 / WAV / M4A / OGG / WEBM / AAC / FLAC · 单份不超过 200 MB · 最多 6 份</small></div><div class="chapter-upload-action"><label class="chapter-upload-cta"><span>选择成果文件</span><span aria-hidden="true">↑</span><input id="ch2Files" type="file" multiple aria-label="选择PPT与音频成果文件" accept=".ppt,.pptx,.mp3,.wav,.m4a,.ogg,.webm,.aac,.flac" onchange="DaoanCh2.addFiles(this.files);this.value=''" ${game.saving?'disabled':''}></label><span class="chapter-upload-count" role="status">${game.files.length?'已收 '+game.files.length+' 份成果':'尚未选择成果'}</span></div></div>
       <div id="ch2UploadProgressHost">${global.DaoanClarity?.renderUploadProgressHtml?.(uploadProgress) || ''}</div>
       ${game.files.map((f,i)=>`<div class="ch2-file chapter-file-card"><span class="chapter-file-badge">${f.kind==='slides'?'PPT':'音'}</span><span class="chapter-file-copy">${esc(f.name)}<small>${f.kind==='slides'?'改善对策':'音频讲解'} · ${store.size(f.size)}</small></span><button type="button" class="chapter-file-remove" aria-label="移除${esc(f.name)}" onclick="DaoanCh2.removeFile(${i})" ${game.saving?'disabled':''}>移除</button></div>`).join('')}
-      ${missingPanel || '<p class="ch2-status">过程与附件已收齐，可以正式呈卷。</p>'}
-      <div class="ch2-actions">${btn(game.saving?'正在上传并封存…':'钤印呈卷 · 上传成果','submit()',true,!!gaps.length||game.saving||!!loadError||isPreview())}</div>${isPreview()?note('教师备课预览 · 可体验取证流程，不能代学生提交成果。'):''}${scopeNote()}`;
+      <div class="ch2-actions chapter-submit-actions">
+        ${btn(game.saving?'正在上传并封存…':'钤印呈卷 · 上传成果','submit()',true,!!gaps.length||game.saving||!!loadError||isPreview())}
+        ${missingPanel || '<p class="ch2-status">过程与附件已收齐，可以正式呈卷。</p>'}
+      </div>${isPreview()?note('教师备课预览 · 可体验取证流程，不能代学生提交成果。'):''}${scopeNote()}`;
   }
   function scopeNote() { return note('本地预览：文件保存在当前浏览器。请用同一浏览器、同一地址打开教师端查阅；尚未发送到服务器或其他设备。'); }
   function receipt() {
@@ -284,22 +296,13 @@
     if(STEPS.some(s=>s[0]===global.state.projTab)) game.step=global.state.projTab;
     if(game.submittedId&&game.step!=='qual') game.step='submit';
     if(!global.DaoanReview?.active&&!game.submittedId&&!['brief','qual'].includes(game.step)&&!global.DaoanQualification.canEnter(2)&&!(game.thinking&&!game.thoughtDone&&game.step==='meditate'))game.step='qual';
-    document.getElementById('projSubtabs').innerHTML=STEPS.map(([id,label])=>`<button class="sub-btn ${game.step===id?'active':''}" data-sub="${id}" onclick="DaoanCh2.go('${id}')">${label}</button>`).join('');
     const body=document.getElementById('projBody');
     if(loaded&&!loadError&&game.step==='meditate')global.DaoanMeditationStage.mount(2,body);
     else {
       global.DaoanMeditationStage.unmount(2);
-      const stepStrip = loaded && !loadError && game.step !== 'qual' && global.DaoanClarity?.renderStepStripHtml
-        ? global.DaoanClarity.renderStepStripHtml(STEPS, game.step, isStepDone, {
-            ariaLabel: '卷二流程',
-            lead: STEP_LEADS[game.step] || '',
-            isDisabled: id => !!(game.submittedId && !['submit', 'qual'].includes(id))
-          })
-        : '';
+      const stepStrip = loaded && !loadError && game.step !== 'qual'
+        ? global.DaoanClarity?.renderStepLeadHtml(STEP_LEADS[game.step]) || '' : '';
       body.innerHTML=`<div class="ch2-stage ch2-stage--${game.step}">${stepStrip}${!loaded?note('正在展开守护案卷…'):loadError?note(esc(loadError)):({brief,qual:()=>global.DaoanQualification.render(2),evidence,puzzle,matrix,submit:submitView})[game.step]()}</div>`;
-      body.querySelectorAll('[data-ux-step]').forEach(el => {
-        el.addEventListener('click', () => go(el.getAttribute('data-ux-step')));
-      });
       body.querySelectorAll('[data-ux-locate-step]').forEach(el => {
         el.addEventListener('click', () => locateMissing(el.getAttribute('data-ux-locate-step'), el.getAttribute('data-ux-locate-sel'), el.getAttribute('data-ux-locate-extra')));
       });
@@ -420,6 +423,7 @@
     {key:'why',label:'二 · 判断依据',placeholder:'引用具体线索，区分风险分析与最终责任认定，同时说明其证明限度。'}
   ]});
   global.DaoanCh2={
+    getHeader,
     STEPS,meditationHost,getMeditationProfile,pause:value=>global.DaoanMeditationStage.pause(2,value),syncSound:()=>global.DaoanMeditationStage.syncSound(2),getState:()=>game,init,renderProject,go,addFiles,submit,syncProgress:progress,zoomAtlas,
     resetAtlas(){atlasCamera={scale:1,x:0,y:0};atlasTransform();},
     accept(){game.accepted=true;remember();go('evidence');},

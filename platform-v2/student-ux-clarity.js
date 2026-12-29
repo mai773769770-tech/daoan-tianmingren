@@ -1,96 +1,21 @@
 /* ==========================================================================
- * 道安天命人 · 双主题穿透、极简主线卡、悬停解释、4 步轻引导与折叠缺项定位
- * 严格遵循：零内联 onclick、严格 XSS 转义、不破坏既有硬规则。
+ * 道安天命人 · 极简主线引导条、悬停直白解释、4 步轻引导、折叠缺项定位与大文件进度
+ * 单一高定提亮玄墨暗色体系 · 零内联 onclick · 严格 XSS 转义 · 不破坏既有硬规则
  * ========================================================================== */
 (function (global) {
   'use strict';
 
-  const THEME_KEY = 'daoan_student_theme_v1';
+  const LEGACY_THEME_KEY = 'daoan_student_theme_v1';
   const ONBOARD_PREFIX = 'daoan_onboarding_v1:';
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  /* ==================== 1. 双主题引擎（玄墨沉浸 / 素纸阅读） ==================== */
-  function readSavedTheme() {
-    try { return localStorage.getItem(THEME_KEY) === 'paper' ? 'paper' : 'dark'; }
-    catch (_) { return 'dark'; }
-  }
+  /* 清理历史浅色模式键，确保全站统一单一提亮玄墨暗色 */
+  try {
+    localStorage.removeItem(LEGACY_THEME_KEY);
+    document.documentElement.removeAttribute('data-theme');
+  } catch (_) {}
 
-  let currentTheme = readSavedTheme();
-
-  function syncIframeTheme(frame, theme) {
-    if (!frame) return;
-    try {
-      if (frame.contentDocument?.documentElement) {
-        frame.contentDocument.documentElement.setAttribute('data-theme', theme);
-      }
-    } catch (_) {}
-    try {
-      frame.contentWindow?.postMessage({ type: 'daoan:theme', theme }, global.location.origin);
-    } catch (_) {}
-  }
-
-  function updateThemeToggleButtons(theme) {
-    const isPaper = theme === 'paper';
-    document.querySelectorAll('[data-ux-theme-toggle]').forEach(btn => {
-      const compact = btn.hasAttribute('data-compact');
-      btn.textContent = compact
-        ? (isPaper ? '玄墨' : '素纸')
-        : (isPaper ? '玄墨沉浸' : '素纸阅读');
-      btn.setAttribute('aria-pressed', String(isPaper));
-      const tip = isPaper
-        ? '当前素纸浅色模式 · 点击切换玄墨深色'
-        : '当前玄墨深色模式 · 点击切换素纸浅色护眼模式';
-      btn.setAttribute('data-ux-tip', tip);
-      btn.setAttribute('title', tip);
-      btn.setAttribute('aria-label', tip);
-    });
-  }
-
-  function applyTheme(theme, opts = {}) {
-    const next = theme === 'paper' ? 'paper' : 'dark';
-    currentTheme = next;
-    document.documentElement.setAttribute('data-theme', next);
-    if (opts.persist !== false) {
-      try { localStorage.setItem(THEME_KEY, next); } catch (_) {}
-    }
-    updateThemeToggleButtons(next);
-    document.querySelectorAll('iframe').forEach(fr => syncIframeTheme(fr, next));
-    if (opts.announce) {
-      global.playSfx?.('playNavClick');
-      global.toast?.(
-        next === 'paper' ? '已切换至素纸阅读模式' : '已切换至玄墨沉浸模式',
-        next === 'paper'
-          ? '已启用暖宣纸浅色阅读风格，全六卷与弹层同步生效。'
-          : '已切换为玄墨暗色风格，全六卷与弹层同步生效。'
-      );
-    }
-    try { global.dispatchEvent(new CustomEvent('daoan:themechange', { detail: { theme: next } })); } catch (_) {}
-  }
-
-  function toggleTheme() {
-    applyTheme(currentTheme === 'paper' ? 'dark' : 'paper', { persist: true, announce: true });
-    if (global.isPlatformModuleVisible?.('shezhi')) global.renderShezhi?.();
-  }
-
-  applyTheme(currentTheme, { persist: false });
-
-  const frameObserver = new MutationObserver(mutations => {
-    for (const m of mutations) {
-      for (const node of m.addedNodes) {
-        if (node instanceof HTMLIFrameElement) {
-          syncIframeTheme(node, currentTheme);
-          node.addEventListener('load', () => syncIframeTheme(node, currentTheme));
-        } else if (node instanceof Element) {
-          node.querySelectorAll('iframe').forEach(fr => {
-            syncIframeTheme(fr, currentTheme);
-            fr.addEventListener('load', () => syncIframeTheme(fr, currentTheme));
-          });
-        }
-      }
-    }
-  });
-
-  /* ==================== 2. 简洁悬停说明气泡（Tooltip） ==================== */
+  /* ==================== 1. 简洁悬停说明气泡（Tooltip） ==================== */
   let tipEl = null;
   let tipAnchor = null;
 
@@ -153,14 +78,14 @@
     }, true);
   }
 
-  /* ==================== 3. 单行清爽顶栏 + 悬停直白解释 ==================== */
+  /* ==================== 2. 单行清爽顶栏 + 悬停直白解释 ==================== */
   const TOPBAR_TIPS = {
     xiuyang: '修养 · 查看学习成长、卷末自评与我的成绩',
     faqi: '法器 · 老猴子 AI 助手（过每卷 5 题门槛解锁，打坐期间暂退）',
     zhuangbei: '装备 · 国家标准规范条款与审计尺',
     cailiao: '材料 · 原始文献、46 份真实国际报告与任务书',
     yingshentu: '影神图 · 角色与 21 张事故统计表图鉴',
-    shezhi: '设置 · 切换素纸/玄墨阅读主题、音效与账号'
+    shezhi: '设置 · 动效、提示音、同步校验与账号管理'
   };
 
   function enhanceTopbar() {
@@ -176,17 +101,7 @@
     });
 
     const rightBar = document.getElementById('topRightBar');
-    if (rightBar && !document.getElementById('uxThemeBtn')) {
-      const group = document.createElement('span');
-      group.className = 'ux-top-pill-group';
-
-      const themeBtn = document.createElement('button');
-      themeBtn.type = 'button';
-      themeBtn.id = 'uxThemeBtn';
-      themeBtn.className = 'ux-theme-btn';
-      themeBtn.setAttribute('data-ux-theme-toggle', '1');
-      themeBtn.addEventListener('click', toggleTheme);
-
+    if (rightBar && !document.getElementById('uxGuideBtn')) {
       const guideBtn = document.createElement('button');
       guideBtn.type = 'button';
       guideBtn.id = 'uxGuideBtn';
@@ -195,14 +110,11 @@
       guideBtn.setAttribute('data-ux-tip', '重看 4 步新手引导');
       guideBtn.title = '重看 4 步新手引导';
       guideBtn.addEventListener('click', () => startOnboarding(true));
-
-      group.append(themeBtn, guideBtn);
-      rightBar.prepend(group);
-      updateThemeToggleButtons(currentTheme);
+      rightBar.prepend(guideBtn);
     }
   }
 
-  /* ==================== 4. 首页极简「当前主线任务卡」（3 层结构） ==================== */
+  /* ==================== 3. 首页轻量化「当前主线引导条」（绝不与右侧主按钮打架） ==================== */
   function computeChapterChecklist(chId) {
     const ch = global.getChapter?.(chId);
     if (!ch) return { items: [], doneCount: 0, totalCount: 0, nextStep: 'brief', nextLabel: '进入本卷' };
@@ -282,90 +194,87 @@
     return missing;
   }
 
+  function getCurrentMainlineChapter() {
+    const recoveryId = global.DaoanChapterAccess?.getRecoveryChapterId?.();
+    if (recoveryId) return global.getChapter?.(recoveryId) || null;
+    return (global.D?.chapters || []).find(c => c.status !== 'locked' && c.status !== 'completed') || null;
+  }
+
   function renderHomeMainline() {
     const stage = document.querySelector('#view-home .home-stage');
     if (!stage || !global.D?.chapters) return;
-    let card = document.getElementById('homeMainlineCard');
-    if (!card) {
-      card = document.createElement('aside');
-      card.id = 'homeMainlineCard';
-      card.className = 'ux-mainline-card';
-      card.setAttribute('aria-label', '当前主线任务');
-      const pinsEl = document.getElementById('homePins');
-      if (pinsEl && pinsEl.parentElement === stage) stage.insertBefore(card, pinsEl);
-      else stage.prepend(card);
+    let bar = document.getElementById('homeMainlineCard');
+    if (!bar) {
+      bar = document.createElement('aside');
+      bar.id = 'homeMainlineCard';
+      bar.className = 'ux-mainline-strip';
+      bar.setAttribute('aria-label', '当前主线进度');
+      document.getElementById('homeHero').before(bar);
     }
 
     const recoveryId = global.DaoanChapterAccess?.getRecoveryChapterId?.();
-    const targetCh = recoveryId
-      ? global.getChapter(recoveryId)
-      : (global.D.chapters.find(c => c.status !== 'locked' && c.status !== 'completed') || null);
+    const targetCh = getCurrentMainlineChapter();
 
     if (!targetCh) {
       const pendingSelf = findChaptersMissingSelfEval();
       if (pendingSelf.length > 0) {
         const firstCh = pendingSelf[0];
-        const shown = pendingSelf.slice(0, 2);
-        const rest = pendingSelf.length - shown.length;
-        card.innerHTML = `
-          <div class="ux-mc-head">
-            <div class="ux-mc-meta-row">
-              <span class="ux-mc-kicker">卷末自评待补全</span>
-              <span class="ux-mc-progress-pill">待评 ${pendingSelf.length} 卷</span>
-            </div>
-            <div class="ux-mc-title">六卷已呈卷 · 补全自评</div>
+        bar.innerHTML = `
+          <div class="ux-ms-top">
+            <span class="ux-ms-label">卷末自评待补全</span>
+            <span class="ux-ms-ratio">待评 ${pendingSelf.length} 卷</span>
           </div>
-          <div class="ux-mc-todos">
-            ${shown.map(c => `<button type="button" class="ux-mc-todo-chip" data-mc-selfeval="${c.id}">${esc(c.vol)}自评</button>`).join('')}
-            ${rest > 0 ? `<span class="ux-mc-todo-more">等 ${pendingSelf.length} 卷</span>` : ''}
-          </div>
-          <button type="button" class="ux-mc-primary" data-mc-selfeval="${firstCh.id}">去补全${esc(firstCh.vol)}自评 →</button>`;
+          <div class="ux-ms-row">
+            <span class="ux-ms-title">六卷已呈卷</span>
+            <button type="button" class="ux-ms-link" data-mc-selfeval="${firstCh.id}">去补全${esc(firstCh.vol)}自评 →</button>
+          </div>`;
       } else {
-        card.innerHTML = `
-          <div class="ux-mc-head">
-            <div class="ux-mc-meta-row">
-              <span class="ux-mc-kicker">修习圆满</span>
-              <span class="ux-mc-progress-pill">6 / 6 卷</span>
-            </div>
-            <div class="ux-mc-title">全部呈卷与自评已完成</div>
+        bar.innerHTML = `
+          <div class="ux-ms-top">
+            <span class="ux-ms-label">修习圆满</span>
+            <span class="ux-ms-ratio">6 / 6 卷</span>
           </div>
-          <button type="button" class="ux-mc-primary" data-mc-view="xiuyang">查看修养成绩与摘箍 →</button>`;
+          <div class="ux-ms-row">
+            <span class="ux-ms-title">全部呈卷与自评已完成</span>
+            <button type="button" class="ux-ms-link" data-mc-view="xiuyang">查看成绩 →</button>
+          </div>`;
       }
       return;
     }
 
     const checklist = computeChapterChecklist(targetCh.id);
     const pendingItems = checklist.items.filter(i => !i.done);
-    const shownTodos = pendingItems.length > 3 ? pendingItems.slice(0, 2) : pendingItems;
-    const extraCount = pendingItems.length - shownTodos.length;
-    const primaryStep = recoveryId
-      ? (targetCh.id === 6 ? (global.DaoanCh6?.resumeStep?.() || 'meditate') : 'meditate')
-      : checklist.nextStep;
+    const shownTodos = pendingItems.slice(0, 2);
+    const viewingOther = Number(global.state?.selectedChapterId) !== Number(targetCh.id);
 
-    card.innerHTML = `
-      <div class="ux-mc-head">
-        <div class="ux-mc-meta-row">
-          <span class="ux-mc-kicker">${recoveryId ? '独立环节待封签' : '当前主线'}</span>
-          <span class="ux-mc-progress-pill">${checklist.doneCount} / ${checklist.totalCount}</span>
-        </div>
-        <div class="ux-mc-title">${esc(targetCh.vol)}《${esc(targetCh.title)}》</div>
+    bar.innerHTML = `
+      <div class="ux-ms-top">
+        <span class="ux-ms-label">${recoveryId ? '独立环节待封签' : '当前主线'}</span>
+        <span class="ux-ms-ratio">${checklist.doneCount} / ${checklist.totalCount}</span>
       </div>
-      <div class="ux-mc-todos" aria-label="本卷待办">
-        ${shownTodos.map((item, idx) => `
-          <button type="button" class="ux-mc-todo-chip" data-mc-chapter="${targetCh.id}" data-mc-step="${esc(item.step)}" title="直达：${esc(item.label)}">
-            <span>${['①', '②', '③'][idx] || '•'}</span><span>${esc(item.label)}</span>
-          </button>`).join('')}
-        ${extraCount > 0 ? `<span class="ux-mc-todo-more">等 ${pendingItems.length} 项</span>` : ''}
+      <div class="ux-ms-row">
+        <strong class="ux-ms-title">${esc(targetCh.vol)}《${esc(targetCh.title)}》</strong>
+        ${viewingOther ? `<button type="button" class="ux-ms-link" data-mc-focus="${targetCh.id}">回到主线 →</button>` : ''}
       </div>
-      <button type="button" class="ux-mc-primary" data-mc-chapter="${targetCh.id}" data-mc-step="${esc(primaryStep)}">
-        ${recoveryId ? `返回${esc(targetCh.vol)}完成静思 →` : `继续${esc(targetCh.vol)} · ${esc(checklist.nextLabel)} →`}
-      </button>`;
+      ${shownTodos.length ? `<div class="ux-ms-todos" aria-label="本卷待办">
+        ${shownTodos.map((item, idx) => `<button type="button" class="ux-ms-todo" data-mc-chapter="${targetCh.id}" data-mc-step="${esc(item.step)}" title="直达：${esc(item.label)}">${idx === 0 ? '待办：' : '· '}${esc(item.label)}</button>`).join('')}
+        ${pendingItems.length > 2 ? `<span class="ux-ms-more">等 ${pendingItems.length} 项</span>` : ''}
+      </div>` : ''}`;
   }
 
   function bindMainlineDelegation() {
     document.addEventListener('click', e => {
-      const btn = e.target?.closest?.('[data-mc-chapter], [data-mc-selfeval], [data-mc-view]');
+      const btn = e.target?.closest?.('[data-mc-chapter], [data-mc-selfeval], [data-mc-view], [data-mc-focus]');
       if (!btn) return;
+      if (btn.hasAttribute('data-mc-focus')) {
+        const fid = Number(btn.getAttribute('data-mc-focus'));
+        if ([1, 2, 3, 4, 5, 6].includes(fid) && global.state) {
+          global.state.selectedChapterId = fid;
+          global.renderHome?.();
+          global.playSfx?.('playNavClick');
+        }
+        return;
+      }
       if (btn.hasAttribute('data-mc-selfeval')) {
         global.DaoanOpenSelfEval?.(Number(btn.getAttribute('data-mc-selfeval')));
         return;
@@ -380,22 +289,9 @@
     });
   }
 
-  /* ==================== 5. 关内统一流程块 + 折叠缺项定位条 + 上传进度条 ==================== */
-  function renderStepStripHtml(steps, currentId, doneChecker, opts = {}) {
-    const lead = opts.lead ? `<div class="ux-step-lead-line">${esc(opts.lead)}</div>` : '';
-    return `<section class="ux-chapter-nav" aria-label="${esc(opts.ariaLabel || '本卷流程')}">
-      <nav class="ux-step-strip">
-        ${steps.map(([id, text], idx) => {
-          const isCurrent = id === currentId;
-          const isDone = !isCurrent && typeof doneChecker === 'function' ? !!doneChecker(id, idx) : false;
-          const isDisabled = typeof opts.isDisabled === 'function' ? !!opts.isDisabled(id, idx) : false;
-          const icon = isDone ? '✓' : (isCurrent ? '●' : '○');
-          const cls = isCurrent ? 'is-current' : (isDone ? 'is-done' : '');
-          return `<button type="button" class="ux-step-pill ${cls}" data-ux-step="${esc(id)}" ${isCurrent ? 'aria-current="step"' : ''} ${isDisabled ? 'disabled' : ''}><span>${icon}</span><span>${esc(text)}</span></button>`;
-        }).join('')}
-      </nav>
-      ${lead}
-    </section>`;
+  /* ==================== 4. 关内去重步骤说明 + 轻量行内缺项定位 + 上传进度条 ==================== */
+  function renderStepLeadHtml(lead) {
+    return lead ? `<p class="ux-step-lead-plain">${esc(lead)}</p>` : '';
   }
 
   function renderMissingPanelHtml(items, opts = {}) {
@@ -403,10 +299,11 @@
     const circled = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨'];
     const summaryText = opts.heading || `尚缺 ${items.length} 项未完成`;
     const openAttr = opts.open ? 'open' : '';
-    return `<details class="ux-missing-bar" ${openAttr} data-ux-missing-bar>
+    return `<details class="ux-missing-inline" ${openAttr} data-ux-missing-bar>
       <summary class="ux-missing-summary">
+        <span class="ux-missing-dot" aria-hidden="true"></span>
         <span>${esc(summaryText)}</span>
-        <span class="ux-missing-toggle">查看并一键定位</span>
+        <span class="ux-missing-toggle">查看定位</span>
       </summary>
       <div class="ux-missing-list" role="region" aria-label="未完成缺项定位清单">
         ${items.map((it, i) => `<button type="button" class="ux-missing-item" data-ux-locate-idx="${i}" data-ux-locate-step="${esc(it.step || '')}" data-ux-locate-sel="${esc(it.selector || '')}" data-ux-locate-extra="${esc(it.extra || '')}">
@@ -459,11 +356,11 @@
     </div>`;
   }
 
-  /* ==================== 6. 首次进入 4 步轻气泡引导 ==================== */
+  /* ==================== 5. 首次进入 4 步轻气泡引导 ==================== */
   const ONBOARD_STEPS = [
-    { selector: '#homeMainlineCard', title: '① 当前主线任务卡', desc: '每次登录先看这里，一眼看清待办并一键继续当前卷。' },
-    { selector: '#homePins .shrine-pin.selected, #homePins', title: '② 六卷地图', desc: '画中 6 座土地庙对应 6 个实战项目，点击任意已解锁节点即可进入。' },
-    { selector: '.topbar .nav-six', title: '③ 顶栏工具与素纸模式', desc: '悬停任意按键可查看直白功能说明；点右上角「素纸阅读」可一键切换浅色护眼模式。' },
+    { selector: '#homeHero .brush-gold-cta, #homeHero', title: '① 主任务入口', desc: '首页已自动对准你的当前主线卷，点右侧醒目主按钮即可直接继续。' },
+    { selector: '#homePins .shrine-pin.selected, #homePins', title: '② 六卷地图与状态', desc: '画中 6 座土地庙对应 6 个实战项目，点击任意已解锁节点即可浏览或进入。' },
+    { selector: '.topbar .nav-six', title: '③ 顶栏与随身行囊', desc: '悬停任意按键可查看直白功能说明；进入关卡后点右上「行囊」可随时查资料、问 AI 或看成绩。' },
     { selector: '.topbar .nav-tab[data-tab="faqi"]', title: '④ 老猴子 AI 助手（法器）', desc: '完成每卷 5 题资质门槛（答对 ≥ 3 题）即可解锁老猴子解答与翻译。' }
   ];
 
@@ -599,24 +496,16 @@
     enhanceTopbar();
     bindGlobalTooltips();
     bindMainlineDelegation();
-    frameObserver.observe(document.body, { childList: true, subtree: true });
-    applyTheme(currentTheme, { persist: false });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initClarity, { once: true });
   else initClarity();
 
-  global.DaoanTheme = {
-    get: () => currentTheme,
-    isPaper: () => currentTheme === 'paper',
-    apply: applyTheme,
-    toggle: toggleTheme,
-    syncFrame: fr => syncIframeTheme(fr, currentTheme)
-  };
   global.DaoanClarity = {
+    getCurrentMainlineChapter,
     renderHomeMainline,
     enhanceTopbar,
     hideTip,
-    renderStepStripHtml,
+    renderStepLeadHtml,
     renderMissingPanelHtml,
     revealMissingPanel,
     renderUploadProgressHtml,

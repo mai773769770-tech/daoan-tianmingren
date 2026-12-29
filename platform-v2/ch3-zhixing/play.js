@@ -1021,7 +1021,7 @@
     return `<section class="upload-stage" aria-label="二 · 思维导图呈卷">
       <!-- ① 顶部通栏：作业要求区 -->
       ${!locked && gateIsStaleLocal() ? `<div role="alert" style="margin:0 0 14px;padding:11px 16px;border:1px solid rgba(168,50,38,.45);background:rgba(168,50,38,.1);color:#f6e9d5;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:13px;"><span>检测到本地旧版门槛记录尚未在服务端核验计分，请重新完成本卷 5 题门槛（占 10 分）以确保 AI 评分完整（已上传文件与反思草稿均完整保留）。</span><button type="button" class="mini-btn is-gold" data-action="goGate">去补测 5 题门槛 →</button></div>` : ''}
-      <article class="task-banner-paper" aria-label="项目三作业要求与考核要点">
+      <header class="task-banner" aria-label="项目三作业">
         <div class="task-banner-top">
           <div class="task-banner-title-group">
             <span class="task-banner-tag">${esc(C.projectCode)} · ${esc(C.modeNote)}</span>
@@ -1029,25 +1029,28 @@
           </div>
           ${locked ? `<span class="task-sealed-pill">已落印呈卷 · 卷四已解锁</span>` : ''}
         </div>
-        <div class="task-banner-grid">
-          <div class="task-banner-col">
-            <div class="tb-item">
-              <span class="tb-label">具体要求</span>
-              <p>${esc(C.requirements)}</p>
+        <details class="ux-step-guide">
+          <summary>查看本步作业要求与考核要点</summary>
+          <div class="task-banner-grid">
+            <div class="task-banner-col">
+              <div class="tb-item">
+                <span class="tb-label">具体要求</span>
+                <p>${esc(C.requirements)}</p>
+              </div>
+              <div class="tb-item">
+                <span class="tb-label">作业形式</span>
+                <p>${esc(C.formatSpec)}</p>
+              </div>
             </div>
-            <div class="tb-item">
-              <span class="tb-label">作业形式</span>
-              <p>${esc(C.formatSpec)}</p>
+            <div class="task-banner-col is-rubric">
+              <span class="tb-label">考核要点</span>
+              <ol class="tb-rubric-ol">
+                ${C.rubricPoints.map((pt, i) => `<li><strong>（${i + 1}）</strong>${esc(pt)}</li>`).join('')}
+              </ol>
             </div>
           </div>
-          <div class="task-banner-col is-rubric">
-            <span class="tb-label">考核要点</span>
-            <ol class="tb-rubric-ol">
-              ${C.rubricPoints.map((pt, i) => `<li><strong>（${i + 1}）</strong>${esc(pt)}</li>`).join('')}
-            </ol>
-          </div>
-        </div>
-      </article>
+        </details>
+      </header>
 
       <!-- 下半主区：左上传区（58%）+ 右自评区（42%） -->
       <div class="upload-workbench">
@@ -1072,8 +1075,8 @@
             ${locked ? `<span class="refl-locked-note">已随卷锁定</span>` : ''}
           </header>
           <textarea id="reflectionInput" class="refl-textarea" placeholder="简要反思你的文献/报告提炼体会、思维导图组织逻辑，以及课外调研的新收获（不少于 10 字；呈卷后锁定自评15%，双师与 AI 成绩待评）…" ${locked ? 'readonly' : ''}>${esc(s.reflection)}</textarea>
-          ${!locked && !ready ? `<details class="ux-missing-bar" style="margin:12px 0 4px;">
-            <summary class="ux-missing-summary"><span>呈卷前尚缺 ${(!hasFiles() ? 1 : 0) + (!hasReflection() ? 1 : 0)} 项</span><span class="ux-missing-toggle">定位</span></summary>
+          ${!locked && !ready ? `<details class="ux-missing-inline">
+            <summary class="ux-missing-summary"><span>呈卷前尚缺 ${(!hasFiles() ? 1 : 0) + (!hasReflection() ? 1 : 0)} 项</span><span class="ux-missing-toggle">查看定位</span></summary>
             <div class="ux-missing-list">
               ${!hasFiles() ? '<button type="button" class="ux-missing-item" data-action="locateUpload"><span>① 上传至少 1 份思维导图/资料</span><span class="ux-missing-item-go">定位 →</span></button>' : ''}
               ${!hasReflection() ? `<button type="button" class="ux-missing-item" data-action="locateReflection"><span>${!hasFiles() ? '②' : '①'} 填写自评反思（还差 ${Math.max(1, 10 - s.reflection.trim().length)} 字）</span><span class="ux-missing-item-go">定位 →</span></button>` : ''}

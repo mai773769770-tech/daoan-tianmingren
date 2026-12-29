@@ -83,14 +83,14 @@
 @media(prefers-reduced-motion:reduce) { #projBody .chapter-action-primary,#projBody .chapter-action-primary::after { transition:none; } }
 
 /* The same single chapter header and progress rail as chapters one, three and five. */
-body.has-common-chapter-stage { --chapter-header-height:60px; }
+body.has-common-chapter-stage { --chapter-header-height:64px; }
 body.has-chapter-pack.has-common-chapter-stage #view-project,
-body.has-chapter-pack.has-common-chapter-stage.has-noai-ribbon #view-project { position:fixed; inset:60px 0 0; height:calc(100svh - 60px); min-height:0; padding:0; overflow:auto; scrollbar-gutter:stable; }
+body.has-chapter-pack.has-common-chapter-stage.has-noai-ribbon #view-project { position:fixed; inset:var(--chapter-header-height) 0 0; height:auto; min-height:0; padding:0; overflow:auto; scrollbar-gutter:stable; }
 body.has-common-chapter-stage #view-project > :not(.mural-content),
 body.has-common-chapter-stage #view-project .mural-content > :not(#projBody),
 body.has-common-chapter-stage #noaiRibbon { display:none!important; }
 body.has-common-chapter-stage #view-project .mural-content { position:static; width:100%; max-width:none; min-height:100%; margin:0; padding:0; }
 body.has-common-chapter-stage #projBody { min-height:100%; }
-body.has-common-chapter-stage #projBody > :is(.ch2-stage,.ch4-stage,.ch6-stage) { max-width:1340px; margin-inline:auto; min-height:calc(100svh - 60px); }
+body.has-common-chapter-stage #projBody > :is(.ch2-stage,.ch4-stage,.ch6-stage) { max-width:1340px; margin-inline:auto; min-height:calc(100svh - var(--chapter-header-height)); }
 body.has-common-chapter-stage #projBody > :is(.ch2-stage--qual,.ch4-stage--qualify,.ch6-stage--qual) { display:flex; align-items:center; max-width:none; }
-body.has-common-chapter-stage #projBody > .chapter-meditation-frame { height:calc(100svh - 60px); }
+body.has-common-chapter-stage #projBody > .chapter-meditation-frame { height:calc(100svh - var(--chapter-header-height)); }

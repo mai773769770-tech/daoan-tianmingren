@@ -170,6 +170,13 @@
     if(step==='soul')return verdictsReady()&&methodsReady();
     return false;
   }
+  function getHeader() {
+    const locked = lockedStep();
+    return {
+      currentStep: game.step,
+      steps: STEPS.map(([id, label]) => ({ id, label, done: isStepDone(id), disabled: !canOpen(id) || !!locked && locked !== id }))
+    };
+  }
   async function init(){
     pack=latestPack;game=fresh();
     if(inspecting){game=fresh();loaded=true;syncProgress();global.updateChrome();if(global.state.view==='home')global.renderHome();return;}
@@ -238,21 +245,23 @@
     document.getElementById('projMuralBg').style.backgroundImage=`url('${chapter().scrollImg}')`;
     document.getElementById('projVolSeal').textContent='卷六';document.getElementById('projTitle').textContent='审患护安 · 华村立交审计';
     document.getElementById('projMeta').textContent=`${global.D.course.className} · ${global.D.student.name} · 个人独立审计 · ${pack.source?'华村立交案例材料已载入':'历史演示资料'}`;
-    document.getElementById('projSubtabs').innerHTML=STEPS.map(([id,label])=>`<button type="button" class="sub-btn ${step===id?'active':''}" data-sub="${id}" onclick="DaoanCh6.go('${id}')" ${!canOpen(id)||!!lockedStep()&&lockedStep()!==id?'disabled':''}>${label}</button>`).join('');
     const body=document.getElementById('projBody');
     if(step==='meditate'&&!inspectReceipt){
       if(!frame){frame=global.DaoanMeditationStage.create(6);frame.addEventListener('load',()=>{frameReady=true;const p=global.DaoanChapterPack.getState();pause(!!p.curtainOpen||!!p.activeTool);});}
       if(frame.parentElement!==body)body.replaceChildren(frame);
     }else{if(frame?.isConnected){frame.remove();frame=null;frameReady=false;}
-      const stepStrip=loaded&&!loadError&&step!=='qual'&&global.DaoanClarity?.renderStepStripHtml
-        ? global.DaoanClarity.renderStepStripHtml(STEPS,step,isStepDone,{ariaLabel:'卷六流程',lead:STEP_LEADS[step]||'',isDisabled:id=>!canOpen(id)||(!!lockedStep()&&lockedStep()!==id)})
-        : '';
+      const stepStrip=loaded&&!loadError&&step!=='qual'
+        ? global.DaoanClarity?.renderStepLeadHtml(STEP_LEADS[step]) || '' : '';
       const curGaps=!game.submittedId&&!inspectReceipt?stepMissingItems(step):[];
       const gapPanel=curGaps.length&&global.DaoanClarity?.renderMissingPanelHtml
         ? global.DaoanClarity.renderMissingPanelHtml(curGaps,{heading:`本步尚缺 ${curGaps.length} 项未完成`})
         : '';
-      body.innerHTML=`<div class="ch6-stage ch6-stage--${step}${(game.submittedId||inspectReceipt)&&step==='soul'?' ch6-stage--completed':step==='soul'&&!game.solemn.completed?' ch6-stage--solemn':''}">${stepStrip}${loadError?note(esc(loadError)):(game.submittedId||inspectReceipt)&&step==='soul'?receipt():({brief,qual:()=>global.DaoanQualification.render(6),evidence,standards,hearing,verdict,soul})[step]()}${gapPanel}</div>`;
-      body.querySelectorAll('[data-ux-step]').forEach(el=>el.addEventListener('click',()=>go(el.getAttribute('data-ux-step'))));
+      body.innerHTML=`<div class="ch6-stage ch6-stage--${step}${(game.submittedId||inspectReceipt)&&step==='soul'?' ch6-stage--completed':step==='soul'&&!game.solemn.completed?' ch6-stage--solemn':''}">${stepStrip}${loadError?note(esc(loadError)):(game.submittedId||inspectReceipt)&&step==='soul'?receipt():({brief,qual:()=>global.DaoanQualification.render(6),evidence,standards,hearing,verdict,soul})[step]()}</div>`;
+      if (gapPanel) {
+        const actionRow = Array.from(body.querySelectorAll('.ch6-actions')).at(-1);
+        actionRow?.classList.add('chapter-submit-actions');
+        (actionRow || body.firstElementChild).insertAdjacentHTML('beforeend', gapPanel);
+      }
       body.querySelectorAll('[data-ux-locate-step]').forEach(el=>el.addEventListener('click',()=>locateMissing(el.getAttribute('data-ux-locate-step'),el.getAttribute('data-ux-locate-sel'),el.getAttribute('data-ux-locate-extra'))));
     }
     if(game.submittedId&&step!=='qual'&&step!=='soul')applyReadonlyReview(body);
@@ -373,7 +382,7 @@
       if(b.getAttribute('onclick')==='DaoanCh6.saveHearing()')b.disabled=!answerReady(({design:'e2',public:'m4'})[pack.rounds[game.hearingIndex].id]);
     });
     const complete=document.querySelector('button[onclick="DaoanCh6.complete()"]');if(complete)complete.disabled=!game.solemn.completed||!game.soul.trim()||!allQuestionsReady()||saving||preview()||inspecting;
-    document.querySelectorAll('#projSubtabs [data-sub]').forEach(b=>{b.disabled=!canOpen(b.dataset.sub)||!!lockedStep()&&lockedStep()!==b.dataset.sub;});
+    global.DaoanChapterPack.update(getHeader());
   }
   async function complete(){
     if(!writable()||preview()||inspecting||!canOpen('soul')||!game.solemn.completed||!game.soul.trim()||!allQuestionsReady())return;
@@ -383,7 +392,7 @@
     try{await queue.catch(()=>{});await store.submit(record);game.submittedId=record.id;game.submittedAt=record.submittedAt;game.submission=record;saving=false;syncProgress();remember();renderProject();global.toast('个人裁决已封存','本关已完成，可查看回顾与摘箍进度。');}
     catch{saving=false;updateButtons();global.toast('裁决尚未封存','记录仍保留在本页，请检查浏览器存储后重试。');}
   }
-  global.DaoanCh6={STEPS,init,go,continueAfterQualification,renderProject,meditationHost,getMeditationProfile,pause,getState:()=>structuredClone(game),
+  global.DaoanCh6={STEPS,init,go,continueAfterQualification,renderProject,getHeader,meditationHost,getMeditationProfile,pause,getState:()=>structuredClone(game),
     isInspecting:()=>inspecting,
     inspectCompletion(){if(!inspecting)return;inspectReceipt=true;global.state.projTab='soul';renderProject();},
     accept(){if(!writable())return;if(!global.DaoanQualification.canEnter(6)&&!inspecting){go('qual');return;}if(global.state.noAiActive&&!global.state.noAiMode.startsWith('ch6_')){global.toast('另一独立环节尚未完成','请先完成当前打坐封签。');return;}game.accepted=true;event('accepted','个人审计令');remember();go('meditate');},
