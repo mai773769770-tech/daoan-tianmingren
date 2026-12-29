@@ -61,7 +61,7 @@
     return `<div class="submission-toolbar">
         <p class="note">实时汇集全部选课学生的六关正式呈卷与原文件（不按班级切割）。附件受角色鉴权保护，教师与行业导师均可下载查看。</p>
         <div class="actions" style="margin:0;">
-          <select class="input-box" style="width:140px;" aria-label="按卷次筛选" data-tsub-filter="chapter">
+          <select style="width:140px;" aria-label="按卷次筛选" data-tsub-filter="chapter">
             <option value="all" ${chapterFilter === 'all' ? 'selected' : ''}>全部六卷</option>
             ${[1, 2, 3, 4, 5, 6].map(n => `<option value="${n}" ${String(chapterFilter) === String(n) ? 'selected' : ''}>卷${'一二三四五六'[n - 1]}</option>`).join('')}
           </select>

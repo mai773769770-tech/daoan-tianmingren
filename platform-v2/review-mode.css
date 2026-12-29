@@ -6,7 +6,7 @@
 #reviewPanel strong{font-size:17px;font-family:serif;color:#f2d49c}
 #reviewPanel p{margin:8px 0 14px;color:#b9b09e;font-size:12px}
 #reviewPanel label{display:block;margin:10px 0;color:#e0d1b6}
-#reviewPanel select{display:block;width:100%;margin-top:5px;padding:8px;background:#1a1e19;border:1px solid #716044;color:#f6ead3;font:inherit;min-width:0}
+#reviewPanel select{display:block;width:100%;margin-top:4px}
 .review-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:16px}
 .review-actions button,.review-actions a{padding:7px 10px;background:#2c2317;color:#f2d49c;border:1px solid #80613d;cursor:pointer;font:inherit;text-decoration:none}
 .review-actions button:first-child{background:#713329;border-color:#ad6d54}

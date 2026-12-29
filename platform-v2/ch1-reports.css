@@ -135,7 +135,6 @@
   gap: 8px;
   margin: 0 0 16px;
 }
-.ch1r-filters select,
 .ch1r-filters input,
 .ch1r-reset {
   box-sizing: border-box;
@@ -156,8 +155,6 @@
   min-width: 140px;
 }
 .ch1r-filters input::placeholder { color: rgba(204, 191, 170, 0.56); }
-.ch1r-filters option,
-.ch1r-filters optgroup { background: #1a1510; color: #fbf6ec; }
 .ch1r-reset {
   flex: 0 0 auto;
   padding: 0 14px;
@@ -366,7 +363,7 @@
 .ch1a-index > summary { cursor: pointer; color: var(--gold-bright); font-weight: 500; }
 .ch1a-intl-card { padding: 16px; border-bottom: 1px solid rgba(201, 162, 94, 0.14); }
 .ch1a-intl-card h3 { margin: 0 0 8px; font: 600 16px/1.4 var(--sans, sans-serif); color: var(--ink); }
-.ch1r :is(a, button, input, select, summary):focus-visible { outline: 1px solid var(--gold); outline-offset: 2px; }
+.ch1r :is(a, button, input, summary):focus-visible { outline: 1px solid var(--gold); outline-offset: 2px; }
 
 @media (max-width: 960px) {
   .ch1r-layout { grid-template-columns: 1fr; gap: 16px; }

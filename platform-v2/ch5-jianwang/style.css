@@ -44,7 +44,7 @@ button {
 }
 button:hover:not(:disabled) { color: #fff2d6; background: rgba(231, 198, 140, .09); }
 button:disabled { opacity: .4; cursor: not-allowed; }
-button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible {
+button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible {
   outline: 1px solid #e7c68c; outline-offset: 3px;
 }
 .primary {
@@ -138,14 +138,14 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 
 /* Inputs */
 label { display: block; color: #dfc48f; font: 500 13.5px/1.55 var(--sans); margin: 0 0 10px; }
-input:not([type=file]), select, textarea {
+input:not([type=file]), textarea {
   display: block; width: 100%; max-width: 100%; margin-top: 4px;
   border: 1px solid rgba(191, 162, 100, .24); border-bottom: 1px solid rgba(191, 162, 100, .58);
   background: var(--ink-deep); color: #f3ecdf; padding: 8px 10px; min-height: 36px; border-radius: 0;
 }
 textarea { resize: vertical; font-size: 14px; line-height: 1.6; }
 input::placeholder, textarea::placeholder { color: #9ea9a8; }
-input[readonly], textarea[readonly], select:disabled { opacity: .88; background: rgba(7, 18, 21, .76); }
+input[readonly], textarea[readonly] { opacity: .88; background: rgba(7, 18, 21, .76); }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
 /* Details disclosures */
@@ -545,9 +545,9 @@ button.active,.cabinet button.active { border-left:2px solid #9b4330; background
 .identity-grid .source { max-height:265px; overflow:auto; border-top:1px solid var(--gold-line); margin-top:10px; padding-right:10px; }
 .verify { border-left:1px solid var(--gold-line); padding-left:18px; }
 label { display:block; font-family:var(--sans); font-size:14px; line-height:1.65; margin:0 0 12px; }
-label>input:not([type=checkbox]), label>select,label>textarea { display:block; width:100%; margin-top:5px; border:1px solid rgba(191,162,100,.32); background:rgba(4,15,19,.85); color:#f1e7d4; border-radius:0; padding:9px 10px; min-height:39px; }
+label>input:not([type=checkbox]), label>textarea { display:block; width:100%; margin-top:5px; border:1px solid rgba(191,162,100,.32); background:rgba(4,15,19,.85); color:#f1e7d4; border-radius:0; padding:9px 10px; min-height:39px; }
 textarea { resize:vertical; line-height:1.7; }
-input:disabled,select:disabled,textarea[readonly] { color:#ddd3bd; opacity:.8; }
+input:disabled,textarea[readonly] { color:#ddd3bd; opacity:.8; }
 label.tick { display:flex; align-items:flex-start; gap:9px; margin:10px 0; }
 label.tick input { flex:none; width:17px; height:17px; margin-top:4px; accent-color:#ad8b4e; }
 .program { color:#dfc99e; font:13px/1.8 var(--sans); padding:10px 0; border-bottom:1px solid var(--gold-line); }
@@ -617,3 +617,5 @@ body[data-step="1"] main { align-items:stretch; justify-content:flex-start; }
 body[data-step="1"] .quiet { width:min(760px,100%); margin:0 auto; padding-bottom:28px; }
 .seal-preview { scroll-margin-bottom:80px; }
 @media(max-width:980px){.teacher-demo nav{gap:6px}.teacher-demo nav button{font-size:13px;padding:7px 9px}.teacher-entry{align-items:flex-start}.teacher-entry .primary{white-space:nowrap}.teacher-demo{padding:12px}}
+
+label > select { display: block; width: 100%; margin-top: 4px; }

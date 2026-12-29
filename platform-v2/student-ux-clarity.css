@@ -125,7 +125,6 @@ body {
 /* 全局 Layer 2 表单控件：清晰底色 + 明确边框 + 亮暖金聚焦 */
 input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
 textarea,
-select,
 .ink-input,
 .ink-textarea,
 .shezhi-input-editable,
@@ -152,8 +151,7 @@ textarea::placeholder,
   opacity: 1 !important;
 }
 input:not([type="checkbox"]):not([type="radio"]):focus,
-textarea:focus,
-select:focus {
+textarea:focus {
   border-color: #ecc87d !important;
   box-shadow: 0 0 0 2px rgba(236, 200, 125, 0.20) !important;
   outline: none;

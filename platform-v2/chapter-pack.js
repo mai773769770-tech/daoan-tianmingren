@@ -233,7 +233,7 @@
           return `${connHtml}<button type="button" class="dcp-jade-node ${isDone ? 'is-done' : 'is-todo'}" data-step="${escape(step.id)}" aria-label="第 ${i + 1}/${total} 步：${escape(step.label)}（${stateText}）" ${step.disabled ? 'disabled' : ''}><span class="dcp-step-dot" aria-hidden="true">${isDone ? '✓' : (i + 1)}</span><span class="dcp-jade-tip">${isDone ? '✓ ' : ''}${i + 1}/${total} · ${escape(step.label)}</span></button>`;
         }).join('');
         const options = steps.map((step, i) => `<option value="${escape(step.id)}" ${i === index ? 'selected' : step.disabled ? 'disabled' : ''}>${i + 1}/${total} · ${escape(step.label)}</option>`).join('');
-        rail.innerHTML = `<div class="dcp-stepper-desktop">${nodesHtml}</div><div class="dcp-stepper-mobile"><span class="dcp-mobile-pill" aria-hidden="true"><b>${index + 1}/${total}</b><span>${escape(activeShort || activeRaw)}</span></span><span class="dcp-mobile-track" aria-hidden="true"><i style="width:${pct}%"></i></span><select class="dcp-mobile-select" aria-label="切换章节步骤" ${steps.length < 2 ? 'disabled' : ''}>${options}</select></div>`;
+        rail.innerHTML = `<div class="dcp-stepper-desktop">${nodesHtml}</div><div class="dcp-stepper-mobile"><span class="dcp-mobile-track" aria-hidden="true"><i style="width:${pct}%"></i></span><select data-ui-size="compact" class="dcp-mobile-select" aria-label="切换章节步骤" ${steps.length < 2 ? 'disabled' : ''}>${options}</select></div>`;
       }
       if (Object.hasOwn(next, 'noAiLock')) setNoAiLock(next.noAiLock);
       if (Object.hasOwn(next, 'gateLocked')) setGateLock(next.gateLocked, { message: next.gateLockMessage, tag: next.gateTag });

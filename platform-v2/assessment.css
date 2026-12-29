@@ -87,7 +87,6 @@
 }
 .as-btn-ghost:hover { border-color: var(--as-accent); color: var(--as-accent); }
 
-.as-workbench select,
 .as-workbench input[type="number"],
 .as-workbench textarea {
   background: var(--as-field);
@@ -97,7 +96,6 @@
   font: inherit;
   max-width: 100%;
 }
-.as-workbench select:focus,
 .as-workbench input:focus,
 .as-workbench textarea:focus { border-color: var(--as-accent); }
 
@@ -145,9 +143,6 @@
 .as-select-field select {
   flex: 1;
   min-width: 0;
-  height: 36px;
-  padding: 4px 10px;
-  font-size: 13px;
 }
 
 .as-no-sub-pill {

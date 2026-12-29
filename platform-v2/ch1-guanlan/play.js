@@ -156,7 +156,6 @@ let slipFresh = false;
 let drawLock = false;
 let pickerOpen = false;
 let pickerRegion = 'single';
-let scaleSubTab = 'define'; // 'define' | 'convert'
 let abacusOpen = false;
 let abacusExpr = '';
 let abacusResult = '';
@@ -341,10 +340,6 @@ const proofComplete = id => {
 };
 
 const chosenWeigh = () => s.weighings.at(-1) || null;
-
-function scalePartADone() {
-  return true;
-}
 
 function calcScaleTiltFromValue(val, mode = 'pop_div') {
   const v = Number(val);
@@ -818,6 +813,7 @@ function afterMount() {
     syncProofReadyState();
   }
   if (s.scene === 'scale') {
+    syncScaleCalcState();
     const c = own();
     const w = chosenWeigh();
     const hasWeighed = !!(w && (Number.isFinite(w.calcValue) || s.weighings.length > 0));
@@ -1693,7 +1689,7 @@ function proofView() {
       <header class="pdfWorkbenchHead proofSurfaceHead">
         <div class="pdfCountryName">${clean(c.name)} <small lang="en">${clean(c.en)}</small></div>
         ${activeDoc ? `<div class="proofDocumentControls">
-          <select id="proofDocument" aria-label="选择${clean(c.name)}原版 PDF">${options}</select>
+          <select data-ui-size="compact" id="proofDocument" aria-label="选择${clean(c.name)}原版 PDF">${options}</select>
           <button type="button" id="proofPreviousDoc" data-a="previousProofDocument" aria-label="上一份原件" ${activeIndex <= 0 ? 'disabled' : ''}>‹</button>
           <button type="button" id="proofNextDoc" data-a="nextProofDocument" aria-label="下一份原件" ${activeIndex === docs.length - 1 ? 'disabled' : ''}>›</button>
           <a id="proofOpenDocument" href="${clean(viewerHref)}" target="_blank" rel="noopener">新窗口 ↗</a>
@@ -1917,39 +1913,49 @@ function evalAbacusExpr(expr) {
   return null;
 }
 
-function syncScaleCalcState() {
+const normalizedScaleInput = value => String(value ?? '').trim().replace(/,/g, '');
+
+function scaleHasEdits() {
+  const w = chosenWeigh();
+  return !!w && !s.done && normalizedScaleInput(s.scaleWork.calcInput) !== normalizedScaleInput(w.calcInput);
+}
+
+function syncScaleCalcState(message) {
   if (s.scene !== 'scale') return;
-  const sw = s.scaleWork || {};
-  const valNum = Number(String(sw.calcInput || '').trim().replace(/,/g, ''));
-  const canWeigh = !s.done && String(sw.calcInput || '').trim() !== '' && Number.isFinite(valNum);
-  const weighBtn = $('#scaleWeighBtn');
-  if (weighBtn) {
-    weighBtn.disabled = !canWeigh;
-    weighBtn.classList.toggle('armed', canWeigh && !chosenWeigh());
-    weighBtn.classList.toggle('is-reweigh', !!chosenWeigh());
-  }
+  const weighed = !!chosenWeigh();
+  const dirty = scaleHasEdits();
+  $('#scalePrimary').textContent = !weighed
+    ? '确认换算并称衡 →'
+    : dirty ? '更新换算并前往下一关 →' : '前往下一关 · 打坐静思 →';
+  $('#scaleUpdateOnly').hidden = !dirty;
+  $('#scaleWeighState').textContent = weighed ? '✓ 已称衡' : '待称衡';
+  const status = $('#scaleSaveStatus');
+  const text = message ?? (dirty ? '换算结果有未称衡的修改' : weighed
+    ? (s.done ? '✓ 已称衡留痕' : '✓ 已称衡留痕 · 可随时修改重称') : '');
+  if (status.textContent !== text) status.textContent = text;
 }
 
 function performHandWeigh() {
-  if (s.done) return;
+  if (s.done) return false;
   const c = own();
-  const sw = s.scaleWork || (s.scaleWork = { selectedMetric: 'pop100k', defMatches: {}, numInput: '', denInput: '', factorInput: '', calcInput: '', weighedAt: null });
-  const rawStr = String(sw.calcInput || '').trim().replace(/,/g, '');
-  const valNum = Number(rawStr);
+  const sw = s.scaleWork;
+  const rawStr = String(sw.calcInput ?? '').trim();
+  const valNum = Number(normalizedScaleInput(rawStr));
   if (!rawStr || !Number.isFinite(valNum)) {
-    toast('请亲手计算并填入一个有效数字，再装入天平右盘称衡。');
-    SFX.play('stoneDull');
-    $('#scaleCalcInput')?.focus();
-    return;
+    syncScaleCalcState('请填写你亲手算出的数值。');
+    $('#scaleCalcInput').focus();
+    return false;
   }
+
   const conv = c.conversion;
   const unitTxt = conv?.targetUnit || '人 / 10 万人';
   const metricKey = conv?.mode === 'veh_div' ? 'veh10k' : 'pop100k';
-  sw.selectedMetric = metricKey;
-  const indTitle = indicatorLabel(metricKey);
+  const indTitle = conv?.mode === 'rate_to_million' ? '每百万人口死亡数' : indicatorLabel(metricKey);
   const summary = `统一尺子（${indTitle}）· 亲手换算 ${rawStr} ${unitTxt}`;
-
-  sw.weighedAt = Date.now();
+  const previous = { metric: s.metric, den: s.den, selectedMetric: sw.selectedMetric, weighedAt: sw.weighedAt };
+  const at = Date.now();
+  sw.selectedMetric = metricKey;
+  sw.weighedAt = at;
   s.metric = metricKey;
   s.den = sw.factorInput || 'hand_calc';
   s.weighings.push({
@@ -1963,69 +1969,62 @@ function performHandWeigh() {
     calcValue: valNum,
     unit: unitTxt,
     summary,
-    at: Date.now()
+    at
   });
+  if (!save('归一称衡 ' + summary)) {
+    s.weighings.pop();
+    s.log.pop();
+    ({ metric: s.metric, den: s.den, selectedMetric: sw.selectedMetric, weighedAt: sw.weighedAt } = previous);
+    syncScaleCalcState('称衡记录暂未保存，请重试。');
+    return false;
+  }
 
   clearTimeout(scaleDropTimer);
   lastScaleDrop = 'den';
   abacusOpen = false;
   scaleDropTimer = setTimeout(() => { lastScaleDrop = ''; }, 560);
-
-  save('归一称衡 ' + summary);
   SFX.play('bronzeDrop');
   setTimeout(() => SFX.play('balanceLevel'), 120);
-
-  const tiltDeg = calcScaleTiltFromValue(valNum, conv?.mode);
-  redraw('sit');
+  redraw('scalePrimary');
   FX.bounceRightPan(8.8);
-  FX.setScaleTarget(tiltDeg, 6.8);
-  if (!s.low) {
-    FX.goldBurst(window.innerWidth * 0.463, window.innerHeight * 0.585, 16);
-    FX.goldBurst(window.innerWidth * 0.294, window.innerHeight * 0.249, 20);
-  }
+  FX.setScaleTarget(calcScaleTiltFromValue(valNum, conv?.mode), 6.8);
+  return true;
 }
+
+const SCALE_FORMULAS = {
+  pop_div: ['每 10 万人死亡率', '全年死亡人数', '人口基数', '年亡数 ÷ 人口 × 100,000'],
+  veh_div: ['每万辆车死亡率', '全年死亡人数', '注册机动车总数', '年亡数 ÷ 注册机动车总数 × 10,000'],
+  per_million: ['每 10 万人死亡率', '每百万人口死亡数', '换算倍数', '每百万人口死亡数 ÷ 10'],
+  rate_to_million: ['每百万人口死亡数', '每 10 万人死亡率', '换算倍数', '每 10 万人死亡率 × 10']
+};
 
 function scaleView() {
   const c = own();
   const conv = c.conversion;
-  const peer = C(c.contrastPeerId) || COUNTRIES.find(x => x.id !== c.id) || c;
-  const sw = s.scaleWork || (s.scaleWork = { selectedMetric: 'pop100k', defMatches: {}, numInput: '', denInput: '', factorInput: '', calcInput: '', weighedAt: null });
   const w = chosenWeigh();
-  const hasWeighed = s.weighings.length > 0;
+  const hasWeighed = !!w;
   const locked = !!s.done;
+  const sw = s.scaleWork;
+  const mode = conv?.mode || 'pop_div';
+  const [metricTitle, numeratorLabel, denominatorLabel, formula] = SCALE_FORMULAS[mode];
+  const unit = conv?.targetUnit || '人 / 10 万人';
+  const compactUnit = unit.replace(/\s+/g, '');
+  const weighedNumTxt = w?.calcInput ?? w?.valueText ?? '';
+  const numerator = conv?.numerator ?? { value: c.deaths, unit: '人' };
+  const denominator = conv?.denominator;
+  const operand = entry => entry ? `${num(entry.value)} ${entry.unit}` : '原卷未列';
+  const showYear = conv?.year ?? c.latestYear;
 
-  const leftTitle = conv?.mode === 'per_million'
-    ? `${conv.year} 每百万人亡数`
-    : conv?.mode === 'rate_to_million'
-      ? `${conv.year} 每十万人亡率`
-      : `${conv?.year || c.latestYear} 全年亡数`;
-  const leftValTxt = conv ? `${conv.numerator.raw} ${conv.mode === 'pop_div' || conv.mode === 'veh_div' ? '人' : ''}`.trim() : `${num(c.deaths)} 人`;
-  const leftFont = leftValTxt.length >= 9 ? 13.8 : leftValTxt.length >= 7 ? 15.2 : 16.4;
-
-  const rulerTitle = conv?.mode === 'veh_div' ? '每万辆车率' : '每10万人率';
-  const weighedNumTxt = hasWeighed
-    ? (w?.calcInput ? `${w.calcInput}` : (w?.valueText || '已称衡'))
-    : '';
-  const weighedUnitShort = (conv?.targetUnit || '人/10万人').replace(/\s+/g, '');
-
-  const factorPills = [
-    { key: 'x100000', label: '× 100,000' },
-    { key: 'x10000', label: '× 10,000' },
-    { key: 'div10', label: '÷ 10' },
-    { key: 'x10', label: '× 10' },
-    { key: 'none', label: '无系数' }
-  ];
-
-  const valNum = Number(String(sw.calcInput || '').trim().replace(/,/g, ''));
-  const canWeigh = !locked && String(sw.calcInput || '').trim() !== '' && Number.isFinite(valNum);
-  const scaleSubtitle = conv?.mode === 'veh_div'
-    ? '换算统一尺子（每万辆车死亡率）'
-    : '换算统一尺子（每 10 万人死亡率）';
-
-  return `
-  <div class="scaleMechWrap" aria-hidden="true">
-    <div class="scaleMech ${hasWeighed ? 'leveled' : ''}">
-      <svg viewBox="0 0 1000 562" preserveAspectRatio="none">
+  return `<div class="scaleDesk">
+    <section class="scaleSurface scaleVisual" aria-label="青铜天平与称衡读数">
+      <header class="scaleVisualHead">
+        <h2>青铜天平</h2>
+        <span>${clean(c.name)} · ${showYear} 年</span>
+      </header>
+      <div class="scaleMechWrap" aria-hidden="true">
+        <div class="scaleMech ${hasWeighed ? 'leveled' : ''}">
+      <svg viewBox="-4 36 596 446" preserveAspectRatio="xMidYMid slice">
+        <image href="${art.scale}" width="1000" height="562" preserveAspectRatio="none"/>
         <defs>
           <linearGradient id="vBeam" x1="0" y1="0" x2="1" y2="0">
             <stop offset="0%" stop-color="#3c2811"/>
@@ -2122,8 +2121,6 @@ function scaleView() {
             <polygon points="167,280 160,283 167,324 175,326" fill="#180e05" opacity=".48"/>
             <path d="M73 325 L179 325 L175 335 Q126 339 77 335 Z" fill="url(#bronzeTop)" stroke="#3a230c" stroke-width="1"/>
             <polygon points="93,285 159,285 165,321 87,321" fill="url(#bronzeFace)" stroke="#c79b50" stroke-width=".95" opacity=".96"/>
-            <text x="126" y="296.5" text-anchor="middle" fill="#cfa968" font-size="8.2" font-weight="600" letter-spacing="1" font-family="Songti SC,serif">${clean(leftTitle)}</text>
-            <text x="126" y="314.5" text-anchor="middle" fill="#fff2cc" font-size="${leftFont}" font-weight="700" font-family="Georgia,Songti SC,serif">${clean(leftValTxt)}</text>
           </g>
           <image href="${art.scalePanLF}" x="34" y="316" width="184" height="52" preserveAspectRatio="none"/>
           <line x1="126" y1="158" x2="44" y2="327" stroke="#f0cc7c" stroke-width="1.65" stroke-dasharray="3.6 1.5"/>
@@ -2144,8 +2141,6 @@ function scaleView() {
             <path d="M423 280 L447 280 L451 284.5 L419 284.5 Z" fill="url(#jadeCrown)" stroke="#1b4338" stroke-width=".85"/>
             <polygon points="411,284.5 459,284.5 465,327 405,327" fill="url(#jadeBody)" stroke="${hasWeighed ? '#fce29a' : '#7ab8a3'}" stroke-width="1.15"/>
             <polygon points="415,289 455,289 459,321 411,321" fill="#102b25" fill-opacity=".68" stroke="#d8b56c" stroke-width=".85"/>
-            <text x="435" y="300" text-anchor="middle" fill="#a8decb" font-size="7.4" letter-spacing="1" font-family="Songti SC,serif">统一尺子</text>
-            <text x="435" y="314.5" text-anchor="middle" fill="#fff2cc" font-size="9.2" font-weight="700" font-family="Songti SC,serif">${clean(rulerTitle)}</text>
             <path d="M403 326 L467 326 L464 335 Q435 338 406 335 Z" fill="url(#jadeCrown)" opacity=".88" stroke="#183d33" stroke-width=".85"/>
           </g>
           ${hasWeighed ? `
@@ -2153,13 +2148,10 @@ function scaleView() {
               <ellipse cx="490" cy="334.5" rx="31" ry="4.6" fill="#180d04" opacity=".74"/>
               <polygon points="460,290 520,290 523,332 457,332" fill="url(#tabletBronze)" stroke="#f1cc7e" stroke-width="1.15"/>
               <polygon points="464,295 516,295 519,328 461,328" fill="url(#tabletFace)" stroke="#c79b4e" stroke-width=".8"/>
-              <text x="490" y="311" text-anchor="middle" fill="#fff1c4" font-size="13.5" font-weight="700" font-family="Georgia,serif">${clean(weighedNumTxt.slice(0, 8))}</text>
-              <text x="490" y="324" text-anchor="middle" fill="#e7c989" font-size="7.6" font-family="Songti SC,serif">${clean(weighedUnitShort.slice(0, 8))}</text>
             </g>
           ` : `
             <g class="panGhostSlot" opacity=".84">
               <ellipse cx="493" cy="331" rx="23" ry="4" fill="none" stroke="#f0c979" stroke-width="1" stroke-dasharray="3 2.5"/>
-              <text x="493" y="321" text-anchor="middle" fill="#f5dca5" font-size="9.2" font-family="Songti SC,serif">待装算值</text>
             </g>
           `}
           <image href="${art.scalePanRF}" x="371" y="316" width="184" height="52" preserveAspectRatio="none"/>
@@ -2186,111 +2178,63 @@ function scaleView() {
     </div>
   </div>
 
-  <section class="measures scalePanel scalePanelV2 scalePanelSlim" aria-label="青铜天平：换算统一尺子（每 10 万人死亡率）">
-    <header class="scaleHeader">
-      <div class="scaleHeadTop">
-        <div class="scaleTitleBlock">${title('二 · 归一　／　' + c.name, scaleSubtitle)}</div>
-        <span class="scaleHeadLinks">
-          ${realReportLink(c.id, '典籍库 ↗')}
-        </span>
-      </div>
-      <div class="contrastHookBar isSlim">
-        <div class="contrastPair">
-          <span>${clean(c.name)}（${c.latestYear}）<b>${num(c.deaths)} 人</b></span>
-          <i aria-hidden="true">vs</i>
-          <span>${clean(peer.name)}（${peer.latestYear}）<b>${num(peer.deaths)} 人</b></span>
-          <span class="contrastWhy">须换算为同一尺子再跨国比较</span>
-        </div>
-      </div>
-    </header>
+      <footer class="scaleReading">
+        <span>我的称衡读数</span>
+        <strong class="tabular" id="scaleReading">${hasWeighed ? clean(weighedNumTxt) : '—'}</strong>
+        <span>${clean(w?.unit || compactUnit)}</span>
+      </footer>
+    </section>
 
-    <div class="scaleModuleBox">
-      <div class="rawSourceBox">
-        <div class="rawSourceHead">
-          <span>原件原始数据（亲手换算）</span>
-          ${conv ? `<a class="excerptCite" href="${clean(conv.href)}" target="_blank" rel="noopener">${clean(conv.sourceType)} p.${conv.page} ↗</a>` : ''}
+    <section class="scaleSurface scaleFlow" aria-labelledby="scaleTitle">
+      <header class="scaleFlowHead">
+        <h2 id="scaleTitle">归一换算 · ${metricTitle}</h2>
+        <span id="scaleWeighState"></span>
+      </header>
+
+      <section class="scaleSection" aria-labelledby="scaleSourceTitle">
+        <h3 id="scaleSourceTitle">原卷数据与公式</h3>
+        <dl class="scaleSourceData">
+          <div><dt>${numeratorLabel}</dt><dd class="tabular" title="${clean(numerator.label || '')}">${clean(operand(numerator))}</dd></div>
+          <div><dt>${denominatorLabel}</dt><dd class="tabular" title="${clean(denominator?.label || '')}">${clean(operand(denominator))}</dd></div>
+          <div><dt>换算公式</dt><dd>${formula}</dd></div>
+        </dl>
+        <div class="scaleSourceMeta">
+          ${conv ? `<a href="${clean(conv.href)}" target="_blank" rel="noopener">${clean(conv.sourceType)} · 第 ${conv.page} 页 ↗</a>` : ''}
+          <details class="scaleTrend" id="scaleTrend" name="scaleTools">
+            <summary>查看年度趋势</summary>
+            ${trendChartSvg(c, { compact: true })}
+          </details>
         </div>
-        ${conv ? `
-          <div class="rawChipsRow">
-            <div class="rawMetricChip">
-              <small>${clean(conv.numerator.label)}</small>
-              <strong>${clean(conv.numerator.raw)} <em>${clean(conv.numerator.unit)}</em></strong>
-              ${!locked ? `<div class="rawFillBtns"><button type="button" data-a="fillNum-${conv.numerator.value}">填入分子</button><button type="button" data-a="fillDen-${conv.numerator.value}">填入分母</button></div>` : ''}
-            </div>
-            <div class="rawMetricChip">
-              <small>${clean(conv.denominator.label)}</small>
-              <strong>${conv.mode === 'pop_div' || conv.mode === 'veh_div' ? `${num(conv.denominator.value)}` : `${clean(conv.denominator.raw)} <em>${clean(conv.denominator.unit)}</em>`}</strong>
-              ${!locked ? `<div class="rawFillBtns"><button type="button" data-a="fillNum-${conv.denominator.value}">填入分子</button><button type="button" data-a="fillDen-${conv.denominator.value}">填入分母</button></div>` : ''}
-            </div>
+      </section>
+
+      <section class="scaleSection scaleAnswer" aria-labelledby="scaleInputLabel">
+        <h3 id="scaleInputLabel"><label for="scaleCalcInput">我的换算结果</label></h3>
+        <div class="scaleInputLine">
+          <input id="scaleCalcInput" type="text" inputmode="decimal" class="inkInput tabular" data-snote="calcInput" aria-describedby="scaleInputUnit" value="${clean(sw.calcInput || '')}" placeholder="输入你算出的数值" ${locked ? 'readonly' : ''}>
+          <span id="scaleInputUnit">${clean(unit)}</span>
+        </div>
+        ${locked ? '' : `<button type="button" class="scaleTextAction scaleAbacusToggle" data-a="toggleAbacus" aria-expanded="${abacusOpen}" aria-controls="scaleAbacus">${abacusOpen ? '▾ 收起算盘辅助计算' : '▸ 打开算盘辅助计算'}</button>
+        <div id="scaleAbacus" class="scaleAbacus" aria-label="算盘辅助计算" ${abacusOpen ? '' : 'hidden'}>
+          <div class="abacusScreen">
+            <span class="abacusExpr">${clean(abacusExpr || '0')}</span>
+            <output class="abacusRes">${abacusResult !== '' ? '= ' + clean(abacusResult) : ''}</output>
+            <button type="button" class="scaleTextAction" data-a="abApply" ${!abacusResult || !Number.isFinite(Number(abacusResult)) ? 'disabled' : ''}>填入结果</button>
           </div>
-        ` : ''}
-      </div>
-
-      <div class="formulaBuilder">
-        <div class="formulaRow">
-          <label class="formulaSlot">
-            <span>分子</span>
-            <input type="text" class="inkInput tabular" data-snote="numInput" value="${clean(sw.numInput || '')}" placeholder="填入分子" ${locked ? 'readonly' : ''}>
-          </label>
-          <span class="formulaOp" aria-hidden="true">${conv?.mode === 'rate_to_million' ? '×' : '÷'}</span>
-          <label class="formulaSlot">
-            <span>分母</span>
-            <input type="text" class="inkInput tabular" data-snote="denInput" value="${clean(sw.denInput || '')}" placeholder="填入分母" ${locked ? 'readonly' : ''}>
-          </label>
-          <div class="formulaSlot factorSlot">
-            <span>换算系数</span>
-            <div class="factorPills">
-              ${factorPills.map(fp => `<button type="button" class="factorBtn ${sw.factorInput === fp.key ? 'active' : ''}" data-a="pickFactor-${fp.key}" ${locked ? 'disabled' : ''}>${fp.label}</button>`).join('')}
-            </div>
+          <div class="abacusKeys">
+            ${['7','8','9','÷','4','5','6','×','1','2','3','-','0','.','⌫','+','C','='].map(k => `<button type="button" class="abKey" data-a="abKey-${encodeURIComponent(k)}" aria-label="${k === '⌫' ? '退格' : k === 'C' ? '清空' : k}">${k}</button>`).join('')}
           </div>
+        </div>`}
+      </section>
+
+      <footer class="scaleSection scaleFooter">
+        <p id="scaleSaveStatus" role="status"></p>
+        <div class="scaleActions">
+          <button type="button" id="scaleUpdateOnly" class="scaleTextAction" data-a="scaleUpdateOnly" hidden>仅更新称衡</button>
+          <button type="button" id="scalePrimary" data-a="scalePrimary"></button>
         </div>
-
-        <div class="calcAnswerRow">
-          <label class="calcInputWrap">
-            <span>我的换算结果（${clean(conv?.targetUnit || '人 / 10 万人')}）</span>
-            <input id="scaleCalcInput" type="text" inputmode="decimal" class="inkInput calcMainInput tabular" data-snote="calcInput" value="${clean(sw.calcInput || '')}" placeholder="亲手计算并输入数值（如 4.40）" ${locked ? 'readonly' : ''}>
-          </label>
-          <button type="button" class="abacusToggleBtn ${abacusOpen ? 'active' : ''}" data-a="toggleAbacus" ${locked ? 'disabled' : ''} title="展开/收起古铜换算算盘（纯四则运算，不代套公式）">
-            <span>${abacusOpen ? '收起算盘' : '古铜算盘'}</span>
-          </button>
-          <button id="scaleWeighBtn" type="button" class="btnInkD weighSubmitBtn ${hasWeighed ? 'is-reweigh' : canWeigh ? 'armed' : 'dormant'}" data-a="handWeigh" ${!canWeigh ? 'disabled' : ''}>
-            <span>${hasWeighed ? '重新称衡' : '装入右盘称衡'}</span>
-          </button>
-        </div>
-
-        ${abacusOpen && !locked ? `
-          <div class="bronzeAbacus" role="region" aria-label="古铜换算算盘">
-            <div class="abacusScreen">
-              <span class="abacusExpr">${clean(abacusExpr || '0')}</span>
-              <strong class="abacusRes">${abacusResult !== '' ? '= ' + clean(abacusResult) : ''}</strong>
-            </div>
-            <div class="abacusKeys">
-              ${['7','8','9','÷','4','5','6','×','1','2','3','-','0','.','⌫','+','C','='].map(k => `<button type="button" class="abKey ${['÷','×','-','+','='].includes(k) ? 'op' : ''}" data-a="abKey-${encodeURIComponent(k)}">${k}</button>`).join('')}
-              <button type="button" class="abKey abSendKey" data-a="abApply" ${abacusResult === '' ? 'disabled' : ''}>填入结果</button>
-            </div>
-          </div>
-        ` : ''}
-      </div>
-
-      ${hasWeighed ? `
-        <div class="scaleWeighedBanner">
-          <span>已装入右盘留痕：<b>${clean(originalText())}</b>（呈卷后在终幕核对标准算式）</span>
-        </div>
-      ` : ''}
-    </div>
-
-    ${trendChartSvg(c, { interactive: true })}
-
-    <div class="scaleActionRow">
-      ${act(
-        'sit',
-        '<span>携尺入定 · 前往听雪打坐</span><span class="inkArrow" aria-hidden="true">→</span>',
-        'btnInkD scaleMainBtn ' + (hasWeighed ? 'armed' : 'dormant'),
-        !hasWeighed,
-        'id="scaleSitBtn"'
-      )}
-    </div>
-  </section>`;
+      </footer>
+    </section>
+  </div>`;
 }
 
 /* ========== 05. 三·打坐 5 分钟（雪夜飘雪 + 燃香渐短 + 一印静封 + 无框墨线静思笺） ========== */
@@ -2507,8 +2451,7 @@ function sitView() {
         ${act('light', '<span>开始打坐 · 点炉入定</span><span class="inkArrow" aria-hidden="true">→</span>', 'btnInkD sitSealBtn armed')}
       </div>
     `}
-  </section>
-  ${!active ? act('light', '<i></i><b>点炉入定</b>', 'beacon') : ''}`;
+  </section>`;
 }
 
 function tick() {
@@ -4451,6 +4394,15 @@ function handleNoteSyncEvent(e) {
   save();
 }
 document.addEventListener('input', handleNoteSyncEvent);
+document.addEventListener('toggle', e => {
+  if (s.scene === 'scale' && e.target.isConnected && e.target.id === 'scaleTrend' && e.target.open && abacusOpen) {
+    abacusOpen = false;
+    $('#scaleAbacus').hidden = true;
+    const toggle = $('.scaleAbacusToggle');
+    toggle.setAttribute('aria-expanded', 'false');
+    toggle.textContent = '▸ 打开算盘辅助计算';
+  }
+}, true);
 document.addEventListener('change', e => {
   if (e.target.id === 'proofDocument') selectProofDocument(e.target.value);
   else handleNoteSyncEvent(e);
@@ -4587,8 +4539,6 @@ main.addEventListener('pointerdown', e => {
     }
   }
 });
-
-let suppressScaleClickUntil = 0;
 
 document.addEventListener('pointermove', e => {
   if (s.scene === 'draw' && !s.id) {
@@ -4876,7 +4826,7 @@ document.addEventListener('click', e => {
     baseNext.gate.passedAt = s.gate?.passedAt || Date.now();
     baseNext.gate.demoBypass = !s.gate?.passed;
     s = { ...baseNext, mute: keepMute, low: keepLow, id: targetId, scene: 'draw' };
-    countryId = targetId; activeProofDocId = ''; scaleSubTab = 'convert'; abacusOpen = false; abacusExpr = ''; abacusResult = ''; lastCleared = ''; atlasDrawer = ''; atlasJustLocked = ''; rankMode = 'rate'; rankRegion = 'all'; atlasRegion = 'all'; scaleTrendIdx = -1; uploading = false; chimePlayed = false; slipFresh = true; monkeyGatePopOpen = false; gateIdx = 0; gateReviewOpen = false;
+    countryId = targetId; activeProofDocId = ''; abacusOpen = false; abacusExpr = ''; abacusResult = ''; lastCleared = ''; atlasDrawer = ''; atlasJustLocked = ''; rankMode = 'rate'; rankRegion = 'all'; atlasRegion = 'all'; scaleTrendIdx = -1; uploading = false; chimePlayed = false; slipFresh = true; monkeyGatePopOpen = false; gateIdx = 0; gateReviewOpen = false;
     atlasCam = { scale: 1, tx: 0, ty: 0 }; reportTab = 'body'; reportInlineTip = ''; endActiveStage = 'lot'; endScrollTab = 'summary';
     jinSealFresh = false; clearTimeout(jinSealTimer);
     if (dlg.open) dlg.close();
@@ -4950,7 +4900,7 @@ document.addEventListener('click', e => {
     drawLock = false;
     const keepMute = s.mute, keepLow = s.low;
     s = { ...fresh(), mute: keepMute, low: keepLow };
-    countryId = ''; activeProofDocId = ''; floatMonkeyOpen = false; monkeyGatePopOpen = false; gateIdx = 0; gateReviewOpen = false; gateLastSubmittedAnswers = null; scaleSubTab = 'convert'; abacusOpen = false; abacusExpr = ''; abacusResult = ''; lastCleared = ''; atlasDrawer = ''; atlasJustLocked = ''; rankMode = 'rate'; rankRegion = 'all'; atlasRegion = 'all'; pickerOpen = false; scaleTrendIdx = -1; uploading = false; chimePlayed = false; scrollFresh = true; slipFresh = false;
+    countryId = ''; activeProofDocId = ''; floatMonkeyOpen = false; monkeyGatePopOpen = false; gateIdx = 0; gateReviewOpen = false; gateLastSubmittedAnswers = null; abacusOpen = false; abacusExpr = ''; abacusResult = ''; lastCleared = ''; atlasDrawer = ''; atlasJustLocked = ''; rankMode = 'rate'; rankRegion = 'all'; atlasRegion = 'all'; pickerOpen = false; scaleTrendIdx = -1; uploading = false; chimePlayed = false; scrollFresh = true; slipFresh = false;
     atlasCam = { scale: 1, tx: 0, ty: 0 }; reportTab = 'body'; reportInlineTip = ''; endActiveStage = 'lot'; endScrollTab = 'summary';
     jinSealFresh = false; clearTimeout(jinSealTimer);
     jump('home', '另开新卷', false);
@@ -5281,7 +5231,6 @@ document.addEventListener('click', e => {
     if (needsStamp) toast('译证已落章保存');
     if (proofComplete(id) || s.done) {
       if (id === s.id) {
-        scaleSubTab = scalePartADone() ? 'convert' : 'define';
         SFX.play('scrollUnroll');
         jump('scale', s.done ? null : '携译证赴归一');
       } else if (s.done) {
@@ -5344,17 +5293,7 @@ document.addEventListener('click', e => {
     parent.DaoanCh1?.openFaqi?.();
     return;
   }
-  if (a === 'scaleTab' && (key === 'define' || key === 'convert')) {
-    if (key === 'convert' && !scalePartADone() && !s.done) {
-      toast('请先完成「壹 · 指标选取与定义」中的指标选择与三项分母匹配。');
-      SFX.play('stoneDull');
-      return;
-    }
-    scaleSubTab = key;
-    SFX.play('tap', { freq: key === 'convert' ? 426 : 392 });
-    redraw('scaleTab-' + key);
-    return;
-  }
+
   if (a === 'rankMode' && ['rate', 'count', 'trend10y'].includes(key)) {
     rankMode = key;
     SFX.play('tap', { freq: key === 'trend10y' ? 432 : key === 'count' ? 378 : 410 });
@@ -5458,55 +5397,6 @@ document.addEventListener('click', e => {
       }
       break;
     }
-    case 'pickInd': {
-      s.scaleWork = s.scaleWork || { selectedMetric: '', defMatches: {}, numInput: '', denInput: '', factorInput: '', calcInput: '', weighedAt: null };
-      s.scaleWork.selectedMetric = key;
-      lastScaleDrop = 'metric';
-      clearTimeout(scaleDropTimer);
-      scaleDropTimer = setTimeout(() => { lastScaleDrop = ''; }, 520);
-      SFX.play('jadeDrop');
-      FX.bounceRightPan(6.4);
-      FX.setScaleTarget(-4.2, 3.2);
-      save();
-      redraw('pickInd-' + key);
-      break;
-    }
-    case 'matchDef': {
-      const [mqKey, optKey] = key.split('_');
-      if (mqKey && optKey) {
-        s.scaleWork = s.scaleWork || { selectedMetric: '', defMatches: {}, numInput: '', denInput: '', factorInput: '', calcInput: '', weighedAt: null };
-        s.scaleWork.defMatches = s.scaleWork.defMatches || {};
-        s.scaleWork.defMatches[mqKey] = optKey;
-        SFX.play('tap', { freq: 410 });
-        save();
-        redraw('matchDef-' + key);
-      }
-      break;
-    }
-    case 'fillNum': {
-      s.scaleWork = s.scaleWork || { selectedMetric: '', defMatches: {}, numInput: '', denInput: '', factorInput: '', calcInput: '', weighedAt: null };
-      s.scaleWork.numInput = key;
-      SFX.play('tap', { freq: 420 });
-      save();
-      redraw('fillNum-' + key);
-      break;
-    }
-    case 'fillDen': {
-      s.scaleWork = s.scaleWork || { selectedMetric: '', defMatches: {}, numInput: '', denInput: '', factorInput: '', calcInput: '', weighedAt: null };
-      s.scaleWork.denInput = key;
-      SFX.play('tap', { freq: 400 });
-      save();
-      redraw('fillDen-' + key);
-      break;
-    }
-    case 'pickFactor': {
-      s.scaleWork = s.scaleWork || { selectedMetric: '', defMatches: {}, numInput: '', denInput: '', factorInput: '', calcInput: '', weighedAt: null };
-      s.scaleWork.factorInput = key;
-      SFX.play('tap', { freq: 414 });
-      save();
-      redraw('pickFactor-' + key);
-      break;
-    }
     case 'toggleAbacus': {
       abacusOpen = !abacusOpen;
       SFX.play('tap', { freq: abacusOpen ? 430 : 370 });
@@ -5543,13 +5433,23 @@ document.addEventListener('click', e => {
         abacusOpen = false;
         SFX.play('tap', { freq: 440 });
         save();
-        redraw('handWeigh');
+        redraw();
+        $('#scaleCalcInput')?.focus({ preventScroll: true });
       }
       break;
     }
-    case 'handWeigh':
-      performHandWeigh();
+    case 'scaleUpdateOnly':
+      if (scaleHasEdits()) performHandWeigh();
       break;
+    case 'scalePrimary': {
+      const weighed = !!chosenWeigh();
+      if ((!weighed || scaleHasEdits()) && !performHandWeigh()) break;
+      if (weighed) {
+        SFX.play('scrollUnroll');
+        jump('sit');
+      }
+      break;
+    }
     case 'light':
       if (!s.started) {
         s.started = Date.now();

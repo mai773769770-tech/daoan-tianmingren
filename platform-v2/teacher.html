@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-ui-surface="paper">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -589,7 +589,6 @@ body {
 }
 
 button,
-select,
 input,
 textarea {
   font: inherit;
@@ -602,7 +601,6 @@ button {
 button:focus-visible,
 a:focus-visible,
 input:focus-visible,
-select:focus-visible,
 textarea:focus-visible {
   outline: 2px solid var(--celadon);
   outline-offset: 3px;
@@ -1611,31 +1609,7 @@ table .btn-primary {
   cursor: pointer;
 }
 .stu-search-clear:hover { color: var(--ink); }
-.stu-filter-tabs {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-.stu-filter-tab {
-  min-height: 34px;
-  padding: 5px 12px;
-  font-size: 13px;
-  background: transparent;
-  color: var(--ink-2);
-  border: 1px solid var(--line);
-  cursor: pointer;
-}
-.stu-filter-tab:hover {
-  border-color: var(--celadon);
-  color: var(--celadon);
-}
-.stu-filter-tab.active {
-  background: var(--celadon);
-  border-color: var(--celadon);
-  color: #fbf8f1;
-  font-weight: 600;
-}
+#stuStatusFilter { width: min(100%, 208px); }
 .stu-roster-meta {
   font-size: 12px;
   color: var(--muted);
@@ -2013,7 +1987,9 @@ table .btn-primary {
 .teacher-only-nav[hidden] { display: none !important; }
 @media(max-width:1050px){.volumes {grid-template-columns:repeat(3,1fr)}.dim-grid,.form-grid-2{grid-template-columns:1fr}}
 </style>
-<link rel="stylesheet" href="assessment.css?v=20261222-ux3" />
+<link rel="stylesheet" href="assessment.css?v=20261229-ux7" />
+<link rel="stylesheet" href="ui-select.css?v=20261229-ux7">
+<script src="ui-select.js?v=20261229-ux7" defer></script>
 </head>
 <body>
 <div class="layout" id="teacherAppShell">
@@ -2087,7 +2063,7 @@ table .btn-primary {
 <script src="qualification-data.js?v=08354ab8a853"></script>
 <script src="qualification.js?v=20261222-ai2"></script>
 <script src="ch4-requirements.js?v=62fa937ffb1a"></script>
-<script src="teacher-submissions.js?v=20261222-del3"></script>
+<script src="teacher-submissions.js?v=20261229-ux7"></script>
 <script>
 const D = window.DAOAN_DATA;
 let teacherSession = window.__DAOAN_TEACHER_SESSION__ || null;
@@ -2386,6 +2362,7 @@ function renderStudentAdmin() {
   const selectedList = filtered.filter(s => state.selectedStudentAccounts.has(String(s.account)));
   const selectedWithRecs = selectedList.filter(s => studentHasRecords(s)).length;
   const mode = state.studentFilter || 'all';
+  const filters = studentFilterLabels(stats);
   const q = state.studentSearch || '';
 
   return `<header class="stu-header-bar">
@@ -2414,12 +2391,9 @@ function renderStudentAdmin() {
           <input id="stuSearchInput" type="search" class="stu-search-input tabular" value="${esc(q)}" placeholder="搜索学号或姓名…" aria-label="按学号或姓名搜索学生" data-stu-search="input" />
           <button type="button" id="stuSearchClearBtn" class="stu-search-clear" aria-label="清空搜索" data-stu-ui="clear-search"${q ? '' : ' hidden'}>×</button>
         </div>
-        <div class="stu-filter-tabs" role="tablist" aria-label="学生状态筛选">
-          <button type="button" role="tab" aria-selected="${mode === 'all'}" class="stu-filter-tab ${mode === 'all' ? 'active' : ''}" data-stu-filter="all">全部（${stats.total}）</button>
-          <button type="button" role="tab" aria-selected="${mode === 'unlock_all'}" class="stu-filter-tab ${mode === 'unlock_all' ? 'active' : ''}" data-stu-filter="unlock_all">全关卡已开（${stats.unlockAll}）</button>
-          <button type="button" role="tab" aria-selected="${mode === 'pending_pwd'}" class="stu-filter-tab ${mode === 'pending_pwd' ? 'active' : ''}" data-stu-filter="pending_pwd">待首次改密（${stats.pendingPwd}）</button>
-          <button type="button" role="tab" aria-selected="${mode === 'submitted'}" class="stu-filter-tab ${mode === 'submitted' ? 'active' : ''}" data-stu-filter="submitted">已有呈卷（${stats.submitted}）</button>
-        </div>
+        <select id="stuStatusFilter" aria-label="学生状态筛选">
+          ${Object.entries(filters).map(([key, label]) => `<option value="${key}" ${mode === key ? 'selected' : ''}>${label}</option>`).join('')}
+        </select>
       </div>
 
       <div class="stu-batch-bar" id="stuBatchBar" role="region" aria-label="批量学生账号操作"${selectedList.length ? '' : ' hidden'}>
@@ -2501,6 +2475,15 @@ function syncStudentSelectionUI() {
   }
 }
 
+function studentFilterLabels(stats) {
+  return {
+    all: `全部（${stats.total}）`,
+    unlock_all: `全关卡已开（${stats.unlockAll}）`,
+    pending_pwd: `待首次改密（${stats.pendingPwd}）`,
+    submitted: `已有呈卷（${stats.submitted}）`
+  };
+}
+
 function updateStudentRosterInPlace() {
   if (state.sec !== 'students') return;
   pruneSelectedStudentsToVisible();
@@ -2517,19 +2500,12 @@ function updateStudentRosterInPlace() {
   if (micro) {
     micro.innerHTML = `<span>共 <strong>${stats.total}</strong> 人</span><span>·</span><span>已呈卷 <strong>${stats.submitted}</strong> 人</span><span>·</span><span>全关已开 <strong>${stats.unlockAll}</strong> 人</span><span>·</span><span>待首次改密 <strong>${stats.pendingPwd}</strong> 人</span>`;
   }
-  const tabLabels = {
-    all: `全部（${stats.total}）`,
-    unlock_all: `全关卡已开（${stats.unlockAll}）`,
-    pending_pwd: `待首次改密（${stats.pendingPwd}）`,
-    submitted: `已有呈卷（${stats.submitted}）`
-  };
-  document.querySelectorAll('[data-stu-filter]').forEach(btn => {
-    const key = btn.getAttribute('data-stu-filter');
-    if (tabLabels[key]) btn.textContent = tabLabels[key];
-    const active = key === state.studentFilter;
-    btn.classList.toggle('active', active);
-    btn.setAttribute('aria-selected', String(active));
-  });
+  const filter = document.getElementById('stuStatusFilter');
+  if (filter) {
+    const labels = studentFilterLabels(stats);
+    for (const option of filter.options) option.textContent = labels[option.value];
+    filter.value = state.studentFilter || 'all';
+  }
   syncStudentSelectionUI();
 }
 
@@ -3093,12 +3069,6 @@ document.addEventListener('click', e => {
     return;
   }
 
-  const filterBtn = e.target.closest('button[data-stu-filter]');
-  if (filterBtn) {
-    setStudentFilter(filterBtn.getAttribute('data-stu-filter') || 'all');
-    return;
-  }
-
   const stuUiBtn = e.target.closest('button[data-stu-ui]');
   if (stuUiBtn) {
     const act = stuUiBtn.getAttribute('data-stu-ui');
@@ -3156,6 +3126,10 @@ document.addEventListener('input', e => {
 });
 
 document.addEventListener('change', e => {
+  if (e.target.id === 'stuStatusFilter') {
+    setStudentFilter(e.target.value);
+    return;
+  }
   const checkEl = e.target.closest('input[data-stu-check]');
   if (checkEl) {
     const kind = checkEl.getAttribute('data-stu-check');

@@ -162,7 +162,7 @@ body.proof main{
   min-width: 0;
   gap: 8px;
 }
-.proofDocumentControls :is(select, button, a) {
+.proofDocumentControls :is(button, a) {
   height: 32px;
   box-sizing: border-box;
   border: 1px solid var(--proof-border);
@@ -174,8 +174,6 @@ body.proof main{
 .proofDocumentControls select {
   width: 280px;
   min-width: 0;
-  padding-inline: 8px;
-  color-scheme: dark;
 }
 .proofDocumentControls button {
   width: 32px;
@@ -719,169 +717,201 @@ body.report .monkeyFloatBtn .mfRing{width:48px;height:48px}
 }
 .excerptCite:hover{color:#ffe6a8}
 
-/* ===== 04. 二·归一（指标定义理解 + 亲手换算统一指标 + 古铜算盘 + 十年趋势微图） ===== */
-.scaleHeadTop{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-wrap:wrap}
-.scaleHeadLinks{display:inline-flex;align-items:center;gap:10px;padding-top:2px}
-.scale .measures.scalePanel.scalePanelV2{
-  gap:8px;padding-top:2px;width:min(45.5%,620px);
-  max-height:calc(100vh - 48px);overflow-y:auto;padding-right:4px;
-  scrollbar-width:thin;scrollbar-color:rgba(206,172,108,.4) transparent;
+/* ===== 04. 二 · 归一 ===== */
+body.scale > main {
+  display: block;
+  min-height: 100svh;
+  padding: 8px 16px 32px;
+  background: #151310;
 }
-.scaleTitleBlock{display:flex;flex-direction:column}
-.scale .scaleHeader h2{font-size:clamp(20px,1.95vw,27px);margin:1px 0 4px}
-.scaleSubTabs{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:4px}
-.scaleSubTab{
-  display:flex;align-items:center;justify-content:space-between;gap:6px;
-  padding:6px 10px;font:600 12.5px/1.3 var(--display-zh);letter-spacing:.05em;
-  color:#cfc2a7;background:rgba(8,17,21,.82);border:1px solid rgba(206,172,108,.26);
+.scaleDesk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  min-height: calc(100svh - 40px);
 }
-.scaleSubTab em{
-  font-style:normal;font:600 10.5px/1.2 var(--sans);padding:1px 5px;
-  color:#b9ad95;background:rgba(255,255,255,.05);
+.scaleSurface {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: #221e19;
+  border: 1px solid rgba(222, 194, 140, .22);
+  border-radius: 12px;
+  overflow: hidden;
+  color: #ddd2be;
+  font: 14px/1.5 var(--sans);
 }
-.scaleSubTab.isDone em{color:#8ad0b4;background:rgba(99,150,127,.18)}
-.scaleSubTab.active{
-  color:#ffefc9;border-color:rgba(242,204,126,.8);border-left:2.5px solid #c9442c;
-  background:linear-gradient(90deg,rgba(36,26,18,.95),rgba(12,24,28,.92));
+.scaleVisualHead, .scaleReading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 16px 24px;
+  color: #b8ad99;
 }
-.scaleModuleBox{
-  display:flex;flex-direction:column;gap:8px;
-  padding:9px 11px;
-  background:linear-gradient(155deg,rgba(9,19,23,.88),rgba(6,13,17,.92));
-  border:1px solid rgba(206,172,108,.28);border-top:2px solid rgba(206,172,108,.52);
+.scaleVisualHead h2, .scaleFlowHead h2 {
+  margin: 0;
+  color: #f6f0e4;
+  font: 700 clamp(20px, 2vw, 28px)/1.25 var(--display-zh);
 }
-.contrastHookBar{
-  padding:6px 9px;background:rgba(206,172,108,.07);border-left:2.5px solid #c99d52;
+.scaleVisualHead h2 { font-size: 23px; }
+.scaleVisual .scaleMechWrap {
+  position: relative;
+  inset: auto;
+  flex: 1 0 auto;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  isolation: isolate;
 }
-.contrastPair{
-  display:flex;align-items:center;gap:8px;flex-wrap:wrap;
-  font:12.5px/1.35 var(--sans);color:#e8dcc4;
+.scaleReading { justify-content: flex-start; }
+.scaleReading strong {
+  color: #f6f0e4;
+  font-size: 24px;
+  overflow-wrap: anywhere;
 }
-.contrastPair b{color:#ffdf98;font-family:Georgia,serif;font-variant-numeric:tabular-nums;margin-left:3px}
-.contrastPair i{font-style:normal;font:700 11px/1 Georgia,serif;color:#d68a5c;letter-spacing:.1em}
-.contrastHookBar p{margin:3px 0 0;font:11.2px/1.45 var(--sans);color:#cbbda2}
-.scaleQBlock{display:flex;flex-direction:column;gap:5px}
-.indicatorGrid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-.indicatorCard{
-  display:flex;flex-direction:column;align-items:flex-start;gap:2px;
-  padding:6px 9px;text-align:left;
-  background:rgba(10,20,24,.82);border:1px solid rgba(206,172,108,.24);color:#e7dac0;
-  transition:border-color .16s,background .16s;
+.scaleFlow { padding: 24px; }
+.scaleFlowHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-bottom: 24px;
 }
-.indicatorCard:hover{border-color:rgba(238,200,124,.6);background:rgba(20,32,36,.92)}
-.indicatorCard.active{
-  border-color:rgba(244,206,126,.85);border-left:2.5px solid #c9442c;
-  background:linear-gradient(90deg,rgba(36,26,18,.96),rgba(14,28,30,.92));color:#fff0c6;
+#scaleWeighState { color: #b8ad99; white-space: nowrap; }
+.scaleSection {
+  min-width: 0;
+  border-top: 1px solid rgba(222, 194, 140, .22);
+  padding-top: 20px;
+  margin-top: 20px;
 }
-.indTop{display:flex;align-items:baseline;justify-content:space-between;width:100%;gap:4px}
-.indTop b{font:700 12.5px/1.25 var(--display-zh);color:#f8e6bb}
-.indTop small{font:10px/1.2 var(--sans);color:#b7aa91}
-.indUnit{font:10.5px/1.2 var(--sans);color:rgba(206,194,170,.76)}
-
-.defMatchList{display:flex;flex-direction:column;gap:5px}
-.defMatchRow{
-  display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;
-  padding:4px 7px;background:rgba(6,13,16,.66);border:1px solid rgba(206,172,108,.18);
+.scaleFlow > section:first-of-type { margin-top: 0; }
+.scaleSection h3 {
+  margin: 0 0 12px;
+  color: #f6f0e4;
+  font: 700 16px/1.35 var(--display-zh);
 }
-.defMatchTitle{font:600 11.5px/1.25 var(--sans);color:#edd6a4;min-width:118px}
-.defMatchOpts{display:flex;gap:4px;flex-wrap:wrap}
-.defOptBtn{
-  padding:3px 7px;font:600 10.5px/1.25 var(--sans);color:#c5b89e;
-  background:rgba(10,20,24,.82);border:1px solid rgba(206,172,108,.22);
+.scaleSourceData {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.5fr);
+  gap: 8px 16px;
+  margin: 0;
 }
-.defOptBtn.active{
-  color:#fff0c6;border-color:rgba(242,204,126,.8);border-left:2px solid #c9442c;
-  background:rgba(36,26,18,.94);
+.scaleSourceData dt { color: #b8ad99; font-size: 13px; }
+.scaleSourceData dd {
+  margin: 4px 0 0;
+  color: #f6f0e4;
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
-.scaleStepNextRow{display:flex;justify-content:flex-end}
-.scaleNextTabBtn{width:100%;min-height:38px;padding:7px 14px;font-size:13.5px}
-
-.rawSourceBox{
-  padding:7px 9px;background:rgba(206,172,108,.07);border:1px solid rgba(206,172,108,.25);
-  display:flex;flex-direction:column;gap:6px;
+.scaleSourceMeta { margin-top: 12px; }
+.scaleSourceMeta > a, .scaleTrend > summary, .scaleTextAction {
+  color: #ecc87d;
+  font: 500 13px/1.5 var(--sans);
 }
-.rawSourceHead{
-  display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
-  font:600 11.5px/1.3 var(--sans);color:#ecd298;
+.scaleSourceMeta > a, .scaleTextAction { text-decoration: underline; text-underline-offset: 3px; }
+.scaleTrend { display: inline; margin-inline-start: 12px; }
+.scaleTrend summary {
+  display: inline-block;
+  list-style: none;
+  cursor: pointer;
 }
-.rawSourceHead .excerptCite{color:#e2c382;margin-left:0}
-.rawChipsRow{display:grid;grid-template-columns:1fr 1fr;gap:7px}
-.rawMetricChip{
-  padding:6px 8px;background:rgba(6,14,18,.84);border:1px solid rgba(206,172,108,.24);
-  display:flex;flex-direction:column;gap:3px;
+.scaleTrend summary::before { content: '▸ '; }
+.scaleTrend[open] summary::before { content: '▾ '; }
+.scaleTrend .trendCard {
+  background: transparent;
+  border: 0;
+  padding: 4px 0 0;
 }
-.rawMetricChip small{font:10.5px/1.25 var(--sans);color:#bfb39a}
-.rawMetricChip strong{font:700 14px/1.25 Georgia,var(--sans);color:#fff0c8;font-variant-numeric:tabular-nums}
-.rawMetricChip strong em{font-style:normal;font:10.5px/1.2 var(--sans);color:#d3be93;font-weight:400}
-.rawFillBtns{display:flex;gap:5px;margin-top:2px}
-.rawFillBtns button{
-  padding:2px 6px;font:600 10px/1.25 var(--sans);color:#e4c583;
-  background:rgba(28,22,14,.86);border:1px solid rgba(206,172,108,.36);
+.scaleTrend .trendSvg { max-height: 88px; }
+.scaleInputLine { position: relative; }
+.scaleInputLine input {
+  display: block;
+  height: 44px;
+  padding-inline: 12px 116px;
+  font-size: 16px;
 }
-.rawFillBtns button:hover{color:#fff2cc;border-color:#f0ca7d}
-.rawDisclosure{margin:0;font:10.8px/1.4 var(--sans);color:#bfb296}
-
-.formulaBuilder{display:flex;flex-direction:column;gap:7px}
-.formulaRow{
-  display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:6px;align-items:end;
+#scaleInputUnit {
+  position: absolute;
+  inset: 0 12px 0 auto;
+  display: flex;
+  align-items: center;
+  color: #b8ad99;
+  pointer-events: none;
 }
-.formulaSlot{display:flex;flex-direction:column;gap:2px}
-.formulaSlot span{font:10.5px/1.2 var(--sans);color:#d8c6a0}
-.formulaOp{font:700 17px/1 Georgia,serif;color:#e6c278;padding-bottom:6px;text-align:center}
-.formulaSlot.factorSlot{grid-column:1 / -1}
-.factorPills{display:flex;gap:4px;flex-wrap:wrap}
-.factorBtn{
-  padding:3px 8px;font:600 11px/1.25 Georgia,var(--sans);color:#cfc1a6;
-  background:rgba(9,18,22,.82);border:1px solid rgba(206,172,108,.24);
+.scaleTextAction {
+  padding: 0;
+  background: transparent;
+  border: 0;
 }
-.factorBtn.active{
-  color:#fff0c6;border-color:rgba(242,204,126,.8);border-left:2px solid #c9442c;
-  background:rgba(36,26,18,.94);
+.scaleTextAction:disabled { opacity: .55; cursor: default; }
+.scaleAbacusToggle { margin-top: 12px; text-decoration: none; }
+.scaleAbacus { margin-top: 8px; }
+.scaleAbacus[hidden], #scaleUpdateOnly[hidden] { display: none; }
+.abacusScreen {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  font-variant-numeric: tabular-nums;
 }
-.calcAnswerRow{
-  display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;align-items:end;
+.abacusExpr { overflow-wrap: anywhere; }
+.abacusRes { color: #f6f0e4; }
+.abacusScreen button { margin-inline-start: auto; flex-shrink: 0; }
+.abacusKeys {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
 }
-.calcInputWrap{display:flex;flex-direction:column;gap:2px}
-.calcInputWrap span{font:600 11px/1.25 var(--sans);color:#edd296}
-.calcMainInput{font-size:14.5px;font-weight:700;padding:6px 9px;color:#fff2cc}
-.abacusToggleBtn{
-  padding:7px 10px;font:600 11.5px/1.25 var(--sans);color:#e4c583;
-  background:rgba(18,28,30,.9);border:1px solid rgba(206,172,108,.44);white-space:nowrap;
+.abKey {
+  min-height: 28px;
+  padding: 0;
+  background: transparent;
+  border: 1px solid rgba(222, 194, 140, .24);
+  border-radius: 6px;
+  color: #f6f0e4;
+  font: 500 14px/1 var(--sans);
 }
-.abacusToggleBtn.active{border-color:#f0ca7d;border-left:2.5px solid #c9442c;color:#fff2cc}
-.weighSubmitBtn{min-height:34px;padding:6px 13px;font-size:12.5px;white-space:nowrap}
-.weighSubmitBtn.is-reweigh{background:transparent;border-color:rgba(222,194,140,.36);color:#ddd2be;box-shadow:none}
-.weighSubmitBtn.is-reweigh::before,.weighSubmitBtn.is-reweigh::after{display:none}
-
-.bronzeAbacus{
-  padding:7px 9px;background:rgba(16,12,8,.96);border:1px solid rgba(214,176,104,.5);
-  display:flex;flex-direction:column;gap:6px;
+.abKey:hover, .abKey:focus-visible { border-color: #ecc87d; }
+.scaleFooter {
+  margin-top: auto;
+  padding-inline-end: 48px;
 }
-.abacusScreen{
-  display:flex;align-items:center;justify-content:space-between;gap:8px;
-  padding:5px 8px;background:#080d0f;border:1px solid rgba(206,172,108,.28);
-  font-family:ui-monospace,Georgia,monospace;font-variant-numeric:tabular-nums;
+.scaleAnswer { margin-bottom: 20px; }
+#scaleSaveStatus {
+  min-height: 20px;
+  margin: 0 0 4px;
+  color: #ddd2be;
 }
-.abacusExpr{font-size:12.5px;color:#d6c7a8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.abacusRes{font-size:13.5px;color:#ffe49e;white-space:nowrap}
-.abacusKeys{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
-.abKey{
-  padding:5px 4px;font:700 12.5px/1.2 Georgia,var(--sans);color:#efe2c4;
-  background:rgba(20,30,34,.9);border:1px solid rgba(206,172,108,.26);
+.scaleActions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
-.abKey:hover{border-color:#ecc678;color:#fff4d2}
-.abKey.op{color:#f4ce7d;background:rgba(38,26,16,.92)}
-.abKey.abSendKey{
-  grid-column:span 2;background:linear-gradient(90deg,#3d2614,#253632);
-  border-color:#d8ad5e;color:#fff0c6;font-size:11.5px;
+#scaleUpdateOnly { flex-shrink: 0; min-height: 32px; }
+#scalePrimary {
+  min-height: 44px;
+  flex: 1;
+  padding: 8px 12px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: #c44132;
+  color: #fff;
+  font: 600 15px/1.4 var(--sans);
 }
-.scaleWeighedBanner{
-  padding:5px 9px;background:rgba(99,150,127,.14);border-left:2.5px solid #63967f;
-  font:11.2px/1.45 var(--sans);color:#d7e9df;
+#scalePrimary:hover { background: #cb4738; }
+@media (max-width: 900px) {
+  body.scale > main { padding: 8px 8px 48px; }
+  .scaleDesk { grid-template-columns: minmax(0, 1fr); }
+  .scaleFlow { padding: 16px; }
+  .scaleVisualHead, .scaleReading { padding: 12px 16px; }
+  .scaleSourceData { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .scaleSourceData div:last-child { grid-column: 1 / -1; }
+  .scaleFooter { padding-inline-end: 0; }
+  body.scale .monkeyFloatBtn { display: none; }
 }
-.scaleWeighedBanner b{color:#fff0c8}
-.scale .scaleActionRow{margin-top:0}
-.scale .scaleMainBtn{min-height:42px;padding:9px 18px;font-size:14.5px}
 
 /* ===== 06b. 破漆揭榜：三维度切换 + 近十年趋势红绿分色 ===== */
 .steleSwitch.steleSwitch3{flex-wrap:wrap;gap:5px}
@@ -1078,11 +1108,7 @@ body.report .monkeyFloatBtn .mfRing{width:48px;height:48px}
 
 /* 工具弹窗 43 国选择器 */
 .toolCountryRow{display:flex;gap:8px;align-items:center;margin-top:6px}
-.toolCountryRow select{
-  flex:1;min-width:0;padding:6px 10px;
-  background:#0c171b;color:#f4e6c4;border:1px solid rgba(206,172,108,.42);
-  font:13px/1.4 var(--sans);
-}
+.toolCountryRow select{min-width:0;max-width:100%}
 
 /* ===== 01b. 序·资质门槛（5 题唤醒老猴子法器 · 黑神话暗漆金墨单卡节奏） ===== */
 /* 序·资质门槛样式已统一抽离至共享样式 ../gate-scroll.css（卷一/卷三及后续各卷全局复用） */
@@ -1185,55 +1211,6 @@ body.report .monkeyFloatBtn .mfRing{width:48px;height:48px}
   font:11px/1.3 var(--sans);
   color:#cbbda2;
 }
-.scale .measures.scalePanel.scalePanelSlim{
-  gap:6px;
-  padding-top:0;
-}
-.scale .scalePanelSlim .scaleHeader h2{
-  font-size:clamp(19px, 1.8vw, 25px);
-  margin:0 0 2px;
-}
-.scale .scalePanelSlim .scaleModuleBox{
-  gap:6px;
-  padding:7px 10px;
-}
-.scale .scalePanelSlim .rawSourceBox{
-  gap:4px;
-  padding:5px 8px;
-}
-.scale .scalePanelSlim .rawMetricChip{
-  padding:5px 7px;
-  gap:2px;
-}
-.scale .scalePanelSlim .rawDisclosure{
-  font-size:10.3px;
-  line-height:1.32;
-}
-.scale .scalePanelSlim .formulaBuilder{
-  gap:5px;
-}
-.scale .scalePanelSlim .scaleWeighedBanner{
-  padding:4px 8px;
-  font-size:10.8px;
-  line-height:1.36;
-}
-.scale .scalePanelSlim .trendCard{
-  padding:5px 9px 4px;
-}
-.scale .scalePanelSlim .trendSvg{
-  max-height:74px;
-}
-.scale .scalePanelSlim .trendCiteBar{
-  margin-top:2px;
-  padding-top:3px;
-  font-size:11px;
-}
-.scale .scalePanelSlim .scaleMainBtn{
-  min-height:38px;
-  padding:7px 16px;
-  font-size:14px;
-}
-
 /* ===== 07. 五·个人呈卷：上传完整项目专题报告（Word/PDF）主交付区 + 一键导出素材 ===== */
 .reportUploadHero{
   display:flex;
@@ -1747,67 +1724,6 @@ body.report .monkeyFloatBtn .mfRing{width:48px;height:48px}
   padding:6px 10px !important;
   color:#f4dca4 !important;
 }
-/* 5. 二·归一（高对比暖宣白，保留一屏完整可见） */
-.scale .scalePanelSlim .scaleHeader .kicker{
-  font-size:13px;
-  color:#e8cd92;
-}
-.scale .scalePanelSlim .scaleHeader h2{
-  font-size:clamp(21px, 1.9vw, 26px);
-  color:#fcf3de;
-}
-.contrastHookBar.isSlim{
-  padding:7px 12px;
-}
-.contrastPair{
-  font-size:14px !important;
-  color:#f4e9d2 !important;
-  gap:8px !important;
-}
-.contrastWhy{
-  font-size:13px;
-  color:#dfd1b4;
-}
-.rawSourceHead{
-  font-size:13.5px !important;
-  color:#f3dea8 !important;
-}
-.rawMetricChip{
-  padding:8px 10px !important;
-}
-.rawMetricChip small{
-  font-size:13px !important;
-  color:#dfd2b8 !important;
-}
-.rawMetricChip strong{
-  font-size:16.5px !important;
-  color:#fff6de !important;
-}
-.rawFillBtns button{
-  font-size:12.5px !important;
-  padding:4px 9px !important;
-  color:#f3dca4 !important;
-  border-color:rgba(216,178,108,.48) !important;
-}
-.formulaSlot span,.calcInputWrap span{
-  font-size:13px !important;
-  color:#eae0ca !important;
-}
-.scale .inkInput{
-  font-size:14.5px !important;
-  color:#fff7e8 !important;
-}
-.factorBtn,.abacusToggleBtn{
-  font-size:13px !important;
-  color:#efe2c6 !important;
-}
-.scaleWeighedBanner{
-  font-size:13.5px !important;
-  line-height:1.58 !important;
-  color:#f6ecd4 !important;
-  padding:7px 11px !important;
-}
-
 /* 6. 三·打坐五分（暗漆磨砂底幕护字 + 清晰高对比提问） */
 .sit .quiet{
   padding:20px 24px 20px !important;
@@ -2116,7 +2032,7 @@ body.report .monkeyFloatBtn .mfRing{width:48px;height:48px}
   body.proof main{height:auto;overflow:visible}
   .proofDesk.proofDeskFullPdf{grid-template-columns:minmax(0,1fr);height:auto;padding:8px 8px 88px}
   .pdfWorkbenchHead{align-items:stretch;flex-direction:column;padding:12px 16px;gap:8px}
-  .proofDocumentControls select{width:auto;flex:1;font-size:12px}
+  .proofDocumentControls select{width:auto;flex:1}
   .pdfReaderStage{height:clamp(340px, 55svh, 460px);flex:none}
   .proofNotebook{max-height:none;overflow:visible}
   .proofActionDock{padding-right:16px}
@@ -2134,7 +2050,6 @@ body.report .monkeyFloatBtn .mfRing{width:48px;height:48px}
   .sitPicks.sitPicks4{grid-template-columns:1fr}
   .globalReviewGrid,.ansIndDefGrid,.rawChipsRow,.indicatorGrid,.notePairInputs{grid-template-columns:1fr}
   .trendDirRow{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .scale .measures.scalePanel.scalePanelV2{width:100%;max-width:none}
   .calcAnswerRow{grid-template-columns:1fr;align-items:stretch}
   .abacusKeys{grid-template-columns:repeat(4,minmax(0,1fr))}
   .defMatchRow{flex-direction:column;align-items:flex-start}
