@@ -1812,10 +1812,10 @@ function trendChartSvg(c, opts = {}) {
   if (!series.length) return '';
   const compact = !!opts.compact;
   const interactive = !!opts.interactive;
-  const W = compact ? 304 : 460;
-  const H = compact ? 86 : 92;
-  const padL = 44, padR = c.h1_2023 ? 54 : 18, padT = 16, padB = 18;
-  const padInner = 12;
+  const W = compact ? 344 : 460;
+  const H = compact ? 104 : 104;
+  const padL = 52, padR = c.h1_2023 ? 58 : 22, padT = 22, padB = 20;
+  const padInner = 26;
   const plotW = Math.max(40, W - padL - padR - padInner * 2);
   const plotH = H - padT - padB;
   const vals = series.map(p => p.value);
@@ -1862,8 +1862,8 @@ function trendChartSvg(c, opts = {}) {
     <svg class="trendSvg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${c.name} ${series[0].year} 至 ${c.latestYear} 年真实年度死亡人数趋势图">
       <line x1="${padL}" y1="${padT}" x2="${W - padR}" y2="${padT}" class="trendGrid"/>
       <line x1="${padL}" y1="${padT + plotH}" x2="${W - padR}" y2="${padT + plotH}" class="trendGrid"/>
-      <text x="${padL - 4}" y="${padT + 4}" text-anchor="end" class="trendAxis">${fmtCount(Math.round(maxV))}</text>
-      <text x="${padL - 4}" y="${padT + plotH + 3}" text-anchor="end" class="trendAxis">${fmtCount(Math.round(yMin))}</text>
+      <text x="${padL - 6}" y="${padT + 4}" text-anchor="end" class="trendAxis">${fmtCount(Math.round(maxV))}</text>
+      <text x="${padL - 6}" y="${padT + plotH + 3}" text-anchor="end" class="trendAxis">${fmtCount(Math.round(yMin))}</text>
       ${areaPts ? `<path d="${areaPts}" class="trendArea"/>` : ''}
       ${segs.join('')}
       ${series.map((p, i) => {
@@ -1874,7 +1874,7 @@ function trendChartSvg(c, opts = {}) {
         return `<g class="trendNode ${isAct ? 'active' : ''}" ${interactive ? `data-a="trendPt-${i}" role="button" tabindex="0" aria-label="${p.year}年 ${num(p.value)}人 来源${p.evidence.filename}第${p.evidence.page}页"` : ''}>
           ${interactive ? `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="10" class="trendHit"/>` : ''}
           <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${isAct ? 4.2 : 2.8}" class="trendDot ${p.isProvisional ? 'isProv' : ''}"/>
-          ${showVal ? `<text x="${cx.toFixed(1)}" y="${Math.max(11, cy - 6).toFixed(1)}" text-anchor="middle" class="trendVal">${num(p.value)}</text>` : ''}
+          ${showVal ? `<text x="${cx.toFixed(1)}" y="${Math.max(13, cy - 8).toFixed(1)}" text-anchor="middle" class="trendVal">${num(p.value)}</text>` : ''}
           ${showLbl ? `<text x="${cx.toFixed(1)}" y="${H - 5}" text-anchor="middle" class="trendYr">${String(p.year).slice(-2)}</text>` : ''}
         </g>`;
       }).join('')}
@@ -2112,6 +2112,8 @@ function scaleView() {
             <polygon points="167,280 160,283 167,324 175,326" fill="#180e05" opacity=".48"/>
             <path d="M73 325 L179 325 L175 335 Q126 339 77 335 Z" fill="url(#bronzeTop)" stroke="#3a230c" stroke-width="1"/>
             <polygon points="93,285 159,285 165,321 87,321" fill="url(#bronzeFace)" stroke="#c79b50" stroke-width=".95" opacity=".96"/>
+            <text x="126" y="299" text-anchor="middle" fill="#f5deb0" font-size="8.4" font-weight="600" font-family="var(--sans)">${clean(showYear)} 全年亡数</text>
+            <text x="126" y="314.5" text-anchor="middle" fill="#fff7e2" font-size="11.5" font-weight="700" font-family="Georgia, var(--song)">${clean(num(numerator.value))} ${clean(numerator.unit || '人')}</text>
           </g>
           <image href="${art.scalePanLF}" x="34" y="316" width="184" height="52" preserveAspectRatio="none"/>
           <line x1="126" y1="158" x2="44" y2="327" stroke="#f0cc7c" stroke-width="1.65" stroke-dasharray="3.6 1.5"/>
@@ -2131,7 +2133,9 @@ function scaleView() {
             <ellipse cx="435" cy="274" rx="7.6" ry="4.2" fill="none" stroke="url(#jadeCrown)" stroke-width="2.5"/>
             <path d="M423 280 L447 280 L451 284.5 L419 284.5 Z" fill="url(#jadeCrown)" stroke="#1b4338" stroke-width=".85"/>
             <polygon points="411,284.5 459,284.5 465,327 405,327" fill="url(#jadeBody)" stroke="${hasWeighed ? '#fce29a' : '#7ab8a3'}" stroke-width="1.15"/>
-            <polygon points="415,289 455,289 459,321 411,321" fill="#102b25" fill-opacity=".68" stroke="#d8b56c" stroke-width=".85"/>
+            <polygon points="415,289 455,289 459,321 411,321" fill="#102b25" fill-opacity=".86" stroke="#d8b56c" stroke-width=".85"/>
+            <text x="435" y="302.5" text-anchor="middle" fill="#d9f5ea" font-size="7.6" font-weight="600" font-family="var(--sans)">${mode === 'veh_div' ? '万车亡率' : '每10万人率'}</text>
+            <text x="435" y="315.5" text-anchor="middle" fill="#fff7df" font-size="${hasWeighed ? '10.2' : '9'}" font-weight="700" font-family="Georgia, var(--song)">${hasWeighed ? clean(weighedNumTxt) : '待称衡'}</text>
             <path d="M403 326 L467 326 L464 335 Q435 338 406 335 Z" fill="url(#jadeCrown)" opacity=".88" stroke="#183d33" stroke-width=".85"/>
           </g>
           ${hasWeighed ? `
@@ -2139,6 +2143,8 @@ function scaleView() {
               <ellipse cx="490" cy="334.5" rx="31" ry="4.6" fill="#180d04" opacity=".74"/>
               <polygon points="460,290 520,290 523,332 457,332" fill="url(#tabletBronze)" stroke="#f1cc7e" stroke-width="1.15"/>
               <polygon points="464,295 516,295 519,328 461,328" fill="url(#tabletFace)" stroke="#c79b4e" stroke-width=".8"/>
+              <text x="490" y="308.5" text-anchor="middle" fill="#f5deb0" font-size="7.8" font-weight="600" font-family="var(--sans)">已称衡</text>
+              <text x="490" y="321" text-anchor="middle" fill="#fff7e2" font-size="8" font-weight="700" font-family="var(--sans)">${clean(compactUnit.slice(0, 6))}</text>
             </g>
           ` : `
             <g class="panGhostSlot" opacity=".84">
@@ -3582,16 +3588,18 @@ function reportView() {
   const uploadIconSvg = `<svg viewBox="0 0 28 28" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 18V5m0 0-4.5 4.5M14 5l4.5 4.5"/><path d="M5 18.5v2.5a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-2.5"/></svg>`;
   const fileIconSvg = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7z"/><path d="M14 2v5h5"/><path d="M9 13h6M9 17h4"/></svg>`;
 
-  return `<div class="reportDesk">
+  return `<div class="reportDesk isCenteredScroll">
     <section class="reportScrollWrap" aria-label="项目专题报告呈卷主交付区">
       <header class="scrollPaperHead">
         <div class="scrollHeadRow">
           <h3>项目专题报告呈卷<small>／ ${c ? c.name : '未领签'}</small></h3>
-          ${realReportLink(c?.id || '', '查原件典籍库 ↗')}
-          <nav class="scrollSectionTabs" role="tablist" aria-label="呈卷古籍折签">
-            <button type="button" class="scrollTab ${reportTab === 'body' ? 'active' : ''}" data-a="reportTab-body" role="tab" aria-selected="${reportTab === 'body'}">报告交付</button>
-            <button type="button" class="scrollTab ${reportTab === 'trace' ? 'active' : ''}" data-a="reportTab-trace" role="tab" aria-selected="${reportTab === 'trace'}">本局留痕</button>
-          </nav>
+          <div class="scrollHeadTools">
+            ${realReportLink(c?.id || '', '查原件典籍库 ↗')}
+            <nav class="scrollSectionTabs" role="tablist" aria-label="呈卷古籍折签">
+              <button type="button" class="scrollTab ${reportTab === 'body' ? 'active' : ''}" data-a="reportTab-body" role="tab" aria-selected="${reportTab === 'body'}">报告交付</button>
+              <button type="button" class="scrollTab ${reportTab === 'trace' ? 'active' : ''}" data-a="reportTab-trace" role="tab" aria-selected="${reportTab === 'trace'}">本局留痕</button>
+            </nav>
+          </div>
         </div>
         <div class="reportDualLine" title="${locked ? `本人原答：${clean(originalText())} ｜ 本国实证：${clean(ownRefText(c))}` : `本人原答：${clean(originalText())}`}">
           <span>本人原答：<b>${clean(originalText())}</b></span>
@@ -3606,99 +3614,88 @@ function reportView() {
         <div class="scrollFade top" aria-hidden="true"></div>
         <div class="scrollBody reportScrollBody" id="reportScrollBody" tabindex="0" aria-label="${reportTab === 'body' ? '项目专题报告上传与素材导出区' : '本局留痕阅览窗'}">
           ${reportTab === 'body' ? `
-            ${assignmentBriefHtml('report')}
-
-            <div class="reportUploadHero ${hasFile ? 'hasFile' : ''} ${locked ? 'isLocked' : ''}" id="reportDropzone" aria-label="上传完整项目专题报告（Word / PDF）">
-              ${hasFile ? `
-                <div class="reportFileCard">
-                  <div class="reportFileLead">
-                    <span class="reportFileBadge is-${clean(fileExt.toLowerCase())}">${clean(fileExt)}</span>
-                    <div class="reportFileMeta">
-                      <div class="reportFileNameRow">
-                        ${fileIconSvg}
-                        <strong class="reportFileTitle" title="${clean(s.file.name)}">${clean(s.file.name)}</strong>
-                      </div>
-                      <span class="reportFileSub">${fileSize ? `大小 ${clean(fileSize)} · ` : ''}${locked ? '已随本卷正式封存' : '项目专题报告已就绪 · 可随时替换或直接钤印呈卷'}</span>
-                    </div>
-                  </div>
-                  <div class="reportFileOps">
-                    ${(s.file.downloadUrl || s.file.data || sessionFileBlobUrl) ? act('file', '下载查看', 'reportHeroBtn') : ''}
-                    ${!locked ? `<label class="reportHeroBtn isPrimary">更换报告<input type="file" id="file" accept=".docx,.doc,.pdf,.md,.txt"></label>` : ''}
-                    ${!locked ? act('removeFile', '移除', 'reportHeroBtn isDanger') : ''}
-                  </div>
-                </div>
-              ` : `
-                <div class="reportDropEmpty">
-                  <div class="reportDropIcon">${uploadIconSvg}</div>
-                  <div class="reportDropText">
-                    <h4>上传项目专题报告（Word / PDF）</h4>
-                    <p>${locked ? '本卷已以核心摘要直封呈卷。' : '点击选择文件或拖拽 .docx / .doc / .pdf 至此处（最大 200 MB）'}</p>
-                  </div>
-                  ${!locked ? `<label class="reportUploadCta" id="reportUploadLabel">选择 Word / PDF 报告<input type="file" id="file" accept=".docx,.doc,.pdf,.md,.txt"></label>` : ''}
-                </div>
-              `}
-            </div>
-            <div id="ch1UploadProgressHost"></div>
-
-            <div class="reportExportBar" aria-label="一键导出本关整理素材">
-              <div class="reportExportCopy">
-                <b>一键带走本关整理素材</b>
-                <span>自动汇总译云笔记、归一算式、打坐记录与星图已探索国家数据（.md）。</span>
-              </div>
-              <button type="button" id="exportMaterialBtn" class="reportExportBtn" data-a="exportMaterialMd">↓ 导出素材（.md）</button>
+            <div class="reportTopBriefRow">
+              <div class="reportTopBriefMain">${assignmentBriefHtml('report')}</div>
+              <button type="button" id="exportMaterialBtn" class="reportExportBtn isCompact" data-a="exportMaterialMd" title="自动汇总译云笔记、归一算式、打坐记录与星图已探索国家数据（.md）">↓ 导出本关素材 (.md)</button>
             </div>
             ${reportExportNotice ? `<div class="reportExportToast" role="status">${clean(reportExportNotice)}</div>` : ''}
 
-            <details class="reportSummaryDetails" ${analysisText || !hasFile ? 'open' : ''}>
-              <summary class="reportSummaryToggle">
-                <span>报告核心摘要（选填 · 上传报告或填写摘要均可呈卷）</span>
-                <em id="analysisWordCount">已写 ${analysisText.trim().length} 字${locked ? ' · 已封存' : ''}</em>
-              </summary>
-              <div class="reportSummaryInner">
-                <label class="srOnly" for="analysisEditor">报告核心摘要（选填）</label>
-                <textarea id="analysisEditor" class="reportSummaryTextarea" data-note="analysis" rows="3" placeholder="可在此提炼核心发现与国内外对比结论（如已上传完整 Word/PDF 专题报告，此栏选填）…" ${locked ? 'readonly' : ''}>${clean(analysisText)}</textarea>
+            <div class="reportSectionFlat">
+              <div class="reportUploadHero ${hasFile ? 'hasFile' : ''} ${locked ? 'isLocked' : ''}" id="reportDropzone" aria-label="上传完整项目专题报告（Word / PDF）">
+                ${hasFile ? `
+                  <div class="reportFileCard">
+                    <div class="reportFileLead">
+                      <span class="reportFileBadge is-${clean(fileExt.toLowerCase())}">${clean(fileExt)}</span>
+                      <div class="reportFileMeta">
+                        <div class="reportFileNameRow">
+                          ${fileIconSvg}
+                          <strong class="reportFileTitle" title="${clean(s.file.name)}">${clean(s.file.name)}</strong>
+                        </div>
+                        <span class="reportFileSub">${fileSize ? `大小 ${clean(fileSize)} · ` : ''}${locked ? '已随本卷正式封存' : '项目专题报告已就绪 · 可随时替换或直接落印呈卷'}</span>
+                      </div>
+                    </div>
+                    <div class="reportFileOps">
+                      ${(s.file.downloadUrl || s.file.data || sessionFileBlobUrl) ? act('file', '下载查看', 'reportHeroBtn') : ''}
+                      ${!locked ? `<label class="reportHeroBtn isPrimary">更换报告<input type="file" id="file" accept=".docx,.doc,.pdf,.md,.txt"></label>` : ''}
+                      ${!locked ? act('removeFile', '移除', 'reportHeroBtn isDanger') : ''}
+                    </div>
+                  </div>
+                ` : `
+                  <div class="reportDropEmpty">
+                    <div class="reportDropIcon">${uploadIconSvg}</div>
+                    <div class="reportDropText">
+                      <h4>上传项目专题报告（Word / PDF）</h4>
+                      <p>${locked ? '本卷已以核心摘要直封呈卷。' : '点击选择文件或拖拽 .docx / .doc / .pdf 至此处（最大 200 MB）'}</p>
+                    </div>
+                    ${!locked ? `<label class="reportUploadCta" id="reportUploadLabel">选择 Word / PDF 报告<input type="file" id="file" accept=".docx,.doc,.pdf,.md,.txt"></label>` : ''}
+                  </div>
+                `}
               </div>
-            </details>
-
-            <div class="reportAiDeclBar" role="radiogroup" aria-label="AI 使用情况说明" style="margin-top:12px;padding:10px 14px;border:1px solid rgba(142,108,58,.32);background:rgba(244,239,227,.72);color:#2b221a;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;font-size:12.5px;">
-              <strong style="color:#6c4e1c;">AI 使用情况（选填·默认已选）：</strong>
-              <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;"><input type="radio" name="ch1AiDecl" value="independent" data-a="setAiDecl-independent" ${(s.aiDeclaration?.mode || 'independent') !== 'ai_assisted' ? 'checked' : ''} ${locked ? 'disabled' : ''}>本次独立完成（未使用 AI）</label>
-              <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;"><input type="radio" name="ch1AiDecl" value="ai_assisted" data-a="setAiDecl-ai_assisted" ${s.aiDeclaration?.mode === 'ai_assisted' ? 'checked' : ''} ${locked ? 'disabled' : ''}>借助平台老猴子 / 外部 AI 辅助并已核查</label>
+              <div id="ch1UploadProgressHost"></div>
             </div>
-            ${!locked && gateIsStaleLocal() ? `<div role="alert" style="margin-top:10px;padding:10px 14px;border:1px solid rgba(168,50,38,.4);background:rgba(168,50,38,.08);color:#7c2017;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:12.5px;"><span>检测到本地旧版门槛记录尚未在服务端核验计分，请重新完成本卷 5 题门槛（占 10 分）以确保 AI 评分完整（已写笔记与草稿均保留）。</span><button type="button" class="reportExportBtn" data-a="goGateFix">去补测 5 题门槛 →</button></div>` : ''}
+
+            <div class="reportSectionFlat">
+              <div class="reportFieldHead">
+                <label for="analysisEditor" class="reportFieldLabel">报告核心摘要（选填）</label>
+                <em id="analysisWordCount" class="reportFieldMeta">已写 ${analysisText.trim().length} 字${locked ? ' · 已封存' : ''}</em>
+              </div>
+              <textarea id="analysisEditor" class="reportSummaryTextarea" data-note="analysis" rows="3" placeholder="可在此提炼核心发现与国内外对比结论（如已上传完整 Word/PDF 专题报告，此栏选填）…" ${locked ? 'readonly' : ''}>${clean(analysisText)}</textarea>
+            </div>
+
+            <div class="reportSectionFlat">
+              <div class="reportFieldHead">
+                <label for="reflectionEditor" class="reportFieldLabel">呈卷反思笺${locked ? '<span class="miniLockedSeal isPaper" aria-label="呈卷反思已封存">已封存</span>' : ''}</label>
+                <span class="reportFieldMeta">随卷封存 · 正式 15% 自评呈卷后前往「修养」提交</span>
+              </div>
+              <textarea id="reflectionEditor" class="reflInkArea isPaperRefl ${locked ? 'isLocked' : ''}" data-note="reflection" rows="4" placeholder="结合本关研读与换算，写下你的收获、思考或仍待核查的统计口径问题…" ${locked ? 'readonly' : ''}>${clean(s.notes.reflection || '')}</textarea>
+            </div>
+
+            <div class="reportSectionFlat">
+              <div class="reportAiDeclBar isFlat" role="radiogroup" aria-label="AI 使用情况说明">
+                <div class="reportAiDeclTitle">AI 使用情况（选填 · 默认已选）</div>
+                <div class="reportAiDeclOptions">
+                  <label class="reportAiDeclOpt"><input type="radio" name="ch1AiDecl" value="independent" data-a="setAiDecl-independent" ${(s.aiDeclaration?.mode || 'independent') !== 'ai_assisted' ? 'checked' : ''} ${locked ? 'disabled' : ''}><span>本次独立完成（未使用 AI）</span></label>
+                  <label class="reportAiDeclOpt"><input type="radio" name="ch1AiDecl" value="ai_assisted" data-a="setAiDecl-ai_assisted" ${s.aiDeclaration?.mode === 'ai_assisted' ? 'checked' : ''} ${locked ? 'disabled' : ''}><span>借助平台老猴子 / 外部 AI 辅助并已核查</span></label>
+                </div>
+              </div>
+            </div>
+
+            ${!locked && gateIsStaleLocal() ? `<div role="alert" style="margin-top:12px;padding:10px 14px;border:1px solid rgba(168,50,38,.4);background:rgba(168,50,38,.08);color:#7c2017;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:12.5px;"><span>检测到本地旧版门槛记录尚未在服务端核验计分，请重新完成本卷 5 题门槛（占 10 分）以确保 AI 评分完整（已写笔记与草稿均保留）。</span><button type="button" class="reportExportBtn" data-a="goGateFix">去补测 5 题门槛 →</button></div>` : ''}
+
+            ${locked ? ch1SelfEvalReminderHtml() : ''}
+
+            <div class="reportSubmitFooter">
+              <p id="reportInlineTip" class="reportInlineTip isPaperTip ${reportInlineTip ? 'isWarn' : ''}" role="status" aria-live="polite">${clean(reportInlineTip || (locked ? '本卷已落印封存，请点击上方按钮完成正式 15% 量表自评，或展开终幕回顾长卷。' : (canSubmit ? (s.file ? '专题报告与呈卷反思已就绪，可以落印呈卷。' : '摘要与呈卷反思已就绪，可上传 Word/PDF 专题报告或直接落印呈卷。') : (!allReady ? `尚有前置环节待补齐（当前 ${readyCount}/5），补齐后即可落印呈卷。` : '请上传专题报告或填写报告核心摘要，并完成呈卷反思。'))))}</p>
+              <div class="reportActionRow">
+                ${locked
+                  ? act('toEnd', '<span>展开终幕回顾长卷</span><span class="inkArrow" aria-hidden="true">→</span>', 'btnInkD reportSubmitBtn isCinnabar armed')
+                  : act('submit', '<span>落印呈卷</span><span class="inkArrow" aria-hidden="true">→</span>', 'btnInkD reportSubmitBtn isCinnabar ' + (canSubmit ? 'armed' : 'dormant'), !allReady, 'id="submitReportBtn"')}
+              </div>
+            </div>
           ` : reportTraceHtml()}
         </div>
         <div class="scrollFade bottom" aria-hidden="true"></div>
         <button type="button" class="scrollMoreHint isHidden" id="reportScrollMoreHint" data-a="reportScrollMore" aria-label="下滑阅览余卷">↓ 下滑阅览余卷</button>
-      </div>
-    </section>
-
-    <section class="reportSide" aria-label="右案验匣呈卷台">
-      <div class="reportTierTop">
-        ${title(`五符验匣 ／ 齐备 ${readyCount} / 5`, locked ? '已钤印封存' : '验匣呈卷')}
-        <div class="talismanRack" role="list" aria-label="五符验匣">
-          ${items.map(it => it.ok
-            ? `<button type="button" class="talisman done" data-a="inspect-${it.key}" role="listitem" title="${clean(it.detail)}"><b>${it.name}</b><small>${clean(it.sub || '已入匣')}</small></button>`
-            : `<button type="button" class="talisman missing" data-a="fix-${it.fix}" role="listitem" title="${clean(it.detail)}"><b>${it.name}</b><small>${clean(it.sub || '待补齐')}</small><span class="goFix">补齐 →</span></button>`
-          ).join('')}
-        </div>
-      </div>
-
-      <div class="reportTierMid">
-        <div class="reflHead">
-          <label for="reflectionEditor" class="reflLabel">呈卷反思笺${locked ? '<span class="miniLockedSeal" aria-label="呈卷反思已封存">已封存</span>' : ''}</label>
-          <span class="reflHint">呈卷反思随卷封存 · 正式 15% 量表自评请至「修养」提交</span>
-        </div>
-        <textarea id="reflectionEditor" class="reflInkArea ${locked ? 'isLocked' : ''}" data-note="reflection" rows="5" placeholder="结合本关研读与换算，写下你的收获、思考或仍待核查的统计口径问题…" ${locked ? 'readonly' : ''}>${clean(s.notes.reflection || '')}</textarea>
-      </div>
-
-      <div class="reportTierBot">
-        <p id="reportInlineTip" class="reportInlineTip ${reportInlineTip ? 'isWarn' : ''}" role="status" aria-live="polite">${clean(reportInlineTip || (locked ? '本卷已钤印封存，呈卷反思已封存；请前往「修养 → 四方评价与画像」完成正式 15% 量表自评。' : (canSubmit ? (s.file ? '五符、专题报告与呈卷反思俱备，可以钤印呈卷。' : '五符、摘要与呈卷反思俱备，可继续上传 Word/PDF 专题报告或直接钤印呈卷。') : '')))}</p>
-        <div class="reportActionRow">
-          ${locked
-            ? act('toEnd', '<span>展开终幕回顾长卷</span><span class="inkArrow" aria-hidden="true">→</span>', 'btnInkD reportSubmitBtn armed')
-            : act('submit', '<span>钤印呈卷</span><span class="inkArrow" aria-hidden="true">→</span>', 'btnInkD reportSubmitBtn ' + (canSubmit ? 'armed' : 'dormant'), !allReady, 'id="submitReportBtn"')}
-        </div>
       </div>
     </section>
   </div>`;

@@ -12,3 +12,11 @@ const SFX = {
   },
   suspend() {}
 };
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('click', (event) => {
+    const target = event.target?.closest?.('button, [role="button"], summary, .ui-select-trigger, .ui-select-option');
+    if (!target || target.disabled) return;
+    SFX.play('navClick');
+  }, false);
+}

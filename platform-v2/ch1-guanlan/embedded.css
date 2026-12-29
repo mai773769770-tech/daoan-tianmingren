@@ -511,6 +511,11 @@ body.scale > main {
 }
 .scaleSourceMeta > a, .scaleTextAction { text-decoration: underline; text-underline-offset: 3px; }
 .scaleTrend { display: inline; margin-inline-start: 12px; }
+.scaleTrend[open] {
+  display: block;
+  margin-inline-start: 0;
+  margin-top: 12px;
+}
 .scaleTrend summary {
   display: inline-block;
   list-style: none;
@@ -521,9 +526,11 @@ body.scale > main {
 .scaleTrend .trendCard {
   background: transparent;
   border: 0;
-  padding: 4px 0 0;
+  margin-top: 8px;
+  padding: 12px 0 4px;
+  border-top: 1px solid rgba(216, 186, 128, .22);
 }
-.scaleTrend .trendSvg { max-height: 88px; }
+.scaleTrend .trendSvg { max-height: 112px; }
 .scaleInputLine { position: relative; }
 .scaleInputLine input {
   display: block;
@@ -1482,10 +1489,104 @@ body.scale > main {
   color:#fcf2da !important;
 }
 
-/* 8. 五·个人呈卷（左浅宣纸深墨高对比 + 右暗漆暖宣白） */
-.report .reportScrollWrap {
-  background: #ead8b5;
-  border-radius: 4px;
+/* 8. 五·个人呈卷（单列居中宣纸卷轴 · 整合反思 · 去右侧 · 去五符 · 拍平去套娃） */
+.report .reportDesk.isCenteredScroll {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 24px 16px 32px;
+  height: 100svh;
+  overflow-y: auto;
+}
+.report .reportDesk.isCenteredScroll .reportScrollWrap {
+  position: static;
+  left: auto;
+  top: auto;
+  width: min(820px, 92vw);
+  max-width: 820px;
+  height: auto;
+  max-height: none;
+  margin: 0 auto;
+  padding: 24px 28px 28px;
+  background: linear-gradient(180deg, #efe1c4 0%, #ead8b5 100%);
+  border: 1px solid rgba(138, 96, 46, .42);
+  border-radius: 6px;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, .52), inset 0 1px 0 rgba(255, 248, 232, .65);
+  overflow: visible;
+}
+.report .reportDesk.isCenteredScroll .scrollViewport,
+.report .reportDesk.isCenteredScroll .reportScrollBody {
+  overflow: visible;
+  height: auto;
+  padding: 0;
+}
+.report .reportDesk.isCenteredScroll .scrollFade,
+.report .reportDesk.isCenteredScroll .scrollMoreHint {
+  display: none !important;
+}
+.report .scrollHeadTools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.report .reportTopBriefRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 16px;
+}
+.report .reportTopBriefMain {
+  flex: 1;
+  min-width: 0;
+}
+.report .reportTopBriefMain .assignBrief {
+  margin: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  padding: 0 !important;
+}
+.report .reportExportBtn.isCompact {
+  flex-shrink: 0;
+  white-space: nowrap;
+  padding: 8px 14px !important;
+  font-size: 13px !important;
+}
+.report .reportSectionFlat {
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid rgba(138, 96, 46, .22);
+}
+.report .reportFieldHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.report .reportFieldLabel {
+  margin: 0 !important;
+  font: 700 15px/1.4 var(--display-zh) !important;
+  color: #241408 !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.report .reportFieldMeta {
+  font-style: normal;
+  font: 12.5px/1.4 var(--sans);
+  color: #5b3e1f;
+}
+.report .miniLockedSeal.isPaper {
+  display: inline-block;
+  padding: 1px 6px;
+  font-size: 11px;
+  color: #8b2818;
+  border: 1px solid rgba(154, 48, 30, .5);
+  border-radius: 2px;
+  background: rgba(164, 52, 32, .08);
 }
 .report .reportScrollWrap :is(.scrollTab, .reportSummaryToggle) {
   color: #4e3420 !important;
@@ -1497,14 +1598,102 @@ body.scale > main {
 }
 .report .reportScrollWrap .realReportLink { color: #62421f; }
 .report .reportScrollWrap .reportExportBar { background: #e1d6ba; }
-.report .reportScrollWrap .reportAiDeclBar { background: #eee0c4 !important; }
-.report .reportScrollWrap .reportAiDeclBar label { color: #3c2712 !important; }
-.report .reportScrollWrap .reportSummaryTextarea {
-  background: #f2e6ce !important;
-  color: #1f1a16 !important;
-  border-color: #a58e6d !important;
+.report .reportScrollWrap .reportAiDeclBar.isFlat {
+  background: transparent !important;
+  border: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  display: block !important;
 }
-.report .reportScrollWrap .reportSummaryTextarea::placeholder { color: #574d42 !important; }
+.report .reportAiDeclTitle {
+  font: 700 14.5px/1.4 var(--display-zh);
+  color: #241408;
+  margin-bottom: 8px;
+}
+.report .reportAiDeclOptions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 24px;
+}
+.report .reportAiDeclOpt {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 6px;
+  margin: 0 !important;
+  cursor: pointer;
+  font: 14px/1.5 var(--sans) !important;
+  color: #2d1c0d !important;
+}
+.report .reportScrollWrap .reportSummaryTextarea,
+.report .reportScrollWrap .reflInkArea.isPaperRefl {
+  width: 100%;
+  margin: 0;
+  padding: 12px 14px !important;
+  background: #f5ebd6 !important;
+  color: #1f1a16 !important;
+  border: 1px solid rgba(140, 102, 54, .44) !important;
+  border-radius: 4px;
+  font: 14.5px/1.65 var(--sans) !important;
+  resize: vertical;
+}
+.report .reportScrollWrap .reportSummaryTextarea::placeholder,
+.report .reportScrollWrap .reflInkArea.isPaperRefl::placeholder {
+  color: #5b4c3d !important;
+}
+.report .reportSubmitFooter {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid rgba(138, 96, 46, .28);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.report .reportInlineTip.isPaperTip {
+  margin: 0;
+  flex: 1;
+  min-width: 220px;
+  font-size: 13.5px !important;
+  line-height: 1.55 !important;
+  color: #4a3118 !important;
+}
+.report .reportInlineTip.isPaperTip.isWarn {
+  color: #8f2416 !important;
+  font-weight: 600;
+}
+.report .reportSubmitBtn.isCinnabar {
+  background: linear-gradient(180deg, #a63222 0%, #832215 100%) !important;
+  border-color: #c8523e !important;
+  color: #fff6e8 !important;
+  padding: 11px 28px !important;
+  min-height: 46px;
+}
+.report .reportSubmitBtn.isCinnabar:disabled {
+  opacity: .52;
+  cursor: not-allowed;
+}
+@media (max-width: 720px) {
+  .report .reportDesk.isCenteredScroll {
+    padding: 14px 10px 24px;
+  }
+  .report .reportDesk.isCenteredScroll .reportScrollWrap {
+    width: 100%;
+    padding: 18px 16px 22px;
+  }
+  .report .reportTopBriefRow {
+    flex-direction: column;
+  }
+  .report .reportSubmitFooter {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .report .reportSubmitBtn.isCinnabar {
+    width: 100%;
+    justify-content: center;
+  }
+}
 .endScrollPaper :is(.pdfPageLink, .inscVs, .ansVs, .ansIndDefTop span) { color: #62421f !important; }
 .scrollHeadRow h3{
   color:#1c1108 !important;

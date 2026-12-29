@@ -5,12 +5,13 @@
 .ch1r-head { align-items: center; gap: 16px; margin-bottom: 24px; }
 .ch1r-layout {
   display: grid;
-  grid-template-columns: 224px minmax(0, 1fr);
+  grid-template-columns: 220px minmax(0, 1fr);
   gap: 24px;
   align-items: start;
 }
 .ch1r-content {
   min-width: 0;
+  width: 100%;
   max-width: 1080px;
   scroll-margin-top: 96px;
 }
@@ -127,24 +128,30 @@
   font-weight: 600;
 }
 
-/* 整齐单行 36px 筛选工具条（全控件高度 36px · 6px 圆角 · 8px 间距） */
+/* 整齐单行 36px 筛选工具条（全控件高度 36px · 6px 圆角 · 8px 间距 · 左右边线严丝合缝） */
 .ch1r-filters {
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
   gap: 8px;
+  width: 100%;
   margin: 0 0 16px;
 }
 .ch1r-filters input,
+.ch1r-filters .ui-select-trigger,
 .ch1r-reset {
   box-sizing: border-box;
   height: 36px;
+  min-height: 36px;
   border-radius: 6px;
   border: 1px solid rgba(201, 162, 94, 0.28);
   background: rgba(18, 15, 12, 0.84);
   color: var(--ink);
   font: 400 13px/1 var(--sans, sans-serif);
   padding: 0 12px;
+}
+.ch1r-filters .ui-select {
+  flex: 0 0 auto;
 }
 .ch1r-filters select {
   flex: 0 0 auto;
@@ -190,8 +197,9 @@
   color: var(--ink-3);
 }
 
-/* 逐年数据归档：固定对齐表格式网格行（56px 年份 | 120px 国家 | 1fr 摘要 | auto 展开） */
+/* 逐年数据归档：固定对齐表格式网格行（56px 年份 | 140px 国家 | 1fr 摘要 | 64px 展开 · 左右边线齐平） */
 .ch1r-results {
+  width: 100%;
   border-top: 1px solid rgba(201, 162, 94, 0.16);
 }
 .ch1a-year {
@@ -200,10 +208,10 @@
 }
 .ch1a-year > summary {
   display: grid;
-  grid-template-columns: 56px 120px minmax(0, 1fr) auto;
+  grid-template-columns: 56px 140px minmax(0, 1fr) 64px;
   align-items: center;
   gap: 12px;
-  padding: 12px 16px;
+  padding: 12px 0;
   cursor: pointer;
   list-style: none;
   transition: background-color 0.14s ease;
@@ -233,21 +241,22 @@
   font: 500 12px/1 var(--sans, sans-serif);
   color: var(--gold-soft);
   white-space: nowrap;
+  text-align: right;
 }
 .ch1a-col-toggle::after { content: '展开 ▾'; }
 .ch1a-year[open] .ch1a-col-toggle::after { content: '收起 ▴'; }
 .ch1a-body {
-  padding: 16px 16px 20px;
+  padding: 16px 0 20px;
   border-top: 1px dashed rgba(201, 162, 94, 0.14);
   background: rgba(16, 13, 10, 0.34);
 }
 
-/* 原件 PDF 藏卷：整齐 3 列网格行 */
+/* 原件 PDF 藏卷：整齐 3 列网格行（左右边线与工具条齐平） */
 .ch1r-row {
   display: grid;
   grid-template-columns: 96px minmax(0, 1fr) auto;
   gap: 16px;
-  padding: 12px 16px;
+  padding: 12px 0;
   border-bottom: 1px solid rgba(201, 162, 94, 0.14);
   align-items: center;
   transition: background-color 0.14s ease;

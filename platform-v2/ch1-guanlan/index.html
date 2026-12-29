@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>五洲观澜 · 散云图鉴（精修版）｜道安天命人</title>
-<link rel="stylesheet" href="base.css?v=20261229-ux9"><link rel="stylesheet" href="scene.css?v=20261229-ux10"><link rel="stylesheet" href="embedded.css?v=20261229-ux9"><link rel="stylesheet" href="../gate-scroll.css?v=20261229-ux7">
+<link rel="stylesheet" href="base.css?v=20261229-ux9"><link rel="stylesheet" href="scene.css?v=20261229-ux11"><link rel="stylesheet" href="embedded.css?v=20261229-ux11"><link rel="stylesheet" href="../gate-scroll.css?v=20261229-ux7">
 <link rel="stylesheet" href="../monkey-dialog.css?v=20261229-ux8" />
-<link rel="stylesheet" href="../student-ux-clarity.css?v=20261229-ux10" />
+<link rel="stylesheet" href="../student-ux-clarity.css?v=20261229-ux11" />
 <link rel="stylesheet" href="../ui-select.css?v=20261229-ux7">
 <script src="../ui-select.js?v=20261229-ux7" defer></script>
 </head>
@@ -46,7 +46,7 @@ if ((!isGuanlan && !isChapterMeditation) || !parent.__DAOAN_AUTH__) {
   for (const file of ['../ritual-scroll', '../gate-scroll-view', '../gate-quiz-bank', 'data', 'pedagogy-data', 'real-archives', 'sfx', 'fx', 'reports', 'play', 'bridge']) {
     const script = document.createElement('script');
     script.async = false;
-    const versions={"play": "20261229-ux9", "bridge": "1729e9c73220", "../gate-scroll-view": "20261229-ux7"};
+    const versions={"play": "20261229-ux11", "sfx": "20261229-ux11", "bridge": "1729e9c73220", "../gate-scroll-view": "20261229-ux7"};
     script.src = file + '.js?v=' + (versions[file] || '20261217-shared-components');
     document.body.append(script);
   }

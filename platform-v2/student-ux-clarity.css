@@ -935,3 +935,15 @@ input:disabled {
   .dcp-sound, .dcp-pouch, .dcp-home { height: 30px !important; padding: 0 var(--sp-2) !important; font-size: 12px !important; }
   .dcp-pouch kbd { display: none; }
 }
+
+/* ==================== ux11 全局输入框内边距兜底（彻底消灭 padding-left < 12px 贴边） ==================== */
+input[type="text"],
+input[type="search"],
+input[type="number"],
+input[type="email"],
+input[type="password"],
+input:not([type]),
+textarea {
+  padding-left: max(12px, 0.75rem);
+  padding-right: max(12px, 0.75rem);
+}

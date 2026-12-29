@@ -14,7 +14,9 @@
   const ENGINE_VERSION = '3.0-stone-a';
   const PACK_ID = 'a';
   const PACK_NAME = '玄石微叩';
-  const MASTER_GAIN_ENABLED = 0.65;
+  const MASTER_GAIN_ENABLED = 0.78;
+  const BREATH_BASE = 0.095;
+  const TONE_BASE = 0.22;
   const MAX_VOICES = 12;
 
   // 音色包 A 强度系数（严格对齐 sfx-lab.html）
@@ -149,7 +151,7 @@
 
   function bindAutoUnlock() {
     if (typeof global.addEventListener !== 'function') return;
-    const events = ['pointerdown', 'keydown', 'touchstart'];
+    const events = ['pointerdown', 'click', 'keydown', 'touchstart'];
     const onGesture = () => {
       unlockAudio().then((ready) => {
         if (ready) {
@@ -158,6 +160,19 @@
       });
     };
     events.forEach((ev) => global.addEventListener(ev, onGesture, { capture: true, passive: true }));
+  }
+
+  function bindGlobalClickSfx() {
+    if (typeof global.document === 'undefined') return;
+    global.document.addEventListener('click', (event) => {
+      if (!enabled) return;
+      const target = event.target?.closest?.('button, [role="button"], summary, .ui-select-trigger, .ui-select-option, [data-home-pin]');
+      if (!target || target.disabled || target.getAttribute('aria-disabled') === 'true') return;
+      const now = performance.now();
+      const recent = Math.max(lastPlayTs.nav, lastPlayTs.scroll, lastPlayTs.confirm, lastPlayTs.seal, lastPlayTs.rank, lastPlayTs.reveal);
+      if (now - recent < 45) return;
+      playNavClick();
+    }, false);
   }
 
   // 所有声部均为有界干声，播放结束立即断开节点，无常驻振荡器、无混响长尾
@@ -226,11 +241,11 @@
     const v = STRENGTH.hover;
     synthStoneTap(c, {
       breathDur: 0.025,
-      breathGain: 0.014 * v,
+      breathGain: BREATH_BASE * v,
       breathFreq: 760,
       toneFreq: 390,
       toneDur: 0.045,
-      toneGain: 0.032 * v,
+      toneGain: TONE_BASE * v,
       fall: 0.76
     });
     return true;
@@ -250,11 +265,11 @@
     return runWhenReady(c, (audioCtx) => {
       synthStoneTap(audioCtx, {
         breathDur: 0.038,
-        breathGain: 0.014 * v,
+        breathGain: BREATH_BASE * v,
         breathFreq: 760,
         toneFreq: freq,
         toneDur: 0.045,
-        toneGain: 0.032 * v,
+        toneGain: TONE_BASE * v,
         fall: 0.76
       });
     });
@@ -271,11 +286,11 @@
     return runWhenReady(c, (audioCtx) => {
       synthStoneTap(audioCtx, {
         breathDur: 0.038,
-        breathGain: 0.014 * v,
+        breathGain: BREATH_BASE * v,
         breathFreq: 760,
         toneFreq: 390,
         toneDur: 0.045,
-        toneGain: 0.032 * v,
+        toneGain: TONE_BASE * v,
         fall: 0.76
       });
     });
@@ -297,11 +312,11 @@
     return runWhenReady(c, (audioCtx) => {
       synthStoneTap(audioCtx, {
         breathDur: 0.038,
-        breathGain: 0.014 * v,
+        breathGain: BREATH_BASE * v,
         breathFreq: 760,
         toneFreq,
         toneDur: 0.080,
-        toneGain: 0.032 * v,
+        toneGain: TONE_BASE * v,
         fall: 0.76
       });
     });
@@ -317,11 +332,11 @@
     return runWhenReady(c, (audioCtx) => {
       synthStoneTap(audioCtx, {
         breathDur: 0.038,
-        breathGain: 0.014 * v,
+        breathGain: BREATH_BASE * v,
         breathFreq: 760,
         toneFreq: revealing === false ? 340 : 410,
         toneDur: 0.068,
-        toneGain: 0.032 * v,
+        toneGain: TONE_BASE * v,
         fall: 0.76
       });
     });
@@ -338,11 +353,11 @@
     return runWhenReady(c, (audioCtx) => {
       synthStoneTap(audioCtx, {
         breathDur: 0.038,
-        breathGain: 0.014 * v,
+        breathGain: BREATH_BASE * v,
         breathFreq: 760,
         toneFreq: 390,
         toneDur: 0.080,
-        toneGain: 0.032 * v,
+        toneGain: TONE_BASE * v,
         fall: 0.76
       });
     });
@@ -359,11 +374,11 @@
     return runWhenReady(c, (audioCtx) => {
       synthStoneTap(audioCtx, {
         breathDur: 0.038,
-        breathGain: 0.014 * v,
+        breathGain: BREATH_BASE * v,
         breathFreq: 760,
         toneFreq: 260,
         toneDur: 0.080,
-        toneGain: 0.032 * v,
+        toneGain: TONE_BASE * v,
         fall: 0.76
       });
     });
@@ -391,6 +406,7 @@
   }
 
   bindAutoUnlock();
+  bindGlobalClickSfx();
 
   const api = {
     version: ENGINE_VERSION,

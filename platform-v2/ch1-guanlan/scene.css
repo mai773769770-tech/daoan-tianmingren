@@ -2129,27 +2129,26 @@ textarea{
 }
 textarea::placeholder{color:#a8b2b6}
 
-/* 第 4 幕专属：无框墨线静思笺（透墨底晕 + 细腻古铜金底线 + 零厚黑框 + 零拖拽角标） */
+/* 第 4 幕专属：无框墨线静思笺（透墨底晕 + 舒适内边距 + 细腻古铜金边框） */
 .sit .sitInkField{
   display:block;width:100%;margin:0;
-  padding:8px 6px 9px;
-  font:14.5px/1.68 var(--sans);letter-spacing:.03em;
+  padding:10px 14px;
+  font:14.5px/1.5 var(--sans);letter-spacing:.03em;
   color:#f4eedf;
-  background:linear-gradient(180deg,rgba(6,18,30,.12) 0%,rgba(6,19,32,.34) 100%);
-  border:none;border-radius:0;
-  border-bottom:1px solid rgba(208,178,120,.42);
+  background:linear-gradient(180deg,rgba(6,18,30,.18) 0%,rgba(6,19,32,.42) 100%);
+  border:1px solid rgba(208,178,120,.32);border-radius:3px;
   resize:none;overflow-y:auto;
   transition:border-color .24s ease,box-shadow .24s ease,background .24s ease;
 }
 .sit .sitInkField::placeholder{color:rgba(176,192,206,.54)}
 .sit .sitInkField:hover:not([readonly]){
-  border-bottom-color:rgba(226,194,132,.66);
+  border-color:rgba(226,194,132,.58);
 }
 .sit .sitInkField:focus{
   outline:none;
-  border-bottom-color:rgba(245,212,138,.94);
-  background:linear-gradient(180deg,rgba(12,28,44,.2) 0%,rgba(14,34,50,.46) 100%);
-  box-shadow:0 1px 0 rgba(245,212,138,.42),0 10px 22px -12px rgba(236,190,98,.4);
+  border-color:rgba(245,212,138,.94);
+  background:linear-gradient(180deg,rgba(12,28,44,.24) 0%,rgba(14,34,50,.52) 100%);
+  box-shadow:0 0 0 1px rgba(245,212,138,.28),0 10px 22px -12px rgba(236,190,98,.4);
 }
 .sit .sitInkField[readonly]{
   opacity:.82;cursor:default;
@@ -2183,35 +2182,22 @@ textarea::placeholder{color:#a8b2b6}
   text-shadow:0 0 12px rgba(244,204,124,.42);
 }
 
-/* 单行墨线「预判理由」输入 */
+/* 单行「预判理由」输入（去紧压底线 + 12px 间距 + 10px 14px 舒适内边距） */
 .sitReasonWrap{
-  display:flex;align-items:baseline;gap:12px;margin:0;
-  padding:5px 6px 6px;
-  background:linear-gradient(180deg,rgba(6,18,30,.1) 0%,rgba(6,19,32,.32) 100%);
-  border-bottom:1px solid rgba(208,178,120,.42);
-  transition:border-color .24s ease,box-shadow .24s ease,background .24s ease;
-}
-.sitReasonWrap:hover:not(.isReadonly){
-  border-bottom-color:rgba(226,194,132,.66);
-}
-.sitReasonWrap:focus-within:not(.isReadonly){
-  border-bottom-color:rgba(245,212,138,.94);
-  background:linear-gradient(180deg,rgba(12,28,44,.2) 0%,rgba(14,34,50,.46) 100%);
-  box-shadow:0 1px 0 rgba(245,212,138,.42),0 10px 22px -12px rgba(236,190,98,.4);
+  display:flex;align-items:center;gap:12px;margin:0;
+  padding:0;
+  background:transparent;
+  border-bottom:none;
 }
 .sitReasonPrefix{
   flex-shrink:0;
-  font:600 13px/1.4 var(--display-zh);
+  font:600 13.5px/1.4 var(--display-zh);
   letter-spacing:.14em;
-  color:rgba(224,194,134,.82);
+  color:rgba(224,194,134,.88);
 }
 .sit .sitInkField.sitInkSingle{
-  flex:1;min-width:0;padding:3px 0;
-  background:transparent;border:none;box-shadow:none;
-  font:14.5px/1.55 var(--sans);
-}
-.sit .sitInkField.sitInkSingle:focus{
-  background:transparent;border:none;box-shadow:none;
+  flex:1;min-width:0;padding:10px 14px;
+  font:14.5px/1.5 var(--sans);
 }
 
 /* 方案 D「松烟浓墨藏朱锋」火漆封签按钮（未就绪静默纳倒计时，香尽填妥后暖朱金锋点亮） */

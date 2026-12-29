@@ -6,7 +6,7 @@
   'use strict';
 
   const LEGACY_THEME_KEY = 'daoan_student_theme_v1';
-  const ONBOARD_PREFIX = 'daoan_onboarding_v1:';
+  const ONBOARD_PREFIX = 'daoan_onboarding_v2:';
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   /* 清理历史浅色模式键，确保全站统一单一提亮玄墨暗色 */
@@ -358,10 +358,10 @@
 
   /* ==================== 5. 首次进入 4 步轻气泡引导 ==================== */
   const ONBOARD_STEPS = [
-    { selector: '#homeHero .brush-gold-cta, #homeHero', title: '① 主任务入口', desc: '首页已自动对准你的当前主线卷，点右侧醒目主按钮即可直接继续。' },
-    { selector: '#homePins .shrine-pin.selected, #homePins', title: '② 六卷地图与状态', desc: '画中 6 座土地庙对应 6 个实战项目，点击任意已解锁节点即可浏览或进入。' },
-    { selector: '.topbar .nav-six', title: '③ 顶栏与随身行囊', desc: '悬停任意按键可查看直白功能说明；进入关卡后点右上「行囊」可随时查资料、问 AI 或看成绩。' },
-    { selector: '.topbar .nav-tab[data-tab="faqi"]', title: '④ 老猴子 AI 助手（法器）', desc: '完成每卷 5 题资质门槛（答对 ≥ 3 题）即可解锁老猴子解答与翻译。' }
+    { selector: '#uxMainlineStrip, .ux-mainline-strip', title: '① 主线与进关', desc: '看这里掌握当前进度与待办；每卷先答 5 道资质门槛题（3/5 解锁 AI），上传成果最大支持 200 MB，打坐环节禁用 AI 须独立封签。' },
+    { selector: '#homePins .shrine-pin.selected, #homePins .shrine-pin', title: '② 六卷地图与双击进关', desc: '单击地图卷节点可预览本卷简介，双击节点（或点右侧主按钮）直接进入该卷开始修行。' },
+    { selector: '.topbar .nav-tab[data-tab="xiuyang"]', title: '③ 呈卷后务必去「修养」自评（15%）', desc: '每卷呈卷后，一定要进「修养 → 四方评价与画像」完成本卷自评（占总评 15%，AI 40% + 教师 30% + 行业 15% + 自评 15%），并查看 AI 循证反馈与个人画像。' },
+    { selector: '.topbar .nav-tab[data-tab="faqi"]', title: '④ 老猴子 AI 与随身资料库', desc: '顶栏「法器 / 材料」及关内右上角「行囊」与右下角老猴子头像，可随时查 46 份原版报告、国标与交警原表，过门槛即可让老猴子帮翻译、辨口径、理思路。' }
   ];
 
   let onboardIdx = -1;
@@ -411,17 +411,20 @@
       ring.style.width = Math.round(width) + 'px';
       ring.style.height = Math.round(height) + 'px';
 
-      const cw = Math.min(336, vw - 24);
+      const cw = Math.min(352, vw - 24);
       const ch = card.offsetHeight || 176;
+      const topSafe = 68;
       let cl = left;
       let ct = top + height + 12;
       if (ct + ch > vh - 12) ct = top - ch - 12;
-      if (ct < 12) {
-        ct = Math.max(12, Math.min(vh - ch - 12, top + 12));
+      if (ct < topSafe) {
+        ct = Math.max(topSafe, Math.min(vh - ch - 12, top));
         if (left + width + 12 + cw <= vw - 12) cl = left + width + 12;
         else if (left - cw - 12 >= 12) cl = left - cw - 12;
+        else ct = Math.max(topSafe, top + height + 12);
       }
       cl = Math.max(12, Math.min(vw - cw - 12, cl));
+      ct = Math.max(topSafe, Math.min(vh - ch - 12, ct));
       card.style.left = Math.round(cl) + 'px';
       card.style.top = Math.round(ct) + 'px';
     } else {
