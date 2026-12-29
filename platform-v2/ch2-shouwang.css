@@ -77,7 +77,7 @@
 @media(prefers-reduced-motion:reduce) { .ch2-complete { animation:none; } .ch2-meter i, .ch2-piece-shape { transition:none; } }
 
 /* Chapter-one palette: lacquer, muted jade, engraved gold and feathered scenery. */
-.ch2-stage { position:relative; isolation:isolate; background:linear-gradient(105deg,rgba(8,15,16,.9),rgba(10,12,11,.83) 55%,rgba(15,12,8,.8)),url('ch1-guanlan/assets/desk.jpg') center/cover; }
+.ch2-stage { position:relative; isolation:isolate; background:linear-gradient(105deg,rgba(8,15,16,.94),rgba(10,12,11,.92) 55%,rgba(15,12,8,.92)),url('ch1-guanlan/assets/desk.jpg') center/cover; }
 .ch2-stage--brief { padding:92px 4.5% 86px 5.7%; min-height:620px; background:linear-gradient(90deg,transparent 57%,rgba(10,9,7,.2) 65%,rgba(10,9,7,.38)),url('ch1-guanlan/assets/desk.jpg') center/100% 100%; }
 .ch2-stage--brief > .ch2-split { grid-template-columns:minmax(0,1.6fr) minmax(0,1fr); gap:8%; align-items:center; }
 .ch2-stage--brief > .ch2-split > div { color:#30291f; padding-top:18px; }
@@ -93,7 +93,7 @@
 .ch2-stage--brief .ch2-paper h3 { color:#e9ce96; }
 .ch2-stage--brief .ch2-paper .ch2-stamp { color:#d69a70; border-color:#b16e4b; }
 .ch2-stage--brief .ch2-paper p { color:#d3c5aa; font-size:13px; }
-.ch2-stage--evidence { background:linear-gradient(90deg,rgba(6,14,17,.91),rgba(7,16,20,.84) 48%,rgba(10,17,18,.73)),url('ch1-guanlan/assets/opening.jpg') center/cover; }
+.ch2-stage--evidence { background:linear-gradient(90deg,rgba(6,14,17,.94),rgba(7,16,20,.92) 48%,rgba(10,17,18,.92)),url('ch1-guanlan/assets/opening.jpg') center/cover; }
 .ch2-stage--matrix { background:#0c1112; }
 .ch2-stage--puzzle { background:radial-gradient(ellipse at 45% 25%,#0c2025,#050e12 75%); border-block-color:rgba(180,154,97,.19); }
 .ch2-stage--puzzle::before { content:''; position:absolute; z-index:-1; inset:0; pointer-events:none; background:url('assets/ch2-road-atlas.svg') center/cover; opacity:.07; }
@@ -142,7 +142,14 @@
 .ch2-puzzle-caption { margin:8px 0 18px; color:#b19b75; }
 @keyframes ch2-link { 0% { opacity:1; stroke-width:4; } 100% { opacity:0; stroke-width:11; } }
 @keyframes ch2-illuminate { 0% { filter:brightness(1.8) saturate(.5); } 100% { filter:brightness(1) saturate(.8); } }
-@media(max-width:900px) { .ch2-stage--brief { padding:32px 24px; background-size:cover; } .ch2-stage--brief > .ch2-split { grid-template-columns:1fr; gap:28px; } .ch2-stage--brief > .ch2-split > div { padding:26px; background:linear-gradient(#ecd6b3ed,#ddc095f2); border-block:8px solid #59351f; box-shadow:0 6px 24px #0006; } .ch2-stage--brief .ch2-paper { padding:24px; } }
+@media(max-width:900px) {
+  .ch2-stage--brief { padding:32px 24px; background:linear-gradient(#151310eb,#151310f0),url('ch1-guanlan/assets/desk.jpg') center/cover; }
+  .ch2-stage--brief > .ch2-split { grid-template-columns:1fr; gap:28px; }
+  .ch2-stage--brief > .ch2-split > div { padding:0; }
+  .ch2-stage--brief .ch2-kicker,.ch2-stage--brief h2,.ch2-stage--brief .ch2-note,.ch2-stage--brief .ch2-route button,.ch2-stage--brief .ch2-route b { color:#ddd2be; }
+  .ch2-stage--brief h2 { text-shadow:none; }
+  .ch2-stage--brief .ch2-paper { padding:24px; }
+}
 @media(max-width:640px) { .ch2-stage--brief { padding:22px 16px; } .ch2-stage--brief .ch2-paper { padding:22px; } .ch2-atlas-head { padding-inline:6px; } .ch2-atlas-hint { display:none; } .ch2-atlas-controls { top:0; left:10px; } .ch2-piece-number { font-size:14px; letter-spacing:0; } .ch2-piece-name { font-size:25px; letter-spacing:0; } .ch2-piece-state { display:none; } .ch2-label-scrim { opacity:.72; } .ch2-map-calibration text { display:none; } .ch2-atlas-role-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; margin:12px 0; } .ch2-atlas-role-list button { display:flex; justify-content:space-between; align-items:center; gap:5px; background:none; border:0; border-bottom:1px solid #a5906144; padding:10px 8px; color:#cbb994; font:12px var(--sans); } .ch2-atlas-role-list button span { font-size:10px; color:#8fa88c; } .ch2-atlas-role-list button[aria-pressed="true"] { background:#3b493044; color:#f4d89b; border-color:#bfa36b; } .ch2-atlas-role-list button:last-child { grid-column:1/-1; } }
 @media(prefers-reduced-motion:reduce) { .ch2-piece.just-linked .ch2-piece-ripple, .ch2-piece.just-linked .ch2-piece-scenery { animation:none; } .ch2-piece-scenery, .ch2-piece-edge, .ch2-map-veil { transition:none; } }
 

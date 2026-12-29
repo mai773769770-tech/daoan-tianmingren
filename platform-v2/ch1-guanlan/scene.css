@@ -585,6 +585,7 @@ body.emerging .drawStick.idleShimmer{
 }
 
 /* ===== 03. 一·译云（暗漆降噪右案 + 放大四古玉符 + 长文羊皮滚动卷 + 青铜透雾镜 + 老猴子启发微对话 + 实体石兽古印） ===== */
+body:is(.proof,.report,.atlas,.rank,.end) #scene { opacity: .08; }
 /* 右案多层松烟暗漆渐晕遮罩：将右上黑砚台、毛笔与最右侧金色锦缎边纹压暗柔和约 50%–55%（隐约可辨漆木工艺而不抢眼），右下石兽古印柔羽开窗聚焦 */
 .proof #scene:before,
 .report #scene:before{

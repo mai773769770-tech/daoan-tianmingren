@@ -67,11 +67,6 @@ body {
   background: #151310 !important;
   padding-top: 88px !important;
 }
-.mural-bg { opacity: 0.14; }
-.mural-vignette {
-  background: radial-gradient(ellipse at 50% 24%, rgba(21, 19, 16, 0.22), rgba(21, 19, 16, 0.82)) !important;
-}
-
 /* 提亮登录页与表单控件（Layer 1 主面板 + Layer 2 清晰输入框） */
 .login-dais {
   background: rgba(34, 30, 25, 0.94) !important;
@@ -409,9 +404,6 @@ input:disabled {
 /* ==================== 5. 拍平结构（去套娃：最多 1 层主工作面） ==================== */
 /* 顶栏六大模块（修养/法器/装备/材料/影神图/设置）：统一清晰 Layer 1 + 提亮文字 */
 .ink-veil,
-.roots-dossier,
-.growth-dossier,
-.shrine-dossier,
 .shezhi-stage,
 .yst-detail {
   background: rgba(34, 30, 25, 0.92) !important;
@@ -496,7 +488,6 @@ input:disabled {
 .ch2-stage--brief .ch2-route button:hover,
 .ch2-stage--brief .ch2-route b { color: #ecc87d; }
 .chapter-upload .chapter-upload-icon { color: #ecc87d; }
-.growth-rail-item.is-locked .growth-rail-name,
 .yst-list .ink-list-btn > .yst-number,
 .yst-pager span { color: #b8ad99; }
 .parchment-sheet .seal-round { color: #f4b2a6; }
@@ -927,6 +918,7 @@ input:disabled {
   }
 }
 @media (max-width: 600px) {
+  .mural-page:not(#view-project) { padding-top: 120px !important; }
   .ux-mainline-strip { width: 100%; margin: var(--sp-8) 0 var(--sp-4); }
   #view-home .home-hero { padding: 0 0 var(--sp-6); }
   #view-home .hero-calligraphy { height: 88px; width: min(260px, 70vw); }

@@ -4,11 +4,11 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>道安天命人 · 交通安全审计师成长计划</title>
-<link rel="stylesheet" href="ch2-shouwang.css?v=b352b348c8bc" />
+<link rel="stylesheet" href="ch2-shouwang.css?v=20261229-ux10" />
 <link rel="stylesheet" href="gate-scroll.css?v=20261229-ux7" />
 <link rel="stylesheet" href="chapter-common.css?v=20261229-ux7" />
-<link rel="stylesheet" href="qualification.css?v=ddb2576c8ed0" />
-<link rel="stylesheet" href="ch4-bamai.css?v=20261229-ux7" />
+<link rel="stylesheet" href="qualification.css?v=20261229-ux10" />
+<link rel="stylesheet" href="ch4-bamai.css?v=20261229-ux10" />
 <link rel="stylesheet" href="ch6-shenhuan.css?v=20261229-ux7" />
 <link rel="stylesheet" href="ch1-reports.css?v=20261229-ux7" />
 <link rel="stylesheet" href="yingshentu.css?v=6b91d6e18062" />
@@ -304,16 +304,16 @@
   .mural-bg {
     position: fixed; inset: 0; z-index: 0; pointer-events: none;
     background-size: cover; background-position: center;
-    opacity: 0.11; filter: saturate(0.45) contrast(1.1) sepia(0.28);
+    opacity: 0.06; filter: saturate(0.45) sepia(0.20);
   }
   .mural-vignette {
     position: fixed; inset: 0; z-index: 0; pointer-events: none;
-    background: radial-gradient(ellipse at 54% 44%, rgba(16,12,9,0.42) 0%, rgba(10,8,6,0.95) 74%, #080605 100%);
+    background: radial-gradient(ellipse at 50% 30%, rgba(21,19,16,0.48), rgba(21,19,16,0.84));
   }
   .giant-calligraphy {
     position: fixed; left: 16px; top: 76px; z-index: 1; pointer-events: none;
     font-family: var(--kaiti); font-size: 210px; line-height: 0.92;
-    color: rgba(235,224,204,0.036); writing-mode: vertical-rl; user-select: none;
+    color: rgba(235,224,204,0.02); writing-mode: vertical-rl; user-select: none;
   }
   .mural-content { position: relative; z-index: 2; max-width: 1340px; margin: 0 auto; }
 
@@ -458,7 +458,7 @@
   /* 修养页：黑神话同源「六根图腾曼陀罗」高定交互法阵 */
   .roots-stage {
     display: grid;
-    grid-template-columns: minmax(436px, clamp(436px, 34vw, 504px)) minmax(280px, 1fr);
+    grid-template-columns: minmax(0, clamp(320px, 34vw, 504px)) minmax(0, 1fr);
     gap: clamp(28px, 3.2vw, 48px);
     align-items: center;
   }
@@ -471,8 +471,8 @@
   }
   .roots-mandala {
     position: relative;
-    width: clamp(436px, 33.6vw, 496px);
-    height: clamp(436px, 33.6vw, 496px);
+    width: min(100%, 496px);
+    aspect-ratio: 1;
     margin: 0 auto;
   }
   .roots-mandala-svg {
@@ -726,20 +726,19 @@
     position: relative;
     display: grid;
     grid-template-columns: clamp(320px, 24.5vw, 368px) minmax(0, 1fr) clamp(118px, 9.6vw, 146px);
-    gap: clamp(12px, 1.4vw, 22px);
+    grid-template-areas: "details portrait ranks";
+    gap: 20px;
     align-items: start;
-    min-height: clamp(548px, calc(100vh - 196px), 640px);
-    margin-top: -54px;
-    padding: 0;
-    overscroll-behavior: contain;
   }
   .growth-dossier {
+    grid-area: details;
     position: relative;
     z-index: 3;
     display: flex;
+    min-width: 0;
     flex-direction: column;
-    gap: 13px;
-    padding: 22px 4px 0 0;
+    gap: 12px;
+    padding: 16px 4px 24px 0;
   }
   .growth-kicker-row {
     display: flex;
@@ -814,8 +813,8 @@
   .growth-prog-block {
     display: flex;
     flex-direction: column;
-    gap: 9px;
-    padding: 13px 0 12px;
+    gap: 8px;
+    padding: 12px 0;
     border-top: 1px solid rgba(207, 169, 104, 0.16);
     border-bottom: 1px solid rgba(207, 169, 104, 0.12);
   }
@@ -897,7 +896,6 @@
     font-size: 11.5px;
     letter-spacing: 0.08em;
     color: var(--ink-3);
-    margin-bottom: -2px;
   }
   .growth-stats-contrib {
     color: var(--gold-soft);
@@ -910,7 +908,7 @@
   .growth-stat-item {
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: 8px;
   }
   .growth-stat-top {
     display: flex;
@@ -935,10 +933,7 @@
   .growth-stat-meaning {
     font-family: var(--sans);
     font-size: 11px;
-    color: var(--muted);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    color: #b8ad99;
   }
   .growth-stat-val {
     font-size: 13.5px;
@@ -950,14 +945,16 @@
     flex: none;
     width: 100%;
     height: 6px;
+    clip-path: none;
     background: rgba(255, 246, 230, 0.11);
   }
 
   /* 中右：超大角色融墨舞台 */
   .growth-hero-stage {
+    grid-area: portrait;
     position: relative;
-    height: clamp(538px, calc(100vh - 208px), 640px);
-    margin-top: -12px;
+    height: clamp(380px, calc(100svh - 272px), 568px);
+    min-width: 0;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -965,7 +962,7 @@
   }
   .growth-stage-aura {
     position: absolute;
-    inset: -36px -56px -24px;
+    inset: -24px 0 -16px;
     pointer-events: none;
     z-index: 0;
     background:
@@ -1028,7 +1025,7 @@
     mask-composite: intersect;
   }
   .growth-portrait-img {
-    height: clamp(522px, calc(100vh - 220px), 626px);
+    height: 100%;
     width: auto;
     max-width: 100%;
     object-fit: contain;
@@ -1120,10 +1117,10 @@
 
   /* 最右侧：4 阶竖向刻度导航轨 */
   .growth-rail {
+    grid-area: ranks;
     position: relative;
     z-index: 4;
-    height: clamp(468px, calc(100vh - 296px), 536px);
-    margin-top: 56px;
+    align-self: center;
     display: flex;
     flex-direction: column;
     justify-content: center;
@@ -1219,12 +1216,12 @@
     font-size: 16.5px;
     line-height: 1.25;
     letter-spacing: 0.08em;
-    color: rgba(212, 200, 180, 0.66);
+    color: #ddd2be;
     white-space: nowrap;
     transition: color 0.2s ease, text-shadow 0.2s ease;
   }
   .growth-rail-item.is-locked .growth-rail-name {
-    color: rgba(176, 164, 146, 0.52);
+    color: #b8ad99;
   }
   .growth-rail-item:hover .growth-rail-name {
     color: #f3e6cf;
@@ -1255,7 +1252,7 @@
     font-size: 10.5px;
     line-height: 1.5;
     letter-spacing: 0.05em;
-    color: var(--ink-faint);
+    color: #b8ad99;
     white-space: nowrap;
   }
 
@@ -1686,6 +1683,18 @@
     font-size: 11.5px;
     line-height: 1.65;
     color: var(--ink-3);
+  }
+  .cert-stage {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 290px);
+    gap: 32px;
+    align-items: center;
+  }
+  .cert-status-row {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 12px;
   }
   .cert-med-grid {
     display: grid;
@@ -2833,23 +2842,45 @@
   .toast.show { display: block; }
 
   @media (max-width: 1120px) {
-    .split-2, .split-3, .grid-2, .shezhi-grid-2, .roots-stage, .growth-stage, .eval-stage, .shrine-stage { grid-template-columns: 1fr; }
-    .growth-stage { margin-top: 0; }
-    .growth-dossier { padding-top: 0; }
-    .growth-hero-stage { margin-top: 0; }
+    .split-2, .split-3, .grid-2, .shezhi-grid-2, .roots-stage, .eval-stage, .shrine-stage, .cert-stage { grid-template-columns: minmax(0, 1fr); }
+    .growth-stage { grid-template-columns: minmax(0, 1fr); grid-template-areas: "ranks" "details" "portrait"; gap: 16px; }
+    .growth-dossier { padding: 0 0 24px; }
+    .growth-hero-stage { height: clamp(280px, 110vw, 500px); }
     .shrine-dossier { padding-left: 0; }
+    .shrine-dossier-head { flex-wrap: wrap; }
+    .shrine-dossier-head .ink-h1.stage-title { white-space: normal; }
     .shrine-dossier::before { display: none; }
-    .growth-rail { height: auto; margin-top: 0; padding-left: 0; }
+    .growth-rail { padding-left: 0; }
     .growth-rail::before { display: none; }
-    .growth-rail-list { flex-direction: row; flex-wrap: wrap; gap: 10px; }
-    .growth-rail-node { display: none; }
+    .growth-rail-list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+    .growth-rail-item { padding: 8px 4px; }
+    .growth-rail-name, .growth-rail-sub { white-space: normal; }
+    .growth-rail-node, .growth-rail-hint { display: none; }
     .home-hero { position: static; transform: none; width: 100%; align-items: flex-start; text-align: left; padding: 100px 24px 24px; }
     .mural-page { padding: 88px 20px 48px; }
+  }
+  @media (max-width: 600px) {
+    .xiuyang-workspace { gap: 16px; }
+    .xiuyang-workspace > .ink-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+    .xiuyang-workspace .ink-list-btn { min-height: 48px; padding: 4px 8px; }
+    .xiuyang-workspace .ink-list-btn::before { inset: 0; }
+    .xiuyang-workspace .ink-list-main { font-size: 14px; letter-spacing: 0; }
+    .xiuyang-workspace .ink-list-sub, .xiuyang-workspace .ink-list-meta { display: none; }
+    .growth-dossier { gap: 8px; }
+    .growth-stats-list { gap: 8px; }
+    .growth-rail-item.active::before { inset: 0; }
+    .root-medallion { width: 64px; height: 64px; }
+    .root-medallion.center { width: 80px; height: 80px; }
+    .root-medallion-cap { padding-inline: 0; }
+    .root-cap-name { font-size: 13px; }
+    .root-cap-state { font-size: 10px; }
+    .shrine-altar-halo { inset-inline: 0; }
+    .cert-stage { gap: 16px; }
   }
 </style>
 <link rel="stylesheet" href="chapter-pack.css?v=20261229-ux8" />
 <link rel="stylesheet" href="assessment.css?v=20261229-ux7" />
-<link rel="stylesheet" href="student-ux-clarity.css?v=20261229-ux8" />
+<link rel="stylesheet" href="student-ux-clarity.css?v=20261229-ux10" />
 <link rel="stylesheet" href="ui-select.css?v=20261229-ux7">
 <script src="ui-select.js?v=20261229-ux7" defer></script>
 </head>
@@ -3002,14 +3033,14 @@
 </section>
 
 <section id="view-yingshentu" class="page mural-page">
-  <div class="mural-bg" style="background-image:url('../wukong-ui-refs/06_six_chapters_scrolls/scroll_ch5_日落红尘.jpg');opacity:0.06;"></div>
+  <div class="mural-bg" style="background-image:url('../wukong-ui-refs/06_six_chapters_scrolls/scroll_ch5_日落红尘.jpg');"></div>
   <div class="mural-vignette"></div>
   <div class="giant-calligraphy" aria-hidden="true">遊記</div>
   <div class="mural-content" id="yingshentuBody"></div>
 </section>
 
 <section id="view-shezhi" class="page mural-page">
-  <div class="mural-bg" style="background-image:url('../wukong-ui-refs/06_six_chapters_scrolls/scroll_ch6_未竟.jpg');opacity:0.08;"></div>
+  <div class="mural-bg" style="background-image:url('../wukong-ui-refs/06_six_chapters_scrolls/scroll_ch6_未竟.jpg');"></div>
   <div class="mural-vignette"></div>
   <div class="giant-calligraphy" aria-hidden="true">設置</div>
   <div class="mural-content" id="shezhiBody"></div>
@@ -3045,9 +3076,9 @@
 <script src="monkey-agent.js?v=20261229-ux8"></script>
 <script src="monkey-dialog.js?v=20261229-ux8"></script>
 <script src="student-ux-clarity.js?v=20261229-ux7"></script>
-<script src="ch1-wuzhou.js?v=20261229-ux9"></script>
-<script src="ch3-zhixing.js?v=20261229-ux7"></script>
-<script src="ch5-jianwang.js?v=20261229-ux8"></script>
+<script src="ch1-wuzhou.js?v=20261229-ux10"></script>
+<script src="ch3-zhixing.js?v=20261229-ux10"></script>
+<script src="ch5-jianwang.js?v=20261229-ux10"></script>
 <script src="yingshentu.js?v=a796b1d5c12c"></script>
 <script src="chapter-pack.js?v=20261229-ux8"></script>
 <script src="submission-store.js?v=20261229-ux7"></script>
@@ -3059,7 +3090,7 @@
 <script src="gate-scroll-view.js?v=20261229-ux7"></script>
 <script src="qualification-data.js?v=08354ab8a853"></script>
 <script src="qualification.js?v=20261222-gate-a1"></script>
-<script src="chapter-meditation.js?v=20261229-ux9"></script>
+<script src="chapter-meditation.js?v=20261229-ux10"></script>
 <script src="ch2-shouwang.js?v=20261229-ux7"></script>
 <script src="ch4-requirements.js?v=62fa937ffb1a"></script>
 <script src="ch4-bamai.js?v=20261229-ux7"></script>
@@ -4569,22 +4600,21 @@ function renderGrowthEngine() {
 let _rankWheelLastTs = 0;
 function handleGrowthWheel(e) {
   if (!isPlatformModuleVisible('xiuyang') || state.xiuyangTab !== 'growth') return;
-  e.preventDefault();
-  if (Math.abs(e.deltaY) < 10) return;
+  if (matchMedia('(max-width: 1120px)').matches || Math.abs(e.deltaY) < 10) return;
   const now = performance.now();
   if (now - _rankWheelLastTs < 290) return;
   const dir = e.deltaY > 0 ? 1 : -1;
   const next = state.selectedRankIdx + dir;
   if (next < 0 || next >= D.student.ranks.length) return;
+  e.preventDefault();
   _rankWheelLastTs = now;
   selectRank(next, dir);
 }
 
 function bindGrowthStageWheel() {
-  const stage = document.getElementById('growthStage');
-  if (!stage) return;
-  stage.removeEventListener('wheel', handleGrowthWheel);
-  stage.addEventListener('wheel', handleGrowthWheel, { passive: false });
+  document.querySelectorAll('#growthStage :is(.growth-hero-stage, .growth-rail)').forEach(region => {
+    region.addEventListener('wheel', handleGrowthWheel, { passive: false });
+  });
 }
 
 function selectRank(idx, dir) {
@@ -4848,16 +4878,16 @@ function renderXiuyang() {
     const certReady = doneChapters >= totalChapters && medReady;
     const medProgressText = requiredMeditations === 0 ? '无必做打坐' : `${doneMeditations} / ${requiredMeditations}`;
     right = `
-      <div style="display:grid;grid-template-columns:1fr 290px;gap:34px;align-items:center;">
+      <div class="cert-stage">
         <div class="ink-veil">
           <div class="eval-head-kicker" style="margin-bottom:4px;">自动达标规则 · 全部六卷提交完成 + 章节配置必做打坐点全部完成</div>
           <h2 class="ink-h1 stage-title">摘箍仪式 · 课程结课认证</h2>
           <div class="wukong-divider"><img src="../wukong-ui-refs/08_ui_ornaments_icons/ui_divider_circle.png" alt=""/></div>
           <div class="sans" style="display:flex;flex-direction:column;gap:12px;font-size:14px;margin-bottom:18px;">
-            <div style="display:flex;justify-content:space-between;gap:12px;"><span>全部六卷关卡提交完成（提交个人成果即记完成）</span><strong class="tabular" style="color:var(--gold-bright);white-space:nowrap;">${doneChapters} / ${totalChapters}</strong></div>
+            <div class="cert-status-row"><span>全部六卷关卡提交完成（提交个人成果即记完成）</span><strong class="tabular" style="color:var(--gold-bright);white-space:nowrap;">${doneChapters} / ${totalChapters}</strong></div>
             <div class="ink-line"></div>
             <div>
-              <div style="display:flex;justify-content:space-between;gap:12px;margin-bottom:8px;">
+              <div class="cert-status-row" style="margin-bottom:8px;">
                 <span>章节配置必做打坐点完成（打坐即禁字诀 · 动态汇总，单卷可为 0）</span>
                 <strong class="tabular" style="color:var(--gold-bright);white-space:nowrap;">${medProgressText}</strong>
               </div>
@@ -4871,7 +4901,7 @@ function renderXiuyang() {
               </div>
             </div>
             <div class="ink-line"></div>
-            <div style="display:flex;justify-content:space-between;gap:12px;"><span>摘箍达标判定</span><span style="color:${certReady ? '#9ad2b8' : 'var(--gold-soft)'};white-space:nowrap;">${certReady ? '已自动达标 · 可启摘箍仪式' : '自动达标（仅看上述两项事实 · 无总分门槛 / 无需人工审批）'}</span></div>
+            <div class="cert-status-row"><span>摘箍达标判定</span><span style="color:${certReady ? '#9ad2b8' : 'var(--gold-soft)'};">${certReady ? '已自动达标 · 可启摘箍仪式' : '自动达标（仅看上述两项事实 · 无总分门槛 / 无需人工审批）'}</span></div>
           </div>
           <p style="font-size:14.5px;color:var(--ink-2);line-height:1.82;padding-left:14px;border-left:2px solid var(--gold);">
             摘箍只看两项客观事实：六卷全部提交完成 + 章节配置的规定打坐点全部完成（按每卷实际配置逐点动态汇总，卷六 30 秒肃穆时刻不计入打坐数）。两项全齐即自动达标，不设总分门槛或教师人工审批。
@@ -4889,7 +4919,7 @@ function renderXiuyang() {
       <div><h1 class="ink-h1">修养</h1></div>
       <button class="back-home-btn" onclick="openView('home')">← 返回主页</button>
     </div>
-    <div class="split-2">
+    <div class="split-2 xiuyang-workspace">
       <aside class="ink-list">
         ${tabs.map(t => `<button class="ink-list-btn ${state.xiuyangTab===t.id?'active':''}" onclick="playSfx('playNavClick');state.xiuyangTab='${t.id}';if('${t.id}'==='growth'){state.rankSwitchDir=0;state.revealLockedRank=false;}renderXiuyang()">
           <span class="ink-list-text"><span class="ink-list-main">${t.label}</span><span class="ink-list-sub">${t.sub}</span></span>

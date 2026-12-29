@@ -76,8 +76,7 @@ html, body {
   position: absolute;
   inset: 0;
   background: url('assets/archive-dusk.png') 55% 48% / cover no-repeat;
-  opacity: 0.58;
-  filter: brightness(1.12) saturate(1.06);
+  opacity: 0.08;
   transition: opacity 0.45s ease;
 }
 #fxCanvas {
@@ -88,7 +87,6 @@ html, body {
   pointer-events: none;
   z-index: 1;
 }
-body[data-step="3"] #scene { opacity: 0.44; }
 #scene::after,
 body[data-step] #scene::after {
   content: "";

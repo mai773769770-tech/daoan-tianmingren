@@ -8,7 +8,7 @@
 #projBody .qualification :is(.gsPrimaryBtn,.gsSecondaryBtn) { font:700 13.5px/1.35 var(--display-zh); }
 .qualification-result { color:#8c3326; }
 :is(.ch2-stage--qual,.ch4-stage--qualify,.ch6-stage--qual) { padding:24px clamp(10px,2vw,28px) 34px; }
-:is(.ch2-stage--qual,.ch6-stage--qual) { background:linear-gradient(#071116c9,#050d11eb),url('ch1-guanlan/assets/opening.jpg') center/cover; }
+:is(.ch2-stage--qual,.ch6-stage--qual) { background:linear-gradient(#071116eb,#050d11f0),url('ch1-guanlan/assets/opening.jpg') center/cover; }
 .ch4-stage--qualify::before { content:none; }
 .qualification .gsFoot button,.qualification .gsPassActions button { touch-action:manipulation; }
 @media(max-width:760px) {

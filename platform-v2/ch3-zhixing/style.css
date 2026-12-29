@@ -80,6 +80,7 @@ h1, h2, h3, h4, p { margin: 0; text-wrap: pretty; }
 body.scene-intro .backdrop {
   background-image: url('assets/rain-road.png');
 }
+body:is(.scene-upload,.scene-end) .backdrop { opacity: .08; }
 body.scene-intro .backdrop::after {
   background:
     radial-gradient(ellipse 78% 68% at 50% 48%, rgba(8, 14, 18, 0.34), rgba(7, 9, 11, 0.78) 82%),

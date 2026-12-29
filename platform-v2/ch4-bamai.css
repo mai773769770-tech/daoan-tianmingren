@@ -1,5 +1,5 @@
 .ch4-stage { position:relative; isolation:isolate; min-height:520px; padding:28px clamp(16px,3vw,36px) 36px; overflow-wrap:anywhere; color:var(--ink); background:linear-gradient(110deg,rgba(7,14,15,.94),rgba(9,16,16,.85)); border-block:1px solid rgba(207,169,104,.24); }
-.ch4-stage::before { content:''; position:absolute; z-index:-1; inset:0; pointer-events:none; opacity:.12; background:url('ch1-guanlan/assets/desk.jpg') center/cover; }
+.ch4-stage::before { content:''; position:absolute; z-index:-1; inset:0; pointer-events:none; opacity:.08; background:url('ch1-guanlan/assets/desk.jpg') center/cover; }
 .ch4-stage button,.ch4-stage input,.ch4-stage textarea { font:inherit; }
 .ch4-stage button { cursor:pointer; }
 .ch4-stage button:disabled { cursor:not-allowed; opacity:.45; }
@@ -14,7 +14,7 @@
 .ch4-actions .brush-gold-cta,.ch4-actions .brush-ink-btn { padding:10px 23px; font-size:16px; }
 .ch4-brief { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(290px,.75fr); gap:32px; align-items:center; min-height:560px; padding:36px clamp(20px,4vw,52px); background:linear-gradient(90deg,rgba(5,13,16,.93),rgba(7,15,17,.77) 48%,rgba(8,13,13,.3)),url('ch1-guanlan/assets/opening.jpg') center/cover; }
 .ch4-brief h2 { max-width:680px; font-size:clamp(33px,4vw,54px); }
-.ch4-brief-card { align-self:center; padding:25px; border-left:3px solid #ad734a; color:#e3d6b8; background:linear-gradient(150deg,rgba(15,19,16,.86),rgba(20,16,12,.9)),url('ch1-guanlan/assets/desk.jpg') center/cover; box-shadow:0 15px 42px #0007; }
+.ch4-brief-card { align-self:center; padding:25px; border-left:3px solid #ad734a; color:#e3d6b8; background:linear-gradient(150deg,rgba(15,19,16,.92),rgba(20,16,12,.94)),url('ch1-guanlan/assets/desk.jpg') center/cover; box-shadow:0 15px 42px #0007; }
 .ch4-brief-card .ch2-stamp { color:#dda47b; border-color:#a86848; }
 .ch4-route { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin:28px 0; }
 .ch4-route button { display:flex; flex-direction:column; align-items:flex-start; gap:8px; text-align:left; color:#dac99f; background:linear-gradient(140deg,#202d293e,#111817b0); border:0; border-bottom:1px solid #bd9e5848; padding:14px 12px; }
@@ -88,7 +88,7 @@
 .ch4-map-pin .ch4-pin-label { fill:#f0e1bd; stroke:#101713; stroke-width:3px; paint-order:stroke; font:12px var(--sans); text-anchor:middle; }
 .ch4-map-pin:hover .ch4-pin-ring,.ch4-map-pin.is-active .ch4-pin-ring,.ch4-map-pin:focus .ch4-pin-ring { fill:#6d5a30; stroke:#fff0bd; stroke-width:4; }
 .ch4-submission-review .ch4-question { padding:16px; border:1px solid #b3975c40; }
-.ch4-stage--diagnosis { background:linear-gradient(125deg,#0a1110eb,#0a1110d9 58%,#12130ff0),url('ch1-guanlan/assets/opening.jpg') center/cover; }
+.ch4-stage--diagnosis { background:linear-gradient(125deg,#0a1110,#12130f); }
 .ch4-stage--qualify { background:#0c1112; }
 .ch4-stage--qualify::before { content:none; background:none; }
 .ch4-stage--prescription,.ch4-stage--submit { background:#0c1112; }
