@@ -35,7 +35,7 @@
       </section>
       <div class="dcp-backdrop"></div>
       <section class="dcp-drawer" role="dialog" aria-modal="true" aria-labelledby="daoan-pack-title" aria-hidden="true" inert>
-        <header class="dcp-drawer-head"><div><div class="dcp-kicker">随身行囊 · 不离关古卷浮层</div><h2 id="daoan-pack-title"></h2></div><span class="dcp-freeze-tag">本关进度已原位冻结</span><button type="button" class="dcp-return">合卷归关 <span>(Esc)</span></button></header>
+        <header class="dcp-drawer-head"><h2 id="daoan-pack-title"></h2><button type="button" class="dcp-return">合卷归关 <span>(Esc)</span></button></header>
         <div class="dcp-drawer-body"></div>
       </section><div class="dcp-notice" role="status" aria-live="polite"></div>`;
     (config.host || document.body).append(root);
@@ -49,8 +49,6 @@
     demoButton.type = 'button'; demoButton.className = 'dcp-demo'; demoButton.textContent = '演示工具';
     demoButton.addEventListener('click', () => config.onDemo?.());
     find('.dcp-top-right').prepend(demoButton);
-    const currentLabel = document.createElement('span'); currentLabel.className = 'dcp-current-label';
-    find('.dcp-topbar').append(currentLabel);
     let active = false, open = false, pinned = false, locked = false, gateLocked = false, gateMessage = '须通过 ADAS 门槛资质后启封', gateTagText = '门槛未启 · 法器锁定', gateActionLabel = '', gateOnAction = null, activeTool = null;
     let leaveTimer, noticeTimer, restoreContent, lastFocus, background = [];
     const listeners = new AbortController();
@@ -206,20 +204,35 @@
         if (el && (el.classList.contains('has-action') || el.textContent === gateMessage)) { hideNotice(); }
       }
     }
+    function shortStepTitle(raw) {
+      const s = String(raw || '').trim();
+      const idx = s.indexOf('·');
+      if (idx > 0 && idx < s.length - 1) return s.slice(idx + 1).trim();
+      return s;
+    }
     function update(next = {}) {
       if(global.DaoanReview?.active&&next.steps)next={...next,steps:next.steps.map(step=>({...step,disabled:false}))};
       Object.assign(config, next);
       find('.dcp-chapter-title').textContent = config.title || '';
-      currentLabel.textContent = next.sceneLabel || config.steps?.find(s => s.id === config.currentStep)?.label || '';
-      if (next.steps || Object.hasOwn(next, 'currentStep')) {
+      if (next.steps || Object.hasOwn(next, 'currentStep') || Object.hasOwn(next, 'sceneLabel')) {
         const steps = config.steps || [];
-        const index = steps.findIndex(s => s.id === config.currentStep);
-        find('.dcp-jade-rail').innerHTML = steps.map((step, i) => {
+        const index = Math.max(0, steps.findIndex(s => s.id === config.currentStep));
+        const total = steps.length || 1;
+        const pct = total > 1 ? Math.round((index / (total - 1)) * 100) : 100;
+        const activeRaw = next.sceneLabel || steps[index]?.label || '';
+        const activeShort = shortStepTitle(activeRaw);
+        const rail = find('.dcp-jade-rail');
+        const nodesHtml = steps.map((step, i) => {
           const isCur = i === index;
           const isDone = !isCur && (step.done ?? i < index);
-          const stateText = isCur ? '当前步' : (isDone ? '已完成 ✓' : '待完成');
-          return `<button type="button" class="dcp-jade-node ${isCur ? 'is-active' : isDone ? 'is-done' : ''}" data-step="${escape(step.id)}" aria-label="${escape(step.label)}（${stateText}）" ${isCur ? 'aria-current="step"' : ''} ${step.disabled ? 'disabled' : ''}><span class="dcp-jade-bead"></span><span class="dcp-jade-tip">${isDone ? '✓ ' : (isCur ? '● ' : '')}${escape(step.label)} · ${stateText}</span></button>`;
+          const stateText = isCur ? '当前步' : (isDone ? '已完成' : '待完成');
+          const connHtml = i > 0 ? `<span class="dcp-step-line ${i <= index ? 'is-filled' : ''}" aria-hidden="true"></span>` : '';
+          if (isCur) {
+            return `${connHtml}<button type="button" class="dcp-jade-node is-active" data-step="${escape(step.id)}" aria-label="第 ${i + 1}/${total} 步：${escape(step.label)}（当前步）" aria-current="step"><span class="dcp-step-ratio">${i + 1}/${total}</span><span class="dcp-step-sep" aria-hidden="true">·</span><span class="dcp-step-name">${escape(activeShort || step.label)}</span></button>`;
+          }
+          return `${connHtml}<button type="button" class="dcp-jade-node ${isDone ? 'is-done' : 'is-todo'}" data-step="${escape(step.id)}" aria-label="第 ${i + 1}/${total} 步：${escape(step.label)}（${stateText}）" ${step.disabled ? 'disabled' : ''}><span class="dcp-step-dot" aria-hidden="true">${isDone ? '✓' : (i + 1)}</span><span class="dcp-jade-tip">${isDone ? '✓ ' : ''}${i + 1}/${total} · ${escape(step.label)}</span></button>`;
         }).join('');
+        rail.innerHTML = `<div class="dcp-stepper-desktop">${nodesHtml}</div><div class="dcp-stepper-mobile" aria-hidden="true"><span class="dcp-mobile-pill"><b>${index + 1}/${total}</b><span>${escape(activeShort || activeRaw)}</span></span><span class="dcp-mobile-track"><i style="width:${pct}%"></i></span></div>`;
       }
       if (Object.hasOwn(next, 'noAiLock')) setNoAiLock(next.noAiLock);
       if (Object.hasOwn(next, 'gateLocked')) setGateLock(next.gateLocked, { message: next.gateLockMessage, tag: next.gateTag });

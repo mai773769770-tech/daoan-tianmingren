@@ -287,7 +287,7 @@ html[data-theme="paper"] .ux-mc-primary:hover { background: #89261c; filter: non
 
 /* 收敛顶边冗余提示，保持步骤进度条垂直呼吸感 */
 .dcp-edge-cue { display: none !important; }
-.dcp-jade-node { background: transparent !important; border: 0 !important; }
+.dcp-jade-node:not(.is-active) { background: transparent !important; border: 0 !important; }
 
 @media (max-width: 1380px) and (min-width: 960px) {
   .home-hero {

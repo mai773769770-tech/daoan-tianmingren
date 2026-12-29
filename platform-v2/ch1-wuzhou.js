@@ -153,7 +153,7 @@
     if (!frame) {
       frame = document.createElement('iframe');
       frame.id = 'guanlanStage'; frame.title = '卷一 · 五洲观澜 · 散云图鉴精修版';
-      frame.src = 'ch1-guanlan/index.html?v=20261229-ux3';
+      frame.src = 'ch1-guanlan/index.html?v=20261229-ux4';
       frame.addEventListener('load', () => {
         global.DaoanTheme?.syncFrame?.(frame);
         const pack = global.DaoanChapterPack.getState();

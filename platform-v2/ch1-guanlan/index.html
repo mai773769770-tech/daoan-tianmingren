@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>五洲观澜 · 散云图鉴（精修版）｜道安天命人</title>
-<link rel="stylesheet" href="base.css?v=20261229-ux3"><link rel="stylesheet" href="scene.css?v=20261229-ux3"><link rel="stylesheet" href="embedded.css?v=20261229-ux3"><link rel="stylesheet" href="../gate-scroll.css?v=20261229-ux3">
-<link rel="stylesheet" href="../monkey-dialog.css?v=20261229-ux3" />
-<link rel="stylesheet" href="../student-ux-clarity.css?v=20261229-ux3" />
-<link rel="stylesheet" href="../theme-paper.css?v=20261229-ux3" />
+<link rel="stylesheet" href="base.css?v=20261229-ux4"><link rel="stylesheet" href="scene.css?v=20261229-ux4"><link rel="stylesheet" href="embedded.css?v=20261229-ux4"><link rel="stylesheet" href="../gate-scroll.css?v=20261229-ux4">
+<link rel="stylesheet" href="../monkey-dialog.css?v=20261229-ux4" />
+<link rel="stylesheet" href="../student-ux-clarity.css?v=20261229-ux4" />
+<link rel="stylesheet" href="../theme-paper.css?v=20261229-ux4" />
 <script>(function(){try{var t=parent&&parent.DaoanTheme?parent.DaoanTheme.get():(localStorage.getItem('daoan_student_theme_v1')==='paper'?'paper':'dark');document.documentElement.setAttribute('data-theme',t);}catch(_){}window.addEventListener('message',function(e){if(e.origin===location.origin&&e.data&&e.data.type==='daoan:theme'){document.documentElement.setAttribute('data-theme',e.data.theme==='paper'?'paper':'dark');}});})();</script>
 </head>
 <body>
@@ -54,7 +54,7 @@ if ((!isGuanlan && !isChapterMeditation) || !parent.__DAOAN_AUTH__) {
   for (const file of ['../ritual-scroll', '../gate-scroll-view', '../gate-quiz-bank', 'data', 'pedagogy-data', 'real-archives', 'sfx', 'fx', 'reports', 'play', 'bridge']) {
     const script = document.createElement('script');
     script.async = false;
-    const versions={"play": "20261229-ux3", "bridge": "1729e9c73220", "../gate-scroll-view": "20261229-ux3"};
+    const versions={"play": "20261229-ux4", "bridge": "1729e9c73220", "../gate-scroll-view": "20261229-ux4"};
     script.src = file + '.js?v=' + (versions[file] || '20261217-shared-components');
     document.body.append(script);
   }
