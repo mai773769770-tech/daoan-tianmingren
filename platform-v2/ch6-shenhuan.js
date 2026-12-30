@@ -9,8 +9,8 @@
     brief:'',
     qual:'完成 5 题门槛资质小测（答对 ≥ 3 题解锁老猴子 AI），再步入独立首判。',
     meditate:'无 AI 独立完成首判三问并火漆封签。',
-    evidence:'依次切换红/蓝/绿/黄四色卷宗，勾选材料、填写随关问题并逐卷封存。',
-    standards:'在外部学习通查证国标条款，完成下方两道随关问题并点击“记录学习进度”。',
+    evidence:'',
+    standards:'',
     hearing:'依次完成「设计方」与「公众方」两轮听证质证并提交留痕。',
     verdict:'为 M1/M2/M3 三项措施分别选择问题类别、裁决档位（A/B/C/D）并填写依据与随关问题。',
     soul:'完成 30 秒肃穆后，填写最后三道价值反思与“我的生命判决书”并正式呈卷。'
@@ -41,9 +41,9 @@
         }
       }
     }else if(curStep==='standards'){
-      if(!answerReady('e1'))items.push({label:'填写随关问题 e1（技术与规范根因）',step:'standards',selector:'[data-question="e1"] textarea'});
-      if(!answerReady('e3'))items.push({label:'填写随关问题 e3（适用边界与待核项）',step:'standards',selector:'[data-question="e3"] textarea'});
-      if(!game.citations.length)items.push({label:'点击“已在学习通完成查询 · 记录学习进度”',step:'standards',selector:'.ch6-case-file .chapter-action-primary'});
+      if(!answerReady('e1'))items.push({label:'填写问题 1（速度差与设计阶段原因分析）',step:'standards',selector:'[data-question="e1"] textarea'});
+      if(!answerReady('e3'))items.push({label:'填写问题 2（现有护栏防护能力与 HA 级建议）',step:'standards',selector:'[data-question="e3"] textarea'});
+      if(!game.citations.length)items.push({label:'点击「完成查规并进入听证」记录学习进度',step:'standards',selector:'.ch6-std-actions .chapter-action-primary'});
     }else if(curStep==='hearing'){
       pack.rounds.forEach((r,idx)=>{
         const qid=({design:'e2',public:'m4'})[r.id];
@@ -82,7 +82,7 @@
     setTimeout(()=>{if(selector)global.DaoanClarity?.flashTarget?.(selector);},80);
   }
   const fresh=()=>({version:3,materialVersion:pack.version,previousDrafts:[],step:'brief',accepted:false,meditation:{v:3,scene:'sit',started:null,sealed:null,notes:{},skip:false},packet:'red',evidence:{},chainAnswers:{},citations:[],hearingIndex:0,hearingDraft:{claim:'',evidence:'',clause:''},hearingDrafts:{},hearings:[],solemn:{started:null,pausedAt:null,completed:false},selectedMeasure:'M1',verdicts:{},soul:'',submittedId:null,submittedAt:null,history:[]});
-  let game=fresh(),loaded=false,loadError='',saving=false,queue=Promise.resolve(),frame=null,frameReady=false,timer=null,paused=false,missionScrollFresh=true;
+  let game=fresh(),loaded=false,loadError='',saving=false,queue=Promise.resolve(),frame=null,frameReady=false,timer=null,paused=false,missionScrollFresh=true,evidencePlateIdx=0;
   const chapter=()=>global.getChapter(6),preview=()=>global.__DAOAN_AUTH__?.mode==='teacher_preview';
   // Local design review uses a separate, in-memory scene; it never changes student records.
   const inspecting=global.DaoanReview?.active||new URLSearchParams(location.search).get('inspect')==='1'&&(['localhost','127.0.0.1','[::1]'].includes(location.hostname)||preview());
@@ -264,12 +264,139 @@
       extraHtml: extraLinks.length ? `<span>附件：华村立交审计材料</span><span>${extraLinks.join(' · ')}</span>` : ''
     });
   }
-  function evidence(){const packet=pack.packets.find(p=>p.id===game.packet)||pack.packets[0],draft=game.evidence[packet.id]||{cards:[],note:''};const qid={red:'p1',blue:'p2',green:'p3',yellow:'p4'}[packet.id];return `<div class="ch6-kicker">个人四色取证 · 逐卷查验</div><h2>四卷归一人，证据自成图</h2>${note('逐卷核对事故、线形和改善方案，记录已知事实与待补资料，再留下你的判断。') }<div class="ch6-evidence-layout"><div class="ch6-atlas">${siteVisual(true)}<div class="ch6-atlas-overlay">${pack.packets.map(p=>`<button class="ch6-packet-pin ${game.evidence[p.id]?.savedAt?'is-sealed':''}" data-color="${p.id}" aria-pressed="${p.id===packet.id}" onclick="DaoanCh6.selectPacket('${p.id}')"><b>${p.symbol}</b><span>${p.label}</span><small>${game.evidence[p.id]?.savedAt?'已封存':'待查验'}</small></button>`).join('')}</div><p class="ch6-atlas-caption">华村立交教学资料 · 非现场实时核验</p>${sourceDetails()}</div><article class="ch6-case-file"><div class="ch6-kicker">${packet.name} / ${packet.label}</div><h3>从资料中，留下你的依据</h3>${packet.cards.map(c=>`<label class="ch6-evidence-card"><input type="checkbox" aria-label="核对${esc(c.title)}要求" ${draft.cards.includes(c.id)?'checked':''} onchange="DaoanCh6.toggleCard('${packet.id}','${c.id}',this.checked)"><span><b>${c.id} · ${esc(c.title)}</b><small>${esc(c.ramp)}</small>${c.source?`<small>材料出处：${esc(c.source)}</small>`:''}<p>${esc(c.text)}</p>${c.missing?`<p class="ch6-material-gap">待补充：${esc(c.missing)}</p>`:''}</span></label>`).join('')}${questionPrompt(qid)}${actions(button('封存本卷',`saveEvidence('${packet.id}')`,true))}</article></div>${actions(button('前往查规',"go('standards')",true,!packetsReady()||!phenomenonReady()))}`;}
-  function standards(){return `<div class="ch6-kicker">国标赋能 · 先查依据</div><h2>带着问题，到学习通查规</h2>${note('请自行打开外部学习通，进入课程中的“国标查询智能体”完成查询，再回到本关继续分析。')}<div class="ch6-columns"><div class="ch6-case-file"><h3>在学习通完成规范查证</h3><ol class="ch6-external-study"><li>在学习通中找到本课程的“国标查询智能体”。</li><li>结合华村立交材料，查询平纵组合、主线与匝道速度差、交通安全设施及护栏适用条件。</li><li>核对答复所引用的规范名称、版本、条号和原文，注意适用阶段与委托范围。</li><li>带着查证结果回到本页，完成下面两道随关问题。缺少的原文或资料请注明待核。</li></ol>${questionPrompt('e1')}${questionPrompt('e3')}${actions(button('记录查规进度','saveCitation()',true,!answersReady(['p3','e1','e3'])))}</div><aside class="ch6-side-ledger"><div class="ch6-kicker">查证提示</div><h3>保留依据，辨明边界</h3>${note('可在学习通向国标查询智能体提问：华村立交运营期安全审计中，平纵组合、速度差和护栏防护应参考哪些规范？请说明版本、条号、适用条件及原文出处。')}<p class="ch6-note">智能体答复需与正式规范原文核对，不能仅凭答复认定项目合规。</p><h3>本关引用的规范线索</h3>${pack.clauses.map(c=>`<article><strong>${esc(c.title)}</strong><p>${esc(c.source)}</p><small>${esc(c.version)} · ${esc(c.number)}</small></article>`).join('')}<h3>本人学习进度</h3>${game.citations.length?note('已记录查询学习进度，具体查证结果以学习通中的操作与本人作答为准。'):note('完成外部查询并留下随关作答后，点击左侧按钮记录进度。')}${actions(button('进入听证',"go('hearing')",true,!canOpen('hearing')))}</aside></div>`;}
+  function evidencePlates(){
+    if(!pack.source)return [{label:'图 1 · 路网示意',shortLabel:'图 1',src:'assets/ch6-huacun-atlas.svg',caption:'历史虚构路网教学示意'}];
+    const list=[{label:'图 1 · 卫星与匝道',shortLabel:'图 1',src:pack.siteImage,caption:'PPT 所示重庆华村立交卫星底图和匝道标注（非现场实时核验）'}];
+    if(pack.profileImage)list.push({label:'图 2 · G 匝道平纵线形',shortLabel:'图 2',src:pack.profileImage,caption:'PPT 所示 G 匝道部分平纵线形图（非现场实时核验）'});
+    return list;
+  }
+  function evidence(){
+    const packet=pack.packets.find(p=>p.id===game.packet)||pack.packets[0];
+    const draft=game.evidence[packet.id]||{cards:[],note:''};
+    const qid={red:'p1',blue:'p2',green:'p3',yellow:'p4'}[packet.id];
+    const plates=evidencePlates();
+    const safePlateIdx=Math.max(0,Math.min(plates.length-1,evidencePlateIdx));
+    const curPlate=plates[safePlateIdx];
+    const sealedCount=pack.packets.filter(p=>game.evidence[p.id]?.savedAt&&game.evidence[p.id]?.cards?.length).length;
+    const isPacketSealed=!!(draft.savedAt&&draft.cards?.length);
+    const nextUnsealed=pack.packets.find(p=>p.id!==packet.id&&!(game.evidence[p.id]?.savedAt&&game.evidence[p.id]?.cards?.length));
+    const allEvReady=packetsReady()&&phenomenonReady();
+    return `<div class="ch6-ev-topbar">
+        <div class="ch6-ev-topbar-left">
+          <h2 class="ch6-ev-title">四色取证</h2>
+          <span class="ch6-ev-overall ${sealedCount===pack.packets.length?'is-done':''}">已封存 ${sealedCount} / ${pack.packets.length}</span>
+        </div>
+        <div class="ch6-ev-tabs" role="tablist" aria-label="四色卷宗切换">
+          ${pack.packets.map(p=>{
+            const ev=game.evidence[p.id]||{cards:[]};
+            const sealed=!!(ev.savedAt&&ev.cards?.length);
+            const cnt=(ev.cards||[]).length;
+            const tot=p.cards.length;
+            return `<button type="button" class="ch6-ev-tab ${sealed?'is-sealed':''}" data-color="${p.id}" data-ch6-tab="${p.id}" role="tab" aria-selected="${p.id===packet.id}" aria-pressed="${p.id===packet.id}" onclick="DaoanCh6.selectPacket('${p.id}')"><i class="ch6-ev-dot" aria-hidden="true"></i><span class="ch6-ev-tab-name">${esc(p.name)}</span><small class="ch6-ev-tab-badge" data-ch6-tab-badge="${p.id}">${sealed?'✓ 已封存':`${cnt}/${tot}`}</small></button>`;
+          }).join('')}
+        </div>
+      </div>
+      <div class="ch6-evidence-layout">
+        <aside class="ch6-ev-viewer">
+          <div class="ch6-ev-viewer-head">
+            <div class="ch6-ev-plate-tabs" role="tablist" aria-label="图证切换">
+              ${plates.map((pl,i)=>`<button type="button" class="ch6-ev-plate-btn" aria-pressed="${i===safePlateIdx}" onclick="DaoanCh6.selectEvidencePlate(${i})">${esc(pl.label)}</button>`).join('')}
+            </div>
+            <button type="button" class="ch6-ev-zoom-btn" onclick="DaoanCh6.openPlateZoom()">放大查看 ⤢</button>
+          </div>
+          <figure class="ch6-ev-plate-frame">
+            <img src="${esc(curPlate.src)}" alt="${esc(curPlate.caption)}" onclick="DaoanCh6.openPlateZoom()">
+            <figcaption>${esc(curPlate.caption)}</figcaption>
+          </figure>
+          ${sourceDetails()}
+        </aside>
+        <article class="ch6-case-file ch6-ev-work">
+          <div class="ch6-ev-work-head">
+            <div>
+              <div class="ch6-kicker">${esc(packet.name)} · ${esc(packet.label)}</div>
+              <h3>勾选关键材料并记录分析</h3>
+            </div>
+            <span class="ch6-ev-work-badge ${isPacketSealed?'is-sealed':''}" data-ch6-work-badge>${isPacketSealed?'✓ 本卷已封存':`已勾选 ${draft.cards.length} / ${packet.cards.length}`}</span>
+          </div>
+          <div class="ch6-ev-cards" role="group" aria-label="${esc(packet.name)}证据材料勾选">
+            ${packet.cards.map(c=>{
+              const checked=draft.cards.includes(c.id);
+              return `<label class="ch6-evidence-card ${checked?'is-checked':''}" data-ch6-card="${c.id}"><input type="checkbox" aria-label="核对${esc(c.title)}要求" ${checked?'checked':''} onchange="DaoanCh6.toggleCard('${packet.id}','${c.id}',this.checked)"><span class="ch6-ev-check" aria-hidden="true">${checked?'✓':''}</span><span class="ch6-ev-card-body"><span class="ch6-ev-card-top"><b>${c.id} · ${esc(c.title)}</b><span class="ch6-ev-card-pill" data-ch6-card-pill="${c.id}">${checked?'已勾选 ✓':'点击勾选'}</span></span><small class="ch6-ev-card-meta">${esc(c.ramp)}${c.source?` · 出处：${esc(c.source)}`:''}</small><p>${esc(c.text)}</p>${c.missing?`<p class="ch6-material-gap">待补充：${esc(c.missing)}</p>`:''}</span></label>`;
+            }).join('')}
+          </div>
+          ${questionPrompt(qid)}
+          <div class="ch6-actions ch6-ev-actions">
+            ${isPacketSealed && nextUnsealed
+              ? button(`封存本卷`,`saveEvidence('${packet.id}')`,false) + button(`下一卷：${nextUnsealed.name} →`,`selectPacket('${nextUnsealed.id}')`,true)
+              : isPacketSealed && allEvReady
+                ? button(`重新封存`,`saveEvidence('${packet.id}')`,false) + button('前往查规 →',"go('standards')",true)
+                : button('封存本卷',`saveEvidence('${packet.id}')`,true) + button('前往查规',"go('standards')",false,!allEvReady)}
+          </div>
+        </article>
+      </div>`;
+  }
+  const STANDARDS_PROMPT='华村立交运营期安全审计中，平纵组合、速度差和护栏防护应参考哪些规范？请说明版本、条号、适用条件及原文出处。';
+  function standardQuestionCard(id,num){
+    const q=questionById(id);
+    if(!q)return '';
+    const filled=answerReady(id);
+    return `<section class="ch6-std-q" data-question="${esc(id)}">
+      <div class="ch6-std-qhead"><span class="ch6-std-qnum">问题 ${num}</span><span class="ch6-std-qstate ${filled?'is-done':''}" data-std-qstate="${esc(id)}">${filled?'✓ 已填写':'待填写'}</span></div>
+      <h4>${esc(q.text)}</h4>
+      <p class="ch6-std-qhint">结合学习通规范原文与本关材料分析；缺失数据请注明待核。</p>
+      <textarea class="ink-textarea ch6-std-textarea" maxlength="6000" aria-label="问题 ${num} 我的个人分析" oninput="DaoanCh6.setChainAnswer('${id}',this.value)" placeholder="写出规范条款依据、技术分析及待核边界…" ${game.submittedId?'readonly':''}>${esc(game.chainAnswers?.[id]||'')}</textarea>
+    </section>`;
+  }
+  function standards(){
+    const qReady=answersReady(['e1','e3']);
+    const allReady=answersReady(['p3','e1','e3']);
+    const recorded=game.citations.length>0;
+    const statusText=recorded?'✓ 查规进度已记录':(!qReady?'待填写上方 2 道问题':(!allReady?'请先补齐松绿卷随关问题':'状态：待记录'));
+    return `<div class="ch6-std-topbar">
+        <div class="ch6-ev-topbar-left">
+          <h2 class="ch6-ev-title">国标查规核验</h2>
+          <span class="ch6-ev-overall ${recorded?'is-done':''}">${recorded?'✓ 已记录':'待记录'}</span>
+        </div>
+        <div class="ch6-std-flow" aria-label="本步三步操作流程">
+          <span class="ch6-std-step"><b>①</b>去学习通查证规范</span>
+          <i class="ch6-std-arrow" aria-hidden="true">→</i>
+          <span class="ch6-std-step ${qReady?'is-done':''}"><b>②</b>填写左侧 2 道随关问题</span>
+          <i class="ch6-std-arrow" aria-hidden="true">→</i>
+          <span class="ch6-std-step ${recorded?'is-done':''}"><b>③</b>保存并进入三方听证</span>
+        </div>
+      </div>
+      <div class="ch6-std-layout">
+        <section class="ch6-case-file ch6-std-main">
+          ${standardQuestionCard('e1',1)}
+          ${standardQuestionCard('e3',2)}
+          <div class="ch6-actions ch6-std-actions">
+            ${recorded
+              ? button('进入三方听证 →',"go('hearing')",true,!canOpen('hearing'))
+              : button('完成查规并进入听证 →','completeStandardsAndProceed()',true,!allReady)}
+            <span class="ch6-std-status ${recorded?'is-done':''}" id="ch6StdStatusText">${statusText}</span>
+            ${!recorded && !game.submittedId ? `<button type="button" class="ch6-std-save-link" onclick="DaoanCh6.saveCitation()" ${!allReady?'disabled':''}>仅记录暂不跳页</button>` : ''}
+          </div>
+        </section>
+        <aside class="ch6-std-aside">
+          <div class="ch6-std-ref-block">
+            <div class="ch6-std-ref-head">
+              <h3>学习通查规提问示例</h3>
+              <button type="button" class="ch6-std-copy-btn" onclick="DaoanCh6.copyStandardsPrompt()">复制提问</button>
+            </div>
+            <blockquote class="ch6-std-prompt-box">${esc(STANDARDS_PROMPT)}</blockquote>
+            <p class="ch6-std-ref-note">在外部学习通打开「国标查询智能体」粘贴提问，答复须与正式规范原文核对。</p>
+          </div>
+          <div class="ch6-std-ref-block ch6-std-clauses">
+            <h3>本关参考规范线索</h3>
+            ${pack.clauses.map(c=>`<article class="ch6-std-clause-item"><strong>${esc(c.title)}</strong><p>${esc(c.source)}</p><small>${esc(c.version)} · ${esc(c.number)}</small></article>`).join('')}
+          </div>
+        </aside>
+      </div>`;
+  }
   function hearing(){const round=pack.rounds[game.hearingIndex]||pack.rounds[0],done=game.hearings.find(h=>h.id===round.id);return `<div class="ch6-kicker">三方听证 · 你是唯一裁决者</div><h2>合规，真的等于安全吗？</h2><div class="ch6-role-strip"><span>审计方 · ${esc(global.D.student.name)}</span><span>设计方 · 老猴子</span><span>公众方 · 老猴子</span></div>${note('离线角色脚本演示：下列发言代表论辩立场，不是核实结论，不接入真实 AI 服务。')}<div class="ch6-hearing-layout"><aside class="ch6-rounds">${pack.rounds.map((r,i)=>`<button type="button" aria-pressed="${i===game.hearingIndex}" onclick="DaoanCh6.selectRound(${i})"><b>0${i+1}</b>${r.role}<small>${game.hearings.some(h=>h.id===r.id)?'已留痕':'待质证'}</small></button>`).join('')}<div class="ch6-reference"><h3>我的查证卷</h3>${game.citations.map(c=>`<p>${esc(c.id)} · ${esc(c.title)}</p>`).join('')}<p>证据编号：${Object.values(game.evidence).flatMap(e=>e.cards).map(esc).join(' / ')}</p></div></aside><article class="ch6-hearing-floor"><div class="ch6-role-quote"><img src="ch1-guanlan/assets/old-monkey-avatar.jpg" alt="老猴子"><div><span>${round.role} · 老猴子</span><blockquote>${esc(round.opening)}</blockquote></div></div>${questionPrompt(({design:'e2',public:'m4'})[round.id])}${done?`<div class="ch6-answer"><h3>听证回应</h3><p>学生质证：${esc(done.claim)}</p><p>可引用证据：${esc(done.evidence)}</p><p>可查规范：${esc(done.clause)}</p><p class="ch6-script">${esc(done.reply)}</p></div>`:actions(button('提交质证','saveHearing()',true,!answerReady(({design:'e2',public:'m4'})[round.id])))}</article></div>${actions(button('前往裁决',"go('verdict')",true,!hearingsReady()||!answersReady(['e2','m4'])))}`;}
   const solemnRemaining=()=>game.solemn.started?Math.max(0,30-Math.floor(((game.solemn.pausedAt||Date.now())-game.solemn.started)/1000)):30;
   function solemn(){return `<div class="ch6-solemn"><div class="ch6-kicker">铸安魂 · 三十秒肃穆</div><div class="ch6-candle" aria-hidden="true"><i></i></div><h2>请留三十秒，<br>给数字背后的人。</h2><p>设计图纸上的每一条线，<br>都关乎道路使用者的生命安全。</p><div class="ch6-solemn-time" role="timer" aria-live="off">${String(solemnRemaining()).padStart(2,'0')}</div>${note('静默结束后，自动进入独立结语，亲笔写下生命判决书。本段不计入打坐次数。')}${actions(!game.solemn.started?button('开始肃穆','startSolemn()',true):'<span class="ch6-note">静默进行中…</span>')}<p class="ch6-note" id="ch6SolemnStatus">${game.solemn.started?'AI已封缄，静待片刻。':'点击开始后计时。'}</p></div>`;}
-  function verdict(){const selected=pack.measures.find(m=>m.id===game.selectedMeasure)||pack.measures[0],value=game.verdicts[selected.id]||{};return `<div class="ch6-kicker">终局裁决 · 四档落判</div><h2>驭界有尺，落判有据</h2>${note('为每份方案选择实施档位，并写明依据。将方案卡拖入四档区域，或在下方点击档位按钮进行选择。')}<div class="ch6-verdict-board">${pack.bands.map(([id,label,sub])=>`<div class="ch6-band" data-band="${id}" ondragover="event.preventDefault()" ondrop="event.preventDefault();DaoanCh6.dropVerdict(event,'${id}')"><header><b>${id}</b><h3>${esc(label)}</h3><small>${esc(sub)}</small></header>${pack.measures.filter(m=>game.verdicts[m.id]?.band===id).map(m=>`<button type="button" draggable="true" ondragstart="event.dataTransfer.setData('text/plain','${m.id}')" onclick="DaoanCh6.selectMeasure('${m.id}')">${esc(m.title)}<small>${game.verdicts[m.id]?.reason?.trim()?'依据已写':'待写依据'}</small></button>`).join('')}</div>`).join('')}</div><div class="ch6-measure-tray">${pack.measures.map(m=>`<button type="button" draggable="true" aria-pressed="${m.id===selected.id}" ondragstart="event.dataTransfer.setData('text/plain','${m.id}')" onclick="DaoanCh6.selectMeasure('${m.id}')">${m.id} · ${esc(m.title)}<small>${esc(categoryTitle(game.verdicts[m.id]))} ${esc(game.verdicts[m.id]?.band||'待落判')}</small></button>`).join('')}</div><article class="ch6-case-file"><div class="ch6-kicker">${selected.id} · ${esc(selected.evidence)}</div><h3>${esc(selected.title)}</h3>${note(esc(selected.text))}${pack.auditElements?`<label class="ch6-field"><span>典型问题类别（三项须选择不同类别）</span><select aria-label="典型问题类别" onchange="DaoanCh6.setCategory('${selected.id}',this.value)"><option value="">请选择审计要素</option>${pack.auditElements.map(a=>`<option value="${a.id}" ${value.category===a.id?'selected':''}>${esc(a.title)}</option>`).join('')}</select></label>`:''}<div class="ch6-band-choices" role="group" aria-label="本项措施裁决档位">${pack.bands.map(([id,label])=>`<button type="button" aria-pressed="${value.band===id}" onclick="DaoanCh6.setBand('${selected.id}','${id}')">${id} · ${esc(label)}</button>`).join('')}</div>${field('详细整改方案与裁决依据',value.reason,`DaoanCh6.setVerdictReason('${selected.id}',this.value)`,'位置与问题、风险等级及依据；工程/管理措施、规范适用条件、责任与复核；待补资料；档位理由。D档同样说明。')}${questionPrompt(({M1:'m1',M2:'m2',M3:'m3'})[selected.id])}</article>${actions(button('进入铸安魂',"go('soul')",true,!verdictsReady()||!methodsReady()))}`;}
+  function verdict(){const selected=pack.measures.find(m=>m.id===game.selectedMeasure)||pack.measures[0],value=game.verdicts[selected.id]||{};return `<div class="ch6-kicker">终局裁决 · 四档落判</div><h2>驭界有尺，落判有据</h2>${note('为每份方案选择实施档位，并写明依据。将方案卡拖入四档区域，或在下方点击档位按钮进行选择。')}<div class="ch6-verdict-board">${pack.bands.map(([id,label,sub])=>`<div class="ch6-band" data-band="${id}" ondragover="event.preventDefault()" ondrop="event.preventDefault();DaoanCh6.dropVerdict(event,'${id}')"><header><b>${id}</b><h3>${esc(label)}</h3><small>${esc(sub)}</small></header>${pack.measures.filter(m=>game.verdicts[m.id]?.band===id).map(m=>`<button type="button" draggable="true" ondragstart="event.dataTransfer.setData('text/plain','${m.id}')" onclick="DaoanCh6.selectMeasure('${m.id}')">${esc(m.title)}<small>${game.verdicts[m.id]?.reason?.trim()?'依据已写':'待写依据'}</small></button>`).join('')}</div>`).join('')}</div><div class="ch6-measure-tray">${pack.measures.map(m=>`<button type="button" draggable="true" aria-pressed="${m.id===selected.id}" ondragstart="event.dataTransfer.setData('text/plain','${m.id}')" onclick="DaoanCh6.selectMeasure('${m.id}')">${m.id} · ${esc(m.title)}<small>${esc(categoryTitle(game.verdicts[m.id]))} ${esc(game.verdicts[m.id]?.band||'待落判')}</small></button>`).join('')}</div><article class="ch6-case-file"><div class="ch6-kicker">${selected.id} · ${esc(selected.evidence)}</div><h3>${esc(selected.title)}</h3>${note(esc(selected.text))}${pack.auditElements?`<label class="ch6-field"><span>典型问题类别（三项须选择不同类别）</span><select aria-label="典型问题类别" onchange="DaoanCh6.setCategory('${selected.id}',this.value)"><option value="">请选择审计要素</option>${pack.auditElements.map(a=>`<option value="${a.id}" ${value.category===a.id?'selected':''}>${esc(a.title)}</option>`).join('')}</select></label>`:''}<div class="daoan-choice-bar"><span class="daoan-choice-label">裁决档位：</span><div class="ch6-band-choices daoan-choice-group" role="group" aria-label="本项措施裁决档位">${pack.bands.map(([id,label])=>{const tone=id==='A'?'jade':id==='D'?'vermilion':'amber';return `<button type="button" class="daoan-choice-btn" data-tone="${tone}" aria-pressed="${value.band===id}" onclick="DaoanCh6.setBand('${selected.id}','${id}')">${id} · ${esc(label)}</button>`;}).join('')}</div></div>${field('详细整改方案与裁决依据',value.reason,`DaoanCh6.setVerdictReason('${selected.id}',this.value)`,'位置与问题、风险等级及依据；工程/管理措施、规范适用条件、责任与复核；待补资料；档位理由。D档同样说明。')}${questionPrompt(({M1:'m1',M2:'m2',M3:'m3'})[selected.id])}</article>${actions(button('进入铸安魂',"go('soul')",true,!verdictsReady()||!methodsReady()))}`;}
   function soul(){if(!game.solemn.completed)return solemn();const preSelf=global.DaoanAssessmentUI?.renderSelfEvalReminder?.(6,{theme:'dark',submitted:false})||'';return `<div class="ch6-soul"><div class="ch6-kicker">铸安魂 · 最后一句，由你亲笔</div><h2>安全审计，是对生命的守护。</h2>${note('老猴子收令退场。请独立写下一句“生命判决书”，说明你将如何对道路使用者负责。')}${note('将安全空间、零死亡愿景与道路安全审计的目标带入结语。')}<div class="ch6-case-file">${['v1','v2','v3'].map(questionPrompt).join('')}${field('我的生命判决书',game.soul,'DaoanCh6.setSoul(this.value)','用你自己的语言写下责任与承诺。')}<details class="ch6-dossier"><summary>核对我的个人裁决书</summary>${pack.measures.map(m=>`<article><h3>${esc(m.title)} ${esc(categoryTitle(game.verdicts[m.id]))} · ${esc(game.verdicts[m.id]?.band)}</h3><p>${esc(game.verdicts[m.id]?.reason)}</p></article>`).join('')}</details>${actions(button(saving?'正在呈卷…':'正式呈卷','complete()',true,!game.soul.trim()||!allQuestionsReady()||saving||preview()))}${preSelf}<p class="ch6-note" id="ch6CompleteHint">${preview()?'教师备课预览不能代学生完成关卡。':'呈卷后封存全部个人审计与裁决记录，并自动弹出本卷 15% 自评窗口。'}</p></div></div>`;}
   function certReady(){return global.D.chapters.every(c=>c.status==='completed'&&(Number(c.doneMeditations)||0)>=(Number(c.requiredMeditations)||0));}
   function receipt(){const original=game.submission?.process||game;const selfReminder=global.DaoanAssessmentUI?.renderSelfEvalReminder?.(6,{theme:'dark',submissionId:game.submittedId})||'';return `<div class="ch6-receipt"><span class="ch6-seal">个人裁决已封存</span><div class="ch6-kicker">终局卷 · 审患护安</div><h2>听证落槌，守护仍在继续。</h2><p class="ch6-final-words">${esc(original.soul||'')}</p>${note('本关个人记录已保存，四方评价与四维数字画像已同步。')}${note(certReady()?'六卷与规定打坐均已完成，可进入摘箍仪式。':'卷六已完成；全部六卷与规定打坐齐备后，才可摘箍。')}${selfReminder}${actions(button('查看摘箍进度','openCertification()',true)+button('返回六境地图',"home()"))}<details class="ch6-dossier"><summary>回顾画卷 · 我的原答与参考思路</summary>${global.DaoanQualification.review(original.qualification)}<h3>独立首判原答</h3>${Object.values(original.meditation?.notes||{}).map(v=>`<p>${esc(v)}</p>`).join('')}<h3>随关问题原答</h3>${(pack.questionChains||[]).map(chain=>`<article><h3>${esc(chain.title)}</h3>${chain.questions.map(q=>`<p>${esc(q.text)}</p><p>${esc(original.chainAnswers?.[q.id]||'')}</p>`).join('')}</article>`).join('')}<h3>听证原答</h3>${(original.hearings||[]).map(h=>`<p>${esc(h.role)}：${esc(h.claim)}；证据：${esc(h.evidence)}；条款：${esc(h.clause)}</p>`).join('')}<h3>个人裁决</h3>${pack.measures.map(m=>`<p>${esc(m.title)} ${esc(categoryTitle(original.verdicts?.[m.id]))} · ${esc(original.verdicts?.[m.id]?.band||'')}：${esc(original.verdicts?.[m.id]?.reason||'')}</p>`).join('')}<h3>本次资料来源与缺项</h3>${sourceDetails()}<h3>参考思路与资料边界</h3>${pack.review.map(([title,text])=>`<article><h3>${title}</h3><p>${esc(text)}</p></article>`).join('')}</details></div>`;}
@@ -323,7 +450,7 @@
     body.querySelectorAll('[draggable]').forEach(el=>{el.draggable=false;});
     body.querySelectorAll('button[onclick]').forEach(el=>{
       const action=el.getAttribute('onclick');
-      if(/^DaoanCh6\.(go|selectPacket|selectRound|selectMeasure|openCertification|home|downloadPreviousDrafts)\(/.test(action)){
+      if(/^DaoanCh6\.(go|selectPacket|selectEvidencePlate|openPlateZoom|copyStandardsPrompt|selectRound|selectMeasure|openCertification|home|downloadPreviousDrafts)\(/.test(action)){
         const target=action.match(/^DaoanCh6\.go\('([^']+)'/);
         if(target)el.disabled=!canOpen(target[1]);
       }else el.disabled=true;
@@ -418,11 +545,20 @@
   function getMeditationProfile(){return {tag:'卷六 · 个人独立审计首判',nextLabel:'步入个人四色取证',sealedNote:'独立首判已封签，可前往四色取证',questions:[{key:'what',label:'一 · 哪类路段或设施应优先排查？',placeholder:'结合华村立交事故背景，对K、F、G、L、I匝道提出个人排查优先级，并标明证据局限。'},{key:'why',label:'二 · 你的判断依据是什么？',placeholder:'区分作业背景、个人推断与尚待调查的现场资料。'},{key:'reason',label:'三 · 还缺哪些证据？',placeholder:'写下具体路段、预置街景、图纸、交通组成、事故台账与规范等待查内容。'}]};}
   function updateButtons(){
     document.querySelectorAll('.ch6-stage button[onclick]').forEach(b=>{
-      const target=b.getAttribute('onclick').match(/^DaoanCh6\.go\('([^']+)'\)/)?.[1];
+      const fn=b.getAttribute('onclick');
+      const target=fn.match(/^DaoanCh6\.go\('([^']+)'\)/)?.[1];
       if(target)b.disabled=!canOpen(target);
-      if(b.getAttribute('onclick')==='DaoanCh6.saveCitation()')b.disabled=!answersReady(['p3','e1','e3']);
-      if(b.getAttribute('onclick')==='DaoanCh6.saveHearing()')b.disabled=!answerReady(({design:'e2',public:'m4'})[pack.rounds[game.hearingIndex].id]);
+      if(fn==='DaoanCh6.saveCitation()'||fn==='DaoanCh6.completeStandardsAndProceed()')b.disabled=!answersReady(['p3','e1','e3']);
+      if(fn==='DaoanCh6.saveHearing()')b.disabled=!answerReady(({design:'e2',public:'m4'})[pack.rounds[game.hearingIndex].id]);
     });
+    ['e1','e3'].forEach(qid=>{
+      const badge=document.querySelector(`[data-std-qstate="${qid}"]`);
+      if(badge){const ok=answerReady(qid);badge.classList.toggle('is-done',ok);badge.textContent=ok?'✓ 已填写':'待填写';}
+    });
+    const stdStatus=document.getElementById('ch6StdStatusText');
+    if(stdStatus&&!game.citations.length){
+      stdStatus.textContent=!answersReady(['e1','e3'])?'待填写上方 2 道问题':(!answersReady(['p3','e1','e3'])?'请先补齐松绿卷随关问题':'已就绪，点击按钮保存并进入听证');
+    }
     const complete=document.querySelector('button[onclick="DaoanCh6.complete()"]');if(complete)complete.disabled=!game.solemn.completed||!game.soul.trim()||!allQuestionsReady()||saving||preview()||inspecting;
     global.DaoanChapterPack.update(getHeader());
   }
@@ -439,11 +575,64 @@
     inspectCompletion(){if(!inspecting)return;inspectReceipt=true;global.state.projTab='soul';renderProject();},
     accept(){if(!writable())return;if(!global.DaoanQualification.canEnter(6)&&!inspecting){go('qual');return;}if(global.state.noAiActive&&!global.state.noAiMode.startsWith('ch6_')){global.toast('另一独立环节尚未完成','请先完成当前打坐封签。');return;}game.accepted=true;event('accepted','个人审计令');remember();go('meditate');},
     selectPacket(id){if((!writable()&&!game.submittedId)||!canOpen('evidence')||!pack.packets.some(p=>p.id===id))return;game.packet=id;remember();renderProject();},
-    toggleCard(id,card,on){if(!writable()||!canOpen('evidence')||!pack.packets.find(p=>p.id===id)?.cards.some(c=>c.id===card))return;const value=game.evidence[id]??={cards:[],note:''};value.cards=on?[...new Set([...value.cards,card])]:value.cards.filter(c=>c!==card);delete value.savedAt;remember();},
+    selectEvidencePlate(idx){const plates=evidencePlates();if(!plates[idx])return;evidencePlateIdx=idx;renderProject();},
+    openPlateZoom(){
+      const plates=evidencePlates(),pl=plates[Math.max(0,Math.min(plates.length-1,evidencePlateIdx))];
+      if(!pl)return;
+      document.getElementById('ch6PlateLightbox')?.remove();
+      const overlay=document.createElement('div');
+      overlay.id='ch6PlateLightbox';
+      overlay.className='ch6-plate-lightbox';
+      overlay.setAttribute('role','dialog');
+      overlay.setAttribute('aria-modal','true');
+      overlay.setAttribute('aria-label',pl.caption);
+      overlay.innerHTML=`<div class="ch6-plate-lightbox-inner"><div class="ch6-plate-lightbox-head"><span>${esc(pl.caption)}</span><button type="button" class="ch6-plate-lightbox-close" aria-label="关闭放大图">关闭 ✕</button></div><img src="${esc(pl.src)}" alt="${esc(pl.caption)}"></div>`;
+      const close=()=>{overlay.remove();document.removeEventListener('keydown',onKey);};
+      const onKey=e=>{if(e.key==='Escape')close();};
+      overlay.addEventListener('click',e=>{if(e.target===overlay||e.target.closest('.ch6-plate-lightbox-close'))close();});
+      document.addEventListener('keydown',onKey);
+      document.body.appendChild(overlay);
+    },
+    toggleCard(id,card,on){
+      if(!writable()||!canOpen('evidence')||!pack.packets.find(p=>p.id===id)?.cards.some(c=>c.id===card))return;
+      const value=game.evidence[id]??={cards:[],note:''};
+      value.cards=on?[...new Set([...value.cards,card])]:value.cards.filter(c=>c!==card);
+      delete value.savedAt;
+      remember();
+      const cardEl=document.querySelector(`[data-ch6-card="${card}"]`);
+      if(cardEl){
+        cardEl.classList.toggle('is-checked',!!on);
+        const chk=cardEl.querySelector('.ch6-ev-check');if(chk)chk.textContent=on?'✓':'';
+        const pill=cardEl.querySelector(`[data-ch6-card-pill="${card}"]`);if(pill)pill.textContent=on?'已勾选 ✓':'点击勾选';
+      }
+      const pkt=pack.packets.find(p=>p.id===id);
+      const tot=pkt?pkt.cards.length:0;
+      const badge=document.querySelector('[data-ch6-work-badge]');
+      if(badge){badge.classList.remove('is-sealed');badge.textContent=`已勾选 ${value.cards.length} / ${tot}`;}
+      const tabBadge=document.querySelector(`[data-ch6-tab-badge="${id}"]`);
+      if(tabBadge)tabBadge.textContent=`${value.cards.length}/${tot}`;
+      document.querySelector(`[data-ch6-tab="${id}"]`)?.classList.remove('is-sealed');
+      updateButtons();
+    },
     setEvidence(id,value){if(!writable()||!canOpen('evidence'))return;game.evidence[id]??={cards:[],note:''};game.evidence[id].note=value;delete game.evidence[id].savedAt;remember();},
     setChainAnswer(id,value){if(!writable()||!questionAllowed(id))return;game.chainAnswers??={};game.chainAnswers[id]=value;remember();updateButtons();},
     saveEvidence(id){if(!writable()||!canOpen('evidence'))return;const value=game.evidence[id];if(!value?.cards.length){global.toast('取证记录待补','选择至少一份材料后再封存本卷。');return;}value.savedAt=new Date().toISOString();event('evidence-saved',{packet:id,...structuredClone(value)});remember();renderProject();global.playSfx('playSeal');},
-    saveCitation(){if(!writable()||!canOpen('standards')||!answersReady(['p3','e1','e3']))return;game.citations.push({id:'external-'+(global.DaoanApi?.uuid?global.DaoanApi.uuid():(Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10))),title:'学习通国标查询 · 本人确认',source:'外部学习通国标查询智能体',version:'规范版本由学生在外部核对',number:'条号与原文由学生在外部核对',text:'学生确认已在外部学习通完成查询，本平台仅记录学习进度，不读取或核实外部操作与答复。',query:'',studyMode:'external-xuexitong',selfReported:true,isPlaceholder:true,savedAt:new Date().toISOString()});event('external-study-confirmed','本人确认在外部学习通使用国标查询智能体');syncProgress();remember();renderProject();},
+    saveCitation(){if(!writable()||!canOpen('standards')||!answersReady(['p3','e1','e3']))return;game.citations.push({id:'external-'+(global.DaoanApi?.uuid?global.DaoanApi.uuid():(Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10))),title:'学习通国标查询 · 本人确认',source:'外部学习通国标查询智能体',version:'规范版本由学生在外部核对',number:'条号与原文由学生在外部核对',text:'学生确认已在外部学习通完成查询，本平台仅记录学习进度，不读取或核实外部操作与答复。',query:'',studyMode:'external-xuexitong',selfReported:true,isPlaceholder:true,savedAt:new Date().toISOString()});event('external-study-confirmed','本人确认在外部学习通使用国标查询智能体');syncProgress();remember();renderProject();global.toast('查规进度已记录','已保存两道随关问题与查规进度。');},
+    completeStandardsAndProceed(){
+      if(!writable()||!canOpen('standards')||!answersReady(['p3','e1','e3']))return;
+      if(!game.citations.length){
+        game.citations.push({id:'external-'+(global.DaoanApi?.uuid?global.DaoanApi.uuid():(Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10))),title:'学习通国标查询 · 本人确认',source:'外部学习通国标查询智能体',version:'规范版本由学生在外部核对',number:'条号与原文由学生在外部核对',text:'学生确认已在外部学习通完成查询，本平台仅记录学习进度，不读取或核实外部操作与答复。',query:'',studyMode:'external-xuexitong',selfReported:true,isPlaceholder:true,savedAt:new Date().toISOString()});
+        event('external-study-confirmed','本人确认在外部学习通使用国标查询智能体');
+        syncProgress();remember();
+      }
+      global.toast('查规核验已完成','已保存作答并记录学习进度，进入三方听证。');
+      go('hearing');
+    },
+    copyStandardsPrompt(){
+      const done=()=>global.toast('已复制提问语','可直接粘贴到外部学习通「国标查询智能体」。');
+      if(navigator.clipboard?.writeText){navigator.clipboard.writeText(STANDARDS_PROMPT).then(done).catch(()=>{const ta=document.createElement('textarea');ta.value=STANDARDS_PROMPT;ta.style.cssText='position:fixed;opacity:0';document.body.appendChild(ta);ta.select();try{document.execCommand('copy');}catch{}ta.remove();done();});}
+      else{const ta=document.createElement('textarea');ta.value=STANDARDS_PROMPT;ta.style.cssText='position:fixed;opacity:0';document.body.appendChild(ta);ta.select();try{document.execCommand('copy');}catch{}ta.remove();done();}
+    },
     selectRound(i){if((!writable()&&!game.submittedId)||!canOpen('hearing')||!pack.rounds[i])return;if(!game.submittedId)game.hearingDrafts[game.hearingIndex]=structuredClone(game.hearingDraft);game.hearingIndex=i;game.hearingDraft=structuredClone(game.hearingDrafts[i]||{claim:'',evidence:'',clause:''});remember();renderProject();},
     setHearing(key,v){if(!writable()||!canOpen('hearing')||!['claim','evidence','clause'].includes(key))return;game.hearingDraft[key]=v;remember();},
     saveHearing(){if(!writable()||!canOpen('hearing'))return;const r=pack.rounds[game.hearingIndex],qid={design:'e2',public:'m4'}[r.id],answer=game.chainAnswers?.[qid]?.trim();if(!answer)return;if(game.hearings.some(h=>h.id===r.id))return;game.hearings.push({...r,claim:answer,evidence:Object.values(game.evidence).flatMap(e=>e.cards||[]).join(' / '),clause:game.citations.map(c=>c.id).join(' / '),savedAt:new Date().toISOString()});event('hearing-saved',r.id);remember();renderProject();},

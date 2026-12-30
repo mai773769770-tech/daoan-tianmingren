@@ -8,7 +8,7 @@
     frame.id=`ch${id}MeditationStage`;
     frame.title=`${label[id]} · 雪夜打坐`;
     frame.className='chapter-meditation-frame';
-    frame.src='ch1-guanlan/index.html?v=20261229-ux14';
+    frame.src='ch1-guanlan/index.html?v=20261229-ux15';
     return frame;
   }
   function pause(id,value){const frame=frames.get(id);if(!frame?.isConnected)return;frame.inert=!!value;frame.contentWindow.GuanlanStage?.pause(!!value);}

@@ -1717,7 +1717,7 @@ function proofView() {
             </label>
           </div>
           <div class="trendDirRow" role="group" aria-label="近十年总体走势判断">
-            ${TREND_DIRECTION_CHOICES.map(ch => `<button type="button" class="trendDirBtn ${pw.trendDir === ch.key ? 'active' : ''}" data-a="trendDir-${ch.key}" ${locked ? 'disabled' : ''} aria-pressed="${pw.trendDir === ch.key}" title="${clean(ch.sub)}">${clean(ch.label)}</button>`).join('')}
+            ${TREND_DIRECTION_CHOICES.map(ch => `<button type="button" class="trendDirBtn daoan-choice-btn ${pw.trendDir === ch.key ? 'active' : ''}" data-a="trendDir-${ch.key}" ${locked ? 'disabled' : ''} aria-pressed="${pw.trendDir === ch.key}" title="${clean(ch.sub)}">${clean(ch.label)}</button>`).join('')}
           </div>
           <div class="noteSourceRow">
             <input type="text" class="inkInput" data-pnote="trendSource" value="${clean(pw.trendSource || '')}" placeholder="数据来源文件（可选）" ${locked ? 'readonly' : ''}>

@@ -25,7 +25,7 @@
     brief: '',
     qual: '完成 5 题门槛资质小测（答对 ≥ 3 题解锁老猴子 AI），再进入取证环节。',
     evidence: '逐一辨认 4 类来源共 7 张线索卡（可核事实 / 待核线索 / 排除材料）。',
-    puzzle: '点击 5 个视角拼片关联证据，并在下方写出「经过链」与「待核链」。',
+    puzzle: '',
     meditate: '无 AI 独立写出你的初步判断与依据并火漆封签。',
     matrix: '分别完成 3 类参与者的生理、心理与行为综合分析。',
     submit: '上传 PPT 与配套音频（单份最大 200 MB），齐备后正式呈卷。'
@@ -145,6 +145,10 @@
     board.addEventListener('dragover',event=>{const piece=event.target.closest('.ch2-piece');if(piece){event.preventDefault();board.querySelectorAll('.is-drop-target').forEach(el=>el.classList.remove('is-drop-target'));piece.classList.add('is-drop-target');}});
     board.addEventListener('dragleave',event=>event.target.closest('.ch2-piece')?.classList.remove('is-drop-target'));
     board.addEventListener('drop',event=>{event.preventDefault();const piece=event.target.closest('.ch2-piece');const id=event.dataTransfer.getData('text/daoan-clue');if(piece&&cards.some(c=>c.id===id&&id!=='W2'&&game.decisions[id])){game.focusRole=Number(piece.dataset.role);global.DaoanCh2.bindEvidence(game.focusRole,id,true);}});
+    document.querySelectorAll('.ch2-clue-chip[draggable="true"]').forEach(chip=>chip.addEventListener('dragstart',event=>{
+      const id=chip.dataset.clue;
+      if(id&&event.dataTransfer){event.dataTransfer.setData('text/daoan-clue',id);event.dataTransfer.effectAllowed='copy';}
+    }));
     document.querySelectorAll('.ch2-clue-handle').forEach(handle=>handle.addEventListener('pointerdown',event=>{
       if(event.button!==0)return;
       event.preventDefault();event.stopPropagation();
@@ -185,35 +189,48 @@
     const centers=[[140,130],[340,130],[540,130],[190,310],[490,310]];
     const labels=[['机动车','驾驶员'],['电动车','骑乘者'],['行人'],['道路环境'],['调查者']];
     const joined=roles.filter((_,i)=>(game.assignments[i]||[]).length).length;
-    return `<div class="ch2-puzzle"><div class="ch2-atlas-head"><span>兼听舆图 <b>${joined}</b><small> / 5</small></span><div class="ch2-atlas-head-right"><span class="ch2-atlas-hint">点击选片 · 拖入线索 · Ctrl + 滚轮缩放</span><div class="ch2-atlas-controls"><button type="button" onclick="DaoanCh2.zoomAtlas(.2)" aria-label="放大兼听舆图">＋</button><span id="ch2ZoomLevel">100%</span><button type="button" onclick="DaoanCh2.zoomAtlas(-.2)" aria-label="缩小兼听舆图">－</button><button type="button" onclick="DaoanCh2.resetAtlas()">复位</button></div></div></div><div class="ch2-atlas-viewport"><svg id="ch2AtlasBoard" class="ch2-puzzle-board" viewBox="0 0 680 448" role="group" aria-label="五方兼听拼图，点击拼片关联证据">
+    return `<div class="ch2-puzzle"><div class="ch2-atlas-head"><div class="ch2-atlas-head-left"><span>兼听舆图</span><b>${joined}</b><small> / 5 方已拼亮</small></div><div class="ch2-atlas-controls"><button type="button" onclick="DaoanCh2.zoomAtlas(.2)" aria-label="放大兼听舆图">＋</button><span id="ch2ZoomLevel">100%</span><button type="button" onclick="DaoanCh2.zoomAtlas(-.2)" aria-label="缩小兼听舆图">－</button><button type="button" onclick="DaoanCh2.resetAtlas()">复位</button></div></div><div class="ch2-atlas-viewport"><svg id="ch2AtlasBoard" class="ch2-puzzle-board" viewBox="0 0 680 436" role="group" aria-label="五方兼听拼图，点击或拖入右侧线索关联证据">
       <defs><filter id="ch2-piece-shadow" x="-20%" y="-25%" width="150%" height="160%"><feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#000" flood-opacity=".65"/><feDropShadow dx="0" dy="0" stdDeviation="3" flood-color="#c7b477" flood-opacity=".2"/></filter><radialGradient id="ch2-map-haze"><stop stop-color="#b4bd8f" stop-opacity=".06"/><stop offset="1" stop-color="#061416" stop-opacity=".62"/></radialGradient><pattern id="ch2-road-art" x="40" y="40" width="600" height="360" patternUnits="userSpaceOnUse"><image href="assets/ch2-road-atlas.svg" width="600" height="360"/></pattern><pattern id="ch2-chart-grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#b6b18b" stroke-opacity=".1"/></pattern></defs>
-      <g id="ch2AtlasCamera"><rect x="6" y="6" width="668" height="430" fill="url(#ch2-chart-grid)"/><ellipse cx="340" cy="220" rx="325" ry="204" fill="url(#ch2-map-haze)"/>
-      <g class="ch2-map-calibration" aria-hidden="true"><path d="M16 40h10m-10 90h10m-10 90h10m-10 90h10m-10 90h10M654 40h10m-10 90h10m-10 90h10m-10 90h10m-10 90h10"/><text x="32" y="26">SHOU WANG · FIELD ATLAS</text><text x="509" y="428">教学意象 · 非现场测绘</text></g>
-      ${paths.map((path,i)=>{const ids=game.assignments[i]||[],lit=ids.length>0,[x,y]=centers[i];const titles=ids.map(id=>cards.find(c=>c.id===id)?.title).filter(Boolean);return `<g class="ch2-piece ${lit?'is-lit':''}" data-role="${i}" role="button" tabindex="0" aria-pressed="${game.focusRole===i}" aria-label="${roles[i]}，${lit?'已系 '+titles.join('、'):'待关联证据'}" onclick="DaoanCh2.selectRole(${i})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();DaoanCh2.selectRole(${i})}"><path class="ch2-piece-shape" d="${path}"/><path class="ch2-piece-scenery" d="${path}" fill="url(#ch2-road-art)"/><path class="ch2-map-veil" d="${path}"/><path class="ch2-piece-edge" d="${path}"/><path class="ch2-piece-ripple" d="${path}"/><g class="ch2-piece-label" text-anchor="middle"><rect class="ch2-label-scrim" x="${x-81}" y="${y-68}" width="162" height="140" rx="2"/><text class="ch2-piece-number" x="${x}" y="${y-44}">${['壹','贰','叁','肆','伍'][i]} · ${lit?'证据已系':'待关联'}</text>${labels[i].map((label,j)=>`<text class="ch2-piece-name" x="${x}" y="${y+(labels[i].length===1?0:-10)+j*27}">${label}</text>`).join('')}<text class="ch2-piece-state" x="${x}" y="${y+51}">${lit?`已关联 ${ids.length} 项证据`:'点击展开卷宗'}</text><path class="ch2-piece-marker" transform="translate(${x},${y-78})" d="M0-5 5 0 0 5-5 0Z"/></g></g>`;}).join('')}
-      </g></svg></div><p class="ch2-puzzle-caption">五方互证 · 缺一角，便少一种视野</p><div class="ch2-atlas-role-list" aria-label="舆图视角">${roles.map((r,i)=>`<button type="button" aria-pressed="${game.focusRole===i}" onclick="DaoanCh2.selectRole(${i})">${r}<span>${(game.assignments[i]||[]).length?'已系证':'待关联'}</span></button>`).join('')}</div></div>`;
+      <g id="ch2AtlasCamera"><rect x="6" y="6" width="668" height="422" fill="url(#ch2-chart-grid)"/><ellipse cx="340" cy="218" rx="325" ry="200" fill="url(#ch2-map-haze)"/>
+      <g class="ch2-map-calibration" aria-hidden="true"><path d="M16 40h10m-10 90h10m-10 90h10m-10 90h10m-10 90h10M654 40h10m-10 90h10m-10 90h10m-10 90h10m-10 90h10"/><text x="32" y="26">SHOU WANG · FIELD ATLAS</text><text x="509" y="422">拖拽或点选右侧线索拼入</text></g>
+      ${paths.map((path,i)=>{const ids=game.assignments[i]||[],lit=ids.length>0,[x,y]=centers[i];const titles=ids.map(id=>cards.find(c=>c.id===id)?.title).filter(Boolean);const slotText=lit?`✓ 已拼 ${ids.length} 条 (${ids.slice(0,2).join('·')}${ids.length>2?'…':''})`:'＋ 拖入/点选右侧线索';return `<g class="ch2-piece ${lit?'is-lit':''}" data-role="${i}" role="button" tabindex="0" aria-pressed="${game.focusRole===i}" aria-label="${roles[i]}，${lit?'已系 '+titles.join('、'):'待关联证据'}" onclick="DaoanCh2.selectRole(${i})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();DaoanCh2.selectRole(${i})}"><path class="ch2-piece-shape" d="${path}"/><path class="ch2-piece-scenery" d="${path}" fill="url(#ch2-road-art)"/><path class="ch2-map-veil" d="${path}"/><path class="ch2-piece-edge" d="${path}"/><path class="ch2-piece-ripple" d="${path}"/><g class="ch2-piece-label" text-anchor="middle"><rect class="ch2-label-scrim" x="${x-84}" y="${y-68}" width="168" height="142" rx="6"/><text class="ch2-piece-number" x="${x}" y="${y-44}">${['壹','贰','叁','肆','伍'][i]} · ${lit?'已拼亮':'待拼入'}</text>${labels[i].map((label,j)=>`<text class="ch2-piece-name" x="${x}" y="${y+(labels[i].length===1?-6:-16)+j*26}">${label}</text>`).join('')}<rect class="ch2-piece-slot ${lit?'is-lit':''}" x="${x-74}" y="${y+32}" width="148" height="28" rx="6"/><text class="ch2-piece-state ${lit?'is-lit':''}" x="${x}" y="${y+50}">${slotText}</text><path class="ch2-piece-marker" transform="translate(${x},${y-76})" d="M0-5 5 0 0 5-5 0Z"/></g></g>`;}).join('')}
+      </g></svg></div><div class="ch2-atlas-role-list" aria-label="切换当前拼片">${roles.map((r,i)=>{const cnt=(game.assignments[i]||[]).length;return `<button type="button" class="ch2-role-pill ${cnt?'is-lit':''}" aria-pressed="${game.focusRole===i}" onclick="DaoanCh2.selectRole(${i})"><span>${['壹','贰','叁','肆','伍'][i]} · ${r}</span><small>${cnt?`✓ ${cnt}条`:'待拼'}</small></button>`;}).join('')}</div></div>`;
   }
   function evidence() {
     const read=Object.keys(game.decisions).length;
     return `<div class="ch2-kicker">四类线索 · 逐卡验真</div><h2>先辨来源，再落证据</h2>${note('信息边界提示：“网传图片标注「资料画面与新闻事件无关」——它能不能进你的证据链？”')}
       <div class="ch2-sources">${sources.map((s,i)=>`<button class="ch2-token" aria-pressed="${game.source===i}" onclick="DaoanCh2.selectSource(${i})">${s} · ${cards.filter(c=>c.source===i&&game.decisions[c.id]).length}/${cards.filter(c=>c.source===i).length}</button>`).join('')}</div>
       <div class="ch2-meter"><i style="width:${read/cards.length*100}%"></i></div>
-      ${cards.filter(c=>c.source===game.source).map(c=>`<article class="ch2-clue"><div class="ch2-kicker">${esc(c.title)}</div><p>${esc(c.text)}</p><div class="ch2-options">${choices.map(([v,label])=>`<button aria-pressed="${game.decisions[c.id]===v}" onclick="DaoanCh2.classify('${c.id}','${v}')">${label}</button>`).join('')}</div>${game.decisions[c.id]?'<div class="ch2-feedback" role="status">选择已记录 · 呈卷后可回顾原答与参考解析</div>':''}</article>`).join('')}
+      ${cards.filter(c=>c.source===game.source).map(c=>`<article class="ch2-clue"><div class="ch2-kicker">${esc(c.title)}</div><p>${esc(c.text)}</p><div class="daoan-choice-bar"><span class="daoan-choice-label">归类判定：</span><div class="ch2-options daoan-choice-group" role="group" aria-label="${esc(c.title)}归类判定">${choices.map(([v,label])=>{const tone=v==='fact'?'jade':v==='verify'?'amber':'vermilion';return `<button type="button" class="daoan-choice-btn" data-tone="${tone}" aria-pressed="${game.decisions[c.id]===v}" onclick="DaoanCh2.classify('${c.id}','${v}')">${label}</button>`;}).join('')}</div></div>${game.decisions[c.id]?'<div class="ch2-feedback" role="status">✓ 归类已记录 · 呈卷后可回顾原答与参考解析</div>':''}</article>`).join('')}
       <div class="ch2-actions">${btn('五方拼图',"go('puzzle')",true)}<span class="ch2-status">已辨 ${read}/${cards.length} 张 · 可修正，不因答错锁关</span></div>`;
   }
   function puzzle() {
     const idx=game.focusRole, ids=game.assignments[idx]||[];
     const joined=roles.filter((_,i)=>(game.assignments[i]||[]).length).length;
-    return `<div class="ch2-kicker">五方兼听 · 证据落位</div><h2>让缺角的叙事重新完整</h2>${note('“你只听了一方之词，拼图缺了一角，责任的天平已经歪了。” 点击拼图片，再为它选择支持或待核验的线索。')}
-      <section class="ch2-panel">
-        ${puzzleBoard()}
-        <div class="ch2-panel-section">
-          <div class="ch2-kicker">正在拼合 · ${roles[idx]} / ${joined} 角已亮</div>
-          <div class="ch2-evidence-row">${cards.filter(c=>c.id!=='W2'&&game.decisions[c.id]).map(c=>`<label><input type="checkbox" ${ids.includes(c.id)?'checked':''} onchange="DaoanCh2.bindEvidence(${idx},'${c.id}',this.checked)">${esc(c.title)}<span class="ch2-clue-handle" data-clue="${c.id}" title="拖动此处，将线索系入拼片" aria-hidden="true" onclick="event.preventDefault()">⠿</span></label>`).join('') || note('先在取证案台辨认线索，再回来系证。')}</div>
-          ${ids.length?note('证据关联已记录，待核材料仍需查证。'):''}
-        </div>
-        <div class="ch2-panel-section ch2-split">${field('chain','event','经过链：已知发生了什么？','注明线索编号，按碰撞时序描述，勿补写未见事实。')}${field('chain','gap','待核链：还缺哪些信息？','监控轨迹、操作记录、参与者位置、头盔情况……')}</div>
-        <div class="ch2-actions">${btn('独立首判',"go('meditate')",true)}</div>
-      </section>`;
+    const availableCards=cards.filter(c=>c.id!=='W2'&&game.decisions[c.id]);
+    const choiceLabel=v=>(choices.find(([k])=>k===v)?.[1]||'已辨认');
+    const deckHtml=availableCards.length
+      ? `<div class="ch2-clue-deck" role="group" aria-label="可拼入线索">${availableCards.map(c=>{
+          const linked=ids.includes(c.id);
+          return `<div class="ch2-clue-chip ${linked?'is-linked':''}" data-clue="${c.id}" draggable="true" role="button" tabindex="0" aria-pressed="${linked}" onclick="DaoanCh2.bindEvidence(${idx},'${c.id}',${!linked})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();DaoanCh2.bindEvidence(${idx},'${c.id}',${!linked})}"><span class="ch2-clue-handle" data-clue="${c.id}" title="拖入左侧任意拼片" onclick="event.stopPropagation()">⠿</span><span class="ch2-clue-chip-body"><strong>${c.id} · ${esc(c.title)}</strong><small>${esc(choiceLabel(game.decisions[c.id]))}</small></span><span class="ch2-clue-chip-action">${linked?'✓ 已关联':'＋ 关联'}</span></div>`;
+        }).join('')}</div>`
+      : `<div class="ch2-clue-empty"><p>请先在「二 · 四类取证」辨认线索卡，再回来拼入五方舆图。</p>${btn('前往四类取证 →',"go('evidence')",false)}</div>`;
+    return `<div class="ch2-puzzle-header"><div class="ch2-puzzle-header-left"><span class="ch2-kicker">五方兼听 · 证据拼图</span><h2>左选拼片，右拼线索</h2></div><span class="ch2-puzzle-progress-pill ${joined===5?'is-done':''}">已拼亮 ${joined} / 5 方</span></div>
+      <div class="ch2-puzzle-workbench">
+        <section class="ch2-panel ch2-puzzle-board-col">${puzzleBoard()}</section>
+        <section class="ch2-panel ch2-puzzle-side-col">
+          <div class="ch2-puzzle-focus-head">
+            <div class="ch2-puzzle-focus-row">
+              <h3>当前拼片：${['壹','贰','叁','肆','伍'][idx]} · ${roles[idx]}</h3>
+              <span class="ch2-puzzle-focus-badge ${ids.length?'is-lit':''}">${ids.length?`已拼 ${ids.length} 条`:'待拼入'}</span>
+            </div>
+            <p class="ch2-puzzle-focus-tip">拖拽下方线索到左侧拼图，或直接点击线索按钮关联到当前拼片。</p>
+          </div>
+          <div class="ch2-evidence-row">${deckHtml}</div>
+          <div class="ch2-puzzle-chains">${field('chain','event','经过链：已知发生了什么？','注明线索编号，按碰撞时序描述，勿补写未见事实。')}${field('chain','gap','待核链：还缺哪些信息？','监控轨迹、操作记录、参与者位置、头盔情况……')}</div>
+          <div class="ch2-actions ch2-puzzle-actions">${btn('独立首判 →',"go('meditate')",true)}</div>
+        </section>
+      </div>`;
   }
   function analysisForPerson(i) {
     if(Object.prototype.hasOwnProperty.call(game.personAnalysis||{},i)) return game.personAnalysis[i];
