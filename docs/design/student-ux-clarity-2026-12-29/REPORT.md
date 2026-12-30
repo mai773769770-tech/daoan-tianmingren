@@ -700,3 +700,20 @@ Orca 复扫登录、全站学生模块、行囊及六卷共 60 个状态、6,843
    - `pytest backend/tests`：**70 passed / 70**；
    - `tests/assessment-proxy.py -v` **6/6**、`tests/deepseek-proxy.py -v` **7/7（1 skipped）**、`bash tests/test_deploy_rollback.sh` **Cases 1–9e 全通过**、`node tests/assessment.mjs` **PASS**；
    - 全部 JS 通过 `node --check`、`git diff --check main..HEAD` 严格退出 `0`、`http://127.0.0.1:8915` 保持 HTTP 200 在线、真实浏览器 0 console errors。
+
+---
+
+## 十七、Codex 终轮复审最后 2 处并发边界彻底收口（`?v=20261229-ux23`，2026-12-30）
+
+1. **P1-03（上传取消 0 毫秒阻塞事件循环 + 工作线程 `finally:` 唯一所有权补偿）**：
+   - `backend/routers/files.py` 将物理文件清理权彻底收口至执行 `db.commit()` 的同一个工作线程 `finally:` 块内（以 `persist_lock` 协调 `entered`/`cancelled`/`committed`/`cleaned`）；ASGI 协程收到 `CancelledError` 时仅置 `cancelled=True` 即刻重抛、**0 毫秒阻塞事件循环**，彻底消除任何慢提交（如 >15s）超时误删导致的悬空 DB 记录；
+   - `backend/storage.py` 的 `put_stream` 同步改用非阻塞工作线程所有权移交（`state_lock` 绝不跨越 `open`/`write`/`os.replace` 磁盘系统调用，取消时由在途工作线程 `finally:` 确定性清理 `.tmp` 与已重命名 `dest`）；
+   - `test_p1_03_barrier_cancellation_across_open_rename_and_db_commit` 新增 50ms 事件循环探针与慢提交延迟验证：取消瞬间事件循环探针 `< 250ms` 恢复响应，慢提交完成后 100% 保持 `DB 行数 == 物理文件数`（0 悬空记录、0 孤儿文件、0 `.tmp`）。
+2. **P1-06（卷六肃穆服务端 30 秒墙钟权威校验 + 防乱序 `clientSeq` + 呈卷服务端肃穆门禁）**：
+   - `backend/routers/progress.py` 在统一用户行锁（`FOR UPDATE`）下执行 `POST /progress/chapters/6/solemn`：`complete` 强制要求存在服务端 `ch6SolemnStartedAt` 且墙钟已过 `>= 29.0s`（提前调用返 `409 SOLEMN_TOO_EARLY`），`enter_write` 严禁自置完成态（未达标返 `409 SOLEMN_NOT_COMPLETED`），`pause_write` 在 `ch6_solemn` 进行中返 `409 SOLEMN_IN_PROGRESS`；所有转换支持单调递增 `clientSeq` 乐观顺序校验，迟到陈旧请求一律返 `409 STALE_SOLEMN_TRANSITION` 绝不覆盖最新封缄状态；
+   - `backend/routers/submissions.py` 对卷六正式呈卷同步强校验服务端 `ch6SolemnCompleted == True` 且不处于 `ch6_solemn`（伪造 `solemn.completed=true` 返 `400 CH6_INCOMPLETE_SUBMISSION` 且保持 `403 NO_AI_LOCKED`）；
+   - `platform-v2/ch6-shenhuan.js` 与 `platform-v2/api-client.js` 持久化单调递增 `clientSeq` 并串行化状态请求队列（优雅忽略 `409 STALE_SOLEMN_TRANSITION`），缓存统一升至 `?v=20261229-ux23`。
+3. **全量验证结果**：
+   - `pytest backend/tests`：**70 passed / 70**；
+   - `bash tests/test_deploy_rollback.sh` **16/16**、`tests/assessment-proxy.py -v` **6/6**、`tests/deepseek-proxy.py -v` **7/7（1 skipped）**、`node tests/assessment.mjs` **PASS**；
+   - 真实 Orca 浏览器（`http://127.0.0.1:8915` 持续 HTTP 200，`maxUploadMb: 200`）复测卷六裁决↔结语往返、迟到 `pause_write` 触发 `409 STALE_SOLEMN_TRANSITION` 且 AI 仍牢牢 `403 NO_AI_LOCKED`、0 console errors；`git diff --check main..HEAD` 严格退出 `0`。

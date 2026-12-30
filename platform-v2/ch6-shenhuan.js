@@ -118,12 +118,35 @@
   const isAiSealed=()=>!!lockedStep()||isSoulWriteSealed();
   let closeActiveLightbox=null;
   let lastSyncedSolemnAction='';
+  let solemnSeqCounter=0;
+  let solemnSyncChain=Promise.resolve();
+  const solemnSeqKey=()=>'daoan.ch6.solemnSeq:'+store.draftId(6);
+  function nextSolemnSeq(){
+    let stored=0;
+    try{stored=Number(localStore.getItem(solemnSeqKey()))||0;}catch{}
+    const next=Math.max(solemnSeqCounter,stored,Date.now()-1)+1;
+    solemnSeqCounter=next;
+    try{localStore.setItem(solemnSeqKey(),String(next));}catch{}
+    return next;
+  }
   function syncServerSolemnLock(action){
-    if(inspecting||preview()||game.submittedId||!action)return;
-    if(!global.DaoanApi?.setCh6SolemnState||global.__DAOAN_AUTH__?.mode!=='student'||global.DaoanReview?.active)return;
-    if(lastSyncedSolemnAction===action)return;
+    if(inspecting||preview()||game.submittedId||!action)return Promise.resolve();
+    if(!global.DaoanApi?.setCh6SolemnState||global.__DAOAN_AUTH__?.mode!=='student'||global.DaoanReview?.active)return Promise.resolve();
+    if(lastSyncedSolemnAction===action)return solemnSyncChain;
     lastSyncedSolemnAction=action;
-    global.DaoanApi.setCh6SolemnState(action).catch(()=>{lastSyncedSolemnAction='';});
+    const seq=nextSolemnSeq();
+    const run=()=>global.DaoanApi.setCh6SolemnState(action,seq).catch(err=>{
+      // Ignore stale out-of-order 409 responses cleanly (newer transition already won on server).
+      if(err?.status===409&&err?.code==='STALE_SOLEMN_TRANSITION')return null;
+      // Handle minor client/server clock skew on 30s completion with one brief retry.
+      if(action==='complete'&&err?.status===409&&err?.code==='SOLEMN_TOO_EARLY'){
+        return new Promise(r=>setTimeout(r,1150)).then(()=>global.DaoanApi.setCh6SolemnState('complete',nextSolemnSeq()).catch(()=>null));
+      }
+      if(lastSyncedSolemnAction===action)lastSyncedSolemnAction='';
+      return null;
+    });
+    solemnSyncChain=solemnSyncChain.catch(()=>{}).then(run);
+    return solemnSyncChain;
   }
   const button=(label,action,primary=false,disabled=false)=>`<button type="button" class="${primary?'brush-gold-cta chapter-action-primary':'brush-ink-btn chapter-action-secondary'}" onclick="DaoanCh6.${action}" ${disabled?'disabled':''}>${label}</button>`;
   const note=text=>`<p class="ch6-note">${text}</p>`;
@@ -167,7 +190,7 @@
     }
     else if(isSoulWriteSealed()){
       global.state.noAiActive=true;global.state.noAiMode='ch6_soul_write';
-      syncServerSolemnLock('enter_write');
+      if(lastSyncedSolemnAction!=='complete')syncServerSolemnLock('enter_write');
     }
     else if(global.state.noAiMode.startsWith('ch6_')){
       const wasSoulWrite=global.state.noAiMode==='ch6_soul_write';
@@ -1109,7 +1132,7 @@
     saving=true;updateButtons();
     const process=structuredClone(game);delete process.submission;delete process.submittedId;delete process.submittedAt;delete process.previousDrafts;process.materialSnapshot=structuredClone(pack);process.qualification=global.DaoanQualification.snapshot(6);
     const record={id:'ch6-'+(global.DaoanApi?.uuid?global.DaoanApi.uuid():(Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10))),...store.identity(6),studentName:global.D.student.name,studentNo:global.D.student.studentNo,chapterTitle:'卷六 · 审患护安',submittedAt:new Date().toISOString(),files:[],submissionKind:'chapter-process',process,packageVersion:pack.version,assessmentMode:'teacher-review',viewedAt:null};
-    try{await queue.catch(()=>{});await store.submit(record);game.submittedId=record.id;game.submittedAt=record.submittedAt;game.submission=record;saving=false;syncProgress();remember();renderProject();global.toast('个人裁决已封存','本关已完成，请顺手完成本卷 15% 自评。');global.DaoanOpenSelfEvalModal?.(6,record.id,{auto:true});}
+    try{await solemnSyncChain.catch(()=>{});await queue.catch(()=>{});await store.submit(record);game.submittedId=record.id;game.submittedAt=record.submittedAt;game.submission=record;saving=false;lastSyncedSolemnAction='';syncProgress();remember();renderProject();global.toast('个人裁决已封存','本关已完成，请顺手完成本卷 15% 自评。');global.DaoanOpenSelfEvalModal?.(6,record.id,{auto:true});}
     catch(err){saving=false;updateButtons();global.toast('裁决尚未封存',err?.message||'记录仍保留在本页，请检查所有前置环节与浏览器存储后重试。');}
   }
   global.DaoanCh6={STEPS,init,go,startFromMission(){if(game.submittedId){go('soul');return;}if(!global.DaoanQualification.canEnter(6)&&!inspecting){go('qual');return;}if(!game.accepted){this.accept();return;}continueAfterQualification();},continueAfterQualification,renderProject,getHeader,meditationHost,getMeditationProfile,pause,getState:()=>structuredClone(game),

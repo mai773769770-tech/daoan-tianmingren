@@ -18,6 +18,7 @@ router = APIRouter(tags=["progress"])
 
 CH4_STANDARD_CODE = "JTG-B05-2015"
 CH4_MIN_SECONDS = 300  # 5 minutes
+CH6_SOLEMN_MIN_SECONDS = 29.0  # 30s solemn vigil minus 1s clock tolerance
 MAX_HEARTBEAT_STEP_SECONDS = 30  # hard upper bound per heartbeat
 MAX_RECENT_HEARTBEAT_IDS = 100  # bounded multi-heartbeat dedup window
 
@@ -36,6 +37,7 @@ _AUTHORITATIVE_MEDITATION_KEYS = {
     "ch6SolemnStartedAt",
     "ch6SolemnCompleted",
     "ch6SolemnCompletedAt",
+    "ch6SolemnClientSeq",
 }
 _AUTHORITATIVE_SNAPSHOT_TOP_KEYS = {
     "gate",
@@ -99,7 +101,10 @@ class MeditationActionRequest(BaseModel):
 
 
 class Ch6SolemnStateRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
     action: str = Field(..., pattern="^(start|complete|enter_write|pause_write)$")
+    client_seq: Optional[int] = Field(None, alias="clientSeq", ge=0)
 
 
 class ReadingHeartbeatRequest(BaseModel):
@@ -566,6 +571,18 @@ def complete_chapter_meditation(
     return {"ok": True, "meditationActive": False, "progress": _serialize_progress(row)}
 
 
+def _parse_iso_utc(raw: Optional[str]) -> Optional[datetime]:
+    if not raw or not isinstance(raw, str):
+        return None
+    text = raw.strip()
+    if text.endswith("Z"):
+        text = text[:-1] + "+00:00"
+    try:
+        return _as_utc(datetime.fromisoformat(text))
+    except ValueError:
+        return None
+
+
 @router.post("/progress/chapters/6/solemn")
 @router.post("/progress/6/solemn")
 def update_ch6_solemn_lock(
@@ -575,21 +592,44 @@ def update_ch6_solemn_lock(
 ):
     """Authoritative server-side AI seal state machine for Ch6 30s solemn vigil & independent life verdict.
 
-    - start: locks AI with ch6_solemn while 30s vigil countdown is running
-    - complete: marks solemn completed and transitions AI seal into ch6_soul_write
-    - pause_write: releases ch6_soul_write AI seal when student explicitly returns to earlier steps to fix gaps
-      (rejected with 409 if 30s countdown ch6_solemn is still active!)
-    - enter_write: re-engages ch6_soul_write AI seal when student returns to Step 8 life verdict
+    Serialized under the unified User row lock with monotonic clientSeq anti-reordering:
+    - start: records server ch6SolemnStartedAt (never resets if already running) and locks AI (ch6_solemn)
+    - complete: requires server wall-clock elapsed >= 29.0s since ch6SolemnStartedAt before setting
+      ch6SolemnCompleted=True and transitioning AI seal to ch6_soul_write
+    - enter_write: requires server ch6SolemnCompleted==True (NEVER sets it!), re-engages ch6_soul_write
+    - pause_write: requires server ch6SolemnCompleted==True and not in ch6_solemn, releases AI seal for earlier steps
     """
+    locked_uid = db.scalar(select(User.id).where(User.id == user.id).with_for_update())
+    if locked_uid is None:
+        db.rollback()
+        raise HTTPException(status_code=401, detail={"ok": False, "error": "UNAUTHORIZED", "message": "账号已失效。"})
+
     row = _get_or_create_progress(db, user.id, 6)
+    db.refresh(row)
     med = dict(row.meditation_data or {})
     now = utcnow()
     now_iso = now.isoformat()
     action = body.action
 
+    stored_seq = int(med.get("ch6SolemnClientSeq") or 0)
+    if body.client_seq is not None and body.client_seq <= stored_seq:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "ok": False,
+                "error": "STALE_SOLEMN_TRANSITION",
+                "message": "收到过期的铸安魂状态同步请求，已保留服务端最新封缄状态。",
+                "currentClientSeq": stored_seq,
+                "ch6NoAiActive": bool(med.get("ch6NoAiActive")),
+                "ch6NoAiMode": med.get("ch6NoAiMode"),
+            },
+        )
+
     if action == "start":
-        med["ch6SolemnStartedAt"] = med.get("ch6SolemnStartedAt") or now_iso
         if not med.get("ch6SolemnCompleted"):
+            if not med.get("ch6SolemnStartedAt"):
+                med["ch6SolemnStartedAt"] = now_iso
             med["ch6SolemnCompleted"] = False
             med["ch6NoAiActive"] = True
             med["ch6NoAiMode"] = "ch6_solemn"
@@ -597,18 +637,53 @@ def update_ch6_solemn_lock(
             med["ch6NoAiActive"] = True
             med["ch6NoAiMode"] = "ch6_soul_write"
     elif action == "complete":
-        med["ch6SolemnStartedAt"] = med.get("ch6SolemnStartedAt") or now_iso
-        med["ch6SolemnCompleted"] = True
-        med["ch6SolemnCompletedAt"] = med.get("ch6SolemnCompletedAt") or now_iso
-        med["ch6NoAiActive"] = True
-        med["ch6NoAiMode"] = "ch6_soul_write"
+        if med.get("ch6SolemnCompleted") is True:
+            med["ch6NoAiActive"] = True
+            med["ch6NoAiMode"] = "ch6_soul_write"
+        else:
+            started_dt = _parse_iso_utc(med.get("ch6SolemnStartedAt"))
+            if started_dt is None:
+                db.rollback()
+                raise HTTPException(
+                    status_code=409,
+                    detail={
+                        "ok": False,
+                        "error": "SOLEMN_NOT_STARTED",
+                        "message": "尚未启动服务端三十秒肃穆计时，无法标记完成。",
+                    },
+                )
+            elapsed = (now - started_dt).total_seconds()
+            if elapsed < CH6_SOLEMN_MIN_SECONDS:
+                db.rollback()
+                raise HTTPException(
+                    status_code=409,
+                    detail={
+                        "ok": False,
+                        "error": "SOLEMN_TOO_EARLY",
+                        "message": f"三十秒肃穆尚未满时（服务端已静默 {max(0.0, elapsed):.1f} 秒，需满 30 秒）。",
+                        "elapsedSeconds": round(max(0.0, elapsed), 2),
+                    },
+                )
+            med["ch6SolemnCompleted"] = True
+            med["ch6SolemnCompletedAt"] = now_iso
+            med["ch6NoAiActive"] = True
+            med["ch6NoAiMode"] = "ch6_soul_write"
     elif action == "enter_write":
-        med["ch6SolemnCompleted"] = True
-        med["ch6SolemnCompletedAt"] = med.get("ch6SolemnCompletedAt") or now_iso
+        if med.get("ch6SolemnCompleted") is not True:
+            db.rollback()
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "ok": False,
+                    "error": "SOLEMN_NOT_COMPLETED",
+                    "message": "尚未完成服务端确认的三十秒肃穆，不可直接进入独立结语态。",
+                },
+            )
         med["ch6NoAiActive"] = True
         med["ch6NoAiMode"] = "ch6_soul_write"
     elif action == "pause_write":
-        if med.get("ch6NoAiMode") == "ch6_solemn" and not med.get("ch6SolemnCompleted"):
+        if med.get("ch6SolemnCompleted") is not True or med.get("ch6NoAiMode") == "ch6_solemn":
+            db.rollback()
             raise HTTPException(
                 status_code=409,
                 detail={
@@ -620,6 +695,9 @@ def update_ch6_solemn_lock(
         med["ch6NoAiActive"] = False
         med["ch6NoAiMode"] = None
 
+    if body.client_seq is not None:
+        med["ch6SolemnClientSeq"] = int(body.client_seq)
+
     row.meditation_data = med
     row.updated_at = now
     db.commit()
@@ -629,6 +707,7 @@ def update_ch6_solemn_lock(
         "ch6NoAiActive": bool(med.get("ch6NoAiActive")),
         "ch6NoAiMode": med.get("ch6NoAiMode"),
         "ch6SolemnCompleted": bool(med.get("ch6SolemnCompleted")),
+        "clientSeq": int(med.get("ch6SolemnClientSeq") or 0),
         "progress": _serialize_progress(row),
     }
 

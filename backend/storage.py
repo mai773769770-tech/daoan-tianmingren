@@ -240,36 +240,53 @@ class LocalDiskStorage(StorageBackend):
         header_buf = bytearray()
         magic_checked = False
 
-        cancel_event = threading.Event()
         state_lock = threading.Lock()
-        state: dict[str, object] = {"fp": None, "renamed": False}
-        in_flight: Optional[tuple[threading.Event, threading.Event]] = None
+        state: dict[str, object] = {"fp": None, "renamed": False, "cancelled": False, "in_flight": False}
+
+        def _cleanup_files_sync() -> None:
+            with state_lock:
+                handle = state["fp"]
+                state["fp"] = None
+                was_renamed = bool(state["renamed"])
+            if handle is not None:
+                try:
+                    handle.close()
+                except BaseException:
+                    pass
+            try:
+                tmp.unlink(missing_ok=True)
+            except OSError as exc:
+                logger.warning("Failed to remove temporary upload file %s: %s", tmp, exc)
+            if was_renamed:
+                try:
+                    dest.unlink(missing_ok=True)
+                except OSError as exc:
+                    logger.warning("Failed to remove cancelled upload dest file %s: %s", dest, exc)
 
         async def _run_tracked(fn, *args):
-            nonlocal in_flight
-            entered = threading.Event()
-            done = threading.Event()
-            in_flight = (entered, done)
-
             def _wrapped():
-                entered.set()
-                try:
-                    if cancel_event.is_set():
+                with state_lock:
+                    if state["cancelled"]:
                         return None
+                    state["in_flight"] = True
+                try:
                     return fn(*args)
                 finally:
-                    done.set()
+                    with state_lock:
+                        state["in_flight"] = False
+                        cancelled_now = bool(state["cancelled"])
+                    if cancelled_now:
+                        _cleanup_files_sync()
 
-            res = await asyncio.to_thread(_wrapped)
-            in_flight = None
-            return res
+            return await asyncio.to_thread(_wrapped)
 
         def _open_tmp():
-            if cancel_event.is_set():
-                return None
+            with state_lock:
+                if state["cancelled"]:
+                    return None
             handle = tmp.open("wb")
             with state_lock:
-                if cancel_event.is_set():
+                if state["cancelled"]:
                     try:
                         handle.close()
                     except BaseException:
@@ -283,9 +300,9 @@ class LocalDiskStorage(StorageBackend):
             return handle
 
         def _write_chunk(data: bytes):
-            if cancel_event.is_set():
-                return
             with state_lock:
+                if state["cancelled"]:
+                    return
                 handle = state["fp"]
             if handle is not None:
                 handle.write(data)
@@ -299,11 +316,12 @@ class LocalDiskStorage(StorageBackend):
 
         def _rename_tmp():
             with state_lock:
-                if cancel_event.is_set():
+                if state["cancelled"]:
                     return False
-                os.replace(tmp, dest)
+            os.replace(tmp, dest)
+            with state_lock:
                 state["renamed"] = True
-                return True
+            return True
 
         try:
             await _run_tracked(_open_tmp)
@@ -329,32 +347,14 @@ class LocalDiskStorage(StorageBackend):
             await _run_tracked(_rename_tmp)
             return StoredObject(storage_key=storage_key, size_bytes=total, sha256=hasher.hexdigest())
         except BaseException:
-            # Signal cancellation and synchronously wait for any in-flight disk thread
-            # (open / write / close / os.replace) to finish so neither .tmp nor already-renamed
-            # dest can ever leak after asyncio.CancelledError.
-            cancel_event.set()
-            if in_flight is not None:
-                entered, done = in_flight
-                if entered.is_set():
-                    done.wait(timeout=10.0)
+            # Never block the event loop waiting on an in-flight disk thread:
+            # if a worker thread is currently executing open/write/close/rename, its own finally:
+            # block will perform cleanup immediately upon completion; otherwise clean up right here.
             with state_lock:
-                handle = state["fp"]
-                state["fp"] = None
-                was_renamed = bool(state["renamed"])
-            if handle is not None:
-                try:
-                    handle.close()
-                except BaseException:
-                    pass
-            try:
-                tmp.unlink(missing_ok=True)
-            except OSError as exc:
-                logger.warning("Failed to remove temporary upload file %s: %s", tmp, exc)
-            if was_renamed:
-                try:
-                    dest.unlink(missing_ok=True)
-                except OSError as exc:
-                    logger.warning("Failed to remove cancelled upload dest file %s: %s", dest, exc)
+                state["cancelled"] = True
+                busy = bool(state["in_flight"])
+            if not busy:
+                _cleanup_files_sync()
             raise
 
     def cleanup_stale_tmp_files(self, max_age_seconds: int = 86400) -> int:

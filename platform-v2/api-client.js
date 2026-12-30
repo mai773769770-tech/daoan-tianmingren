@@ -369,11 +369,15 @@
     });
   }
 
-  async function setCh6SolemnState(action) {
+  async function setCh6SolemnState(action, clientSeq) {
+    const body = { action: String(action || '') };
+    if (clientSeq !== undefined && clientSeq !== null && Number.isFinite(Number(clientSeq))) {
+      body.clientSeq = Math.max(0, Math.floor(Number(clientSeq)));
+    }
     return request('/progress/chapters/6/solemn', {
       method: 'POST',
       portal: 'student',
-      body: { action: String(action || '') }
+      body
     });
   }
 

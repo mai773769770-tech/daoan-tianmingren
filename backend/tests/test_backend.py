@@ -137,6 +137,31 @@ def _make_review(chapter_id: int, role: str, ratio: float, status: str = "submit
     }
 
 
+def _mark_ch6_solemn_completed_on_server(app, account: str = "2023080412") -> None:
+    """Seed authoritative server-side Ch6 solemn completion (>=30s ago) for tests exercising valid Ch6 submissions."""
+    from datetime import timedelta
+    from sqlalchemy import select
+    from backend.models import ChapterProgress, User, utcnow
+
+    with app.state.session_factory() as db:
+        u = db.scalar(select(User).where(User.account == account))
+        assert u is not None
+        row = db.scalar(select(ChapterProgress).where(ChapterProgress.user_id == u.id, ChapterProgress.chapter_id == 6))
+        if row is None:
+            row = ChapterProgress(user_id=u.id, chapter_id=6, gate_data={}, meditation_data={}, snapshot={})
+            db.add(row)
+        med = dict(row.meditation_data or {})
+        now = utcnow()
+        med["ch6SolemnStartedAt"] = (now - timedelta(seconds=35)).isoformat()
+        med["ch6SolemnCompleted"] = True
+        med["ch6SolemnCompletedAt"] = now.isoformat()
+        med["ch6NoAiActive"] = True
+        med["ch6NoAiMode"] = "ch6_soul_write"
+        row.meditation_data = med
+        row.updated_at = now
+        db.commit()
+
+
 def _valid_ch6_process_snapshot() -> dict:
     return {
         "evidence": {
@@ -2404,6 +2429,8 @@ def test_scheme_a_unified_six_chapter_gate_rules_and_eval(app_ctx):
 
             # Formal submission + AI evaluate -> gate item MUST be 4.0 (NEVER None!)
             mock_ai.return_value = (_fake_eval_reply(cid), "deepseek-flash", None)
+            if cid == 6:
+                _mark_ch6_solemn_completed_on_server(app, "2023080412")
             snap_2 = _valid_ch6_process_snapshot() if cid == 6 else {"notes": {"what": f"卷{cid}独立作答"}}
             sub_2 = client.post(
                 "/api/submissions",
@@ -5933,6 +5960,7 @@ def test_p1_06_ch6_submission_enforces_complete_business_predicate(app_ctx):
     stu = _login_student(client, "2023080412", "陆青川", default_student_password("2023080412"))
     hs = {"Authorization": f"Bearer {stu['token']}"}
     assert _submit_gate(client, hs, 6).status_code == 200
+    _mark_ch6_solemn_completed_on_server(_app, "2023080412")
 
     base = _valid_ch6_process_snapshot()
 
@@ -6064,6 +6092,7 @@ def test_p1_03_barrier_cancellation_across_open_rename_and_db_commit(tmp_path, m
     import asyncio
     import os
     import threading
+    import time
     from pathlib import Path as _Path
     from sqlalchemy import select
     from sqlalchemy.orm import Session
@@ -6093,10 +6122,14 @@ def test_p1_03_barrier_cancellation_across_open_rename_and_db_commit(tmp_path, m
             disk1.put_stream(_chunks_ok(), "w1.pdf", namespace="ch1", max_bytes=1024 * 1024, ext="pdf")
         )
         assert await asyncio.to_thread(open_entered.wait, 5.0)
+        t0 = time.monotonic()
         task.cancel()
-        open_release.set()
         with pytest.raises(asyncio.CancelledError):
             await task
+        # Non-blocking cancellation: event loop yields immediately without waiting for slow open!
+        assert time.monotonic() - t0 < 0.25
+        open_release.set()
+        await asyncio.sleep(0.08)
 
     monkeypatch.setattr(_Path, "open", _gated_open)
     try:
@@ -6122,10 +6155,14 @@ def test_p1_03_barrier_cancellation_across_open_rename_and_db_commit(tmp_path, m
             disk2.put_stream(_chunks_ok(), "w2.pdf", namespace="ch1", max_bytes=1024 * 1024, ext="pdf")
         )
         assert await asyncio.to_thread(rename_done.wait, 5.0)
+        t0 = time.monotonic()
         task.cancel()
-        rename_release.set()
         with pytest.raises(asyncio.CancelledError):
             await task
+        # Non-blocking cancellation: event loop does NOT stall on rename barrier!
+        assert time.monotonic() - t0 < 0.25
+        rename_release.set()
+        await asyncio.sleep(0.08)
 
     monkeypatch.setattr(os, "replace", _gated_replace)
     try:
@@ -6134,7 +6171,7 @@ def test_p1_03_barrier_cancellation_across_open_rename_and_db_commit(tmp_path, m
         monkeypatch.setattr(os, "replace", orig_replace)
     assert [p for p in w2_dir.rglob("*") if p.is_file()] == []
 
-    # --- Window 3: Full ASGI upload cancelled AFTER DB commit worker has entered commit() -> DB & disk stay 100% consistent ---
+    # --- Window 3: Full ASGI upload cancelled during SLOW DB commit (simulating Codex R3 16s slow commit + 50ms loop probe) ---
     w3_uploads = tmp_path / "w3_uploads"
     monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'w3_db.db'}")
     monkeypatch.setenv("UPLOAD_DIR", str(w3_uploads))
@@ -6150,13 +6187,18 @@ def test_p1_03_barrier_cancellation_across_open_rename_and_db_commit(tmp_path, m
         orig_commit = Session.commit
         commit_entered = threading.Event()
         commit_release = threading.Event()
+        commit_finished = threading.Event()
         armed = {"on": True}
 
         def _gated_commit(self):
             if armed["on"]:
                 armed["on"] = False
                 commit_entered.set()
-                commit_release.wait(timeout=5.0)
+                commit_release.wait(timeout=10.0)
+                try:
+                    return orig_commit(self)
+                finally:
+                    commit_finished.set()
             return orig_commit(self)
 
         boundary = b"----DaoanW3Boundary"
@@ -6199,10 +6241,22 @@ def test_p1_03_barrier_cancellation_across_open_rename_and_db_commit(tmp_path, m
             }
             task = asyncio.create_task(app(scope, _receive, _send))
             assert await asyncio.to_thread(commit_entered.wait, 5.0)
+            # Start a 50ms event-loop responsiveness probe right when cancelling during slow commit!
+            probe_t0 = time.monotonic()
+            probe_task = asyncio.create_task(asyncio.sleep(0.05))
             task.cancel()
-            commit_release.set()
             with pytest.raises(asyncio.CancelledError):
                 await task
+            await probe_task
+            probe_elapsed = time.monotonic() - probe_t0
+            # Event loop MUST remain responsive (< 200ms) even while slow commit thread is STILL blocked!
+            assert probe_elapsed < 0.25, f"Event loop blocked for {probe_elapsed:.3f}s during upload cancel!"
+            assert not commit_finished.is_set()
+            # Simulate commit finishing much later (after event loop already moved on)
+            await asyncio.sleep(0.35)
+            commit_release.set()
+            assert await asyncio.to_thread(commit_finished.wait, 5.0)
+            await asyncio.sleep(0.05)
 
         monkeypatch.setattr(Session, "commit", _gated_commit)
         try:
@@ -6210,7 +6264,7 @@ def test_p1_03_barrier_cancellation_across_open_rename_and_db_commit(tmp_path, m
         finally:
             monkeypatch.setattr(Session, "commit", orig_commit)
 
-        # Verify DB-disk invariant: committed DB row MUST still have its exact file on disk!
+        # Verify DB-disk invariant: slow committed DB row MUST still have its exact file on disk (0 dangling rows)!
         with app.state.session_factory() as db:
             rows = list(db.scalars(select(SubmissionFile)).all())
         disk_files = [p for p in w3_uploads.rglob("*") if p.is_file()]
@@ -6220,8 +6274,11 @@ def test_p1_03_barrier_cancellation_across_open_rename_and_db_commit(tmp_path, m
 
 
 def test_p1_06_ch6_strict_categories_and_server_solemn_ai_lock(app_ctx):
-    """P1-06 R2: Ch6 backend enforces valid distinct audit categories AND server AI seal covers solemn + soul_write with safe step-back."""
+    """P1-06 R3: Enforces Ch6 valid categories, server 30s solemn wall-clock, anti-reordering clientSeq, and server solemn check on submission."""
     import copy
+    from datetime import timedelta
+    from sqlalchemy import select
+    from backend.models import ChapterProgress, User, utcnow
 
     _app, client, _settings = app_ctx
     stu = _login_student(client, "2023080412", "陆青川", default_student_password("2023080412"))
@@ -6240,44 +6297,75 @@ def test_p1_06_ch6_strict_categories_and_server_solemn_ai_lock(app_ctx):
     r_bad_cat = client.post("/api/submissions", headers=hs, json={"chapter_id": 6, "submission_kind": "chapter-process", "process_snapshot": bad_cat})
     assert r_bad_cat.status_code == 400 and r_bad_cat.json()["error"] == "CH6_INCOMPLETE_SUBMISSION"
 
-    # 2. Server-side AI lock during ch6_solemn & ch6_soul_write (MUST return 403 NO_AI_LOCKED BEFORE 503 NOT_CONFIGURED!)
+    # 2. Authoritative 30s solemn state machine + anti-reordering clientSeq + submission solemn gate
     with patch("backend.ai_service.load_env_deepseek_key", return_value=""):
+        # Calling enter_write or complete BEFORE start -> rejected 409!
+        assert client.post("/api/progress/chapters/6/solemn", headers=hs, json={"action": "enter_write", "clientSeq": 1}).status_code == 409
+        assert client.post("/api/progress/chapters/6/solemn", headers=hs, json={"action": "complete", "clientSeq": 2}).status_code == 409
+
         # Start 30s solemn -> server AI strictly 403 NO_AI_LOCKED even if client sends noAiActive=False
-        r_start = client.post("/api/progress/chapters/6/solemn", headers=hs, json={"action": "start"})
+        r_start = client.post("/api/progress/chapters/6/solemn", headers=hs, json={"action": "start", "clientSeq": 10})
         assert r_start.status_code == 200 and r_start.json()["ch6NoAiActive"] is True
         assert r_start.json()["ch6NoAiMode"] == "ch6_solemn"
 
         ai_solemn = client.post("/api/ai/invoke", headers=hs, json={"message": "帮我写", "context": {"chapterId": 6}, "noAiActive": False})
         assert ai_solemn.status_code == 403 and ai_solemn.json()["error"] == "NO_AI_LOCKED"
 
+        # Calling complete immediately (<< 29s) MUST be rejected with 409 SOLEMN_TOO_EARLY!
+        r_early = client.post("/api/progress/chapters/6/solemn", headers=hs, json={"action": "complete", "clientSeq": 11})
+        assert r_early.status_code == 409 and r_early.json()["error"] == "SOLEMN_TOO_EARLY"
+
+        # Calling enter_write before solemn completed MUST be rejected with 409 SOLEMN_NOT_COMPLETED!
+        r_early_ew = client.post("/api/progress/chapters/6/solemn", headers=hs, json={"action": "enter_write", "clientSeq": 12})
+        assert r_early_ew.status_code == 409 and r_early_ew.json()["error"] == "SOLEMN_NOT_COMPLETED"
+
         # Cannot pause_write while 30s solemn countdown is still running!
-        r_bad_pause = client.post("/api/progress/chapters/6/solemn", headers=hs, json={"action": "pause_write"})
+        r_bad_pause = client.post("/api/progress/chapters/6/solemn", headers=hs, json={"action": "pause_write", "clientSeq": 13})
         assert r_bad_pause.status_code == 409 and r_bad_pause.json()["error"] == "SOLEMN_IN_PROGRESS"
 
-        # Generic PUT /progress/6 cannot forge or clear ch6NoAiActive
-        client.put("/api/progress/6", headers=hs, json={"meditation_data": {"ch6NoAiActive": False, "ch6NoAiMode": None}})
+        # Attempting POST /submissions with forged solemn.completed=True while server is still in ch6_solemn MUST fail 400 AND keep AI 403!
+        r_forge_sub = client.post("/api/submissions", headers=hs, json={"chapter_id": 6, "submission_kind": "chapter-process", "process_snapshot": base})
+        assert r_forge_sub.status_code == 400 and r_forge_sub.json()["error"] == "CH6_INCOMPLETE_SUBMISSION"
+        ai_still_locked = client.post("/api/ai/invoke", headers=hs, json={"message": "伪造提交后重试", "context": {"chapterId": 6}, "noAiActive": False})
+        assert ai_still_locked.status_code == 403 and ai_still_locked.json()["error"] == "NO_AI_LOCKED"
+
+        # Generic PUT /progress/6 cannot forge or clear ch6SolemnCompleted / ch6NoAiActive
+        client.put("/api/progress/6", headers=hs, json={"meditation_data": {"ch6NoAiActive": False, "ch6NoAiMode": None, "ch6SolemnCompleted": True}})
         ai_still = client.post("/api/ai/invoke", headers=hs, json={"message": "绕过尝试", "context": {"chapterId": 6}, "noAiActive": False})
         assert ai_still.status_code == 403 and ai_still.json()["error"] == "NO_AI_LOCKED"
 
-        # Complete 30s solemn -> enters ch6_soul_write -> server AI STILL 403 NO_AI_LOCKED
-        r_comp = client.post("/api/progress/chapters/6/solemn", headers=hs, json={"action": "complete"})
+        # Advance server ch6SolemnStartedAt by 31 seconds to simulate genuine 30s wait
+        with _app.state.session_factory() as db:
+            u = db.scalar(select(User).where(User.account == "2023080412"))
+            row = db.scalar(select(ChapterProgress).where(ChapterProgress.user_id == u.id, ChapterProgress.chapter_id == 6))
+            med = dict(row.meditation_data or {})
+            med["ch6SolemnStartedAt"] = (utcnow() - timedelta(seconds=31)).isoformat()
+            row.meditation_data = med
+            db.commit()
+
+        # Now complete succeeds -> enters ch6_soul_write -> server AI STILL 403 NO_AI_LOCKED
+        r_comp = client.post("/api/progress/chapters/6/solemn", headers=hs, json={"action": "complete", "clientSeq": 20})
         assert r_comp.status_code == 200 and r_comp.json()["ch6NoAiMode"] == "ch6_soul_write"
         ai_write = client.post("/api/ai/invoke", headers=hs, json={"message": "帮写判决书", "context": {"chapterId": 6}, "noAiActive": False})
         assert ai_write.status_code == 403 and ai_write.json()["error"] == "NO_AI_LOCKED"
 
-        # Step back to verdict (pause_write) -> server AI lock lifts cleanly (reaches 503 NOT_CONFIGURED instead of 403!)
-        r_pause = client.post("/api/progress/chapters/6/solemn", headers=hs, json={"action": "pause_write"})
+        # Step back to verdict (pause_write, seq=21) -> server AI lock lifts cleanly (reaches 503 NOT_CONFIGURED!)
+        r_pause = client.post("/api/progress/chapters/6/solemn", headers=hs, json={"action": "pause_write", "clientSeq": 21})
         assert r_pause.status_code == 200 and r_pause.json()["ch6NoAiActive"] is False
         ai_verdict = client.post("/api/ai/invoke", headers=hs, json={"message": "查证裁决", "context": {"chapterId": 6}, "noAiActive": False})
         assert ai_verdict.status_code == 503 and ai_verdict.json()["error"] == "NOT_CONFIGURED"
 
-        # Re-enter Step 8 soul (enter_write) -> server AI lock re-engages (403 NO_AI_LOCKED!)
-        r_re = client.post("/api/progress/chapters/6/solemn", headers=hs, json={"action": "enter_write"})
+        # Re-enter Step 8 soul (enter_write, seq=30) -> server AI lock re-engages (403 NO_AI_LOCKED!)
+        r_re = client.post("/api/progress/chapters/6/solemn", headers=hs, json={"action": "enter_write", "clientSeq": 30})
         assert r_re.status_code == 200 and r_re.json()["ch6NoAiMode"] == "ch6_soul_write"
-        ai_relock = client.post("/api/ai/invoke", headers=hs, json={"message": "再试一次", "context": {"chapterId": 6}, "noAiActive": False})
+
+        # Late/out-of-order pause_write (seq=25 < 30) MUST be rejected 409 STALE_SOLEMN_TRANSITION AND keep AI 403 NO_AI_LOCKED!
+        r_stale_pause = client.post("/api/progress/chapters/6/solemn", headers=hs, json={"action": "pause_write", "clientSeq": 25})
+        assert r_stale_pause.status_code == 409 and r_stale_pause.json()["error"] == "STALE_SOLEMN_TRANSITION"
+        ai_relock = client.post("/api/ai/invoke", headers=hs, json={"message": "乱序后重试", "context": {"chapterId": 6}, "noAiActive": False})
         assert ai_relock.status_code == 403 and ai_relock.json()["error"] == "NO_AI_LOCKED"
 
-        # Formal submission clears the ch6_soul_write seal automatically!
+        # Formal submission now succeeds (server solemnCompleted=True) and releases ch6_soul_write seal!
         r_sub = client.post("/api/submissions", headers=hs, json={"chapter_id": 6, "submission_kind": "chapter-process", "process_snapshot": base})
         assert r_sub.status_code == 200, r_sub.text
         ai_after = client.post("/api/ai/invoke", headers=hs, json={"message": "提交后复盘", "context": {"chapterId": 6}, "noAiActive": False})

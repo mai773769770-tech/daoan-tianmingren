@@ -121,16 +121,39 @@ async def upload_file(
     prefix = _detect_api_prefix(request)
     user_id = int(user.id)
     session_factory = request.app.state.session_factory
-    persist_cancel = threading.Event()
-    persist_entered = threading.Event()
-    persist_done = threading.Event()
-    persist_state = {"committed": False}
+    persist_lock = threading.Lock()
+    persist_state = {"entered": False, "cancelled": False, "committed": False, "cleaned": False}
+
+    def _unlink_staged_disk_file(reason: str) -> None:
+        try:
+            storage.delete_file(stored.storage_key)
+        except FileNotFoundError:
+            pass
+        except Exception as cleanup_exc:
+            logger.error(
+                "ORPHAN_DISK_FILE: failed to unlink staged upload storage_key=%s (%s): %s",
+                stored.storage_key,
+                reason,
+                cleanup_exc,
+            )
 
     def _persist_upload_row() -> Optional[Dict]:
-        persist_entered.set()
+        with persist_lock:
+            if persist_state["cancelled"]:
+                do_clean = not persist_state["cleaned"]
+                if do_clean:
+                    persist_state["cleaned"] = True
+            else:
+                persist_state["entered"] = True
+                do_clean = False
+        if do_clean:
+            _unlink_staged_disk_file("cancelled_before_db_enter")
+            return None
+        if persist_state["cancelled"]:
+            return None
+
+        committed = False
         try:
-            if persist_cancel.is_set():
-                return None
             with session_factory() as db:
                 # Serialize with concurrent student deletion via user-level row lock off the ASGI event loop
                 locked_uid = db.scalar(
@@ -138,7 +161,7 @@ async def upload_file(
                     .where(User.id == user_id, User.is_active.is_(True))
                     .with_for_update()
                 )
-                if locked_uid is None or persist_cancel.is_set():
+                if locked_uid is None or persist_state["cancelled"]:
                     db.rollback()
                     return None
                 rec = SubmissionFile(
@@ -156,51 +179,52 @@ async def upload_file(
                 )
                 db.add(rec)
                 db.flush()
-                if persist_cancel.is_set():
+                if persist_state["cancelled"]:
                     db.rollback()
                     return None
                 # Serialize BEFORE commit so a concurrent post-commit delete cannot break a post-commit refresh()
                 payload = serialize_file(rec, prefix)
                 db.commit()
-                persist_state["committed"] = True
+                committed = True
                 return payload
         finally:
-            persist_done.set()
-
-    def _cleanup_staged_disk_file_sync(reason: str) -> None:
-        if persist_state["committed"]:
-            logger.warning(
-                "UPLOAD_CANCELLED_AFTER_COMMIT: keeping committed storage_key=%s (%s)",
-                stored.storage_key,
-                reason,
-            )
-            return
-        try:
-            storage.delete_file(stored.storage_key)
-        except FileNotFoundError:
-            pass
-        except Exception as cleanup_exc:
-            logger.error(
-                "ORPHAN_DISK_FILE: failed to unlink staged upload storage_key=%s (%s): %s",
-                stored.storage_key,
-                reason,
-                cleanup_exc,
-            )
+            # Worker thread owns physical-file cleanup deterministically after DB commit/rollback
+            # completes (no event-loop blocking, no timeout race with slow DB commits).
+            with persist_lock:
+                persist_state["committed"] = committed
+                should_unlink = (not committed) and (not persist_state["cleaned"])
+                if should_unlink:
+                    persist_state["cleaned"] = True
+            if should_unlink:
+                _unlink_staged_disk_file("db_not_committed")
+            elif committed and persist_state["cancelled"]:
+                logger.warning(
+                    "UPLOAD_CANCELLED_AFTER_COMMIT: keeping committed storage_key=%s",
+                    stored.storage_key,
+                )
 
     try:
         file_payload = await run_in_threadpool(_persist_upload_row)
     except BaseException as exc:
-        # Synchronously wait for the in-flight DB thread (if entered) to finish BEFORE deciding
-        # whether to unlink the physical file: if DB commit succeeded, keep the file (100% DB-disk
-        # consistency); if DB rolled back / never started, unlink immediately (0 orphan files).
-        persist_cancel.set()
-        if persist_entered.is_set():
-            persist_done.wait(timeout=15.0)
-        _cleanup_staged_disk_file_sync(f"db_persist_{type(exc).__name__}")
+        # Never block the ASGI event loop waiting on a slow DB commit thread!
+        # If the worker already entered, its own finally: block will keep the file if commit
+        # succeeds or delete it if commit fails/rolls back. Only unlink here if worker never entered.
+        with persist_lock:
+            persist_state["cancelled"] = True
+            should_unlink_here = (not persist_state["entered"]) and (not persist_state["cleaned"])
+            if should_unlink_here:
+                persist_state["cleaned"] = True
+        if should_unlink_here:
+            _unlink_staged_disk_file(f"db_persist_pre_enter_{type(exc).__name__}")
         raise
 
     if file_payload is None:
-        _cleanup_staged_disk_file_sync("user_deleted_during_upload")
+        with persist_lock:
+            should_unlink_here = (not persist_state["committed"]) and (not persist_state["cleaned"])
+            if should_unlink_here:
+                persist_state["cleaned"] = True
+        if should_unlink_here:
+            _unlink_staged_disk_file("user_deleted_during_upload")
         raise HTTPException(
             status_code=401,
             detail={"ok": False, "error": "UNAUTHORIZED", "message": "账号已失效或已被删除，上传已取消。"},

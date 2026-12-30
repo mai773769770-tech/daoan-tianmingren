@@ -60,7 +60,11 @@ CH6_REQUIRED_QUESTIONS = (
 )
 
 
-def _validate_ch6_process_snapshot(process_data: Dict[str, Any]) -> List[str]:
+def _validate_ch6_process_snapshot(
+    process_data: Dict[str, Any],
+    *,
+    server_med: Optional[Dict[str, Any]] = None,
+) -> List[str]:
     """Authoritative server-side completeness predicate for Chapter 6 formal submissions."""
     missing: List[str] = []
     evidence = process_data.get("evidence") if isinstance(process_data.get("evidence"), dict) else {}
@@ -104,6 +108,12 @@ def _validate_ch6_process_snapshot(process_data: Dict[str, Any]) -> List[str]:
     solemn = process_data.get("solemn") if isinstance(process_data.get("solemn"), dict) else {}
     if solemn.get("completed") is not True:
         missing.append("三十秒肃穆尚未完成")
+
+    # Authoritative server-side solemn completion check: client cannot forge solemn.completed=true while
+    # server has not confirmed >=29s solemn completion or is still locked in ch6_solemn.
+    srv_med = server_med if isinstance(server_med, dict) else {}
+    if srv_med.get("ch6SolemnCompleted") is not True or srv_med.get("ch6NoAiMode") == "ch6_solemn":
+        missing.append("服务端尚未确认三十秒肃穆完成")
 
     if not str(process_data.get("soul") or "").strip():
         missing.append("《生命判决书》尚未书写")
@@ -259,7 +269,8 @@ def create_submission(
                 )
 
             if body.chapter_id == 6:
-                ch6_missing = _validate_ch6_process_snapshot(process_data)
+                server_med6 = dict(prog.meditation_data or {}) if prog is not None else {}
+                ch6_missing = _validate_ch6_process_snapshot(process_data, server_med=server_med6)
                 if ch6_missing:
                     raise HTTPException(
                         status_code=400,
