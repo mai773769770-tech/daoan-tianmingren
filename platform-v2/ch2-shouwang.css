@@ -20,6 +20,7 @@
 .ch2-route button { background:none; border:0; border-bottom:1px solid var(--ch2-line); color:var(--ink-2); padding:12px 5px; text-align:left; }
 .ch2-route b { display:block; color:var(--gold); font:25px var(--kaiti); margin-bottom:8px; }
 .ch2-sources, .ch2-persons { display:flex; flex-wrap:wrap; gap:8px; margin:20px 0; }
+.ch2-stage-bar .ch2-sources, .ch2-stage-bar .ch2-persons { margin:0; }
 .ch2-token {
   border-radius:8px;
   background:rgba(246,236,214,.08);

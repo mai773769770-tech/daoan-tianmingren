@@ -26,16 +26,16 @@ select:not([multiple],[size]):not([hidden]),
 select[data-ui-select] {
   box-sizing: border-box;
   appearance: none;
-  height: var(--ui-select-height, 36px);
+  height: var(--ui-select-height, 40px);
   min-width: 0;
-  padding: 0 32px 0 12px;
+  padding: 0 32px 0 14px;
   overflow: hidden;
   border: 1px solid var(--ui-select-border);
-  border-radius: 6px;
+  border-radius: var(--ui-r-ctrl, 8px);
   background: var(--ui-select-arrow) right 8px center / 16px 16px no-repeat var(--ui-select-field);
   color: var(--ui-select-ink);
   color-scheme: var(--ui-select-scheme);
-  font: 500 13px/1.25 var(--sans, system-ui, sans-serif);
+  font: 500 13.5px/1.25 var(--sans, system-ui, sans-serif);
   text-overflow: ellipsis;
   cursor: pointer;
 }
@@ -79,7 +79,7 @@ select[data-ui-select]:disabled {
   gap: 8px;
   min-height: 32px;
   padding: 4px 8px;
-  border-radius: 4px;
+  border-radius: var(--ui-r-ctrl, 8px);
   cursor: pointer;
 }
 .ui-select-option span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

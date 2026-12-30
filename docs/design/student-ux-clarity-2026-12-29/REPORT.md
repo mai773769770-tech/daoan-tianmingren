@@ -565,3 +565,36 @@ Orca 复扫登录、全站学生模块、行囊及六卷共 60 个状态、6,843
 | 164 | `164-ux17-ch6-standards-back-chip-1500x863.png` | 卷六查规核验：顶栏暖金 `四色卷宗 1/4 · 返回补查 ↩` 与底部 `← 返回补查其余卷宗（1/4）` 并存清晰 | 1500×863 |
 | 165 | `165-ux17-ch6-standards-preserved-after-roundtrip-1500x863.png` | 查规→听证→退回四色取证补查青黛卷→再回查规：已填两题与 `✓ 已记录` 状态 100% 完好无损 | 1500×863 |
 
+---
+
+## 十二、`ux18` 全站唯一基础组件库大收口（Single UI Component System，`?v=20261229-ux18`，2026-12-30）
+
+彻底终结按页打补丁，新建全局唯一基础组件库 `platform-v2/ui-kit.css` 并强制引入全部 7 个入口（`student.html`、`student-login.html`、`teacher.html`、`teacher-login.html`、`ch1-guanlan/index.html`、`ch3-zhixing/index.html`、`ch5-jianwang/index.html`），全站缓存升级至 `?v=20261229-ux18`：
+
+1. **严锁全局唯一 Design Tokens**：
+   - 严格 4px 间距阶梯（`4 / 8 / 12 / 16 / 20 / 24 / 32px`）；
+   - 严格 3 档圆角体系：交互控件统一 `--ui-r-ctrl: 8px`、面板卡片统一 `--ui-r-card: 12px`、状态徽标与进度圆珠统一 `--ui-r-pill: 999px`（同步收口 `student-ux-clarity.css` 与 `ui-select.css` 残留 `6px`/`4px`）；
+   - 统一 3 级暗漆明度层次（主卡 `rgba(24,21,17,0.90)` / 控件 `rgba(246,236,214,0.085)` / 输入框 `rgba(14,12,10,0.86)`）、主色朱砂 `#b84434`、完成青玉 `#4fa882`、提醒暖金 `#d9b56c`，及宣纸表面（`body.ui-paper-portal` / 卷轴 / 呈卷 / 教师端）统一墨黑正文 `#1f1912`、占位符 `#7c6f5d` 与 `text-shadow: none`。
+2. **10 大基础组件全站 100% 拉齐**：
+   - **主/次/轻量按钮**（`40px` / 紧凑 `32px`、`8px` 圆角、统一朱砂 `#b84434` 实底白字与暗漆暖金描边次按钮）；
+   - **选择按钮（`.daoan-choice-btn`）**、**分段页签切换条（`36px / 8px`）**、**单行输入/文本域（`40px / 12px 16px / 8px`）**、**`ui-select` 下拉框（全站 0 原生未接管 `<select>`）**；
+   - **主工作面板卡片（`12px / 20px 24px` 单层零套娃）**、**紧凑单行章内顶条 `.ui-stage-bar`（`56px / 12px`，同步将卷二取证与三维析因旧 4 行大抬头收拢为与卷四/卷六完全同款的紧凑单行顶条）**、**状态徽标（`999px / 24px`）**、**文件上传虚线区（`12px`）**、**虚线空态卡与全局 Toast（`12px`）**。
+3. **真实浏览器 32 屏 `getComputedStyle()` 全站计算样式体检归零**：
+   - 覆盖学生端首页、修养（六根/四方评价）、材料、法器、设置、卷一～卷六全部核心步骤（含 `#guanlanStage`、`#zhixingStage`、`#jianwangStage` 三个独立 iframe）共 **31 屏** + 教师端名册 **1 屏**：
+   - 初检定位出 29 处遗留 `6px` 圆角及 `10px` 输入框左内边距，统一根治后复跑结果为：**`totalScreens: 31 + 1 (teacher)`、`totalIssues: 0`、`totalOverflows: 0`、`totalUnmanaged: 0`（0 原生未接管 `<select>`）、`CONSOLE_ERRORS: 0`**；
+   - `pytest` **63 passed / 63**、`tests/assessment-proxy.py` 6/6、`tests/deepseek-proxy.py` 7/7（1 skipped）、JSC 语法全通过、`git diff --check` 0 告警、0 密钥泄露、`http://127.0.0.1:8915` 持续 HTTP 200 在线。
+
+### `ux18` 跨模块组件一致性横向对比实拍（共 9 张）
+
+| 序号 | 截图文件 | 覆盖模块 / 对比点 | 视口 |
+| --- | --- | --- | --- |
+| 166 | `166-ux18-home-unified-1500x863.png` | 首页地图 + 主线待办卡（统一 `12px` 卡片 + `8px` `#b84434` 主钮 + `999px` 徽标） | 1500×863 |
+| 167 | `167-ux18-ch1-submit-unified-1500x863.png` | 卷一呈卷宣纸（iframe 内强制引入 `ui-kit.css`：`8px` 主钮与输入框、墨黑无重影） | 1500×863 |
+| 168 | `168-ux18-ch2-evidence-stagebar-1500x863.png` | 卷二取证 · 升级为统一 `56px` `.ui-stage-bar` 单行顶条 + `12px` 线索卡 + 高可点感选择钮 | 1500×863 |
+| 169 | `169-ux18-ch2-matrix-stagebar-1500x863.png` | 卷二三维析因 · 统一 `56px` `.ui-stage-bar` + `12px` 单层暗漆面板 + `8px` 文本域 | 1500×863 |
+| 170 | `170-ux18-ch3-upload-unified-1500x863.png` | 卷三呈卷（iframe 内引入 `ui-kit.css`：统一 `12px` 虚线上传区 + `8px` 主钮） | 1500×863 |
+| 171 | `171-ux18-ch4-diagnosis-unified-1500x863.png` | 卷四四诊案台（统一 `12px` 暗漆面板 + `8px` 文本域与主/次按钮） | 1500×863 |
+| 172 | `172-ux18-ch6-evidence-unified-1500x863.png` | 卷六四色取证（与卷二/卷四同源 `56px` `.ui-stage-bar`、`12px` 双栏与 `8px` 控件） | 1500×863 |
+| 173 | `173-ux18-ch2-evidence-mobile-390x844.png` | 卷二取证移动端 `.ui-stage-bar` 自适应（`scrollW === 390`，0 横向溢出） | 390×844 |
+| 174 | `174-ux18-teacher-roster-unified-1500x863.png` | 教师端名册（`body.ui-paper-portal` 共用 `ui-kit.css`：`8px` 控件、`ui-select` 0 遗漏） | 1500×863 |
+

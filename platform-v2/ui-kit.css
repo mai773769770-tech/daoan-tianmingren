@@ -1,0 +1,600 @@
+/* ==========================================================================
+   道安天命人 · 全站唯一基础组件库与 Design Tokens (Single UI Component System)
+   版本：ux18 — 强制引入于学生端、教师端、登录页及全部 6 卷（含独立 iframe）
+   铁律：
+     - 4px 间距阶梯：4 / 8 / 12 / 16 / 20 / 24 / 32px
+     - 3 档圆角体系：控件 8px | 卡片 12px | 徽标/进度圆珠 999px
+     - 3 级暗漆明度 + 唯一宣纸表面体系
+   ========================================================================== */
+
+:root {
+  /* 1. 严格 4px 间距阶梯 */
+  --ui-sp-1: 4px;
+  --ui-sp-2: 8px;
+  --ui-sp-3: 12px;
+  --ui-sp-4: 16px;
+  --ui-sp-5: 20px;
+  --ui-sp-6: 24px;
+  --ui-sp-8: 32px;
+
+  /* 2. 严格 3 档圆角体系 */
+  --ui-r-ctrl: 8px;
+  --ui-r-card: 12px;
+  --ui-r-pill: 999px;
+
+  /* 3. 3 级暗漆表面与描边 */
+  --ui-bg-card: rgba(24, 21, 17, 0.90);
+  --ui-border-card: rgba(214, 184, 128, 0.24);
+  --ui-bg-ctrl: rgba(246, 236, 214, 0.085);
+  --ui-bg-ctrl-hover: rgba(238, 204, 138, 0.16);
+  --ui-border-ctrl: rgba(218, 188, 134, 0.44);
+  --ui-border-ctrl-hover: rgba(238, 204, 138, 0.90);
+  --ui-bg-input: rgba(14, 12, 10, 0.86);
+  --ui-border-input: rgba(214, 184, 128, 0.30);
+  --ui-focus: #d8b26a;
+
+  /* 4. 统一语义色 */
+  --ui-primary: #b84434;
+  --ui-primary-hover: #ca4f3e;
+  --ui-primary-ink: #fff7ec;
+  --ui-jade: #4fa882;
+  --ui-jade-bright: #79d2a0;
+  --ui-gold: #d9b56c;
+  --ui-gold-bright: #ecc87d;
+  --ui-vermilion: #e47a66;
+  --ui-ink: #f3ead8;
+  --ui-ink-strong: #fff8ea;
+  --ui-ink-muted: #c8bca4;
+
+  /* 5. 统一宣纸表面文字规范 */
+  --ui-paper-bg: #fbf7ee;
+  --ui-paper-card: #fffdf8;
+  --ui-paper-border: rgba(148, 118, 74, 0.34);
+  --ui-paper-ink: #1f1912;
+  --ui-paper-muted: #5c4e3e;
+  --ui-paper-placeholder: #7c6f5d;
+
+  /* 6. 统一控件尺寸 */
+  --ui-h-btn: 40px;
+  --ui-h-btn-sm: 32px;
+  --ui-h-tab: 36px;
+  --ui-h-input: 40px;
+  --ui-h-badge: 24px;
+}
+
+/* ==================== 1. 统一按钮体系（Primary / Secondary / Ghost） ==================== */
+.ui-btn-primary,
+.brush-gold-cta,
+#projBody .chapter-action-primary,
+.gsPrimaryBtn,
+.msCta,
+.btnInkD,
+.btn-ink-primary,
+.btn-seal-submit,
+.reportSubmitBtn,
+.chapter-upload-cta,
+.as-btn-primary,
+.as-empty-cta,
+.ux-ob-next,
+.ux-ml-cta,
+.btn-primary,
+.btn-cinnabar {
+  box-sizing: border-box !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ui-sp-2);
+  min-height: var(--ui-h-btn) !important;
+  padding: 8px var(--ui-sp-5) !important;
+  border-radius: var(--ui-r-ctrl) !important;
+  border: 1px solid rgba(255, 224, 198, 0.24) !important;
+  background: var(--ui-primary) !important;
+  color: var(--ui-primary-ink) !important;
+  font-family: var(--sans, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif) !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  line-height: 1.25 !important;
+  letter-spacing: 0.04em !important;
+  text-shadow: none !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28) !important;
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease, transform 0.16s ease, box-shadow 0.18s ease, opacity 0.18s ease;
+}
+.ui-btn-primary::before,
+.ui-btn-primary::after,
+.brush-gold-cta::before,
+.brush-gold-cta::after,
+#projBody .chapter-action-primary::before,
+#projBody .chapter-action-primary::after,
+.btnInkD::before,
+.btnInkD::after {
+  content: none !important;
+  display: none !important;
+}
+.ui-btn-primary:not(:disabled):hover,
+.brush-gold-cta:not(:disabled):hover,
+#projBody .chapter-action-primary:not(:disabled):hover,
+.gsPrimaryBtn:not(:disabled):hover,
+.msCta:not(:disabled):hover,
+.btnInkD:not(:disabled):hover,
+.btn-ink-primary:not(:disabled):hover,
+.btn-seal-submit:not(:disabled):hover,
+.reportSubmitBtn:not(:disabled):hover,
+.chapter-upload-cta:hover,
+.as-btn-primary:not(:disabled):hover,
+.as-empty-cta:not(:disabled):hover,
+.ux-ob-next:not(:disabled):hover,
+.ux-ml-cta:not(:disabled):hover,
+.btn-primary:not(:disabled):hover,
+.btn-cinnabar:not(:disabled):hover {
+  background: var(--ui-primary-hover) !important;
+  border-color: rgba(255, 232, 210, 0.42) !important;
+  color: #ffffff !important;
+  filter: none !important;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 14px rgba(184, 68, 52, 0.36) !important;
+}
+.ui-btn-primary:disabled,
+.brush-gold-cta:disabled,
+#projBody .chapter-action-primary:disabled,
+.gsPrimaryBtn:disabled,
+.btnInkD:disabled,
+.btn-ink-primary:disabled,
+.btn-seal-submit:disabled,
+.reportSubmitBtn:disabled,
+.as-btn-primary:disabled,
+.btn-primary:disabled,
+.btn-cinnabar:disabled {
+  opacity: 0.42 !important;
+  cursor: not-allowed !important;
+  transform: none !important;
+  box-shadow: none !important;
+}
+
+/* 次按钮统一规范（暗漆提亮底 + 1px 暖金描边 + 40px / 8px） */
+.ui-btn-secondary,
+.brush-ink-btn,
+#projBody .chapter-action-secondary,
+.gsSecondaryBtn,
+.btn-ink-secondary,
+.as-btn-secondary,
+.ch6-ev-peek-btn,
+.ch4-image-pick,
+.ch4-reading-skip,
+.ux-ob-prev {
+  box-sizing: border-box !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ui-sp-2);
+  min-height: var(--ui-h-btn) !important;
+  padding: 8px var(--ui-sp-4) !important;
+  border-radius: var(--ui-r-ctrl) !important;
+  border: 1px solid var(--ui-border-ctrl) !important;
+  background: var(--ui-bg-ctrl) !important;
+  color: var(--ui-ink) !important;
+  font-family: var(--sans, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif) !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  line-height: 1.25 !important;
+  letter-spacing: 0.03em !important;
+  text-shadow: none !important;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.28) !important;
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.16s ease;
+}
+.ui-btn-secondary::before,
+.brush-ink-btn::before,
+#projBody .chapter-action-secondary::before {
+  content: none !important;
+  display: none !important;
+}
+.ui-btn-secondary:not(:disabled):hover,
+.brush-ink-btn:not(:disabled):hover,
+#projBody .chapter-action-secondary:not(:disabled):hover,
+.gsSecondaryBtn:not(:disabled):hover,
+.btn-ink-secondary:not(:disabled):hover,
+.as-btn-secondary:not(:disabled):hover,
+.ch6-ev-peek-btn:not(:disabled):hover,
+.ch4-image-pick:hover,
+.ch4-reading-skip:not(:disabled):hover,
+.ux-ob-prev:not(:disabled):hover {
+  border-color: var(--ui-border-ctrl-hover) !important;
+  background: var(--ui-bg-ctrl-hover) !important;
+  color: var(--ui-ink-strong) !important;
+  transform: translateY(-1px);
+}
+.ui-btn-secondary:disabled,
+.brush-ink-btn:disabled,
+#projBody .chapter-action-secondary:disabled,
+.gsSecondaryBtn:disabled,
+.btn-ink-secondary:disabled,
+.as-btn-secondary:disabled {
+  opacity: 0.42 !important;
+  cursor: not-allowed !important;
+  transform: none !important;
+}
+
+/* 宣纸面上的次按钮（门卷、呈卷宣纸、教师端） */
+.gsInner .gsSecondaryBtn,
+.msSheet .brush-ink-btn,
+.reportPaper .btn-ink-secondary,
+body.ui-paper-portal .btn-outline,
+body.ui-paper-portal .ui-btn-secondary,
+[data-ui-surface="paper"] .btn-outline,
+[data-ui-surface="paper"] .ui-btn-secondary {
+  min-height: var(--ui-h-btn) !important;
+  padding: 8px var(--ui-sp-4) !important;
+  border-radius: var(--ui-r-ctrl) !important;
+  border: 1px solid rgba(142, 112, 68, 0.46) !important;
+  background: rgba(255, 250, 240, 0.92) !important;
+  color: var(--ui-paper-ink) !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  box-shadow: 0 1px 0 rgba(70, 50, 24, 0.12) !important;
+  text-shadow: none !important;
+}
+.gsInner .gsSecondaryBtn:not(:disabled):hover,
+body.ui-paper-portal .btn-outline:not(:disabled):hover,
+[data-ui-surface="paper"] .btn-outline:not(:disabled):hover {
+  border-color: #9e6a32 !important;
+  background: #fff9eb !important;
+  color: #14100b !important;
+}
+
+/* 紧凑 32px 按钮统一规范（表格内操作、工具栏小钮） */
+.ui-btn-sm,
+[data-ui-size="compact"],
+.ch4-reading-btn,
+.ch6-ev-zoom-btn,
+.ch6-std-copy-btn,
+.ch1r-btn,
+.ch1r-act-btn,
+.stu-row-ops .btn-primary,
+.stu-row-ops .btn-outline,
+table .btn-primary,
+table .btn-outline,
+.dcp-home,
+.dcp-sound,
+.dcp-pouch {
+  min-height: var(--ui-h-btn-sm) !important;
+  border-radius: var(--ui-r-ctrl) !important;
+}
+.ch4-reading-btn {
+  min-height: var(--ui-h-btn-sm) !important;
+  height: 36px !important;
+  padding: 4px 14px !important;
+  font-size: 13px !important;
+}
+.ch6-ev-zoom-btn,
+.ch6-std-copy-btn {
+  min-height: var(--ui-h-btn-sm) !important;
+  padding: 4px 12px !important;
+  border-radius: var(--ui-r-ctrl) !important;
+  font-size: 12.5px !important;
+}
+
+/* ==================== 2. 单选/多选/归类选择按钮（全六卷统一 40px / 8px） ==================== */
+.daoan-choice-btn {
+  min-height: var(--ui-h-btn) !important;
+  border-radius: var(--ui-r-ctrl) !important;
+}
+
+/* ==================== 3. 分段页签切换条（Tabs / Segmented Control，统一 36px / 8px） ==================== */
+.ui-tab,
+.ch2-token,
+.ch6-ev-tab,
+.ch6-ev-plate-btn,
+.ch4-mode-tabs button,
+.as-ch-tab,
+.ch1r-nav-btn,
+.reportTabBtn {
+  box-sizing: border-box !important;
+  min-height: var(--ui-h-tab) !important;
+  border-radius: var(--ui-r-ctrl) !important;
+  transition: border-color 0.18s ease, background 0.18s ease, color 0.18s ease, transform 0.16s ease;
+}
+.ch6-measure-tray > button {
+  border-radius: var(--ui-r-ctrl) !important;
+}
+
+/* ==================== 4. 输入框与文本域（40px 单行 / 12px 16px 多行 / 8px 圆角） ==================== */
+body input[type="text"],
+body input[type="search"],
+body input[type="number"],
+body input[type="email"],
+body input[type="password"],
+body input:not([type]),
+.proofSide .inkInput,
+.ch1r-search {
+  box-sizing: border-box;
+  min-height: var(--ui-h-input);
+  padding: 0 14px !important;
+  border-radius: var(--ui-r-ctrl) !important;
+  border: 1px solid var(--ui-border-input);
+  background: var(--ui-bg-input);
+  color: var(--ui-ink);
+  font-family: var(--sans, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif);
+  font-size: 14px;
+  line-height: 1.4;
+}
+body textarea,
+.proofSide .inkTextarea {
+  box-sizing: border-box;
+  padding: var(--ui-sp-3) var(--ui-sp-4) !important;
+  border-radius: var(--ui-r-ctrl) !important;
+  border: 1px solid var(--ui-border-input);
+  background: var(--ui-bg-input);
+  color: var(--ui-ink);
+  font-family: var(--sans, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif);
+  font-size: 14px;
+  line-height: 1.65;
+}
+input[type="text"]:focus,
+input[type="search"]:focus,
+input[type="number"]:focus,
+input[type="email"]:focus,
+input[type="password"]:focus,
+input:not([type]):focus,
+textarea:focus {
+  outline: 2px solid var(--ui-focus) !important;
+  outline-offset: 1px;
+  border-color: var(--ui-focus) !important;
+}
+
+/* 宣纸表面输入框统一规则（墨黑正文 + 干净褐灰占位符 + 零黑晕） */
+body.ui-paper-portal input[type="text"],
+body.ui-paper-portal input[type="search"],
+body.ui-paper-portal input[type="number"],
+body.ui-paper-portal input[type="email"],
+body.ui-paper-portal input[type="password"],
+body.ui-paper-portal textarea,
+[data-ui-surface="paper"] input[type="text"],
+[data-ui-surface="paper"] input[type="search"],
+[data-ui-surface="paper"] input[type="number"],
+[data-ui-surface="paper"] textarea,
+.reportPaper input,
+.reportPaper textarea,
+.data-scroll input,
+.data-scroll textarea,
+.as-light input,
+.as-light textarea {
+  background: var(--ui-paper-card) !important;
+  color: var(--ui-paper-ink) !important;
+  border: 1px solid var(--ui-paper-border) !important;
+  text-shadow: none !important;
+}
+body.ui-paper-portal input::placeholder,
+body.ui-paper-portal textarea::placeholder,
+[data-ui-surface="paper"] input::placeholder,
+[data-ui-surface="paper"] textarea::placeholder,
+.reportPaper input::placeholder,
+.reportPaper textarea::placeholder,
+.data-scroll input::placeholder,
+.data-scroll textarea::placeholder {
+  color: var(--ui-paper-placeholder) !important;
+  opacity: 1 !important;
+  text-shadow: none !important;
+}
+
+/* ==================== 5. 下拉选择框（ui-select 统一 8px 圆角） ==================== */
+select:not([multiple],[size]):not([hidden]),
+select[data-ui-select] {
+  height: var(--ui-select-height, var(--ui-h-input)) !important;
+  border-radius: var(--ui-r-ctrl) !important;
+}
+select[data-ui-size="compact"] {
+  height: var(--ui-h-btn-sm) !important;
+}
+.ui-select-list {
+  border-radius: var(--ui-r-ctrl) !important;
+}
+.ui-select-option {
+  border-radius: var(--ui-r-ctrl) !important;
+}
+
+/* ==================== 6. 主工作面板卡片（统一 12px 圆角、单层暗漆零套娃） ==================== */
+.ui-card,
+.ch2-panel,
+.ch2-clue,
+.ch4-site-record,
+.ch4-prescription-surface,
+.ch6-case-file,
+.ch6-ev-viewer,
+.ch6-ev-work,
+.ch6-std-main,
+.ch6-std-aside,
+.ch6-hearing-floor,
+.ch6-band,
+.ch6-plate-lightbox-inner,
+.ux-mainline-card,
+.as-modal-card,
+.as-card,
+.as-panel,
+.ch1r-shell,
+.modal-box,
+.card {
+  border-radius: var(--ui-r-card) !important;
+}
+.ch2-clue,
+.ch4-site-record,
+.ch4-prescription-surface,
+.ch6-case-file,
+.ch6-hearing-floor,
+.ch6-band {
+  background: var(--ui-bg-card) !important;
+  border: 1px solid var(--ui-border-card) !important;
+  padding: var(--ui-sp-5) var(--ui-sp-6) !important;
+}
+.ch4-site-record {
+  margin: var(--ui-sp-4) 0 !important;
+}
+.ch2-clue + .ch2-clue {
+  margin-top: var(--ui-sp-4);
+}
+.ch6-stage--evidence .ch6-evidence-card {
+  border-radius: var(--ui-r-ctrl) !important;
+}
+.ch6-ev-plate-frame {
+  border-radius: var(--ui-r-ctrl) !important;
+}
+
+/* ==================== 7. 章内紧凑单行顶条（Stage Header Bar，统一 56px / 12px） ==================== */
+.ui-stage-bar,
+.ch4-reading-bar,
+.ch6-ev-topbar,
+.ch6-std-topbar,
+.ch2-stage-bar {
+  box-sizing: border-box;
+  min-height: 56px;
+  padding: 10px var(--ui-sp-5) !important;
+  margin-bottom: var(--ui-sp-4);
+  border-radius: var(--ui-r-card) !important;
+  background: rgba(24, 21, 17, 0.94) !important;
+  border: 1px solid var(--ui-border-card) !important;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-sp-4);
+  flex-wrap: wrap;
+}
+.ui-stage-bar-left {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-sp-3);
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.ui-stage-bar-title {
+  margin: 0 !important;
+  font: 700 18px/1.3 var(--kaiti, "Noto Serif SC", serif) !important;
+  letter-spacing: 0.06em;
+  color: #f6ead2 !important;
+}
+.ui-stage-bar-right {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-sp-2);
+  flex-wrap: wrap;
+}
+
+/* ==================== 8. 状态徽标（Badge / Pill，统一 999px / 24px 高 / 4 语义色） ==================== */
+.ui-badge,
+.ch4-reading-pts,
+.ch4-reading-done-pill,
+.ch6-ev-overall,
+.ch6-ev-tab-badge,
+.ch6-ev-work-badge,
+.ch6-ev-card-pill,
+.ch6-std-qstate,
+.ch6-back-chip,
+.ch2-puzzle-progress-pill,
+.ch2-puzzle-focus-badge,
+.ch2-clue-chip-action,
+.gsPassBadge,
+.ux-ml-progress {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--ui-h-badge);
+  padding: 0 10px !important;
+  border-radius: var(--ui-r-pill) !important;
+  font-family: var(--sans, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif);
+  font-size: 12px !important;
+  font-weight: 600;
+  line-height: 1 !important;
+  white-space: nowrap;
+}
+.ui-badge-jade {
+  color: #8ee2b4;
+  background: rgba(79, 168, 130, 0.20);
+  border: 1px solid rgba(121, 210, 160, 0.44);
+}
+.ui-badge-gold {
+  color: #ecc87d;
+  background: rgba(217, 181, 108, 0.16);
+  border: 1px solid rgba(217, 181, 108, 0.38);
+}
+.ui-badge-vermilion {
+  color: #ffb9ad;
+  background: rgba(184, 68, 52, 0.24);
+  border: 1px solid rgba(228, 122, 102, 0.48);
+}
+.ui-badge-neutral {
+  color: var(--ui-ink-muted);
+  background: rgba(246, 236, 214, 0.08);
+  border: 1px solid rgba(214, 184, 128, 0.24);
+}
+
+/* ==================== 9. 文件上传区（全六卷统一 12px 虚线框 + 8px 图标盒） ==================== */
+.ui-upload,
+.chapter-upload,
+.unified-dropzone,
+.reportUploadHero {
+  border-radius: var(--ui-r-card) !important;
+  border: 1px dashed rgba(218, 188, 134, 0.48) !important;
+  padding: var(--ui-sp-5) var(--ui-sp-6) !important;
+}
+.chapter-upload-icon,
+.reportDropIcon {
+  border-radius: var(--ui-r-ctrl) !important;
+}
+.chapter-file-card,
+.ch2-file {
+  border-radius: var(--ui-r-ctrl) !important;
+}
+
+/* ==================== 10. 虚线空态卡 & 全局 Toast 统一规范 ==================== */
+.ui-empty-card,
+.as-empty-card,
+.ch2-clue-empty {
+  border-radius: var(--ui-r-card) !important;
+  border: 1px dashed rgba(212, 184, 134, 0.36) !important;
+  border-left: 1px dashed rgba(212, 184, 134, 0.36) !important;
+  background: rgba(24, 21, 17, 0.72) !important;
+  padding: var(--ui-sp-5) var(--ui-sp-6) !important;
+}
+
+#toast,
+.toast,
+#notice,
+.dcp-notice {
+  border-radius: var(--ui-r-card) !important;
+  background: rgba(24, 21, 17, 0.96) !important;
+  border: 1px solid rgba(218, 188, 134, 0.48) !important;
+  color: #f6f0e4 !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.48) !important;
+}
+body.ui-paper-portal .toast {
+  background: rgba(31, 25, 18, 0.95) !important;
+  color: #fbf7ee !important;
+}
+
+@media (max-width: 640px) {
+  .ui-stage-bar,
+  .ch4-reading-bar,
+  .ch6-ev-topbar,
+  .ch6-std-topbar,
+  .ch2-stage-bar {
+    padding: 10px 12px !important;
+    gap: 10px;
+  }
+  .ch2-clue,
+  .ch4-site-record,
+  .ch4-prescription-surface,
+  .ch6-case-file,
+  .ch6-hearing-floor {
+    padding: 16px 14px !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-btn-primary,
+  .ui-btn-secondary,
+  .brush-gold-cta,
+  .brush-ink-btn,
+  .ui-tab {
+    transition: none !important;
+    transform: none !important;
+  }
+}

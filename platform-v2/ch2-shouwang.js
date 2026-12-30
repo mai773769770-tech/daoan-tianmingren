@@ -24,10 +24,10 @@
   const STEP_LEADS = {
     brief: '',
     qual: '完成 5 题门槛资质小测（答对 ≥ 3 题解锁老猴子 AI），再进入取证环节。',
-    evidence: '逐一辨认 4 类来源共 7 张线索卡（可核事实 / 待核线索 / 排除材料）。',
+    evidence: '',
     puzzle: '',
     meditate: '无 AI 独立写出你的初步判断与依据并火漆封签。',
-    matrix: '分别完成 3 类参与者的生理、心理与行为综合分析。',
+    matrix: '',
     submit: '上传 PPT 与配套音频（单份最大 200 MB），齐备后正式呈卷。'
   };
   function isStepDone(id) {
@@ -198,11 +198,16 @@
   }
   function evidence() {
     const read=Object.keys(game.decisions).length;
-    return `<div class="ch2-kicker">四类线索 · 逐卡验真</div><h2>先辨来源，再落证据</h2>${note('信息边界提示：“网传图片标注「资料画面与新闻事件无关」——它能不能进你的证据链？”')}
-      <div class="ch2-sources">${sources.map((s,i)=>`<button class="ch2-token" aria-pressed="${game.source===i}" onclick="DaoanCh2.selectSource(${i})">${s} · ${cards.filter(c=>c.source===i&&game.decisions[c.id]).length}/${cards.filter(c=>c.source===i).length}</button>`).join('')}</div>
+    return `<div class="ui-stage-bar ch2-stage-bar">
+        <div class="ui-stage-bar-left">
+          <h2 class="ui-stage-bar-title">四类线索取证</h2>
+          <span class="ui-badge ${read===cards.length?'ui-badge-jade':'ui-badge-gold'}">已辨 ${read} / ${cards.length} 张</span>
+        </div>
+        <div class="ui-stage-bar-right ch2-sources" role="tablist" aria-label="四类线索来源切换">${sources.map((s,i)=>`<button type="button" class="ch2-token" role="tab" aria-pressed="${game.source===i}" onclick="DaoanCh2.selectSource(${i})">${s} · ${cards.filter(c=>c.source===i&&game.decisions[c.id]).length}/${cards.filter(c=>c.source===i).length}</button>`).join('')}</div>
+      </div>
       <div class="ch2-meter"><i style="width:${read/cards.length*100}%"></i></div>
       ${cards.filter(c=>c.source===game.source).map(c=>`<article class="ch2-clue"><div class="ch2-kicker">${esc(c.title)}</div><p>${esc(c.text)}</p><div class="daoan-choice-bar"><span class="daoan-choice-label">归类判定：</span><div class="ch2-options daoan-choice-group" role="group" aria-label="${esc(c.title)}归类判定">${choices.map(([v,label])=>{const tone=v==='fact'?'jade':v==='verify'?'amber':'vermilion';return `<button type="button" class="daoan-choice-btn" data-tone="${tone}" aria-pressed="${game.decisions[c.id]===v}" onclick="DaoanCh2.classify('${c.id}','${v}')">${label}</button>`;}).join('')}</div></div>${game.decisions[c.id]?'<div class="ch2-feedback" role="status">✓ 归类已记录 · 呈卷后可回顾原答与参考解析</div>':''}</article>`).join('')}
-      <div class="ch2-actions">${btn('五方拼图',"go('puzzle')",true)}<span class="ch2-status">已辨 ${read}/${cards.length} 张 · 可修正，不因答错锁关</span></div>`;
+      <div class="ch2-actions">${btn('五方拼图 →',"go('puzzle')",true)}<span class="ch2-status">可随时修正，不因答错锁关</span></div>`;
   }
   function puzzle() {
     const idx=game.focusRole, ids=game.assignments[idx]||[];
@@ -242,12 +247,18 @@
   }
   function matrix() {
     const who=roles[game.person];
-    return `<div class="ch2-kicker">三类参与者 × 三维人因</div><h2>一场事故，不止一种解释</h2>
+    const donePersons=[0,1,2].filter(i=>!!analysisForPerson(i).trim()).length;
+    return `<div class="ui-stage-bar ch2-stage-bar">
+        <div class="ui-stage-bar-left">
+          <h2 class="ui-stage-bar-title">三维人因析因</h2>
+          <span class="ui-badge ${donePersons===3?'ui-badge-jade':'ui-badge-gold'}">已填 ${donePersons} / 3 类</span>
+        </div>
+        <div class="ui-stage-bar-right ch2-persons" role="tablist" aria-label="三类参与者切换">${roles.slice(0,3).map((r,i)=>`<button type="button" class="ch2-token" role="tab" aria-pressed="${game.person===i}" onclick="DaoanCh2.selectPerson(${i})">${r}<small data-analysis-person="${i}"> · ${analysisForPerson(i).trim()?'已填':'待填'}</small></button>`).join('')}</div>
+      </div>
       <section class="ch2-panel">
-        <div class="ch2-persons">${roles.slice(0,3).map((r,i)=>`<button class="ch2-token" aria-pressed="${game.person===i}" onclick="DaoanCh2.selectPerson(${i})">${r}<small data-analysis-person="${i}"> · ${analysisForPerson(i).trim()?'已填写':'待填写'}</small></button>`).join('')}</div>
-        ${note('每类参与者在一个回答中综合分析生理、心理与行为因素，写明观察或假设、依据与待核问题。年龄、受伤或未戴头盔均不能独立替代责任认定。')}
+        ${note('每类参与者综合分析生理、心理与行为因素，写明观察或假设、依据与待核问题。年龄、受伤或未戴头盔均不能独立替代责任认定。')}
         ${field('personAnalysis',game.person,`${who} · 生理、心理与行为综合分析`,'综合分析感知与反应、注意分配与风险感知、操作与防护行为；区分已知事实与待核假设，并注明依据。')}
-        <div class="ch2-actions">${btn('前往呈卷',"go('submit')",true)}</div>
+        <div class="ch2-actions">${btn('前往呈卷 →',"go('submit')",true)}</div>
       </section>`;
   }
   function missingItems() {
