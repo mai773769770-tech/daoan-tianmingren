@@ -648,3 +648,50 @@
   .ch6-std-aside { padding: 16px 12px; }
   .ch6-std-save-link { margin-left: 0; }
 }
+
+/* ==================== ux17 卷六双向回退按钮与轻量提前查看按钮 ==================== */
+.ch6-ev-peek-btn {
+  margin-left: auto;
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(222, 194, 140, 0.3);
+  background: rgba(246, 236, 214, 0.05);
+  color: #d7c39a;
+  font: 500 13px/1.3 var(--sans);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.18s ease, background 0.18s ease, color 0.18s ease;
+}
+.ch6-ev-peek-btn:hover {
+  border-color: rgba(238, 204, 138, 0.78);
+  background: rgba(238, 204, 138, 0.12);
+  color: #fff4d8;
+}
+.ch6-back-chip {
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(222, 194, 140, 0.36);
+  background: rgba(246, 236, 214, 0.07);
+  color: #e6d7b8;
+  font: 600 12px/1.3 var(--sans);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.18s ease, background 0.18s ease, color 0.18s ease;
+}
+.ch6-back-chip:hover {
+  border-color: rgba(238, 204, 138, 0.88);
+  background: rgba(238, 204, 138, 0.16);
+  color: #fff8e6;
+}
+.ch6-back-chip.is-warn {
+  color: #f4d28b;
+  border-color: rgba(236, 200, 125, 0.54);
+  background: rgba(236, 200, 125, 0.14);
+}
+.ch6-back-chip.is-warn:hover {
+  background: rgba(236, 200, 125, 0.24);
+  color: #fff7df;
+}
+@media (max-width: 640px) {
+  .ch6-ev-peek-btn { margin-left: 0; width: 100%; text-align: center; }
+}
