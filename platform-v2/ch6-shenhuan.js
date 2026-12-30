@@ -13,7 +13,7 @@
     standards:'',
     hearing:'依次完成「设计方」与「公众方」两轮听证质证并提交留痕。',
     verdict:'为 M1/M2/M3 三项措施分别选择问题类别、裁决档位（A/B/C/D）并填写依据与随关问题。',
-    soul:'完成 30 秒肃穆后，填写最后三道价值反思与“我的生命判决书”并正式呈卷。'
+    soul:''
   };
   function isStepDone(id){
     if(game.submittedId)return true;
@@ -408,10 +408,100 @@
       </div>`;
   }
   function hearing(){const round=pack.rounds[game.hearingIndex]||pack.rounds[0],done=game.hearings.find(h=>h.id===round.id),sealedCount=pack.packets.filter(p=>game.evidence[p.id]?.savedAt&&game.evidence[p.id]?.cards?.length).length,evComplete=packetsReady()&&phenomenonReady();return `<div class="ch6-kicker">三方听证 · 你是唯一裁决者</div><h2>合规，真的等于安全吗？</h2><div class="ch6-role-strip"><span>审计方 · ${esc(global.D.student.name)}</span><span>设计方 · 老猴子</span><span>公众方 · 老猴子</span>${!evComplete?`<button type="button" class="ch6-back-chip is-warn" onclick="DaoanCh6.go('evidence')">四色卷宗 ${sealedCount}/${pack.packets.length} · 返回补查 ↩</button>`:''}</div>${note('离线角色脚本演示：下列发言代表论辩立场，不是核实结论，不接入真实 AI 服务。')}<div class="ch6-hearing-layout"><aside class="ch6-rounds">${pack.rounds.map((r,i)=>`<button type="button" aria-pressed="${i===game.hearingIndex}" onclick="DaoanCh6.selectRound(${i})"><b>0${i+1}</b>${r.role}<small>${game.hearings.some(h=>h.id===r.id)?'已留痕':'待质证'}</small></button>`).join('')}<div class="ch6-reference"><h3>我的查证卷</h3>${game.citations.map(c=>`<p>${esc(c.id)} · ${esc(c.title)}</p>`).join('')}<p>证据编号：${Object.values(game.evidence).flatMap(e=>e.cards).map(esc).join(' / ')}</p></div></aside><article class="ch6-hearing-floor"><div class="ch6-role-quote"><img src="ch1-guanlan/assets/old-monkey-avatar.jpg" alt="老猴子"><div><span>${round.role} · 老猴子</span><blockquote>${esc(round.opening)}</blockquote></div></div>${questionPrompt(({design:'e2',public:'m4'})[round.id])}${done?`<div class="ch6-answer"><h3>听证回应</h3><p>学生质证：${esc(done.claim)}</p><p>可引用证据：${esc(done.evidence)}</p><p>可查规范：${esc(done.clause)}</p><p class="ch6-script">${esc(done.reply)}</p></div>`:actions(button('提交质证','saveHearing()',true,!answerReady(({design:'e2',public:'m4'})[round.id])))}</article></div>${actions(button('← 上一步（查规核验）',"go('standards')",false)+button('前往裁决 →',"go('verdict')",true,!hearingsReady()||!answersReady(['e2','m4'])))}`;}
-  const solemnRemaining=()=>game.solemn.started?Math.max(0,30-Math.floor(((game.solemn.pausedAt||Date.now())-game.solemn.started)/1000)):30;
-  function solemn(){return `<div class="ch6-solemn"><div class="ch6-kicker">铸安魂 · 三十秒肃穆</div><div class="ch6-candle" aria-hidden="true"><i></i></div><h2>请留三十秒，<br>给数字背后的人。</h2><p>设计图纸上的每一条线，<br>都关乎道路使用者的生命安全。</p><div class="ch6-solemn-time" role="timer" aria-live="off">${String(solemnRemaining()).padStart(2,'0')}</div>${note('静默结束后，自动进入独立结语，亲笔写下生命判决书。本段不计入打坐次数。')}${actions(!game.solemn.started?button('← 返回裁决',"go('verdict')",false)+button('开始肃穆','startSolemn()',true):'<span class="ch6-note">静默进行中…</span>')}<p class="ch6-note" id="ch6SolemnStatus">${game.solemn.started?'AI已封缄，静待片刻。':'点击开始后计时。'}</p></div>`;}
+  const SOLEMN_CIRC=2*Math.PI*58;
+  const solemnElapsedSec=()=>game.solemn.started?Math.min(30,Math.max(0,((game.solemn.pausedAt||Date.now())-game.solemn.started)/1000)):0;
+  const solemnRemaining=()=>Math.max(0,Math.ceil(30-solemnElapsedSec()));
+  function solemnTicksSvg(){
+    let out='';
+    for(let i=0;i<24;i++){
+      const ang=(i*15-90)*Math.PI/180,major=i%6===0,r1=major?64:65,r2=68;
+      const x1=(72+r1*Math.cos(ang)).toFixed(1),y1=(72+r1*Math.sin(ang)).toFixed(1);
+      const x2=(72+r2*Math.cos(ang)).toFixed(1),y2=(72+r2*Math.sin(ang)).toFixed(1);
+      out+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${major?'rgba(236,200,125,0.68)':'rgba(218,188,134,0.28)'}" stroke-width="${major?1.5:1}" stroke-linecap="round"/>`;
+    }
+    return out;
+  }
+  function solemn(){
+    const elapsed=solemnElapsedSec();
+    const left=solemnRemaining();
+    const dashOffset=(SOLEMN_CIRC*(1-elapsed/30)).toFixed(2);
+    const active=!!game.solemn.started&&!game.solemn.completed;
+    return `<div class="ch6-solemn ${active?'is-running':''}">
+      <div class="ch6-solemn-eyebrow">第六回终局 · 铸安魂</div>
+      <h2 class="ch6-solemn-title">请留三十秒，给数字背后的人。</h2>
+      <p class="ch6-solemn-sub">设计图纸上的每一条线，都关乎道路使用者的生命安全。</p>
+      <div class="ch6-solemn-dial ${active?'is-active':''}" aria-label="三十秒青铜肃穆倒计时仪">
+        <svg class="ch6-solemn-svg" viewBox="0 0 144 144" aria-hidden="true">
+          <defs>
+            <linearGradient id="ch6BronzeArc" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#f6de9e"/>
+              <stop offset="55%" stop-color="#d8a852"/>
+              <stop offset="100%" stop-color="#b97b32"/>
+            </linearGradient>
+          </defs>
+          <circle cx="72" cy="72" r="68" fill="rgba(16,14,12,0.42)" stroke="rgba(218,188,134,0.24)" stroke-width="1"/>
+          ${solemnTicksSvg()}
+          <circle cx="72" cy="72" r="58" fill="none" stroke="rgba(246,236,214,0.12)" stroke-width="3"/>
+          <circle class="ch6-solemn-arc" cx="72" cy="72" r="58" fill="none" stroke="url(#ch6BronzeArc)" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="${SOLEMN_CIRC.toFixed(2)}" stroke-dashoffset="${dashOffset}" transform="rotate(-90 72 72)"/>
+        </svg>
+        <div class="ch6-solemn-dial-core">
+          <strong class="ch6-solemn-time" role="timer" aria-live="off">${String(left).padStart(2,'0')}</strong>
+          <span class="ch6-solemn-unit">秒</span>
+        </div>
+      </div>
+      <div class="ch6-actions ch6-solemn-actions">
+        ${!game.solemn.started
+          ? button('← 上一步',"go('verdict')",false)+button('开始三十秒肃穆','startSolemn()',true)
+          : '<span class="ch6-solemn-live-pill">静默守安中 · AI 已封缄</span>'}
+      </div>
+      <p class="ch6-solemn-foot" id="ch6SolemnStatus">${game.solemn.started?'静默结束后将自动步入《生命判决书》呈卷。':'点击开始后静默三十秒，随后亲笔写下《生命判决书》 · 本段不计入打坐次数。'}</p>
+    </div>`;
+  }
   function verdict(){const selected=pack.measures.find(m=>m.id===game.selectedMeasure)||pack.measures[0],value=game.verdicts[selected.id]||{};return `<div class="ch6-kicker">终局裁决 · 四档落判</div><h2>驭界有尺，落判有据</h2>${note('为每份方案选择实施档位，并写明依据。将方案卡拖入四档区域，或在下方点击档位按钮进行选择。')}<div class="ch6-verdict-board">${pack.bands.map(([id,label,sub])=>`<div class="ch6-band" data-band="${id}" ondragover="event.preventDefault()" ondrop="event.preventDefault();DaoanCh6.dropVerdict(event,'${id}')"><header><b>${id}</b><h3>${esc(label)}</h3><small>${esc(sub)}</small></header>${pack.measures.filter(m=>game.verdicts[m.id]?.band===id).map(m=>`<button type="button" draggable="true" ondragstart="event.dataTransfer.setData('text/plain','${m.id}')" onclick="DaoanCh6.selectMeasure('${m.id}')">${esc(m.title)}<small>${game.verdicts[m.id]?.reason?.trim()?'依据已写':'待写依据'}</small></button>`).join('')}</div>`).join('')}</div><div class="ch6-measure-tray">${pack.measures.map(m=>`<button type="button" draggable="true" aria-pressed="${m.id===selected.id}" ondragstart="event.dataTransfer.setData('text/plain','${m.id}')" onclick="DaoanCh6.selectMeasure('${m.id}')">${m.id} · ${esc(m.title)}<small>${esc(categoryTitle(game.verdicts[m.id]))} ${esc(game.verdicts[m.id]?.band||'待落判')}</small></button>`).join('')}</div><article class="ch6-case-file"><div class="ch6-kicker">${selected.id} · ${esc(selected.evidence)}</div><h3>${esc(selected.title)}</h3>${note(esc(selected.text))}${pack.auditElements?`<label class="ch6-field"><span>典型问题类别（三项须选择不同类别）</span><select aria-label="典型问题类别" onchange="DaoanCh6.setCategory('${selected.id}',this.value)"><option value="">请选择审计要素</option>${pack.auditElements.map(a=>`<option value="${a.id}" ${value.category===a.id?'selected':''}>${esc(a.title)}</option>`).join('')}</select></label>`:''}<div class="daoan-choice-bar"><span class="daoan-choice-label">裁决档位：</span><div class="ch6-band-choices daoan-choice-group" role="group" aria-label="本项措施裁决档位">${pack.bands.map(([id,label])=>{const tone=id==='A'?'jade':id==='D'?'vermilion':'amber';return `<button type="button" class="daoan-choice-btn" data-tone="${tone}" aria-pressed="${value.band===id}" onclick="DaoanCh6.setBand('${selected.id}','${id}')">${id} · ${esc(label)}</button>`;}).join('')}</div></div>${field('详细整改方案与裁决依据',value.reason,`DaoanCh6.setVerdictReason('${selected.id}',this.value)`,'位置与问题、风险等级及依据；工程/管理措施、规范适用条件、责任与复核；待补资料；档位理由。D档同样说明。')}${questionPrompt(({M1:'m1',M2:'m2',M3:'m3'})[selected.id])}</article>${actions(button('← 上一步（三方听证）',"go('hearing')",false)+button('进入铸安魂 →',"go('soul')",true,!verdictsReady()||!answersReady(['m1','m2','m3'])))}`;}
-  function soul(){if(!game.solemn.completed)return solemn();const preSelf=global.DaoanAssessmentUI?.renderSelfEvalReminder?.(6,{theme:'dark',submitted:false})||'';return `<div class="ch6-soul"><div class="ch6-kicker">铸安魂 · 最后一句，由你亲笔</div><h2>安全审计，是对生命的守护。</h2>${note('老猴子收令退场。请独立写下一句“生命判决书”，说明你将如何对道路使用者负责。')}${note('将安全空间、零死亡愿景与道路安全审计的目标带入结语。')}<div class="ch6-case-file">${['v1','v2','v3'].map(questionPrompt).join('')}${field('我的生命判决书',game.soul,'DaoanCh6.setSoul(this.value)','用你自己的语言写下责任与承诺。')}<details class="ch6-dossier"><summary>核对我的个人裁决书</summary>${pack.measures.map(m=>`<article><h3>${esc(m.title)} ${esc(categoryTitle(game.verdicts[m.id]))} · ${esc(game.verdicts[m.id]?.band)}</h3><p>${esc(game.verdicts[m.id]?.reason)}</p></article>`).join('')}</details>${actions(button('← 返回修改裁决',"go('verdict')",false)+button(saving?'正在呈卷…':'正式呈卷','complete()',true,!game.soul.trim()||!allQuestionsReady()||saving||preview()))}${preSelf}<p class="ch6-note" id="ch6CompleteHint">${preview()?'教师备课预览不能代学生完成关卡。':'呈卷后封存全部个人审计与裁决记录，并自动弹出本卷 15% 自评窗口。'}</p></div></div>`;}
+  function soul(){
+    if(!game.solemn.completed)return solemn();
+    const preSelf=global.DaoanAssessmentUI?.renderSelfEvalReminder?.(6,{theme:'dark',submitted:false})||'';
+    const prereqGaps=[];
+    if(!packetsReady()||!phenomenonReady())prereqGaps.push({label:'四色取证未齐备',step:'evidence'});
+    if(!game.citations.length||!answersReady(['e1','e3']))prereqGaps.push({label:'查规核验未完成',step:'standards'});
+    if(!hearingsReady()||!answersReady(['e2','m4']))prereqGaps.push({label:'三方听证未留痕',step:'hearing'});
+    if(!verdictsReady()||!answersReady(['m1','m2','m3']))prereqGaps.push({label:'四档裁决未落判',step:'verdict'});
+    const canSubmit=!!game.soul.trim()&&allQuestionsReady()&&!saving&&!preview()&&!inspecting;
+    const prereqHtml=prereqGaps.length
+      ? `<div class="ui-empty-card ch6-soul-prereq"><div class="ch6-soul-prereq-copy"><strong>尚有 ${prereqGaps.length} 项前置环节待补齐</strong><span>完成全部前置取证、查规、听证与裁决后即可正式落印呈卷。</span></div><div class="ch6-soul-prereq-links">${prereqGaps.map(g=>`<button type="button" class="ui-btn-secondary ui-btn-sm" onclick="DaoanCh6.go('${g.step}')">${g.label} · 去补齐 →</button>`).join('')}</div></div>`
+      : '';
+    return `<div class="ch6-soul">
+      <div class="ui-stage-bar ch6-soul-topbar">
+        <div class="ui-stage-bar-left">
+          <h2 class="ui-stage-bar-title">生命判决书 · 终局呈卷</h2>
+          <span class="ui-badge ${prereqGaps.length?'ui-badge-gold':'ui-badge-jade'}">${prereqGaps.length?`前置待补 ${prereqGaps.length} 项`:'✓ 前置全部齐备'}</span>
+        </div>
+        <div class="ui-stage-bar-right">
+          ${button('← 上一步',"go('verdict')",false)}
+        </div>
+      </div>
+      ${prereqHtml}
+      <section class="ch6-case-file ch6-soul-scroll">
+        <header class="ch6-soul-lead">
+          <div class="ch6-kicker">铸安魂 · 最后一句，由你亲笔</div>
+          <h3>安全审计，是对生命的守护</h3>
+          <p class="ch6-note">老猴子收令退场。请结合安全空间、零死亡愿景与道路安全审计目标，独立完成终局反思并亲笔写下《生命判决书》。</p>
+        </header>
+        <div class="ch6-soul-qs">${['v1','v2','v3'].map((qid,i)=>{
+          const q=questionById(qid);if(!q)return '';const ok=answerReady(qid);
+          return `<section class="ch6-std-q" data-question="${esc(qid)}"><div class="ch6-std-qhead"><span class="ch6-std-qnum">终局反思 ${i+1}</span><span class="ch6-std-qstate ${ok?'is-done':''}" data-soul-qstate="${esc(qid)}">${ok?'✓ 已填写':'待填写'}</span></div><h4>${esc(q.text)}</h4><textarea class="ink-textarea ch6-std-textarea" maxlength="6000" aria-label="终局反思 ${i+1}" oninput="DaoanCh6.setChainAnswer('${qid}',this.value)" placeholder="结合本关审计全过程写下你的独立思考…" ${game.submittedId?'readonly':''}>${esc(game.chainAnswers?.[qid]||'')}</textarea></section>`;
+        }).join('')}</div>
+        <section class="ch6-soul-verdict-box">
+          <div class="ch6-std-qhead"><span class="ch6-std-qnum">亲笔陈词 · 我的生命判决书</span><span class="ch6-std-qstate ${game.soul.trim()?'is-done':''}" id="ch6SoulTextState">${game.soul.trim()?'✓ 已书写':'待书写'}</span></div>
+          <textarea class="ink-textarea ch6-soul-textarea" maxlength="6000" aria-label="我的生命判决书" oninput="DaoanCh6.setSoul(this.value)" placeholder="用你自己的语言写下作为交通安全审计师的责任与承诺…" ${game.submittedId?'readonly':''}>${esc(game.soul)}</textarea>
+        </section>
+        <details class="ch6-dossier ch6-soul-dossier"><summary>核对我的个人裁决书（M1 / M2 / M3）</summary>${pack.measures.map(m=>`<article><h3>${esc(m.title)} ${esc(categoryTitle(game.verdicts[m.id]))} · ${esc(game.verdicts[m.id]?.band||'待落判')}</h3><p>${esc(game.verdicts[m.id]?.reason||'待填写依据')}</p></article>`).join('')}</details>
+        <div class="ch6-actions ch6-soul-actions">${button(saving?'正在呈卷…':'落印呈卷','complete()',true,!canSubmit)}</div>
+        ${preSelf}
+        <p class="ch6-note" id="ch6CompleteHint">${preview()?'教师备课预览不能代学生完成关卡。':'落印呈卷后将封存全部审计与裁决记录，并自动弹出官方 15% 本卷自评窗口。'}</p>
+      </section>
+    </div>`;
+  }
   function certReady(){return global.D.chapters.every(c=>c.status==='completed'&&(Number(c.doneMeditations)||0)>=(Number(c.requiredMeditations)||0));}
   function receipt(){const original=game.submission?.process||game;const selfReminder=global.DaoanAssessmentUI?.renderSelfEvalReminder?.(6,{theme:'dark',submissionId:game.submittedId})||'';return `<div class="ch6-receipt"><span class="ch6-seal">个人裁决已封存</span><div class="ch6-kicker">终局卷 · 审患护安</div><h2>听证落槌，守护仍在继续。</h2><p class="ch6-final-words">${esc(original.soul||'')}</p>${note('本关个人记录已保存，四方评价与四维数字画像已同步。')}${note(certReady()?'六卷与规定打坐均已完成，可进入摘箍仪式。':'卷六已完成；全部六卷与规定打坐齐备后，才可摘箍。')}${selfReminder}${actions(button('查看摘箍进度','openCertification()',true)+button('返回六境地图',"home()"))}<details class="ch6-dossier"><summary>回顾画卷 · 我的原答与参考思路</summary>${global.DaoanQualification.review(original.qualification)}<h3>独立首判原答</h3>${Object.values(original.meditation?.notes||{}).map(v=>`<p>${esc(v)}</p>`).join('')}<h3>随关问题原答</h3>${(pack.questionChains||[]).map(chain=>`<article><h3>${esc(chain.title)}</h3>${chain.questions.map(q=>`<p>${esc(q.text)}</p><p>${esc(original.chainAnswers?.[q.id]||'')}</p>`).join('')}</article>`).join('')}<h3>听证原答</h3>${(original.hearings||[]).map(h=>`<p>${esc(h.role)}：${esc(h.claim)}；证据：${esc(h.evidence)}；条款：${esc(h.clause)}</p>`).join('')}<h3>个人裁决</h3>${pack.measures.map(m=>`<p>${esc(m.title)} ${esc(categoryTitle(original.verdicts?.[m.id]))} · ${esc(original.verdicts?.[m.id]?.band||'')}：${esc(original.verdicts?.[m.id]?.reason||'')}</p>`).join('')}<h3>本次资料来源与缺项</h3>${sourceDetails()}<h3>参考思路与资料边界</h3>${pack.review.map(([title,text])=>`<article><h3>${title}</h3><p>${esc(text)}</p></article>`).join('')}</details></div>`;}
   function renderProject(){
@@ -433,7 +523,7 @@
         global.updateChrome();
         return;
       }
-      const isScrollStep = step === 'brief' || step === 'qual';
+      const isScrollStep = step === 'brief' || step === 'qual' || (step === 'soul' && !game.solemn.completed && !game.submittedId && !inspectReceipt);
       const stepStrip=loaded&&!loadError&&!isScrollStep&&!(step==='soul'&&!game.solemn.completed)
         ? global.DaoanClarity?.renderStepLeadHtml(STEP_LEADS[step]) || '' : '';
       const curGaps=!game.submittedId&&!inspectReceipt?stepMissingItems(step):[];
@@ -485,9 +575,13 @@
     timer=setInterval(()=>{
       if(global.state.view!=='project'||global.state.activeChapterId!==6||paused)return;
       const clock=document.querySelector('.ch6-solemn-time');if(!clock)return;
-      const left=solemnRemaining();clock.textContent=String(left).padStart(2,'0');
-      if(left===0){clearInterval(timer);game.solemn.completed=true;event('solemn-completed','30秒已完成');remember();syncProgress();renderProject();}
-    },250);
+      const elapsed=solemnElapsedSec();
+      const left=solemnRemaining();
+      clock.textContent=String(left).padStart(2,'0');
+      const arc=document.querySelector('.ch6-solemn-arc');
+      if(arc)arc.style.strokeDashoffset=(SOLEMN_CIRC*(1-elapsed/30)).toFixed(2);
+      if(elapsed>=30){clearInterval(timer);game.solemn.completed=true;event('solemn-completed','30秒已完成');remember();syncProgress();renderProject();}
+    },120);
   }
   function pause(value){
     if(paused===!!value)return;
@@ -590,6 +684,12 @@
         }
       }
     }
+    ['v1','v2','v3'].forEach(qid=>{
+      const badge=document.querySelector(`[data-soul-qstate="${qid}"]`);
+      if(badge){const ok=answerReady(qid);badge.classList.toggle('is-done',ok);badge.textContent=ok?'✓ 已填写':'待填写';}
+    });
+    const soulState=document.getElementById('ch6SoulTextState');
+    if(soulState){const ok=!!game.soul.trim();soulState.classList.toggle('is-done',ok);soulState.textContent=ok?'✓ 已书写':'待书写';}
     const complete=document.querySelector('button[onclick="DaoanCh6.complete()"]');if(complete)complete.disabled=!game.solemn.completed||!game.soul.trim()||!allQuestionsReady()||saving||preview()||inspecting;
     global.DaoanChapterPack.update(getHeader());
   }

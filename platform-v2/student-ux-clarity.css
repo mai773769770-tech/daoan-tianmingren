@@ -737,7 +737,7 @@ input:disabled {
 }
 .ch2-stage:not(.ch2-stage--brief):not(.ch2-stage--qual):not(.ch2-stage--puzzle),
 .ch4-stage:not(.ch4-stage--brief):not(.ch4-stage--qualify):not(.ch4-stage--standard),
-.ch6-stage:not(.ch6-stage--brief):not(.ch6-stage--qual):not(.ch6-stage--evidence):not(.ch6-stage--standards) {
+.ch6-stage:not(.ch6-stage--brief):not(.ch6-stage--qual):not(.ch6-stage--evidence):not(.ch6-stage--standards):not(.ch6-stage--solemn):not(.ch6-stage--soul) {
   padding: var(--sp-6) var(--sp-8) var(--sp-8) !important;
 }
 .ch2-stage h2,
