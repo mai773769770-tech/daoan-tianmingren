@@ -31,6 +31,11 @@ _AUTHORITATIVE_MEDITATION_KEYS = {
     "started",
     "sealed",
     "active",
+    "ch6NoAiActive",
+    "ch6NoAiMode",
+    "ch6SolemnStartedAt",
+    "ch6SolemnCompleted",
+    "ch6SolemnCompletedAt",
 }
 _AUTHORITATIVE_SNAPSHOT_TOP_KEYS = {
     "gate",
@@ -93,6 +98,10 @@ class MeditationActionRequest(BaseModel):
     elapsed_seconds: Optional[int] = Field(None, ge=0, le=86400)
 
 
+class Ch6SolemnStateRequest(BaseModel):
+    action: str = Field(..., pattern="^(start|complete|enter_write|pause_write)$")
+
+
 class ReadingHeartbeatRequest(BaseModel):
     delta_seconds: int = Field(0, ge=0, le=3600)
     client_total_seconds: Optional[int] = Field(None, ge=0)
@@ -124,6 +133,7 @@ def _epoch_ms_utc(dt: Optional[datetime]) -> Optional[int]:
 
 def _serialize_progress(row: ChapterProgress) -> Dict[str, Any]:
     authoritative_gate = is_authoritative_gate_record(row)
+    med = row.meditation_data or {}
     return {
         "chapterId": row.chapter_id,
         "gatePassed": bool(row.gate_passed) if authoritative_gate else False,
@@ -133,8 +143,11 @@ def _serialize_progress(row: ChapterProgress) -> Dict[str, Any]:
         "meditationActive": bool(row.meditation_active),
         "meditationStartedAt": _iso_utc(row.meditation_started_at),
         "meditationSealedAt": _iso_utc(row.meditation_sealed_at),
+        "ch6NoAiActive": bool(med.get("ch6NoAiActive")) if row.chapter_id == 6 else False,
+        "ch6NoAiMode": med.get("ch6NoAiMode") if row.chapter_id == 6 else None,
+        "ch6SolemnCompleted": bool(med.get("ch6SolemnCompleted")) if row.chapter_id == 6 else False,
         "gateData": (row.gate_data or {}) if authoritative_gate else {},
-        "meditationData": row.meditation_data or {},
+        "meditationData": med,
         "snapshot": row.snapshot or {},
         "updatedAt": _iso_utc(row.updated_at),
     }
@@ -551,6 +564,73 @@ def complete_chapter_meditation(
     db.commit()
     db.refresh(row)
     return {"ok": True, "meditationActive": False, "progress": _serialize_progress(row)}
+
+
+@router.post("/progress/chapters/6/solemn")
+@router.post("/progress/6/solemn")
+def update_ch6_solemn_lock(
+    body: Ch6SolemnStateRequest,
+    user: User = Depends(require_roles("student")),
+    db: Session = Depends(get_db),
+):
+    """Authoritative server-side AI seal state machine for Ch6 30s solemn vigil & independent life verdict.
+
+    - start: locks AI with ch6_solemn while 30s vigil countdown is running
+    - complete: marks solemn completed and transitions AI seal into ch6_soul_write
+    - pause_write: releases ch6_soul_write AI seal when student explicitly returns to earlier steps to fix gaps
+      (rejected with 409 if 30s countdown ch6_solemn is still active!)
+    - enter_write: re-engages ch6_soul_write AI seal when student returns to Step 8 life verdict
+    """
+    row = _get_or_create_progress(db, user.id, 6)
+    med = dict(row.meditation_data or {})
+    now = utcnow()
+    now_iso = now.isoformat()
+    action = body.action
+
+    if action == "start":
+        med["ch6SolemnStartedAt"] = med.get("ch6SolemnStartedAt") or now_iso
+        if not med.get("ch6SolemnCompleted"):
+            med["ch6SolemnCompleted"] = False
+            med["ch6NoAiActive"] = True
+            med["ch6NoAiMode"] = "ch6_solemn"
+        else:
+            med["ch6NoAiActive"] = True
+            med["ch6NoAiMode"] = "ch6_soul_write"
+    elif action == "complete":
+        med["ch6SolemnStartedAt"] = med.get("ch6SolemnStartedAt") or now_iso
+        med["ch6SolemnCompleted"] = True
+        med["ch6SolemnCompletedAt"] = med.get("ch6SolemnCompletedAt") or now_iso
+        med["ch6NoAiActive"] = True
+        med["ch6NoAiMode"] = "ch6_soul_write"
+    elif action == "enter_write":
+        med["ch6SolemnCompleted"] = True
+        med["ch6SolemnCompletedAt"] = med.get("ch6SolemnCompletedAt") or now_iso
+        med["ch6NoAiActive"] = True
+        med["ch6NoAiMode"] = "ch6_soul_write"
+    elif action == "pause_write":
+        if med.get("ch6NoAiMode") == "ch6_solemn" and not med.get("ch6SolemnCompleted"):
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "ok": False,
+                    "error": "SOLEMN_IN_PROGRESS",
+                    "message": "三十秒肃穆尚在进行中，不可提前解除封缄。",
+                },
+            )
+        med["ch6NoAiActive"] = False
+        med["ch6NoAiMode"] = None
+
+    row.meditation_data = med
+    row.updated_at = now
+    db.commit()
+    db.refresh(row)
+    return {
+        "ok": True,
+        "ch6NoAiActive": bool(med.get("ch6NoAiActive")),
+        "ch6NoAiMode": med.get("ch6NoAiMode"),
+        "ch6SolemnCompleted": bool(med.get("ch6SolemnCompleted")),
+        "progress": _serialize_progress(row),
+    }
 
 
 @router.get("/reading/ch4")

@@ -5968,3 +5968,317 @@ def test_p1_06_ch6_submission_enforces_complete_business_predicate(app_ctx):
     )
     assert ok_resp.status_code == 200, ok_resp.text
     assert ok_resp.json()["submission"]["chapterId"] == 6
+
+
+def test_p1_01_real_app_chunked_without_content_length_returns_413(tmp_path, monkeypatch):
+    """P1-01 R2: Real FastAPI model-parsed AND manual-json routes MUST return 413 PAYLOAD_TOO_LARGE on chunked >16 MiB (never 400)."""
+    import asyncio
+    import json
+    from backend.config import get_settings
+    from backend.main import create_app
+
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'p101_r2.db'}")
+    monkeypatch.setenv("UPLOAD_DIR", str(tmp_path / "p101_r2_uploads"))
+    monkeypatch.setenv("MAX_UPLOAD_MB", "200")
+    monkeypatch.setenv("AUTO_SEED", "true")
+    monkeypatch.setenv("DEMO_MODE", "true")
+    monkeypatch.setenv("SERVE_STATIC", "false")
+
+    app = create_app(get_settings())
+    with TestClient(app) as client:
+        stu = _login_student(client, "2023080412", "陆青川", default_student_password("2023080412"))
+        token = stu["token"]
+
+        async def _send_chunked_asgi(path: str, total_size: int, auth_token: str = ""):
+            prefix = b'{"account":"2023080412","name":"\xe9\x99\x86\xe9\x9d\x92\xe5\xb7\x9d","password":"wrong","message":"hi","context":{"chapterId":1}'
+            suffix = b"}"
+            pad_len = total_size - len(prefix) - len(suffix)
+            assert pad_len >= 0
+
+            # Stream in 512 KiB chunks with ZERO Content-Length header
+            chunk_size = 512 * 1024
+            chunks = [prefix]
+            rem = pad_len
+            while rem > 0:
+                n = min(chunk_size, rem)
+                chunks.append(b" " * n)
+                rem -= n
+            chunks.append(suffix)
+
+            idx = 0
+
+            async def _receive():
+                nonlocal idx
+                if idx < len(chunks):
+                    b = chunks[idx]
+                    idx += 1
+                    return {"type": "http.request", "body": b, "more_body": idx < len(chunks)}
+                return {"type": "http.request", "body": b"", "more_body": False}
+
+            sent = []
+
+            async def _send(msg):
+                sent.append(msg)
+
+            headers = [(b"content-type", b"application/json")]
+            if auth_token:
+                headers.append((b"authorization", f"Bearer {auth_token}".encode("ascii")))
+
+            scope = {
+                "type": "http",
+                "asgi": {"version": "3.0"},
+                "http_version": "1.1",
+                "method": "POST",
+                "scheme": "http",
+                "path": path,
+                "raw_path": path.encode("ascii"),
+                "query_string": b"",
+                "headers": headers,
+                "client": ("127.0.0.1", 12345),
+                "server": ("127.0.0.1", 8910),
+            }
+            await app(scope, _receive, _send)
+            start = next(m for m in sent if m["type"] == "http.response.start")
+            body = b"".join(m.get("body", b"") for m in sent if m["type"] == "http.response.body")
+            return start["status"], json.loads(body.decode("utf-8"))
+
+        # Exact 16 MiB (16,777,216 B) reaches login auth cleanly (401, NOT 413)
+        st_exact, _ = asyncio.run(_send_chunked_asgi("/api/auth/student/login", 16 * 1024 * 1024))
+        assert st_exact == 401
+
+        # 16 MiB + 1 B (16,777,217 B) without Content-Length returns 413 PAYLOAD_TOO_LARGE on ALL 4 real routes
+        over = 16 * 1024 * 1024 + 1
+        for path, tok in [
+            ("/api/auth/student/login", ""),
+            ("/daoan/api/auth/student/login", ""),
+            ("/api/ai/invoke", token),
+            ("/daoan/api/ai/invoke", token),
+        ]:
+            status_code, data = asyncio.run(_send_chunked_asgi(path, over, tok))
+            assert status_code == 413, (path, status_code, data)
+            assert data.get("error") == "PAYLOAD_TOO_LARGE", (path, data)
+
+
+def test_p1_03_barrier_cancellation_across_open_rename_and_db_commit(tmp_path, monkeypatch):
+    """P1-03 R2: Real threading.Barrier cancellation in open, rename, and DB commit maintains 100% disk-DB consistency."""
+    import asyncio
+    import os
+    import threading
+    from pathlib import Path as _Path
+    from sqlalchemy import select
+    from sqlalchemy.orm import Session
+    from backend.config import get_settings
+    from backend.main import create_app
+    from backend.models import SubmissionFile
+    from backend.storage import LocalDiskStorage
+
+    # --- Window 1: Cancel while worker thread is inside tmp.open("wb") ---
+    w1_dir = tmp_path / "w1_open"
+    disk1 = LocalDiskStorage(w1_dir)
+    orig_path_open = _Path.open
+    open_entered = threading.Event()
+    open_release = threading.Event()
+
+    def _gated_open(self, mode="r", *args, **kwargs):
+        if str(self).endswith(".tmp") and "w" in mode:
+            open_entered.set()
+            open_release.wait(timeout=5.0)
+        return orig_path_open(self, mode, *args, **kwargs)
+
+    async def _chunks_ok():
+        yield b"%PDF-1.7\nwindow-test"
+
+    async def _run_w1():
+        task = asyncio.create_task(
+            disk1.put_stream(_chunks_ok(), "w1.pdf", namespace="ch1", max_bytes=1024 * 1024, ext="pdf")
+        )
+        assert await asyncio.to_thread(open_entered.wait, 5.0)
+        task.cancel()
+        open_release.set()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    monkeypatch.setattr(_Path, "open", _gated_open)
+    try:
+        asyncio.run(_run_w1())
+    finally:
+        monkeypatch.setattr(_Path, "open", orig_path_open)
+    assert [p for p in w1_dir.rglob("*") if p.is_file()] == []
+
+    # --- Window 2: Cancel right after os.replace(tmp, dest) completes inside worker thread ---
+    w2_dir = tmp_path / "w2_rename"
+    disk2 = LocalDiskStorage(w2_dir)
+    orig_replace = os.replace
+    rename_done = threading.Event()
+    rename_release = threading.Event()
+
+    def _gated_replace(src, dst):
+        orig_replace(src, dst)
+        rename_done.set()
+        rename_release.wait(timeout=5.0)
+
+    async def _run_w2():
+        task = asyncio.create_task(
+            disk2.put_stream(_chunks_ok(), "w2.pdf", namespace="ch1", max_bytes=1024 * 1024, ext="pdf")
+        )
+        assert await asyncio.to_thread(rename_done.wait, 5.0)
+        task.cancel()
+        rename_release.set()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    monkeypatch.setattr(os, "replace", _gated_replace)
+    try:
+        asyncio.run(_run_w2())
+    finally:
+        monkeypatch.setattr(os, "replace", orig_replace)
+    assert [p for p in w2_dir.rglob("*") if p.is_file()] == []
+
+    # --- Window 3: Full ASGI upload cancelled AFTER DB commit worker has entered commit() -> DB & disk stay 100% consistent ---
+    w3_uploads = tmp_path / "w3_uploads"
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'w3_db.db'}")
+    monkeypatch.setenv("UPLOAD_DIR", str(w3_uploads))
+    monkeypatch.setenv("AUTO_SEED", "true")
+    monkeypatch.setenv("DEMO_MODE", "true")
+    monkeypatch.setenv("SERVE_STATIC", "false")
+
+    app = create_app(get_settings())
+    with TestClient(app) as client:
+        stu = _login_student(client, "2023080412", "陆青川", default_student_password("2023080412"))
+        token = stu["token"]
+
+        orig_commit = Session.commit
+        commit_entered = threading.Event()
+        commit_release = threading.Event()
+        armed = {"on": True}
+
+        def _gated_commit(self):
+            if armed["on"]:
+                armed["on"] = False
+                commit_entered.set()
+                commit_release.wait(timeout=5.0)
+            return orig_commit(self)
+
+        boundary = b"----DaoanW3Boundary"
+        mp_body = (
+            b"--" + boundary + b'\r\nContent-Disposition: form-data; name="chapter_id"\r\n\r\n1\r\n'
+            b"--" + boundary + b'\r\nContent-Disposition: form-data; name="kind"\r\n\r\nreport\r\n'
+            b"--" + boundary + b'\r\nContent-Disposition: form-data; name="file"; filename="w3.pdf"\r\nContent-Type: application/pdf\r\n\r\n%PDF-1.7\nw3-commit-content\r\n'
+            b"--" + boundary + b"--\r\n"
+        )
+
+        async def _run_w3():
+            sent_body = False
+
+            async def _receive():
+                nonlocal sent_body
+                if not sent_body:
+                    sent_body = True
+                    return {"type": "http.request", "body": mp_body, "more_body": False}
+                return {"type": "http.request", "body": b"", "more_body": False}
+
+            async def _send(_msg):
+                pass
+
+            scope = {
+                "type": "http",
+                "asgi": {"version": "3.0"},
+                "http_version": "1.1",
+                "method": "POST",
+                "scheme": "http",
+                "path": "/api/files/upload",
+                "raw_path": b"/api/files/upload",
+                "query_string": b"",
+                "headers": [
+                    (b"authorization", f"Bearer {token}".encode("ascii")),
+                    (b"content-type", b"multipart/form-data; boundary=" + boundary),
+                    (b"content-length", str(len(mp_body)).encode("ascii")),
+                ],
+                "client": ("127.0.0.1", 12345),
+                "server": ("127.0.0.1", 8910),
+            }
+            task = asyncio.create_task(app(scope, _receive, _send))
+            assert await asyncio.to_thread(commit_entered.wait, 5.0)
+            task.cancel()
+            commit_release.set()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+
+        monkeypatch.setattr(Session, "commit", _gated_commit)
+        try:
+            asyncio.run(_run_w3())
+        finally:
+            monkeypatch.setattr(Session, "commit", orig_commit)
+
+        # Verify DB-disk invariant: committed DB row MUST still have its exact file on disk!
+        with app.state.session_factory() as db:
+            rows = list(db.scalars(select(SubmissionFile)).all())
+        disk_files = [p for p in w3_uploads.rglob("*") if p.is_file()]
+        assert len(rows) == 1, f"Expected committed DB row, got {rows}"
+        assert len(disk_files) == 1, f"Committed DB row lost its disk file! disk_files={disk_files}"
+        assert app.state.storage.exists(rows[0].storage_key)
+
+
+def test_p1_06_ch6_strict_categories_and_server_solemn_ai_lock(app_ctx):
+    """P1-06 R2: Ch6 backend enforces valid distinct audit categories AND server AI seal covers solemn + soul_write with safe step-back."""
+    import copy
+
+    _app, client, _settings = app_ctx
+    stu = _login_student(client, "2023080412", "陆青川", default_student_password("2023080412"))
+    hs = {"Authorization": f"Bearer {stu['token']}"}
+    assert _submit_gate(client, hs, 6).status_code == 200
+
+    # 1. Missing M1 category OR fabricated category ID MUST be rejected with 400 CH6_INCOMPLETE_SUBMISSION
+    base = _valid_ch6_process_snapshot()
+    no_m1_cat = copy.deepcopy(base)
+    no_m1_cat["verdicts"]["M1"].pop("category")
+    r_no_cat = client.post("/api/submissions", headers=hs, json={"chapter_id": 6, "submission_kind": "chapter-process", "process_snapshot": no_m1_cat})
+    assert r_no_cat.status_code == 400 and r_no_cat.json()["error"] == "CH6_INCOMPLETE_SUBMISSION"
+
+    bad_cat = copy.deepcopy(base)
+    bad_cat["verdicts"]["M2"]["category"] = "fabricated_category_xyz"
+    r_bad_cat = client.post("/api/submissions", headers=hs, json={"chapter_id": 6, "submission_kind": "chapter-process", "process_snapshot": bad_cat})
+    assert r_bad_cat.status_code == 400 and r_bad_cat.json()["error"] == "CH6_INCOMPLETE_SUBMISSION"
+
+    # 2. Server-side AI lock during ch6_solemn & ch6_soul_write (MUST return 403 NO_AI_LOCKED BEFORE 503 NOT_CONFIGURED!)
+    with patch("backend.ai_service.load_env_deepseek_key", return_value=""):
+        # Start 30s solemn -> server AI strictly 403 NO_AI_LOCKED even if client sends noAiActive=False
+        r_start = client.post("/api/progress/chapters/6/solemn", headers=hs, json={"action": "start"})
+        assert r_start.status_code == 200 and r_start.json()["ch6NoAiActive"] is True
+        assert r_start.json()["ch6NoAiMode"] == "ch6_solemn"
+
+        ai_solemn = client.post("/api/ai/invoke", headers=hs, json={"message": "帮我写", "context": {"chapterId": 6}, "noAiActive": False})
+        assert ai_solemn.status_code == 403 and ai_solemn.json()["error"] == "NO_AI_LOCKED"
+
+        # Cannot pause_write while 30s solemn countdown is still running!
+        r_bad_pause = client.post("/api/progress/chapters/6/solemn", headers=hs, json={"action": "pause_write"})
+        assert r_bad_pause.status_code == 409 and r_bad_pause.json()["error"] == "SOLEMN_IN_PROGRESS"
+
+        # Generic PUT /progress/6 cannot forge or clear ch6NoAiActive
+        client.put("/api/progress/6", headers=hs, json={"meditation_data": {"ch6NoAiActive": False, "ch6NoAiMode": None}})
+        ai_still = client.post("/api/ai/invoke", headers=hs, json={"message": "绕过尝试", "context": {"chapterId": 6}, "noAiActive": False})
+        assert ai_still.status_code == 403 and ai_still.json()["error"] == "NO_AI_LOCKED"
+
+        # Complete 30s solemn -> enters ch6_soul_write -> server AI STILL 403 NO_AI_LOCKED
+        r_comp = client.post("/api/progress/chapters/6/solemn", headers=hs, json={"action": "complete"})
+        assert r_comp.status_code == 200 and r_comp.json()["ch6NoAiMode"] == "ch6_soul_write"
+        ai_write = client.post("/api/ai/invoke", headers=hs, json={"message": "帮写判决书", "context": {"chapterId": 6}, "noAiActive": False})
+        assert ai_write.status_code == 403 and ai_write.json()["error"] == "NO_AI_LOCKED"
+
+        # Step back to verdict (pause_write) -> server AI lock lifts cleanly (reaches 503 NOT_CONFIGURED instead of 403!)
+        r_pause = client.post("/api/progress/chapters/6/solemn", headers=hs, json={"action": "pause_write"})
+        assert r_pause.status_code == 200 and r_pause.json()["ch6NoAiActive"] is False
+        ai_verdict = client.post("/api/ai/invoke", headers=hs, json={"message": "查证裁决", "context": {"chapterId": 6}, "noAiActive": False})
+        assert ai_verdict.status_code == 503 and ai_verdict.json()["error"] == "NOT_CONFIGURED"
+
+        # Re-enter Step 8 soul (enter_write) -> server AI lock re-engages (403 NO_AI_LOCKED!)
+        r_re = client.post("/api/progress/chapters/6/solemn", headers=hs, json={"action": "enter_write"})
+        assert r_re.status_code == 200 and r_re.json()["ch6NoAiMode"] == "ch6_soul_write"
+        ai_relock = client.post("/api/ai/invoke", headers=hs, json={"message": "再试一次", "context": {"chapterId": 6}, "noAiActive": False})
+        assert ai_relock.status_code == 403 and ai_relock.json()["error"] == "NO_AI_LOCKED"
+
+        # Formal submission clears the ch6_soul_write seal automatically!
+        r_sub = client.post("/api/submissions", headers=hs, json={"chapter_id": 6, "submission_kind": "chapter-process", "process_snapshot": base})
+        assert r_sub.status_code == 200, r_sub.text
+        ai_after = client.post("/api/ai/invoke", headers=hs, json={"message": "提交后复盘", "context": {"chapterId": 6}, "noAiActive": False})
+        assert ai_after.status_code == 503 and ai_after.json()["error"] == "NOT_CONFIGURED"

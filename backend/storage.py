@@ -6,6 +6,7 @@ import hashlib
 import logging
 import os
 import re
+import threading
 import time
 import uuid
 from abc import ABC, abstractmethod
@@ -238,8 +239,74 @@ class LocalDiskStorage(StorageBackend):
         total = 0
         header_buf = bytearray()
         magic_checked = False
-        fp = await asyncio.to_thread(tmp.open, "wb")
+
+        cancel_event = threading.Event()
+        state_lock = threading.Lock()
+        state: dict[str, object] = {"fp": None, "renamed": False}
+        in_flight: Optional[tuple[threading.Event, threading.Event]] = None
+
+        async def _run_tracked(fn, *args):
+            nonlocal in_flight
+            entered = threading.Event()
+            done = threading.Event()
+            in_flight = (entered, done)
+
+            def _wrapped():
+                entered.set()
+                try:
+                    if cancel_event.is_set():
+                        return None
+                    return fn(*args)
+                finally:
+                    done.set()
+
+            res = await asyncio.to_thread(_wrapped)
+            in_flight = None
+            return res
+
+        def _open_tmp():
+            if cancel_event.is_set():
+                return None
+            handle = tmp.open("wb")
+            with state_lock:
+                if cancel_event.is_set():
+                    try:
+                        handle.close()
+                    except BaseException:
+                        pass
+                    try:
+                        tmp.unlink(missing_ok=True)
+                    except OSError:
+                        pass
+                    return None
+                state["fp"] = handle
+            return handle
+
+        def _write_chunk(data: bytes):
+            if cancel_event.is_set():
+                return
+            with state_lock:
+                handle = state["fp"]
+            if handle is not None:
+                handle.write(data)
+
+        def _close_tmp():
+            with state_lock:
+                handle = state["fp"]
+                state["fp"] = None
+            if handle is not None:
+                handle.close()
+
+        def _rename_tmp():
+            with state_lock:
+                if cancel_event.is_set():
+                    return False
+                os.replace(tmp, dest)
+                state["renamed"] = True
+                return True
+
         try:
+            await _run_tracked(_open_tmp)
             async for chunk in chunks:
                 if not chunk:
                     continue
@@ -253,28 +320,41 @@ class LocalDiskStorage(StorageBackend):
                         verify_magic_bytes(ext, bytes(header_buf))
                         magic_checked = True
                 hasher.update(chunk)
-                await asyncio.to_thread(fp.write, chunk)
-            await asyncio.to_thread(fp.close)
-            fp = None
+                await _run_tracked(_write_chunk, chunk)
+            await _run_tracked(_close_tmp)
             if total == 0:
                 raise ValueError("不能上传空文件。")
             if not magic_checked:
                 verify_magic_bytes(ext, bytes(header_buf))
-            await asyncio.to_thread(os.replace, tmp, dest)
+            await _run_tracked(_rename_tmp)
             return StoredObject(storage_key=storage_key, size_bytes=total, sha256=hasher.hexdigest())
         except BaseException:
-            # Close and unlink synchronously with ZERO await suspension points so
-            # asyncio.CancelledError / KeyboardInterrupt can NEVER leave behind a .tmp file.
-            if fp is not None:
+            # Signal cancellation and synchronously wait for any in-flight disk thread
+            # (open / write / close / os.replace) to finish so neither .tmp nor already-renamed
+            # dest can ever leak after asyncio.CancelledError.
+            cancel_event.set()
+            if in_flight is not None:
+                entered, done = in_flight
+                if entered.is_set():
+                    done.wait(timeout=10.0)
+            with state_lock:
+                handle = state["fp"]
+                state["fp"] = None
+                was_renamed = bool(state["renamed"])
+            if handle is not None:
                 try:
-                    fp.close()
+                    handle.close()
                 except BaseException:
                     pass
-                fp = None
             try:
                 tmp.unlink(missing_ok=True)
             except OSError as exc:
                 logger.warning("Failed to remove temporary upload file %s: %s", tmp, exc)
+            if was_renamed:
+                try:
+                    dest.unlink(missing_ok=True)
+                except OSError as exc:
+                    logger.warning("Failed to remove cancelled upload dest file %s: %s", dest, exc)
             raise
 
     def cleanup_stale_tmp_files(self, max_age_seconds: int = 86400) -> int:

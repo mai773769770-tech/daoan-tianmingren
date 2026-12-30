@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import threading
 import uuid
 from typing import AsyncIterator, Dict, Optional
 from urllib.parse import quote
@@ -120,39 +121,51 @@ async def upload_file(
     prefix = _detect_api_prefix(request)
     user_id = int(user.id)
     session_factory = request.app.state.session_factory
+    persist_cancel = threading.Event()
+    persist_entered = threading.Event()
+    persist_done = threading.Event()
     persist_state = {"committed": False}
 
     def _persist_upload_row() -> Optional[Dict]:
-        with session_factory() as db:
-            # Serialize with concurrent student deletion via user-level row lock off the ASGI event loop
-            locked_uid = db.scalar(
-                select(User.id)
-                .where(User.id == user_id, User.is_active.is_(True))
-                .with_for_update()
-            )
-            if locked_uid is None:
-                db.rollback()
+        persist_entered.set()
+        try:
+            if persist_cancel.is_set():
                 return None
-            rec = SubmissionFile(
-                id="file_" + uuid.uuid4().hex[:20],
-                user_id=user_id,
-                submission_id=None,
-                chapter_id=chapter_id,
-                kind=(kind or "attachment").strip()[:32],
-                original_name=original_name[:255],
-                storage_key=stored.storage_key,
-                mime_type=mime_type[:128],
-                size_bytes=stored.size_bytes,
-                sha256=stored.sha256,
-                created_at=utcnow(),
-            )
-            db.add(rec)
-            db.flush()
-            # Serialize BEFORE commit so a concurrent post-commit delete cannot break a post-commit refresh()
-            payload = serialize_file(rec, prefix)
-            db.commit()
-            persist_state["committed"] = True
-            return payload
+            with session_factory() as db:
+                # Serialize with concurrent student deletion via user-level row lock off the ASGI event loop
+                locked_uid = db.scalar(
+                    select(User.id)
+                    .where(User.id == user_id, User.is_active.is_(True))
+                    .with_for_update()
+                )
+                if locked_uid is None or persist_cancel.is_set():
+                    db.rollback()
+                    return None
+                rec = SubmissionFile(
+                    id="file_" + uuid.uuid4().hex[:20],
+                    user_id=user_id,
+                    submission_id=None,
+                    chapter_id=chapter_id,
+                    kind=(kind or "attachment").strip()[:32],
+                    original_name=original_name[:255],
+                    storage_key=stored.storage_key,
+                    mime_type=mime_type[:128],
+                    size_bytes=stored.size_bytes,
+                    sha256=stored.sha256,
+                    created_at=utcnow(),
+                )
+                db.add(rec)
+                db.flush()
+                if persist_cancel.is_set():
+                    db.rollback()
+                    return None
+                # Serialize BEFORE commit so a concurrent post-commit delete cannot break a post-commit refresh()
+                payload = serialize_file(rec, prefix)
+                db.commit()
+                persist_state["committed"] = True
+                return payload
+        finally:
+            persist_done.set()
 
     def _cleanup_staged_disk_file_sync(reason: str) -> None:
         if persist_state["committed"]:
@@ -177,6 +190,12 @@ async def upload_file(
     try:
         file_payload = await run_in_threadpool(_persist_upload_row)
     except BaseException as exc:
+        # Synchronously wait for the in-flight DB thread (if entered) to finish BEFORE deciding
+        # whether to unlink the physical file: if DB commit succeeded, keep the file (100% DB-disk
+        # consistency); if DB rolled back / never started, unlink immediately (0 orphan files).
+        persist_cancel.set()
+        if persist_entered.is_set():
+            persist_done.wait(timeout=15.0)
         _cleanup_staged_disk_file_sync(f"db_persist_{type(exc).__name__}")
         raise
 

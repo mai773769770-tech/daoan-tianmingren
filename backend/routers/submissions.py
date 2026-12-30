@@ -48,6 +48,10 @@ CH6_REQUIRED_PACKETS = ("red", "blue", "green", "yellow")
 CH6_REQUIRED_HEARINGS = ("design", "public")
 CH6_REQUIRED_MEASURES = ("M1", "M2", "M3")
 CH6_VALID_BANDS = {"A", "B", "C", "D"}
+CH6_VALID_AUDIT_ELEMENTS = {
+    "accident", "geometry", "measures", "priority", "speed",
+    "cost", "driver", "tolerance", "visionzero",
+}
 CH6_REQUIRED_QUESTIONS = (
     "p1", "p2", "p3", "p4",
     "e1", "e2", "e3",
@@ -77,7 +81,7 @@ def _validate_ch6_process_snapshot(process_data: Dict[str, Any]) -> List[str]:
             missing.append(f"三方听证({hid})未提交留痕")
 
     verdicts = process_data.get("verdicts") if isinstance(process_data.get("verdicts"), dict) else {}
-    categories: List[str] = []
+    valid_categories: List[str] = []
     for mid in CH6_REQUIRED_MEASURES:
         v = verdicts.get(mid) if isinstance(verdicts.get(mid), dict) else {}
         band = str(v.get("band") or "").strip().upper()
@@ -85,9 +89,11 @@ def _validate_ch6_process_snapshot(process_data: Dict[str, Any]) -> List[str]:
         if band not in CH6_VALID_BANDS or not reason:
             missing.append(f"四档裁决({mid})未落判或缺少依据")
         cat = str(v.get("category") or "").strip()
-        if cat:
-            categories.append(cat)
-    if len(categories) == len(CH6_REQUIRED_MEASURES) and len(set(categories)) < len(CH6_REQUIRED_MEASURES):
+        if not cat or cat not in CH6_VALID_AUDIT_ELEMENTS:
+            missing.append(f"四档裁决({mid})缺少有效典型问题类别")
+        else:
+            valid_categories.append(cat)
+    if len(valid_categories) == len(CH6_REQUIRED_MEASURES) and len(set(valid_categories)) < len(CH6_REQUIRED_MEASURES):
         missing.append("四档裁决三项措施的典型问题类别重复")
 
     chain_answers = process_data.get("chainAnswers") if isinstance(process_data.get("chainAnswers"), dict) else {}
@@ -314,6 +320,16 @@ def create_submission(
             )
             db.add(sub)
             db.flush()
+
+            # Formal Ch6 submission releases any active solemn/soul-write AI seal on server ChapterProgress
+            if body.chapter_id == 6 and prog is not None:
+                med6 = dict(prog.meditation_data or {})
+                if med6.get("ch6NoAiActive") or med6.get("ch6NoAiMode"):
+                    med6["ch6NoAiActive"] = False
+                    med6["ch6NoAiMode"] = None
+                    med6["ch6SolemnCompleted"] = True
+                    prog.meditation_data = med6
+                    prog.updated_at = utcnow()
 
             if dedup_file_ids:
                 # Conditional SQL UPDATE guards against concurrent double-bind / delete race

@@ -218,18 +218,30 @@ def _enforce_ai_boundaries(
             ),
         )
 
-    # 2. Server-side meditation lock for students across ALL chapters
+    # 2. Server-side meditation & Ch6 solemn/soul-write lock for students across ALL chapters
     if u_role == "student":
         rows = db.scalars(select(ChapterProgress).where(ChapterProgress.user_id == user.id)).all()
         for row in rows:
             med = row.meditation_data or {}
-            if row.meditation_active or med.get("noAiActive") is True or (med.get("started") and not med.get("sealed")):
+            if (
+                row.meditation_active
+                or med.get("noAiActive") is True
+                or (med.get("started") and not med.get("sealed"))
+                or med.get("ch6NoAiActive") is True
+                or med.get("ch6NoAiMode") in ("ch6_solemn", "ch6_soul_write")
+            ):
+                ch6_mode = med.get("ch6NoAiMode")
+                msg = (
+                    "卷六铸安魂（三十秒肃穆 / 独立结语）期间，服务端已封缄老猴子法器。"
+                    if ch6_mode in ("ch6_solemn", "ch6_soul_write") or med.get("ch6NoAiActive") is True
+                    else "打坐禁字诀生效中，服务端已封缄老猴子法器。"
+                )
                 return _audit_or_401(
                     403,
                     "NO_AI_LOCKED",
                     JSONResponse(
                         status_code=403,
-                        content={"ok": False, "error": "NO_AI_LOCKED", "message": "打坐禁字诀生效中，服务端已封缄老猴子法器。"},
+                        content={"ok": False, "error": "NO_AI_LOCKED", "message": msg},
                     ),
                 )
 

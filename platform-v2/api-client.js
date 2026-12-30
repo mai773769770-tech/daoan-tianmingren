@@ -188,12 +188,16 @@
     } catch (_) {}
   }
 
-  function humanizeHttpError(status, data, fallbackLabel) {
+  function humanizeHttpError(status, data, fallbackLabel, isUpload) {
     const rawMsg = data && (data.message || data.detail);
     const str = typeof rawMsg === 'string' ? rawMsg.trim() : '';
     const looksHtml = /^<(?:!doctype|html|head|body|title|h[1-6]|center|p|div)\b/i.test(str) || /<\/(?:html|body|title|h1|center)>/i.test(str);
     if (str && !looksHtml) return str;
-    if (status === 413) return '文件或请求内容超过 200 MB 上传上限，请压缩或拆分后再试。';
+    if (status === 413) {
+      return isUpload
+        ? '文件超过 200 MB 上传上限，请压缩或拆分后再试。'
+        : '请求数据体积超过 16 MB 限制，请精简内容后再试。';
+    }
     if (status === 502 || status === 503 || status === 504) return '服务暂时繁忙或正在维护，请稍后重试（HTTP ' + status + '）。';
     if (status === 401) return '登录状态已失效，请重新登录。';
     if (status === 403) return '当前账号无权执行该操作（HTTP 403）。';
@@ -232,7 +236,8 @@
       if (resp.status === 403 && code === 'PASSWORD_CHANGE_REQUIRED') {
         maybeRedirectPasswordChange(portal);
       }
-      const err = new Error(humanizeHttpError(resp.status, data, '请求失败'));
+      const isUploadReq = String(path || '').includes('/files/upload');
+      const err = new Error(humanizeHttpError(resp.status, data, '请求失败', isUploadReq));
       err.status = resp.status;
       err.code = code;
       err.data = data;
@@ -296,7 +301,7 @@
           if (xhr.status === 403 && code === 'PASSWORD_CHANGE_REQUIRED') {
             maybeRedirectPasswordChange(portal);
           }
-          const err = new Error(humanizeHttpError(xhr.status, data, '上传失败'));
+          const err = new Error(humanizeHttpError(xhr.status, data, '上传失败', true));
           err.status = xhr.status;
           err.code = code;
           err.data = data;
@@ -364,6 +369,14 @@
     });
   }
 
+  async function setCh6SolemnState(action) {
+    return request('/progress/chapters/6/solemn', {
+      method: 'POST',
+      portal: 'student',
+      body: { action: String(action || '') }
+    });
+  }
+
   async function fetchAuthConfig() {
     try {
       const res = await request('/auth/config', { method: 'GET' });
@@ -411,6 +424,7 @@
     submitGate,
     startMeditation,
     completeMeditation,
+    setCh6SolemnState,
     fetchAuthConfig,
     registerStudent,
     setStudentChapterAccess,

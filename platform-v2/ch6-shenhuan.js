@@ -117,6 +117,14 @@
   const isSoulWriteSealed=()=>!inspecting&&!game.submittedId&&game.step==='soul'&&!!game.solemn.completed;
   const isAiSealed=()=>!!lockedStep()||isSoulWriteSealed();
   let closeActiveLightbox=null;
+  let lastSyncedSolemnAction='';
+  function syncServerSolemnLock(action){
+    if(inspecting||preview()||game.submittedId||!action)return;
+    if(!global.DaoanApi?.setCh6SolemnState||global.__DAOAN_AUTH__?.mode!=='student'||global.DaoanReview?.active)return;
+    if(lastSyncedSolemnAction===action)return;
+    lastSyncedSolemnAction=action;
+    global.DaoanApi.setCh6SolemnState(action).catch(()=>{lastSyncedSolemnAction='';});
+  }
   const button=(label,action,primary=false,disabled=false)=>`<button type="button" class="${primary?'brush-gold-cta chapter-action-primary':'brush-ink-btn chapter-action-secondary'}" onclick="DaoanCh6.${action}" ${disabled?'disabled':''}>${label}</button>`;
   const note=text=>`<p class="ch6-note">${text}</p>`;
   const actions=html=>`<div class="ch6-actions">${html}</div>`;
@@ -153,9 +161,19 @@
     global.DaoanQualification.sync(6);ch.shrineBlossom=done;ch.rootLit=done;ch.submittedAt=game.submittedAt;
     ch.score={self:null,ai:null,total:null,state:done?'成绩待评':'未完成',rubricPending:true,submitted:done};
     const lock=lockedStep();
-    if(lock){global.state.noAiActive=true;global.state.noAiMode='ch6_'+lock;}
-    else if(isSoulWriteSealed()){global.state.noAiActive=true;global.state.noAiMode='ch6_soul_write';}
-    else if(global.state.noAiMode.startsWith('ch6_')){global.state.noAiActive=false;global.state.noAiMode='jinzifa';}
+    if(lock){
+      global.state.noAiActive=true;global.state.noAiMode='ch6_'+lock;
+      if(lock==='soul')syncServerSolemnLock('start');
+    }
+    else if(isSoulWriteSealed()){
+      global.state.noAiActive=true;global.state.noAiMode='ch6_soul_write';
+      syncServerSolemnLock('enter_write');
+    }
+    else if(global.state.noAiMode.startsWith('ch6_')){
+      const wasSoulWrite=global.state.noAiMode==='ch6_soul_write';
+      global.state.noAiActive=false;global.state.noAiMode='jinzifa';
+      if(wasSoulWrite&&!game.submittedId)syncServerSolemnLock('pause_write');
+    }
     global.DaoanChapterAccess?.sync?.();
   }
   function canOpen(step){
@@ -952,7 +970,8 @@
 
   function startTicker(){
     clearInterval(timer);
-    if(game.step!=='soul'||!game.solemn.started||game.solemn.completed)return;
+    timer=null;
+    if(paused||game.step!=='soul'||!game.solemn.started||game.solemn.completed)return;
     timer=setInterval(()=>{
       if(global.state.view!=='project'||global.state.activeChapterId!==6||paused)return;
       const clock=document.querySelector('.ch6-solemn-time');if(!clock)return;
@@ -961,7 +980,7 @@
       clock.textContent=String(left).padStart(2,'0');
       const arc=document.querySelector('.ch6-solemn-arc');
       if(arc)arc.style.strokeDashoffset=(SOLEMN_CIRC*(1-elapsed/30)).toFixed(2);
-      if(elapsed>=30){clearInterval(timer);game.solemn.completed=true;event('solemn-completed','30秒已完成');remember();syncProgress();renderProject();}
+      if(elapsed>=30){clearInterval(timer);timer=null;game.solemn.completed=true;event('solemn-completed','30秒已完成');syncServerSolemnLock('complete');remember();syncProgress();renderProject();}
     },120);
   }
   function pause(value){
@@ -1161,7 +1180,7 @@
     selectRound(i){if((!writable()&&!game.submittedId)||!canOpen('hearing')||!pack.rounds[i])return;if(!game.submittedId)game.hearingDrafts[game.hearingIndex]=structuredClone(game.hearingDraft);game.hearingIndex=i;game.hearingDraft=structuredClone(game.hearingDrafts[i]||{claim:'',evidence:'',clause:''});remember();renderProject();},
     setHearing(key,v){if(!writable()||!canOpen('hearing')||!['claim','evidence','clause'].includes(key))return;game.hearingDraft[key]=v;remember();},
     saveHearing(){if(!writable()||!canOpen('hearing'))return;const r=pack.rounds[game.hearingIndex],qid={design:'e2',public:'m4'}[r.id],answer=game.chainAnswers?.[qid]?.trim();if(!answer)return;if(game.hearings.some(h=>h.id===r.id))return;game.hearings.push({...r,claim:answer,evidence:Object.values(game.evidence).flatMap(e=>e.cards||[]).join(' / '),clause:game.citations.map(c=>c.id).join(' / '),savedAt:new Date().toISOString()});event('hearing-saved',r.id);remember();renderProject();},
-    startSolemn(){if(!writable()||game.step!=='soul'||!canOpen('soul')||game.solemn.started||game.solemn.completed)return;global.playSfx?.('playSeal');game.solemn.started=Date.now();event('solemn-started','铸安魂 · 30秒');syncProgress();remember();renderProject();},
+    startSolemn(){if(!writable()||game.step!=='soul'||!canOpen('soul')||game.solemn.started||game.solemn.completed)return;global.playSfx?.('playSeal');game.solemn.started=Date.now();event('solemn-started','铸安魂 · 30秒');syncServerSolemnLock('start');syncProgress();remember();renderProject();},
     selectMeasure(id){if((!writable()&&!game.submittedId)||!canOpen('verdict')||!pack.measures.some(m=>m.id===id))return;game.selectedMeasure=id;remember();renderProject();},
     setBand(id,band){if(!writable()||!canOpen('verdict')||!pack.measures.some(m=>m.id===id)||!pack.bands.some(b=>b[0]===band))return;game.verdicts[id]??={band:'',reason:''};game.verdicts[id].band=band;event('band-selected',{measure:id,band});remember();renderProject();},
     dropVerdict(e,band){const id=e.dataTransfer.getData('text/plain');this.setBand(id,band);},

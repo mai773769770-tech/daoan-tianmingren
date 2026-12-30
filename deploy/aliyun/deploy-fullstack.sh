@@ -136,16 +136,34 @@ migrate_upload_limit_env() {
     echo "    ${ENV_FILE} MAX_UPLOAD_MB=${cur_val} already >= ${MIN_UPLOAD_MB}; preserving existing value."
     return 0
   fi
-  local tmp_env
-  tmp_env=$(mktemp "${TMPDIR:-/tmp}/daoan-env-mig.XXXXXX")
-  awk -v target="${MIN_UPLOAD_MB}" '
+  local env_dir tmp_env had_db_url=0
+  env_dir=$(dirname "${ENV_FILE}")
+  if grep -qE '^[[:space:]]*(export[[:space:]]+)?DATABASE_URL=' "${ENV_FILE}" 2>/dev/null; then
+    had_db_url=1
+  fi
+  tmp_env=$(mktemp "${env_dir}/.daoan-env.tmp.XXXXXX") || fail_and_rollback "Failed to create temp file for ${ENV_FILE} migration"
+  if ! awk -v target="${MIN_UPLOAD_MB}" '
     /^[[:space:]]*(export[[:space:]]+)?MAX_UPLOAD_MB=/ { next }
     { print }
     END { print "MAX_UPLOAD_MB=" target }
-  ' "${ENV_FILE}" > "${tmp_env}"
-  # Preserve original ownership & mode by copying content in place
-  cat "${tmp_env}" > "${ENV_FILE}"
-  rm -f "${tmp_env}"
+  ' "${ENV_FILE}" > "${tmp_env}"; then
+    rm -f "${tmp_env}" || true
+    fail_and_rollback "Failed while writing staged MAX_UPLOAD_MB migration for ${ENV_FILE} (original untouched)"
+  fi
+  if [[ ! -s "${tmp_env}" ]] || ! grep -q "^MAX_UPLOAD_MB=${MIN_UPLOAD_MB}$" "${tmp_env}"; then
+    rm -f "${tmp_env}" || true
+    fail_and_rollback "Staged ${ENV_FILE} migration incomplete (original untouched)"
+  fi
+  if [[ "${had_db_url}" -eq 1 ]] && ! grep -qE '^[[:space:]]*(export[[:space:]]+)?DATABASE_URL=' "${tmp_env}"; then
+    rm -f "${tmp_env}" || true
+    fail_and_rollback "Staged ${ENV_FILE} migration lost DATABASE_URL (original untouched)"
+  fi
+  chmod --reference="${ENV_FILE}" "${tmp_env}" 2>/dev/null || chmod 600 "${tmp_env}" 2>/dev/null || true
+  chown --reference="${ENV_FILE}" "${tmp_env}" 2>/dev/null || true
+  if ! mv -f "${tmp_env}" "${ENV_FILE}"; then
+    rm -f "${tmp_env}" || true
+    fail_and_rollback "Atomic mv failed while updating ${ENV_FILE} (original untouched)"
+  fi
   ENV_MODIFIED=1
   export MAX_UPLOAD_MB="${MIN_UPLOAD_MB}"
   echo "    Migrated ${ENV_FILE} MAX_UPLOAD_MB (${cur_raw:-<unset>} -> ${MIN_UPLOAD_MB}); rollback backup saved."
@@ -243,9 +261,22 @@ fail_and_rollback() {
     fi
   fi
 
+  local env_restore_failed=0
   if [[ "${ENV_MODIFIED}" -eq 1 && -f "${ENV_FILE_BACKUP}" ]]; then
-    cat "${ENV_FILE_BACKUP}" > "${ENV_FILE}" || true
-    echo "[ROLLBACK] Restored original ${ENV_FILE} from backup" >&2
+    local rb_dir rb_tmp
+    rb_dir=$(dirname "${ENV_FILE}")
+    rb_tmp=$(mktemp "${rb_dir}/.daoan-env-rb.tmp.XXXXXX" 2>/dev/null || true)
+    if [[ -n "${rb_tmp}" ]] \
+      && cp -p "${ENV_FILE_BACKUP}" "${rb_tmp}" 2>/dev/null \
+      && [[ -s "${rb_tmp}" ]] \
+      && cmp -s "${ENV_FILE_BACKUP}" "${rb_tmp}" 2>/dev/null \
+      && mv -f "${rb_tmp}" "${ENV_FILE}" 2>/dev/null; then
+      echo "[ROLLBACK] Restored original ${ENV_FILE} atomically from backup" >&2
+    else
+      [[ -n "${rb_tmp}" ]] && rm -f "${rb_tmp}" 2>/dev/null || true
+      env_restore_failed=1
+      echo "[ROLLBACK][ERROR] Failed to restore ${ENV_FILE}; preserving original backup at ${ENV_FILE_BACKUP}" >&2
+    fi
   fi
 
   if [[ "${BACKEND_SWITCHED}" -eq 1 ]]; then
@@ -348,7 +379,12 @@ fail_and_rollback() {
     fi
   fi
 
-  rm -f "${NGINX_SNIPPET_BACKUP}" "${SYSTEMD_UNIT_BACKUP}" "${ENV_FILE_BACKUP}" "${CANDIDATE_LOG}"
+  if [[ "${env_restore_failed:-0}" -eq 0 ]]; then
+    rm -f "${NGINX_SNIPPET_BACKUP}" "${SYSTEMD_UNIT_BACKUP}" "${ENV_FILE_BACKUP}" "${CANDIDATE_LOG}"
+  else
+    rm -f "${NGINX_SNIPPET_BACKUP}" "${SYSTEMD_UNIT_BACKUP}" "${CANDIDATE_LOG}"
+    echo "[ROLLBACK][ERROR] Backup retained at ${ENV_FILE_BACKUP} for manual recovery." >&2
+  fi
   exit 1
 }
 

@@ -709,4 +709,86 @@ set -e
 echo "${OUT9C}" | grep -q "maxUploadMb=50 is below required 200 MB" || { echo "[FAIL] Case 9c missing maxUploadMb rejection log"; echo "${OUT9C}"; exit 1; }
 grep -q '^MAX_UPLOAD_MB=50$' "${C9C}/etc/daoan-api.env" || { echo "[FAIL] Case 9c did not restore MAX_UPLOAD_MB=50 after candidate failure"; exit 1; }
 echo "[PASS] Case 9c verified."
+
+echo "=== Case 9d (P1-02 R2): Migration partial write failure leaves original ENV_FILE intact (0 truncation) ==="
+C9D="${WORK}/case9d"
+setup_mock_env "${C9D}" "success" 0 "50" "200"
+cat > "${C9D}/bin/awk" <<'AWK'
+#!/usr/bin/env bash
+# Simulate partial write failure (1 truncated line + exit 23) when migrating daoan-api.env
+if [[ "$*" == *"MAX_UPLOAD_MB="* ]]; then
+  echo "APP_ENV=production"
+  exit 23
+fi
+exec /usr/bin/awk "$@"
+AWK
+chmod +x "${C9D}/bin/awk"
+set +e
+OUT9D=$(
+  PATH="${C9D}/bin:${PATH}" \
+  DAOAN_DEPLOY_DRY_TEST=1 \
+  DAOAN_DEPLOY_SKIP_PIP=1 \
+  APP_DIR="${C9D}/opt/daoan-api" \
+  WEB_BASE="${C9D}/var/www/daoan-demo" \
+  UPLOAD_DIR="${C9D}/var/data/daoan-uploads" \
+  ENV_FILE="${C9D}/etc/daoan-api.env" \
+  AI_ENV_FILE="${C9D}/etc/daoan-ai.env" \
+  NGINX_SNIPPET="${C9D}/etc/nginx/snippets/daoan-demo.conf" \
+  NGINX_SITE="${C9D}/etc/nginx/sites-available/socrates" \
+  SYSTEMD_UNIT_PATH="${C9D}/etc/systemd/system/daoan-api.service" \
+  TMPDIR="${C9D}/tmp" \
+  HEALTH_RETRIES=2 HEALTH_SLEEP=0 \
+  bash "${DEPLOY_SCRIPT}" "${REPO_DIR}" 2>&1
+)
+RC9D=$?
+set -e
+[[ "${RC9D}" -ne 0 ]] || { echo "[FAIL] Case 9d expected non-zero exit on migration write failure"; exit 1; }
+grep -q '^DATABASE_URL=postgresql+psycopg://daoan:keep-secret@127.0.0.1:5432/daoan$' "${C9D}/etc/daoan-api.env" || { echo "[FAIL] Case 9d original ENV_FILE lost DATABASE_URL!"; cat "${C9D}/etc/daoan-api.env"; exit 1; }
+grep -q '^MAX_UPLOAD_MB=50$' "${C9D}/etc/daoan-api.env" || { echo "[FAIL] Case 9d original ENV_FILE lost MAX_UPLOAD_MB=50!"; cat "${C9D}/etc/daoan-api.env"; exit 1; }
+LEFTOVER_9D=$(ls -A "${C9D}/etc" | grep 'daoan-env\.tmp' || true)
+[[ -z "${LEFTOVER_9D}" ]] || { echo "[FAIL] Case 9d left temp file behind: ${LEFTOVER_9D}"; exit 1; }
+echo "[PASS] Case 9d verified."
+
+echo "=== Case 9e (P1-02 R2): Rollback restore write failure preserves backup and reports error ==="
+C9E="${WORK}/case9e"
+setup_mock_env "${C9E}" "api_sig_drift" 0 "50" "200"
+cat > "${C9E}/bin/cp" <<'CP'
+#!/usr/bin/env bash
+# Simulate partial copy failure ONLY during rollback restoration from .env.bak
+if [[ "$*" == *".env.bak"* && "$*" == *".daoan-env-rb.tmp."* ]]; then
+  TARGET="${@: -1}"
+  echo "APP_ENV=production" > "${TARGET}"
+  exit 1
+fi
+exec /bin/cp "$@"
+CP
+chmod +x "${C9E}/bin/cp"
+set +e
+OUT9E=$(
+  PATH="${C9E}/bin:${PATH}" \
+  DAOAN_DEPLOY_DRY_TEST=1 \
+  DAOAN_DEPLOY_SKIP_PIP=1 \
+  APP_DIR="${C9E}/opt/daoan-api" \
+  WEB_BASE="${C9E}/var/www/daoan-demo" \
+  UPLOAD_DIR="${C9E}/var/data/daoan-uploads" \
+  ENV_FILE="${C9E}/etc/daoan-api.env" \
+  AI_ENV_FILE="${C9E}/etc/daoan-ai.env" \
+  NGINX_SNIPPET="${C9E}/etc/nginx/snippets/daoan-demo.conf" \
+  NGINX_SITE="${C9E}/etc/nginx/sites-available/socrates" \
+  SYSTEMD_UNIT_PATH="${C9E}/etc/systemd/system/daoan-api.service" \
+  TMPDIR="${C9E}/tmp" \
+  HEALTH_RETRIES=2 HEALTH_SLEEP=0 \
+  bash "${DEPLOY_SCRIPT}" "${REPO_DIR}" 2>&1
+)
+RC9E=$?
+set -e
+[[ "${RC9E}" -ne 0 ]] || { echo "[FAIL] Case 9e expected non-zero exit on rollback failure"; exit 1; }
+echo "${OUT9E}" | grep -q "\[ROLLBACK\]\[ERROR\] Failed to restore" || { echo "[FAIL] Case 9e missing explicit restore error log"; echo "${OUT9E}"; exit 1; }
+# Original ENV_FILE must NOT be truncated (still holds valid migrated file with DATABASE_URL)
+grep -q '^DATABASE_URL=postgresql+psycopg://daoan:keep-secret@127.0.0.1:5432/daoan$' "${C9E}/etc/daoan-api.env" || { echo "[FAIL] Case 9e truncated ENV_FILE during failed restore!"; cat "${C9E}/etc/daoan-api.env"; exit 1; }
+# Backup MUST be preserved intact on disk when restore fails!
+BAK9E=$(ls "${C9E}/tmp"/daoan-api-*.env.bak 2>/dev/null | head -n 1 || true)
+[[ -n "${BAK9E}" && -f "${BAK9E}" ]] || { echo "[FAIL] Case 9e deleted original backup despite restore failure!"; ls -la "${C9E}/tmp"; exit 1; }
+grep -q '^MAX_UPLOAD_MB=50$' "${BAK9E}" && grep -q '^DATABASE_URL=postgresql+psycopg://daoan:keep-secret@127.0.0.1:5432/daoan$' "${BAK9E}" || { echo "[FAIL] Case 9e preserved backup is incomplete!"; cat "${BAK9E}"; exit 1; }
+echo "[PASS] Case 9e verified."
 echo "ALL_DEPLOY_ROLLBACK_TESTS_PASSED"

@@ -21,13 +21,32 @@
   // Per-chapter serialized write chain & monotonic sequence number (prevents out-of-order overwrites)
   const chapterWriteChains = new Map();
   const chapterWriteSeq = new Map();
-  // Fingerprint cache of successfully uploaded draft files so multi-file retries skip already-uploaded files
-  const uploadedFileCache = new Map();
+  // Per-Blob identity cache of successfully uploaded draft files so multi-file retries skip already-uploaded
+  // Blob instances without colliding when two distinct files happen to share identical metadata.
+  const uploadedBlobCache = new WeakMap();
+  const uploadedChapterBlobs = new Map();
+
+  function getCachedUpload(ch, blob) {
+    if (!(blob instanceof Blob)) return null;
+    const entry = uploadedBlobCache.get(blob);
+    return entry && entry.chapterId === Number(ch) ? entry : null;
+  }
+
+  function setCachedUpload(ch, blob, meta) {
+    if (!(blob instanceof Blob) || !meta?.id) return;
+    const cid = Number(ch);
+    uploadedBlobCache.set(blob, { chapterId: cid, id: meta.id, meta });
+    let list = uploadedChapterBlobs.get(cid);
+    if (!list) { list = new Set(); uploadedChapterBlobs.set(cid, list); }
+    list.add(blob);
+  }
 
   function clearUploadedFileCache(ch) {
-    const prefix = `${Number(ch)}:`;
-    for (const k of [...uploadedFileCache.keys()]) {
-      if (k.startsWith(prefix)) uploadedFileCache.delete(k);
+    const cid = Number(ch);
+    const list = uploadedChapterBlobs.get(cid);
+    if (list) {
+      for (const b of list) uploadedBlobCache.delete(b);
+      uploadedChapterBlobs.delete(cid);
     }
   }
 
@@ -622,14 +641,7 @@
     const rawFiles = Array.isArray(options.rawFiles) ? options.rawFiles : [];
 
     const onProgress = typeof options.onProgress === 'function' ? options.onProgress : null;
-    const fpOf = rf => {
-      const b = rf?.blob;
-      const nm = rf?.name || b?.name || 'attachment.bin';
-      const sz = Number(b?.size || rf?.size) || 0;
-      const lm = Number(b?.lastModified || rf?.lastModified) || 0;
-      return `${ch}:${rf?.kind || 'attachment'}:${nm}:${sz}:${lm}`;
-    };
-    const pendingRaw = rawFiles.filter(rf => !rf?.serverId && rf?.blob instanceof Blob && !uploadedFileCache.has(fpOf(rf)));
+    const pendingRaw = rawFiles.filter(rf => !rf?.serverId && rf?.blob instanceof Blob && !getCachedUpload(ch, rf.blob));
     const totalUploadBytes = pendingRaw.reduce((sum, rf) => sum + (Number(rf.blob.size || rf.size) || 0), 0);
     let completedBytes = 0;
     let fileIdx = 0;
@@ -638,8 +650,7 @@
       if (rf?.serverId) {
         if (!fileIds.includes(rf.serverId)) fileIds.push(rf.serverId);
       } else if (rf?.blob instanceof Blob) {
-        const fp = fpOf(rf);
-        const cached = uploadedFileCache.get(fp);
+        const cached = getCachedUpload(ch, rf.blob);
         if (cached?.id) {
           rf.serverId = cached.id;
           if (!fileIds.includes(cached.id)) fileIds.push(cached.id);
@@ -661,7 +672,7 @@
         completedBytes += fSize;
         if (meta?.id) {
           rf.serverId = meta.id;
-          uploadedFileCache.set(fp, { id: meta.id, meta });
+          setCachedUpload(ch, rf.blob, meta);
           if (!fileIds.includes(meta.id)) fileIds.push(meta.id);
         }
       }
@@ -707,16 +718,9 @@
     if (isStudentAuthed()) {
       const chId = Number(record.chapterId);
       const onProgress = typeof options?.onProgress === 'function' ? options.onProgress : (typeof record?.onProgress === 'function' ? record.onProgress : null);
-      const fpOf = f => {
-        const b = f?.blob;
-        const nm = f?.name || b?.name || 'attachment.bin';
-        const sz = Number(b?.size || f?.size) || 0;
-        const lm = Number(b?.lastModified || f?.lastModified) || 0;
-        return `${chId}:${f?.kind || 'attachment'}:${nm}:${sz}:${lm}`;
-      };
       const uploadedFiles = [];
       const fileIds = [];
-      const pendingFiles = rawFiles.filter(f => !f.serverId && f.blob instanceof Blob && !uploadedFileCache.has(fpOf(f)));
+      const pendingFiles = rawFiles.filter(f => !f.serverId && f.blob instanceof Blob && !getCachedUpload(chId, f.blob));
       const totalUploadBytes = pendingFiles.reduce((sum, f) => sum + (Number(f.blob.size || f.size) || 0), 0);
       let completedBytes = 0;
       let fileIdx = 0;
@@ -725,8 +729,7 @@
           fileIds.push(f.serverId);
           uploadedFiles.push(f);
         } else if (f.blob instanceof Blob) {
-          const fp = fpOf(f);
-          const cached = uploadedFileCache.get(fp);
+          const cached = getCachedUpload(chId, f.blob);
           if (cached?.id) {
             f.serverId = cached.id;
             fileIds.push(cached.id);
@@ -747,7 +750,7 @@
           completedBytes += fSize;
           if (meta?.id) {
             f.serverId = meta.id;
-            uploadedFileCache.set(fp, { id: meta.id, meta });
+            setCachedUpload(chId, f.blob, meta);
             fileIds.push(meta.id);
             uploadedFiles.push(meta);
           }

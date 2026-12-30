@@ -815,18 +815,35 @@
     const row = explicitId
       ? (candidates.find(r => r.submissionId === explicitId) || null)
       : (candidates[0] || null);
+    let syncedExplicit = null;
     if (explicitId && !row && Store.hasBackend()) {
-      try { await Store.syncServerRecords({ submissionId: explicitId }); } catch (_) {}
+      try {
+        const recs = await Store.syncServerRecords({ submissionId: explicitId });
+        syncedExplicit = (recs || []).find(r => r.submissionId === explicitId) || null;
+      } catch (_) {}
       if (selfEvalModalToken !== token) return false;
     }
-    const scope = row ? scopeOf(row) : (explicitId ? {
+    const existingExplicit = explicitId ? (row || syncedExplicit || Store.read({
+      courseId: g.DAOAN_DATA?.course?.id || 'CRS-2026-AUT-01',
+      classId: g.__DAOAN_AUTH__?.studentSession?.classId || 'c1',
+      studentId: context.studentId,
+      chapterId: cid,
+      submissionId: explicitId
+    })) : null;
+    if (explicitId && !existingExplicit) {
+      if (!opts.auto) {
+        g.toast?.('未找到对应呈卷记录', '该呈卷版本不存在或尚未同步，请刷新页面后重试。');
+      }
+      return false;
+    }
+    const scope = row ? scopeOf(row) : (explicitId && existingExplicit ? {
       courseId: g.DAOAN_DATA?.course?.id || 'CRS-2026-AUT-01',
       classId: g.__DAOAN_AUTH__?.studentSession?.classId || 'c1',
       studentId: context.studentId,
       studentAccount: context.account,
       chapterId: cid,
       submissionId: explicitId,
-      submittedAt: new Date().toISOString(),
+      submittedAt: existingExplicit.submittedAt || new Date().toISOString(),
       studentName: context.studentName || g.DAOAN_DATA?.student?.name || ''
     } : null);
 

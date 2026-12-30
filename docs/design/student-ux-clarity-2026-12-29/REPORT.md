@@ -672,3 +672,31 @@ Orca 复扫登录、全站学生模块、行囊及六卷共 60 个状态、6,843
    - `bash tests/test_deploy_rollback.sh`：**Cases 1–9c 全通过（`ALL_DEPLOY_ROLLBACK_TESTS_PASSED`）**；
    - `node tests/assessment.mjs`：**PASS**；全部改动 JS 通过 JSC 与 `node --check`；`git diff --check main..HEAD` 严格退出 `0`；
    - 真实 Orca 浏览器（`http://127.0.0.1:8915` 持续 HTTP 200，`maxUploadMb: 200`）复测 P1-04 / P1-05 / P1-06 / P2-01 全通过，0 意外控制台报错。
+
+---
+
+## 十六、Codex 二轮复审 4 项精确边界阻断与 3 处 P2 收口清零（`?v=20261229-ux22`，2026-12-30）
+
+1. **P1-01（真实 FastAPI 路由 chunked 无 `Content-Length` 超 16 MiB 统一返回 `413 PAYLOAD_TOO_LARGE`）**：
+   - `backend/main.py` 中 `ApiBodySizeLimitMiddleware` 增设 `exceeded` + `_tracked_send` 抑制下游响应机制：当流式字节超过 16 MiB 阈值时，即使下游 FastAPI 请求体解析器或 `ai.py` 捕获异常试图返回 `400 INVALID_JSON`，中间件仍丢弃下游 400 并统一返回标准 `413 PAYLOAD_TOO_LARGE`；
+   - 新增真实 FastAPI `app` 回归测试 `test_p1_01_real_app_chunked_without_content_length_returns_413`：无 `Content-Length` 发送 `16,777,216 B` 正常进入 `/api/auth/student/login`（401），发送 `16,777,217 B` 对 `/api/auth/student/login`、`/daoan/api/auth/student/login`、`/api/ai/invoke`、`/daoan/api/ai/invoke` 四条真实路由全部严格返回 `413 PAYLOAD_TOO_LARGE`。
+2. **P1-02（`deploy-fullstack.sh` 原子 `mktemp + mv` 迁移与回滚，失败 0 截断且保留备份）**：
+   - `deploy/aliyun/deploy-fullstack.sh` 的 `migrate_upload_limit_env` 改为同目录 `mktemp` 写入完整配置、校验非空且包含 `MAX_UPLOAD_MB=200` 与 `DATABASE_URL`、保持权限属主后原子 `mv -f` 替换原 `ENV_FILE`，写失败仅删临时文件、原文件毫发无损；
+   - `fail_and_rollback` 回滚恢复同样采用同目录临时文件 + `cmp -s` 校验 + 原子 `mv -f`，恢复失败时绝不删除原 `.env.bak` 并输出 `[ROLLBACK][ERROR]`；
+   - `tests/test_deploy_rollback.sh` 新增 **Case 9d（迁移部分写故障）**与 **Case 9e（回滚恢复写故障）**，全部 16 个用例通过。
+3. **P1-03（封死上传 `open` / `rename` / `DB commit` 三处并发取消窗口）**：
+   - `backend/storage.py` 引入 `threading.Event`（`cancel_event` / `entered` / `done`）与 `state_lock`：取消时同步等待在途单次磁盘线程收束后，若已 `os.replace` 则删除目标文件，否则关闭并删除 `.tmp`，彻底封死 Window 1（open）与 Window 2（rename）0 残留；
+   - `backend/routers/files.py` 对 `_persist_upload_row` 同样引入 `persist_cancel` / `persist_entered` / `persist_done`：取消时先等在途 DB 线程完成并读取权威 `committed` 标志——已提交必保留磁盘文件、未提交即删磁盘文件，保证库-盘 100% 一致；
+   - 新增 3 窗口真实线程屏障测试 `test_p1_03_barrier_cancellation_across_open_rename_and_db_commit` 全部通过。
+4. **P1-06（卷六后端裁决类别强校验 + 服务端 AI 封缄覆盖肃穆与独立结语）**：
+   - `backend/routers/submissions.py` 针对 `chapter_id == 6` 强校验 `M1`/`M2`/`M3` 三项 `category` 均非空、均属于官方合法 `CH6_VALID_AUDIT_ELEMENTS` 且三项互异（缺项或伪造均返 `400 CH6_INCOMPLETE_SUBMISSION`）；
+   - `backend/routers/progress.py` 新增权威状态机端点 `POST /progress/chapters/6/solemn`（`start` / `complete` / `enter_write` / `pause_write`），受 `_AUTHORITATIVE_MEDITATION_KEYS` 保护不可经由通用 `PUT /progress/6` 伪造，正式呈卷自动释放；`backend/routers/ai.py` 在配置检查前严格拦截 `ch6_solemn` 与 `ch6_soul_write` 返回 `403 NO_AI_LOCKED`；
+   - 新增后端回归测试 `test_p1_06_ch6_strict_categories_and_server_solemn_ai_lock` 与真实 Orca 浏览器端到端验证（肃穆 403 → 结语 403 → 返回裁决解封 → 重回结语复封 403）全通过。
+5. **3 处 P2 顺手清零**：
+   - `platform-v2/api-client.js` 区分上传 413（超过 200 MB 上传上限）与非上传 API 413（超过 16 MB 限制）；
+   - `platform-v2/ch6-shenhuan.js` `startTicker()` 在 `paused` 时提前返回不再注册 120ms 定时器；
+   - `platform-v2/student.html` 与 `teacher.html` 同步升级 `assessment-store.js` / `assessment-ui.js` 至 `?v=20261229-ux22`；`assessment-ui.js` 对不存在的显式 `submissionId` 弹窗直接提示错误不展示误导表单；`submission-store.js` 改用 `WeakMap<Blob>` 缓存已传文件杜绝同元数据碰撞。
+6. **全量验证结果**：
+   - `pytest backend/tests`：**70 passed / 70**；
+   - `tests/assessment-proxy.py -v` **6/6**、`tests/deepseek-proxy.py -v` **7/7（1 skipped）**、`bash tests/test_deploy_rollback.sh` **Cases 1–9e 全通过**、`node tests/assessment.mjs` **PASS**；
+   - 全部 JS 通过 `node --check`、`git diff --check main..HEAD` 严格退出 `0`、`http://127.0.0.1:8915` 保持 HTTP 200 在线、真实浏览器 0 console errors。

@@ -125,31 +125,40 @@ class ApiBodySizeLimitMiddleware:
                     pass
                 break
 
-        # 2. Streaming chunk accumulator (catches chunked transfer & spoofed Content-Length)
+        # 2. Streaming chunk accumulator (catches chunked transfer & spoofed Content-Length).
+        # If downstream (FastAPI body parser or manual request.json() handler like ai.py) catches
+        # _BodyTooLargeError and tries to emit a 400 response, guarded_send suppresses it so the
+        # middleware deterministically responds with 413 PAYLOAD_TOO_LARGE.
         received_bytes = 0
+        exceeded = False
         response_started = False
 
         async def _guarded_receive() -> dict:
-            nonlocal received_bytes
+            nonlocal received_bytes, exceeded
             msg = await receive()
             if msg.get("type") == "http.request":
                 body = msg.get("body") or b""
                 received_bytes += len(body)
                 if received_bytes > limit:
+                    exceeded = True
                     raise _BodyTooLargeError(limit)
             return msg
 
         async def _tracked_send(message: dict) -> None:
             nonlocal response_started
+            if exceeded:
+                return
             if message.get("type") == "http.response.start":
                 response_started = True
             await send(message)
 
         try:
             await self.app(scope, _guarded_receive, _tracked_send)
-        except _BodyTooLargeError as exc:
-            if not response_started:
-                await self._send_413(send, exc.limit_bytes)
+        except _BodyTooLargeError:
+            exceeded = True
+
+        if exceeded and not response_started:
+            await self._send_413(send, limit)
 
     @staticmethod
     async def _send_413(send: Any, limit_bytes: int) -> None:
