@@ -512,3 +512,24 @@ Orca 复扫登录、全站学生模块、行囊及六卷共 60 个状态、6,843
 | 159 | `159-ux15-ch6-standards-workbench-1305x863.png` | 卷六查规核验 · 中等桌面视口 56px 单行顶栏与双栏对齐（0 溢出） | 1305×863 |
 | 160 | `160-ux15-ch6-standards-mobile-390x844.png` | 卷六查规核验 · 移动端三步指示与紧凑堆叠（`scrollW === 390`，0 溢出） | 390×844 |
 
+---
+
+## 十、`ux16` 彻底解耦卷六跨步隐藏前置锁死 Bug（`?v=20261229-ux16`，2026-12-30）
+
+针对主人在 8915 实测卷六 Step 5「查规核验」反馈的问题（填完本页两道问题、均显示 `✓ 已填写` 后，主按钮仍因隐藏跨步依赖 `p3`「松绿卷随关问题」被置灰锁死），全面巡检并彻底修复卷六跨步按钮禁用耦合，全站缓存升级至 `?v=20261229-ux16`：
+
+1. **彻底解耦 Step 5「查规核验」主按钮与 Step 4「松绿卷（`p3`）」的跨步卡死（`platform-v2/ch6-shenhuan.js`）**：
+   - 将 Step 5 的 `完成查规并进入听证 →`、`仅记录暂不跳页`、`isStepDone('standards')`、`canOpen('hearing')`、`saveCitation()` 及 `completeStandardsAndProceed()` 的启用条件全部收口为**仅校验当前页真正展示的两道随关问题（`e1`、`e3`）**，移除对 Step 4 `p3` 的隐藏耦合；
+   - 输入两题后实时点亮顶部 `② 填写左侧 2 道随关问题` 青玉态、两张卡片 `✓ 已填写`、动态刷新缺项提示，并立即将 **`完成查规并进入听证 →`** 点亮为高对比朱砂可点击主按钮，点击后一键保存查规进度并顺滑进入 Step 6「三方听证」。
+2. **全卷防跨步隐形锁死顺检与根治**：
+   - 同步清除卷六另外两处同类跨步隐藏耦合：Step 6「三方听证」不再隐藏耦合 Step 5 的 `e1/e3`（仅校验 `hearingsReady() && answersReady(['e2','m4'])`），Step 7「四档裁决」不再隐藏耦合 Step 6 的 `m4`（仅校验 `verdictsReady() && answersReady(['m1','m2','m3'])`）；
+   - 最终 Step 8「铸安魂呈卷」的 `stepMissingItems('soul')` 补齐对全卷任意前置缺项的明确清单与一键直达定位链接，确保每步所见即所控、最终呈卷透明可查；顺检卷二/卷四各中间步均无跨步锁死。
+3. **全量回归与实拍闭环验收（共 2 张）**：
+   - 在 Orca 浏览器完整复现主人场景（未填 Step 4 `p3` 直接进 Step 5，填完问题 1/2 后 `ctaBefore=true -> ctaAfterDisabled=false`，真实点击后 `citationsCount=1` 且顺滑跳转至 `hearing`，0 console errors）；
+   - `pytest` **63 passed / 63**、`tests/assessment-proxy.py` 6/6、`tests/deepseek-proxy.py` 7/7（1 skipped）、修改 JS 文件 JSC 语法通过、`git diff --check` 0 告警、0 密钥泄露、`http://127.0.0.1:8915` 持续 HTTP 200 在线。
+
+| 序号 | 截图文件 | 覆盖页面 / 验证点 | 视口 |
+| --- | --- | --- | --- |
+| 161 | `161-ux16-ch6-standards-unlocked-cta-1500x863.png` | 卷六查规核验 · 未填松绿卷但填完两题后，`完成查规并进入听证 →` 立即亮朱砂可点 | 1500×863 |
+| 162 | `162-ux16-ch6-hearing-after-proceed-1500x863.png` | 点击主按钮后成功记录查规进度并顺滑进入 Step 6「三方听证」（0 报错） | 1500×863 |
+
