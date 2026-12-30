@@ -531,13 +531,20 @@
         ? global.DaoanClarity.renderMissingPanelHtml(curGaps,{heading:`本步尚缺 ${curGaps.length} 项未完成`})
         : '';
       const contentHtml = loadError?note(esc(loadError)):(game.submittedId||inspectReceipt)&&step==='soul'?receipt():({brief,qual:()=>global.DaoanQualification.render(6),evidence,standards,hearing,verdict,soul})[step]();
-      body.innerHTML=`<div class="ch6-stage ch6-stage--${step}${(game.submittedId||inspectReceipt)&&step==='soul'?' ch6-stage--completed':step==='soul'&&!game.solemn.completed?' ch6-stage--solemn':''}">${isScrollStep ? contentHtml : `<div class="ch-stage-inner">${stepStrip}${contentHtml}</div>`}</div>`;
+      stopVigilFx();
+      const showVigilFx = !loadError && step === 'soul' && !game.submittedId && !inspectReceipt;
+      const vigilCanvasHtml = showVigilFx ? '<canvas class="ch6-vigil-fx" aria-hidden="true"></canvas>' : '';
+      body.innerHTML=`<div class="ch6-stage ch6-stage--${step}${(game.submittedId||inspectReceipt)&&step==='soul'?' ch6-stage--completed':step==='soul'&&!game.solemn.completed?' ch6-stage--solemn':''}">${vigilCanvasHtml}${isScrollStep ? contentHtml : `<div class="ch-stage-inner">${stepStrip}${contentHtml}</div>`}</div>`;
       if (gapPanel) {
         const actionRow = Array.from(body.querySelectorAll('.ch6-actions')).at(-1);
         actionRow?.classList.add('chapter-submit-actions');
         (actionRow || body.firstElementChild).insertAdjacentHTML('beforeend', gapPanel);
       }
       body.querySelectorAll('[data-ux-locate-step]').forEach(el=>el.addEventListener('click',()=>locateMissing(el.getAttribute('data-ux-locate-step'),el.getAttribute('data-ux-locate-sel'),el.getAttribute('data-ux-locate-extra'))));
+      if (showVigilFx) {
+        const fxCanvas = body.querySelector('.ch6-vigil-fx');
+        if (fxCanvas) startVigilFx(fxCanvas, !game.solemn.completed ? (game.solemn.started ? 'running' : 'idle') : 'scroll');
+      }
     }
     if(game.submittedId&&step!=='qual'&&step!=='soul')applyReadonlyReview(body);
     if(inspecting){
@@ -569,6 +576,374 @@
     const lock=lockedStep();
     go(lock||(game.meditation.sealed?'evidence':'meditate'));
   }
+  /* ==================== ux20 60fps 活态香烟 / 摇曳烛火 / 暖金余烬 / 远山微岚 Canvas 氛围系统 ==================== */
+  const VIGIL_IMG_W = 1344, VIGIL_IMG_H = 756;
+  // 与 platform-v2/assets/ch6-solemn-bg.jpg 精确对齐的 24 支守安素烛、2 座石灯笼与 3 炷清香坐标
+  const VIGIL_CANDLES = [
+    { nx: 0.305, ny: 0.619, w: 9.2,  h: 27, tilt: -0.02,  floor: false },
+    { nx: 0.318, ny: 0.620, w: 7.8,  h: 18, tilt:  0.03,  floor: false },
+    { nx: 0.681, ny: 0.620, w: 8.2,  h: 20, tilt: -0.025, floor: false },
+    { nx: 0.693, ny: 0.619, w: 9.4,  h: 31, tilt:  0.02,  floor: false },
+    { nx: 0.136, ny: 0.647, w: 10.2, h: 33, tilt: -0.02,  floor: false },
+    { nx: 0.147, ny: 0.648, w: 8.2,  h: 19, tilt:  0.03,  floor: false },
+    { nx: 0.852, ny: 0.648, w: 8.0,  h: 16, tilt: -0.03,  floor: false },
+    { nx: 0.863, ny: 0.647, w: 10.0, h: 29, tilt:  0.02,  floor: false },
+    { nx: 0.056, ny: 0.710, w: 13.0, h: 38, tilt: -0.018, floor: false },
+    { nx: 0.070, ny: 0.712, w: 10.5, h: 24, tilt:  0.022, floor: false },
+    { nx: 0.930, ny: 0.712, w: 10.8, h: 27, tilt: -0.022, floor: false },
+    { nx: 0.944, ny: 0.710, w: 13.2, h: 42, tilt:  0.018, floor: false },
+    { nx: 0.449, ny: 0.766, w: 9.0,  h: 24, tilt: -0.015, floor: false },
+    { nx: 0.553, ny: 0.766, w: 9.0,  h: 21, tilt:  0.015, floor: false },
+    { nx: 0.366, ny: 0.878, w: 13.0, h: 41, tilt: -0.015, floor: true  },
+    { nx: 0.384, ny: 0.889, w: 11.0, h: 26, tilt:  0.022, floor: true  },
+    { nx: 0.398, ny: 0.871, w: 9.5,  h: 19, tilt: -0.012, floor: true  },
+    { nx: 0.602, ny: 0.874, w: 9.6,  h: 21, tilt:  0.015, floor: true  },
+    { nx: 0.616, ny: 0.890, w: 11.8, h: 31, tilt: -0.020, floor: true  },
+    { nx: 0.634, ny: 0.876, w: 13.0, h: 44, tilt:  0.014, floor: true  },
+    { nx: 0.256, ny: 0.829, w: 11.2, h: 32, tilt: -0.018, floor: true  },
+    { nx: 0.271, ny: 0.836, w: 9.2,  h: 20, tilt:  0.024, floor: true  },
+    { nx: 0.728, ny: 0.834, w: 9.4,  h: 22, tilt: -0.022, floor: true  },
+    { nx: 0.744, ny: 0.826, w: 11.4, h: 35, tilt:  0.018, floor: true  }
+  ];
+  const VIGIL_LANTERNS = [
+    { nx: 0.194, ny: 0.593 },
+    { nx: 0.805, ny: 0.593 }
+  ];
+  const VIGIL_INCENSE = [
+    { nx: 0.4922, ny: 0.598 },
+    { nx: 0.5000, ny: 0.591 },
+    { nx: 0.5074, ny: 0.599 }
+  ];
+
+  let vigilFx = {
+    rafId: 0, ro: null, active: false, frames: 0, mode: 'idle',
+    intensity: 0.85, targetIntensity: 0.85, reducedMotion: false,
+    canvas: null, smokeCount: 0, emberCount: 0
+  };
+
+  function stopVigilFx(){
+    if(vigilFx.rafId){ cancelAnimationFrame(vigilFx.rafId); vigilFx.rafId = 0; }
+    if(vigilFx.ro){ try{ vigilFx.ro.disconnect(); }catch{} vigilFx.ro = null; }
+    if(vigilFx.canvas){ vigilFx.canvas.dataset.fxActive = '0'; }
+    vigilFx.active = false;
+    vigilFx.canvas = null;
+  }
+
+  function startVigilFx(canvas, mode){
+    stopVigilFx();
+    const ctx = canvas.getContext('2d');
+    if(!ctx) return;
+    const reduced = !!(global.matchMedia && global.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const baseTarget = mode === 'running' ? 1.28 : mode === 'scroll' ? 0.55 : 0.90;
+    vigilFx = {
+      rafId: 0, ro: null, active: !reduced, frames: 0, mode,
+      intensity: baseTarget, targetIntensity: baseTarget, reducedMotion: reduced,
+      canvas, smokeCount: 38, emberCount: 26
+    };
+    canvas.dataset.fxMode = mode;
+    canvas.dataset.fxActive = reduced ? 'static' : '1';
+    canvas.dataset.fxFrames = '0';
+
+    let vw = 0, vh = 0, dpr = 1;
+    function resize(){
+      const rect = canvas.parentElement?.getBoundingClientRect();
+      vw = Math.max(320, Math.round(rect?.width || global.innerWidth));
+      vh = Math.max(320, Math.round(rect?.height || global.innerHeight));
+      dpr = Math.min(global.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(vw * dpr);
+      canvas.height = Math.round(vh * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    resize();
+    if(typeof ResizeObserver === 'function' && canvas.parentElement){
+      vigilFx.ro = new ResizeObserver(resize);
+      vigilFx.ro.observe(canvas.parentElement);
+    }
+
+    // 预生成 38 团柔和水墨青烟粒子 + 26 粒细腻暖金余烬星火 + 3 道远山微岚
+    const smokes = Array.from({ length: 38 }, (_, i) => {
+      const stick = VIGIL_INCENSE[i % VIGIL_INCENSE.length];
+      return {
+        ox: stick.nx + (Math.random() - 0.5) * 0.010,
+        oy: stick.ny + Math.random() * 0.010,
+        age: Math.random(),
+        speed: 0.075 + Math.random() * 0.065,
+        r0: 10 + Math.random() * 9,
+        r1: 62 + Math.random() * 52,
+        drift: (Math.random() - 0.42) * 0.085,
+        swayAmp: 14 + Math.random() * 24,
+        swayFreq: 0.65 + Math.random() * 0.85,
+        phase: Math.random() * Math.PI * 2,
+        alpha: 0.10 + Math.random() * 0.10
+      };
+    });
+
+    const embers = Array.from({ length: 26 }, (_, i) => {
+      const fromCauldron = i < 11;
+      const srcCandle = VIGIL_CANDLES[i % VIGIL_CANDLES.length];
+      return {
+        nx: fromCauldron ? (0.475 + Math.random() * 0.05) : (srcCandle.nx + (Math.random() - 0.5) * 0.045),
+        ny: fromCauldron ? (0.62 - Math.random() * 0.48) : (srcCandle.ny - 0.03 - Math.random() * 0.44),
+        vy: 0.018 + Math.random() * 0.032,
+        vx: (Math.random() - 0.45) * 0.008,
+        sway: 0.006 + Math.random() * 0.014,
+        freq: 0.8 + Math.random() * 1.4,
+        phase: Math.random() * Math.PI * 2,
+        size: 0.85 + Math.random() * 1.15,
+        warmth: Math.random()
+      };
+    });
+
+    const mists = [
+      { x: 0.18, y: 0.44, rx: 0.34, ry: 0.085, vx:  0.0045, a: 0.058 },
+      { x: 0.72, y: 0.49, rx: 0.38, ry: 0.095, vx: -0.0038, a: 0.062 },
+      { x: 0.46, y: 0.39, rx: 0.42, ry: 0.075, vx:  0.0028, a: 0.045 }
+    ];
+
+    const candlePhases = VIGIL_CANDLES.map((_, i) => ({
+      p1: i * 1.37 + 0.4,
+      p2: i * 2.91 + 1.1,
+      f1: 3.2 + (i % 5) * 0.55,
+      f2: 7.4 + (i % 4) * 1.15
+    }));
+
+    function drawFrame(tSec, dt){
+      ctx.clearRect(0, 0, vw, vh);
+      // 与 CSS `center bottom / cover` 严丝合缝的坐标映射
+      const scale = Math.max(vw / VIGIL_IMG_W, vh / VIGIL_IMG_H);
+      const drawW = VIGIL_IMG_W * scale;
+      const drawH = VIGIL_IMG_H * scale;
+      const offX = (vw - drawW) * 0.5;
+      const offY = vh - drawH;
+      const mx = nx => offX + nx * drawW;
+      const my = ny => offY + ny * drawH;
+
+      const desired = (!game.solemn.completed && game.solemn.started) ? 1.28 : (mode === 'scroll' ? 0.55 : 0.92);
+      vigilFx.targetIntensity = desired;
+      vigilFx.intensity += (desired - vigilFx.intensity) * Math.min(1, dt * 2.2);
+      const K = vigilFx.intensity;
+      const isScroll = mode === 'scroll';
+
+      // 1) 远山微岚（柔和横向流云薄雾）
+      ctx.save();
+      mists.forEach(m => {
+        m.x += m.vx * dt;
+        if(m.x > 1.35) m.x = -0.35;
+        if(m.x < -0.35) m.x = 1.35;
+        const cx = m.x * vw, cy = my(m.y);
+        const rx = m.rx * vw, ry = m.ry * drawH;
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.scale(1, ry / Math.max(1, rx));
+        const g = ctx.createRadialGradient(0, 0, rx * 0.08, 0, 0, rx);
+        g.addColorStop(0, `rgba(176, 198, 220, ${(m.a * (isScroll ? 0.65 : 1)).toFixed(3)})`);
+        g.addColorStop(0.55, `rgba(154, 178, 204, ${(m.a * 0.42 * (isScroll ? 0.65 : 1)).toFixed(3)})`);
+        g.addColorStop(1, 'rgba(130, 156, 186, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(0, 0, rx, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      });
+      ctx.restore();
+
+      // 2) 袅袅升腾的水墨青烟（3 道自然分岔丝绸感香缕 + 38 团柔和扩散烟岚）
+      ctx.save();
+      const ribbonBaseH = Math.min(vh * 0.54, drawH * 0.46) * (0.86 + K * 0.22);
+      VIGIL_INCENSE.forEach((st, si) => {
+        const bx = mx(st.nx), by = my(st.ny);
+        const pts = [];
+        const steps = 28;
+        const spreadDir = si === 0 ? -1 : si === 2 ? 1 : 0.35;
+        for(let s = 0; s <= steps; s++){
+          const u = s / steps;
+          const rise = u * ribbonBaseH;
+          const curl = Math.sin(u * 6.4 - tSec * (1.18 + si * 0.16) + si * 2.2) * (6 + Math.pow(u, 1.15) * 44)
+                     + Math.cos(u * 3.1 - tSec * 0.58 + si * 1.1) * (4 + u * 26)
+                     + Math.pow(u, 1.35) * spreadDir * 38;
+          pts.push([bx + curl * scale, by - rise]);
+        }
+        // 三层柔边叠画形成轻盈丝绸感水墨青烟（克制半透明、绝不生硬发白）
+        const passes = [
+          { w: 26 * scale, a: 0.042 * K },
+          { w: 12 * scale, a: 0.072 * K },
+          { w: 3.4 * scale, a: 0.105 * K }
+        ];
+        passes.forEach(p => {
+          const grad = ctx.createLinearGradient(bx, by, bx, by - ribbonBaseH);
+          grad.addColorStop(0,   `rgba(218, 228, 238, ${(p.a * 0.28).toFixed(3)})`);
+          grad.addColorStop(0.14,`rgba(214, 226, 238, ${(p.a * 0.96).toFixed(3)})`);
+          grad.addColorStop(0.46,`rgba(198, 214, 230, ${(p.a * 0.60).toFixed(3)})`);
+          grad.addColorStop(0.80,`rgba(180, 200, 220, ${(p.a * 0.20).toFixed(3)})`);
+          grad.addColorStop(1,   'rgba(168, 190, 214, 0)');
+          ctx.strokeStyle = grad;
+          ctx.lineWidth = p.w;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.beginPath();
+          ctx.moveTo(pts[0][0], pts[0][1]);
+          for(let j = 1; j < pts.length - 1; j++){
+            const xc = (pts[j][0] + pts[j + 1][0]) * 0.5;
+            const yc = (pts[j][1] + pts[j + 1][1]) * 0.5;
+            ctx.quadraticCurveTo(pts[j][0], pts[j][1], xc, yc);
+          }
+          const last = pts[pts.length - 1];
+          ctx.lineTo(last[0], last[1]);
+          ctx.stroke();
+        });
+      });
+
+      // 34 团柔和上升扩散烟岚
+      smokes.forEach(p => {
+        p.age += p.speed * dt * (0.85 + K * 0.25);
+        if(p.age >= 1){
+          p.age -= 1;
+          const stick = VIGIL_INCENSE[Math.floor(Math.random() * VIGIL_INCENSE.length)];
+          p.ox = stick.nx + (Math.random() - 0.5) * 0.008;
+          p.oy = stick.ny + Math.random() * 0.010;
+        }
+        const u = p.age;
+        const fade = Math.sin(u * Math.PI) * (1 - u * 0.25);
+        const r = (p.r0 + (p.r1 - p.r0) * Math.pow(u, 0.82)) * scale;
+        const sx = mx(p.ox + p.drift * u * u) + Math.sin(tSec * p.swayFreq + p.phase + u * 4.5) * p.swayAmp * u * scale;
+        const sy = my(p.oy) - u * (ribbonBaseH * 1.08);
+        const a = p.alpha * fade * K * (isScroll ? 0.55 : 1);
+        if(a <= 0.003) return;
+        const sg = ctx.createRadialGradient(sx, sy, r * 0.08, sx, sy, r);
+        sg.addColorStop(0,   `rgba(218, 229, 240, ${(a * 0.95).toFixed(3)})`);
+        sg.addColorStop(0.45,`rgba(196, 212, 228, ${(a * 0.48).toFixed(3)})`);
+        sg.addColorStop(1,   'rgba(174, 194, 216, 0)');
+        ctx.fillStyle = sg;
+        ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.fill();
+      });
+      ctx.restore();
+
+      // 3) 摇曳烛火、石灯暖光呼吸与青石湿面微澜反光（screen 混合，自然融入夜色）
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+
+      // 青铜香鼎炉心暖金呼吸光晕
+      const cPulse = 0.88 + 0.12 * Math.sin(tSec * 2.4) + 0.06 * Math.sin(tSec * 5.7);
+      const cauldronX = mx(0.500), cauldronY = my(0.625);
+      const cR = 115 * scale * (0.9 + K * 0.22) * cPulse;
+      const cHalo = ctx.createRadialGradient(cauldronX, cauldronY, 3, cauldronX, cauldronY, cR);
+      cHalo.addColorStop(0,   `rgba(255, 222, 148, ${(0.34 * K * cPulse).toFixed(3)})`);
+      cHalo.addColorStop(0.35,`rgba(244, 152, 62, ${(0.16 * K * cPulse).toFixed(3)})`);
+      cHalo.addColorStop(1,   'rgba(210, 102, 24, 0)');
+      ctx.fillStyle = cHalo;
+      ctx.beginPath(); ctx.arc(cauldronX, cauldronY, cR, 0, Math.PI * 2); ctx.fill();
+
+      // 石灯笼呼吸暖晕
+      VIGIL_LANTERNS.forEach((l, li) => {
+        const lx = mx(l.nx), ly = my(l.ny);
+        const lp = 0.88 + 0.12 * Math.sin(tSec * 2.1 + li * 2.3) + 0.05 * Math.sin(tSec * 5.3 + li);
+        const lr = 76 * scale * lp * (0.92 + K * 0.16);
+        const lg = ctx.createRadialGradient(lx, ly, 2, lx, ly, lr);
+        lg.addColorStop(0,   `rgba(255, 218, 138, ${(0.28 * K * lp).toFixed(3)})`);
+        lg.addColorStop(0.42,`rgba(242, 148, 56, ${(0.12 * K * lp).toFixed(3)})`);
+        lg.addColorStop(1,   'rgba(200, 96, 22, 0)');
+        ctx.fillStyle = lg;
+        ctx.beginPath(); ctx.arc(lx, ly, lr, 0, Math.PI * 2); ctx.fill();
+      });
+
+      // 24 支守安素烛的独立微颤火苗、呼吸暖晕与湿青石反光微澜
+      VIGIL_CANDLES.forEach((c, ci) => {
+        const ph = candlePhases[ci];
+        const wave = Math.sin(tSec * ph.f1 + ph.p1) + 0.42 * Math.sin(tSec * ph.f2 + ph.p2);
+        const flick = 0.86 + 0.14 * wave;
+        const swayX = Math.sin(tSec * (ph.f1 * 0.65) + ph.p2) * 1.45 * scale;
+        const baseX = mx(c.nx), baseY = my(c.ny);
+        const tipX = baseX + Math.sin(c.tilt) * c.h * scale;
+        const tipY = baseY - Math.cos(c.tilt) * c.h * scale;
+        const fx = tipX + swayX * 0.5;
+        const fy = tipY - 5.8 * scale;
+
+        // 暖琥珀呼吸光晕
+        const hr = (c.w * 3.4 + 20) * scale * (0.92 + K * 0.18) * flick;
+        const hg = ctx.createRadialGradient(fx, fy, 1, fx, fy, hr);
+        hg.addColorStop(0,   `rgba(255, 226, 156, ${(0.30 * K * flick).toFixed(3)})`);
+        hg.addColorStop(0.36,`rgba(245, 156, 62, ${(0.13 * K * flick).toFixed(3)})`);
+        hg.addColorStop(1,   'rgba(208, 98, 22, 0)');
+        ctx.fillStyle = hg;
+        ctx.beginPath(); ctx.arc(fx, fy, hr, 0, Math.PI * 2); ctx.fill();
+
+        // 精致摇曳泪滴火苗（克制写实、绝不卡通）
+        const fH = (7.8 + c.w * 0.28) * scale * (0.92 + 0.10 * wave);
+        const fW = (2.1 + c.w * 0.09) * scale;
+        const fg = ctx.createRadialGradient(tipX, tipY - 3.6 * scale, 0.3, fx, tipY - 3.6 * scale - fH * 0.32, fH);
+        fg.addColorStop(0,   `rgba(255, 253, 240, ${(0.82 * flick).toFixed(3)})`);
+        fg.addColorStop(0.45,`rgba(255, 214, 124, ${(0.62 * flick).toFixed(3)})`);
+        fg.addColorStop(1,   'rgba(242, 126, 36, 0)');
+        ctx.fillStyle = fg;
+        ctx.beginPath();
+        ctx.moveTo(tipX, tipY - 1.8 * scale);
+        ctx.bezierCurveTo(tipX - fW, tipY - 3.0 * scale, fx - fW * 0.78, tipY - 2.6 * scale - fH * 0.65, fx + swayX * 0.55, tipY - 1.8 * scale - fH);
+        ctx.bezierCurveTo(fx + fW * 0.78, tipY - 2.6 * scale - fH * 0.65, tipX + fW, tipY - 3.0 * scale, tipX, tipY - 1.8 * scale);
+        ctx.fill();
+
+        // 地面湿青石微澜暖光反射
+        if(c.floor){
+          const ry = baseY + 14 * scale;
+          const rg = ctx.createRadialGradient(baseX, ry, 1, baseX, ry, 28 * scale);
+          rg.addColorStop(0, `rgba(248, 174, 78, ${(0.14 * K * flick).toFixed(3)})`);
+          rg.addColorStop(1, 'rgba(220, 124, 38, 0)');
+          ctx.fillStyle = rg;
+          ctx.beginPath(); ctx.ellipse(baseX, ry, 24 * scale, 10 * scale, 0, 0, Math.PI * 2); ctx.fill();
+        }
+      });
+
+      // 4) 缓缓漂浮的 26 粒暖金余烬星火 / 守安萤火
+      embers.forEach(e => {
+        e.ny -= e.vy * dt * (0.85 + K * 0.25);
+        e.nx += (e.vx + Math.sin(tSec * e.freq + e.phase) * e.sway) * dt;
+        if(e.ny < 0.06 || e.nx < 0.02 || e.nx > 0.98){
+          const fromCauldron = Math.random() < 0.48;
+          const src = VIGIL_CANDLES[Math.floor(Math.random() * VIGIL_CANDLES.length)];
+          e.nx = fromCauldron ? (0.475 + Math.random() * 0.05) : (src.nx + (Math.random() - 0.5) * 0.03);
+          e.ny = fromCauldron ? (0.615 + Math.random() * 0.02) : (src.ny - 0.035);
+          e.phase = Math.random() * Math.PI * 2;
+        }
+        const ex = mx(e.nx), ey = my(e.ny);
+        if(ex < -20 || ex > vw + 20 || ey < -20 || ey > vh + 20) return;
+        const heightFade = Math.min(1, Math.max(0, (e.ny - 0.06) / 0.18)) * Math.min(1, Math.max(0, (0.88 - e.ny) / 0.12));
+        const twinkle = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(tSec * (e.freq * 2.1) + e.phase));
+        const alpha = Math.min(0.92, heightFade * twinkle * (0.68 + K * 0.24) * (isScroll ? 0.55 : 1));
+        if(alpha <= 0.02) return;
+        const r = e.size * scale * (0.85 + 0.25 * twinkle);
+        const haloR = r * 3.1;
+        const eg = ctx.createRadialGradient(ex, ey, 0.15, ex, ey, haloR);
+        eg.addColorStop(0,    `rgba(255, 250, 232, ${alpha.toFixed(3)})`);
+        eg.addColorStop(0.24, e.warmth > 0.45
+          ? `rgba(255, 206, 118, ${(alpha * 0.68).toFixed(3)})`
+          : `rgba(246, 152, 68, ${(alpha * 0.64).toFixed(3)})`);
+        eg.addColorStop(0.62, `rgba(232, 128, 42, ${(alpha * 0.18).toFixed(3)})`);
+        eg.addColorStop(1,    'rgba(232, 120, 36, 0)');
+        ctx.fillStyle = eg;
+        ctx.beginPath(); ctx.arc(ex, ey, haloR, 0, Math.PI * 2); ctx.fill();
+      });
+
+      ctx.restore();
+    }
+
+    if(reduced){
+      drawFrame(4.2, 0.016);
+      return;
+    }
+
+    let prevMs = performance.now();
+    function tick(nowMs){
+      if(!vigilFx.active || !canvas.isConnected || global.state.view !== 'project' || global.state.activeChapterId !== 6 || game.step !== 'soul'){
+        stopVigilFx();
+        return;
+      }
+      const dt = Math.min(0.05, Math.max(0.004, (nowMs - prevMs) / 1000));
+      prevMs = nowMs;
+      vigilFx.frames += 1;
+      if(vigilFx.frames % 15 === 0) canvas.dataset.fxFrames = String(vigilFx.frames);
+      drawFrame(nowMs / 1000, dt);
+      vigilFx.rafId = requestAnimationFrame(tick);
+    }
+    vigilFx.rafId = requestAnimationFrame(tick);
+  }
+
   function startTicker(){
     clearInterval(timer);
     if(game.step!=='soul'||!game.solemn.started||game.solemn.completed)return;
@@ -586,6 +961,11 @@
   function pause(value){
     if(paused===!!value)return;
     paused=!!value;
+    if(paused)stopVigilFx();
+    else if(loaded&&game.step==='soul'&&!game.submittedId&&!inspectReceipt){
+      const fxCanvas=document.querySelector('.ch6-vigil-fx');
+      if(fxCanvas&&!vigilFx.active)startVigilFx(fxCanvas,!game.solemn.completed?(game.solemn.started?'running':'idle'):'scroll');
+    }
     if(frameReady&&frame?.isConnected){frame.inert=paused;frame.contentWindow.GuanlanStage?.pause(paused);}
     if(game.solemn.started&&!game.solemn.completed){if(paused&&!game.solemn.pausedAt)game.solemn.pausedAt=Date.now();if(!paused&&game.solemn.pausedAt){game.solemn.started+=Date.now()-game.solemn.pausedAt;game.solemn.pausedAt=null;}remember();}
   }
@@ -767,7 +1147,7 @@
     selectRound(i){if((!writable()&&!game.submittedId)||!canOpen('hearing')||!pack.rounds[i])return;if(!game.submittedId)game.hearingDrafts[game.hearingIndex]=structuredClone(game.hearingDraft);game.hearingIndex=i;game.hearingDraft=structuredClone(game.hearingDrafts[i]||{claim:'',evidence:'',clause:''});remember();renderProject();},
     setHearing(key,v){if(!writable()||!canOpen('hearing')||!['claim','evidence','clause'].includes(key))return;game.hearingDraft[key]=v;remember();},
     saveHearing(){if(!writable()||!canOpen('hearing'))return;const r=pack.rounds[game.hearingIndex],qid={design:'e2',public:'m4'}[r.id],answer=game.chainAnswers?.[qid]?.trim();if(!answer)return;if(game.hearings.some(h=>h.id===r.id))return;game.hearings.push({...r,claim:answer,evidence:Object.values(game.evidence).flatMap(e=>e.cards||[]).join(' / '),clause:game.citations.map(c=>c.id).join(' / '),savedAt:new Date().toISOString()});event('hearing-saved',r.id);remember();renderProject();},
-    startSolemn(){if(!writable()||game.step!=='soul'||!canOpen('soul')||game.solemn.started||game.solemn.completed)return;game.solemn.started=Date.now();event('solemn-started','铸安魂 · 30秒');syncProgress();remember();renderProject();},
+    startSolemn(){if(!writable()||game.step!=='soul'||!canOpen('soul')||game.solemn.started||game.solemn.completed)return;global.playSfx?.('playSeal');game.solemn.started=Date.now();event('solemn-started','铸安魂 · 30秒');syncProgress();remember();renderProject();},
     selectMeasure(id){if((!writable()&&!game.submittedId)||!canOpen('verdict')||!pack.measures.some(m=>m.id===id))return;game.selectedMeasure=id;remember();renderProject();},
     setBand(id,band){if(!writable()||!canOpen('verdict')||!pack.measures.some(m=>m.id===id)||!pack.bands.some(b=>b[0]===band))return;game.verdicts[id]??={band:'',reason:''};game.verdicts[id].band=band;event('band-selected',{measure:id,band});remember();renderProject();},
     dropVerdict(e,band){const id=e.dataTransfer.getData('text/plain');this.setBand(id,band);},
@@ -778,7 +1158,8 @@
     routeAi(){if(!global.DaoanQualification.guard(6))return;if(lockedStep())return global.toast('独立环节进行中','当前 AI 法器已封缄。');const step=canOpen('hearing')?'hearing':'standards';if(canOpen(step))global.openProject(6,step);else global.toast('个人取证尚未完成','先封存独立首判与四色取证，再查规入席。');},
     renderTool(id,host){if(id==='faqi'&&!global.DaoanQualification.passed(6)){host.innerHTML=global.DaoanQualification.render(6);return;}const title={faqi:'老猴子契约 · 卷六',cailiao:'个人四色材料匣',zhuangbei:'条款查证卷'}[id];const body=document.createElement('div');body.className='ch6-tool';body.innerHTML=`<h2>${title}</h2><p>${pack.source?'已载入华村立交教学PPT和四层Word工作单；审计报告、设计说明及现场原始数据尚缺。':'当前查看历史演示资料。'}听证角色使用离线教学脚本，个人结论由你作出。</p>${id==='cailiao'?pack.packets.map(p=>`<article><h3>${esc(p.symbol)} · ${esc(p.label)}</h3>${p.cards.map(c=>`<p><strong>${esc(c.id)} · ${esc(c.title)}</strong>：${esc(c.text)}</p>${c.missing?`<p class="ch6-material-gap">待补充：${esc(c.missing)}</p>`:''}`).join('')}</article>`).join(''):id==='zhuangbei'?pack.clauses.map(c=>`<p>${esc(c.source)} · ${esc(c.version)} · ${esc(c.number)}</p><p>${esc(c.text)}</p>`).join(''):'<p>由本人依次完成多专业审查，不分组。打坐首判与铸安魂（30秒肃穆及独立结语）期间封禁AI。</p>'}${sourceDetails()}<button class="brush-ink-btn" onclick="openProject(6,'${id==='cailiao'?'evidence':id==='zhuangbei'?'standards':canOpen('hearing')?'hearing':'standards'}')">返回关内${id==='cailiao'?'取证':'查证与听证'}</button>`;host.append(body);},
     openCertification(){global.state.xiuyangTab='cert';global.openView('xiuyang');},home(){global.openView('home');},
-    syncSound(){frame?.contentWindow.GuanlanStage?.sound();},resumeStep:()=>lockedStep()||game.step
+    syncSound(){frame?.contentWindow.GuanlanStage?.sound();},resumeStep:()=>lockedStep()||game.step,
+    getVigilFxState:()=>({active:vigilFx.active,frames:vigilFx.frames,mode:vigilFx.mode,intensity:Number(vigilFx.intensity.toFixed(2)),reducedMotion:vigilFx.reducedMotion,smokeCount:vigilFx.smokeCount,emberCount:vigilFx.emberCount,candleCount:VIGIL_CANDLES.length})
   };
-  global.addEventListener('pagehide',()=>{if(loaded)remember();});
+  global.addEventListener('pagehide',()=>{stopVigilFx();if(loaded)remember();});
 })(window);

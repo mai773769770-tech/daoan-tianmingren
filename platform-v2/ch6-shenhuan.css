@@ -696,31 +696,42 @@
   .ch6-ev-peek-btn { margin-left: 0; width: 100%; text-align: center; }
 }
 
-/* ==================== ux19 卷六终局「铸安魂 · 三十秒肃穆 & 生命判决书」电影级压轴大幕 ==================== */
+/* ==================== ux19/ux20 卷六终局「铸安魂 · 三十秒肃穆 & 生命判决书」电影级压轴动态仪式幕 ==================== */
 .ch6-stage.ch6-stage--solemn {
+  position: relative;
   height: calc(100svh - var(--chapter-header-height, 64px));
   min-height: 540px;
-  padding: 24px clamp(16px, 3vw, 40px) 32px !important;
+  padding: clamp(18px, 3vh, 30px) clamp(16px, 3vw, 40px) 16px !important;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: flex-start;
   overflow: hidden;
   background:
-    radial-gradient(ellipse 68% 58% at 50% 42%, rgba(8, 12, 18, 0.22) 0%, rgba(7, 10, 14, 0.44) 68%, rgba(5, 7, 10, 0.72) 100%),
-    linear-gradient(180deg, rgba(6, 9, 14, 0.46) 0%, rgba(6, 9, 14, 0.24) 44%, rgba(6, 9, 14, 0.16) 76%, rgba(5, 7, 10, 0.56) 100%),
-    url('assets/ch6-solemn-bg.jpg') center bottom / cover no-repeat !important;
+    radial-gradient(ellipse 74% 52% at 50% 28%, rgba(8, 12, 18, 0.24) 0%, rgba(7, 10, 14, 0.36) 66%, rgba(5, 7, 10, 0.56) 100%),
+    linear-gradient(180deg, rgba(6, 9, 14, 0.44) 0%, rgba(6, 9, 14, 0.18) 42%, rgba(6, 9, 14, 0.04) 72%, rgba(5, 7, 10, 0.26) 100%),
+    url('assets/ch6-solemn-bg.jpg?v=20261229-ux20') center bottom / cover no-repeat !important;
+}
+.ch6-vigil-fx {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
 }
 .ch6-solemn {
+  position: relative;
+  z-index: 2;
   width: 100%;
   max-width: 780px;
-  margin: auto 0;
-  padding: 0 0 124px;
+  margin: 0 auto;
+  padding: 0;
   text-align: center;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 .ch6-solemn-eyebrow {
   display: inline-flex;
@@ -735,34 +746,40 @@
   backdrop-filter: blur(6px);
 }
 .ch6-stage .ch6-solemn-title {
-  margin: 4px 0 0 !important;
-  font: 700 clamp(28px, 3.4vw, 42px)/1.3 var(--kaiti, "Noto Serif SC", serif) !important;
+  margin: 2px 0 0 !important;
+  font: 700 clamp(26px, 3.1vw, 38px)/1.28 var(--kaiti, "Noto Serif SC", serif) !important;
   letter-spacing: 0.1em;
   color: #faf3e4 !important;
-  text-shadow: 0 2px 24px rgba(0, 0, 0, 0.78);
+  text-shadow: 0 2px 24px rgba(0, 0, 0, 0.82);
 }
 .ch6-solemn-sub {
   margin: 0 !important;
-  font: 500 15.5px/1.65 var(--sans) !important;
+  font: 500 15px/1.55 var(--sans) !important;
   letter-spacing: 0.06em;
-  color: rgba(242, 233, 214, 0.88);
-  text-shadow: 0 1px 16px rgba(0, 0, 0, 0.82);
+  color: rgba(242, 233, 214, 0.90);
+  text-shadow: 0 1px 16px rgba(0, 0, 0, 0.85);
 }
 .ch6-solemn-dial {
   position: relative;
-  width: 144px;
-  height: 144px;
-  margin: 8px 0 4px;
+  width: 136px;
+  height: 136px;
+  margin: 6px 0 2px;
   display: grid;
   place-items: center;
   filter: drop-shadow(0 8px 28px rgba(0, 0, 0, 0.62));
+  transition: filter 0.6s ease;
 }
 .ch6-solemn-dial.is-active {
-  filter: drop-shadow(0 0 24px rgba(236, 196, 114, 0.32)) drop-shadow(0 8px 28px rgba(0, 0, 0, 0.62));
+  filter: drop-shadow(0 0 28px rgba(244, 194, 102, 0.44)) drop-shadow(0 8px 28px rgba(0, 0, 0, 0.62));
+  animation: ch6DialBreath 4.2s ease-in-out infinite;
+}
+@keyframes ch6DialBreath {
+  0%, 100% { filter: drop-shadow(0 0 22px rgba(244, 194, 102, 0.34)) drop-shadow(0 8px 28px rgba(0, 0, 0, 0.62)); }
+  50% { filter: drop-shadow(0 0 36px rgba(248, 206, 120, 0.56)) drop-shadow(0 8px 28px rgba(0, 0, 0, 0.62)); }
 }
 .ch6-solemn-svg {
-  width: 144px;
-  height: 144px;
+  width: 136px;
+  height: 136px;
   display: block;
 }
 .ch6-solemn-arc {
@@ -779,7 +796,7 @@
 }
 .ch6-solemn-time {
   margin: 0 !important;
-  font: 700 44px/1 Georgia, "Noto Serif SC", serif !important;
+  font: 700 42px/1 Georgia, "Noto Serif SC", serif !important;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.04em;
   color: #f6e2b4;
@@ -792,7 +809,7 @@
   color: rgba(236, 200, 125, 0.78);
 }
 .ch6-solemn-actions {
-  margin-top: 8px !important;
+  margin-top: 6px !important;
   justify-content: center;
   gap: 12px;
 }
@@ -806,22 +823,29 @@
   letter-spacing: 0.08em;
   color: #f4d898;
   background: rgba(24, 21, 17, 0.78);
-  border: 1px solid rgba(236, 200, 125, 0.44);
+  border: 1px solid rgba(236, 200, 125, 0.48);
+  box-shadow: 0 0 20px rgba(244, 184, 88, 0.20);
   backdrop-filter: blur(8px);
 }
 .ch6-solemn-foot {
-  margin: 4px 0 0 !important;
-  font: 500 12.5px/1.6 var(--sans);
-  color: rgba(226, 216, 196, 0.76);
-  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.85);
+  margin: 2px 0 0 !important;
+  font: 500 12.5px/1.55 var(--sans);
+  color: rgba(230, 220, 200, 0.80);
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.90);
 }
 
 /* 生命判决书终局呈卷（延续同一守安灯台原画 + 单层 12px 暗漆金边卷） */
 .ch6-stage--soul:not(.ch6-stage--solemn) {
+  position: relative;
+  overflow: hidden;
   padding: 16px 24px 36px !important;
   background:
-    linear-gradient(180deg, rgba(14, 12, 10, 0.76) 0%, rgba(16, 14, 11, 0.84) 100%),
-    url('assets/ch6-solemn-bg.jpg') center bottom / cover no-repeat !important;
+    linear-gradient(180deg, rgba(14, 12, 10, 0.74) 0%, rgba(16, 14, 11, 0.82) 100%),
+    url('assets/ch6-solemn-bg.jpg?v=20261229-ux20') center bottom / cover no-repeat !important;
+}
+.ch6-stage--soul:not(.ch6-stage--solemn) .ch-stage-inner {
+  position: relative;
+  z-index: 2;
 }
 .ch6-soul {
   max-width: 960px;
@@ -895,15 +919,18 @@
 .ch6-soul-actions {
   margin-top: 0 !important;
 }
+@media (prefers-reduced-motion: reduce) {
+  .ch6-solemn-dial.is-active { animation: none; }
+}
 @media (max-width: 640px) {
   .ch6-stage.ch6-stage--solemn {
     height: auto;
     min-height: calc(100svh - var(--chapter-header-height, 64px));
-    overflow: visible;
-    padding: 20px 14px 28px !important;
+    overflow: hidden;
+    padding: 20px 14px 190px !important;
   }
-  .ch6-solemn { padding-bottom: 24px; }
-  .ch6-solemn-dial, .ch6-solemn-svg { width: 128px; height: 128px; }
-  .ch6-solemn-time { font-size: 38px !important; }
+  .ch6-solemn { padding-bottom: 0; }
+  .ch6-solemn-dial, .ch6-solemn-svg { width: 124px; height: 124px; }
+  .ch6-solemn-time { font-size: 36px !important; }
   .ch6-stage--soul:not(.ch6-stage--solemn) { padding: 12px !important; }
 }
