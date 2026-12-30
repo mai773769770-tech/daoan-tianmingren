@@ -2,7 +2,7 @@
 (function (global) {
   'use strict';
   const store=global.DaoanSubmissions,esc=store.escape,requirements=global.DAOAN_CH4_REQUIREMENTS;
-  const STEPS=[['brief','序 · 任务书'],['qualify','一 · 门槛资质'],['diagnosis','二 · 四诊台'],['prescription','终 · 处方呈卷']];
+  const STEPS=[['brief','序 · 任务书'],['qualify','一 · 资质门槛'],['standard','二 · 规范研读'],['diagnosis','三 · 四诊台'],['prescription','终 · 处方呈卷']];
   const modes=[['look','望','几何视距'],['hear','闻','流量配时'],['ask','问','标志渠化'],['cut','切','规范量化']];
   const variants=[
     {title:'两路口 · 城区干道样例',focus:'先巡看进口视距与行人过街空间。',note:'虚拟课堂变式 A · 非实际地名与路口数据'},
@@ -16,7 +16,8 @@
   let uploadProgress={active:false,percent:0,loaded:0,total:0,fileName:'',index:0,count:0};
   const STEP_LEADS={
     brief:'',
-    qualify:'完成 5 题门槛资质小测（答对 ≥ 3 题解锁老猴子 AI），并完成 5 分钟《JTG B05—2015》规范阅读。',
+    qualify:'',
+    standard:'',
     diagnosis:'写明所选重庆主城区信号交叉口位置、参考国家标准与七方面安全隐患分析（可选附现场照片）。',
     prescription:'填写整改建议与依据，上传图文诊断报告（最大 200 MB）后正式呈卷。'
   };
@@ -24,6 +25,7 @@
     if(game.submittedId)return true;
     if(id==='brief')return game.step!=='brief'||!!global.DaoanQualification?.hasSubmitted?.(4);
     if(id==='qualify')return !!global.DaoanQualification?.hasSubmitted?.(4);
+    if(id==='standard')return !!game.readStandard?.completed;
     if(id==='diagnosis')return !!(game.site.location?.trim()&&game.site.standards?.trim()&&game.site.survey?.trim());
     if(id==='prescription')return !!game.submittedId;
     return false;
@@ -108,13 +110,14 @@
   function go(step){
     if(step==='meditate')step='diagnosis';
     if(step==='qual')step='qualify';
+    if(step==='reading')step='standard';
     if(step==='submit')step='prescription';
     if(!loaded||game.saving||!STEPS.some(s=>s[0]===step))return;
-    if(game.step==='qualify'&&step!=='qualify')pauseReadingClock();
+    if(game.step==='standard'&&step!=='standard')pauseReadingClock();
     if(global.DaoanReview?.active){game.step=step;global.state.projTab=step;renderProject();return;}
     // A sealed submission may be revisited, without reopening its answers for editing.
     if(game.submittedId){
-      if(!['prescription','qualify','diagnosis'].includes(step))return;
+      if(!['prescription','qualify','standard','diagnosis'].includes(step))return;
       game.step=step;global.state.projTab=step;global.playSfx('playScrollTurn');renderProject();return;
     }
     if(!['brief','qualify'].includes(step)&&!global.DaoanQualification.canEnter(4))step='qualify';
@@ -126,7 +129,9 @@
     missionScrollFresh=false;
     const ctaLabel = game.submittedId
       ? '查看已封存诊单'
-      : global.DaoanQualification.canEnter(4) ? '继续四诊台' : '启卷入关 · 进入资质门槛';
+      : global.DaoanQualification.canEnter(4)
+        ? (game.readStandard?.completed ? '继续四诊台' : '继续规范研读')
+        : '启卷入关 · 进入资质门槛';
     return global.DaoanRitual.missionScroll({
       unfurl,
       label: '卷四任务书：把脉通衢',
@@ -140,10 +145,10 @@
       deliverableNote: '正式呈卷后将自动弹出官方 15% 自评窗口，也可随时在「修养 → 四方评价与画像」查看与同步。',
       stepsTitle: '本卷你要做什么',
       steps: [
-        { num: '一', title: '资质门槛与规范阅读', desc: '完成 5 题门槛测试解锁老猴子 AI，并阅读《公路项目安全性评价规范》（JTG B05—2015）满 5 分钟。' },
-        { num: '二', title: '选点建档与七面诊断', desc: '写明所选重庆主城区信号交叉口位置与国标依据，系统分析几何、视距、渠化与信号等隐患。' },
-        { num: '三', title: '拟定整改处方', desc: '针对量化缺陷提出可落地的工程与管理对策，说明实施主体与复核方式。' },
-        { num: '四', title: '上传报告与当场自评', desc: '上传图文诊断报告正式呈卷，并当场完成本卷 15% 自评。' }
+        { num: '一', title: '资质门槛（5 题）', desc: '先完成 5 题门槛测试（答对 ≥ 3 题解锁老猴子 AI），再进入独立规范研读。' },
+        { num: '二', title: '规范研读（5 分钟 · 2 分）', desc: '全屏研读《公路项目安全性评价规范》（JTG B05—2015），累计有效阅读满 5 分钟并确认计 2 分。' },
+        { num: '三', title: '选点建档与七面诊断', desc: '写明所选重庆主城区信号交叉口位置与国标依据，系统分析安全隐患与事故诱发机理。' },
+        { num: '四', title: '整改处方与当场自评', desc: '拟定整改处方、上传图文诊断报告正式呈卷，并当场完成本卷 15% 自评。' }
       ],
       ctaLabel,
       ctaId: 'acceptOrderBtn',
@@ -155,18 +160,66 @@
   function readingElapsed(){
     const r=game.readStandard||{};
     let elapsed=Number(r.accumulatedMs)||0;
-    if(r.activeSince&&game.step==='qualify'&&document.visibilityState==='visible')elapsed+=Math.max(0,Date.now()-Number(r.activeSince));
+    if(r.activeSince&&game.step==='standard'&&document.visibilityState==='visible')elapsed+=Math.max(0,Date.now()-Number(r.activeSince));
     return elapsed;
   }
-  function readingClockText(){const ms=readingElapsed(),minutes=Math.floor(ms/60000),seconds=Math.floor(ms/1000)%60;return `${minutes}分${String(seconds).padStart(2,'0')}秒 / 需5分钟`}
-  function syncReadingButton(){const button=document.querySelector('[data-ch4-reading-toggle]');if(!button)return;const active=!!game.readStandard?.activeSince;button.classList.toggle('is-reading',active);button.setAttribute('aria-pressed',String(active));button.textContent=active?'阅读中 · 点击暂停':game.readStandard?.startedAt?'继续阅读':'开始阅读';}
+  function formatReadingClock(ms){
+    const safe=Math.max(0,Number(ms)||0);
+    const minutes=Math.floor(safe/60000);
+    const seconds=Math.floor(safe/1000)%60;
+    return `${String(minutes).padStart(2,'0')}:${String(seconds).padStart(2,'0')} / 05:00`;
+  }
+  function readingClockText(){return formatReadingClock(readingElapsed());}
+  function readingPct(ms){return Math.min(100,Math.max(0,(Math.max(0,Number(ms)||0)/STANDARD_MIN_MS)*100));}
+  function readingStatusTag(elapsed,complete,active,started){
+    const pctInt=Math.min(100,Math.floor(readingPct(elapsed)));
+    if(complete)return '✓ 已达标';
+    if(elapsed>=STANDARD_MIN_MS)return '已满 5 分钟 · 可确认读完';
+    if(active)return `阅读中 · ${pctInt}%`;
+    if(started||elapsed>0)return `已暂停 · ${pctInt}%`;
+    return '未开始 · 0%';
+  }
+  function syncReadingButton(){
+    const button=document.querySelector('[data-ch4-reading-toggle]');
+    if(!button)return;
+    const elapsed=readingElapsed();
+    const ok=elapsed>=STANDARD_MIN_MS;
+    const active=!!game.readStandard?.activeSince;
+    button.classList.toggle('is-reading',active);
+    button.classList.toggle('brush-gold-cta',!ok);
+    button.classList.toggle('brush-ink-btn',ok);
+    button.setAttribute('aria-pressed',String(active));
+    button.textContent=active?'暂停阅读':game.readStandard?.startedAt?'继续阅读':'开始阅读';
+  }
   function refreshReadingClock(){
-    const el=document.querySelector('[data-ch4-reading-clock]');if(el)el.textContent=readingClockText();
-    const ok=readingElapsed()>=STANDARD_MIN_MS;
-    const confirm=document.querySelector('[data-ch4-reading-confirm]');if(confirm)confirm.disabled=!ok||game.readStandard.completed;
+    const elapsed=readingElapsed();
+    const complete=!!game.readStandard?.completed;
+    const ok=elapsed>=STANDARD_MIN_MS;
+    const active=!!game.readStandard?.activeSince;
+    const pct=readingPct(elapsed);
+    const pctInt=Math.min(100,Math.floor(pct));
+    const el=document.querySelector('[data-ch4-reading-clock]');
+    if(el)el.textContent=formatReadingClock(elapsed);
+    const pctEl=document.querySelector('[data-ch4-reading-pct]');
+    if(pctEl)pctEl.textContent=readingStatusTag(elapsed,complete,active,!!game.readStandard?.startedAt);
+    const bar=document.querySelector('[data-ch4-reading-bar]');
+    if(bar)bar.style.width=`${pct.toFixed(2)}%`;
+    const track=document.querySelector('[data-ch4-reading-track]');
+    if(track)track.setAttribute('aria-valuenow',String(pctInt));
+    const box=document.querySelector('[data-ch4-reading-progress]');
+    if(box){
+      box.classList.toggle('is-active',active&&!ok&&!complete);
+      box.classList.toggle('is-ready',ok&&!complete);
+      box.classList.toggle('is-done',complete);
+    }
+    const confirm=document.querySelector('[data-ch4-reading-confirm]');
+    if(confirm){
+      confirm.disabled=!ok||complete;
+      confirm.classList.toggle('brush-gold-cta',ok&&!complete);
+      confirm.classList.toggle('brush-ink-btn',!(ok&&!complete));
+    }
     syncReadingButton();
-    if(game.readStandard?.activeSince)syncReadingHeartbeat(false);
-    if(ok&&!game.readStandard.completed){const hint=document.querySelector('[data-ch4-reading-hint]');if(hint)hint.textContent='已达到最低有效阅读时长，请确认完整阅读后计入2分。';}
+    if(active)syncReadingHeartbeat(false);
   }
   function startReadingClock(){
     if(game.submittedId||game.readStandard.completed)return;
@@ -192,7 +245,7 @@
     }else{
       r.completed=true;r.confirmedAt=new Date().toISOString();
     }
-    remember();refreshReadingClock();renderProject();
+    remember();refreshReadingClock();global.toast('规范研读已达标','已累计有效阅读满 5 分钟，本项 2 分过程项已记录。');renderProject();
   }
   function readingPanel(){
     const hasSubRead=game.submittedId&&Object.prototype.hasOwnProperty.call(game.submission?.process||{},'readStandard');
@@ -200,24 +253,23 @@
     const elapsed=game.submittedId?(r?(Number(r.accumulatedMs)||(Number(r.accumulatedSeconds??r.effective_seconds)||0)*1000):0):readingElapsed();
     const isConfirmed=!!(r&&(r.completed===true||r.confirmedAt||r.confirmed_at));
     const complete=!!(r&&isConfirmed&&elapsed>=STANDARD_MIN_MS);
-    const active=!!(r&&r.activeSince);
-    const hasRecord=!!(
-      r
-      &&r.recorded!==false
-      &&r.has_record!==false
-      &&r.hasRecord!==false
-      &&r.serverVerified!==false
-      &&(r.startedAt||r.started_at||r.session_started_at||r.sessionStartedAt||r.lastHeartbeatAt||r.last_heartbeat_at||r.confirmedAt||r.confirmed_at||r.sessionEnded===true||r.session_ended===true||elapsed>0||r.completed===true)
-    );
-    const statusText=complete
-      ?'已完成 · 计2分'
-      :hasRecord
-        ?'尚未完成规范阅读（未满5分钟或未确认，本项计0分）'
-        :(game.submittedId?'无服务端规范阅读记录 · 保持待评（未扣分）':'尚未开始规范阅读（未产生阅读记录时保持待评；开始阅读后须满5分钟并确认方可计2分）');
-    const readyToConfirm = !complete && elapsed >= STANDARD_MIN_MS;
-    return `<section class="ch4-standard-reading"><div class="ch4-reading-head"><div><div class="ch4-kicker">卷四门槛资质任务 · 国标规范阅读</div><h3>完整阅读《公路项目安全性评价规范》（JTG B05—2015）</h3></div><a class="ch4-source-link" href="assets/jtg-b05-2015.pdf" target="_blank" rel="noopener" download>下载原件 ↓</a></div><p class="ch4-note">这是关卡四的独立 2 分过程项。在本页累计有效阅读满 5 分钟并确认即计 2 分；不影响 5 题门槛通关。</p><div class="ch4-reading-actions">${game.submittedId?'':`<button type="button" class="${readyToConfirm?'brush-ink-btn':'brush-gold-cta'} ${active?'is-reading':''}" data-ch4-reading-toggle aria-pressed="${active}" onclick="DaoanCh4.toggleStandardReading()">${active?'暂停阅读':r?.startedAt?'继续阅读':'开始阅读'}</button><button type="button" class="${readyToConfirm?'brush-gold-cta':'brush-ink-btn'}" data-ch4-reading-confirm onclick="DaoanCh4.confirmStandardReading()" ${complete||elapsed<STANDARD_MIN_MS?'disabled':''}>${complete?'已确认读完':'确认读完'}</button>`}<span class="ch4-reading-status">有效阅读：<strong data-ch4-reading-clock>${Math.floor(elapsed/60000)}分${String(Math.floor(elapsed/1000)%60).padStart(2,'0')}秒 / 需5分钟</strong> · ${statusText}</span></div>${game.submittedId?'':`<iframe class="ch4-standard-pdf" title="公路项目安全性评价规范" src="assets/jtg-b05-2015.pdf#page=1"></iframe><p class="ch4-note" data-ch4-reading-hint>点击「开始阅读」开始计时；切换到其他标签页时自动暂停。</p>`}</section>`;
+    const active=!game.submittedId&&!!(r&&r.activeSince);
+    const readyToConfirm=!game.submittedId&&!complete&&elapsed>=STANDARD_MIN_MS;
+    const pct=readingPct(elapsed);
+    const pctInt=Math.min(100,Math.floor(pct));
+    const clockText=formatReadingClock(elapsed);
+    const statusTag=game.submittedId
+      ?(complete?'✓ 已达标 · 2 分':(elapsed>0?'未满 5 分钟 · 0 分':'无记录 · 待评'))
+      :readingStatusTag(elapsed,complete,active,!!r?.startedAt);
+    const progressCls=['ch4-reading-progress',active&&!readyToConfirm&&!complete?'is-active':'',readyToConfirm?'is-ready':'',complete?'is-done':''].filter(Boolean).join(' ');
+    const actionsHtml=game.submittedId
+      ? `<a class="ch4-reading-link" href="assets/jtg-b05-2015.pdf" target="_blank" rel="noopener" download>下载原件 ↓</a><button type="button" class="brush-gold-cta ch4-reading-btn" onclick="DaoanCh4.go('diagnosis')">查看四诊台 →</button>`
+      : complete
+        ? `<span class="ch4-reading-done-pill">✓ 已达标</span><button type="button" class="brush-gold-cta ch4-reading-btn" onclick="DaoanCh4.go('diagnosis')">前往四诊台 →</button><a class="ch4-reading-link" href="assets/jtg-b05-2015.pdf" target="_blank" rel="noopener" download>下载原件 ↓</a>`
+        : `<button type="button" class="${readyToConfirm?'brush-ink-btn':'brush-gold-cta'} ch4-reading-btn ${active?'is-reading':''}" data-ch4-reading-toggle aria-pressed="${active}" onclick="DaoanCh4.toggleStandardReading()">${active?'暂停阅读':r?.startedAt?'继续阅读':'开始阅读'}</button><button type="button" class="${readyToConfirm?'brush-gold-cta':'brush-ink-btn'} ch4-reading-btn" data-ch4-reading-confirm onclick="DaoanCh4.confirmStandardReading()" ${!readyToConfirm?'disabled':''}>确认读完</button><a class="ch4-reading-link" href="assets/jtg-b05-2015.pdf" target="_blank" rel="noopener" download>下载原件 ↓</a><button type="button" class="ch4-reading-skip" onclick="DaoanCh4.go('diagnosis')">先做四诊</button>`;
+    return `<section class="ch4-standard-workspace" aria-label="规范研读：《公路项目安全性评价规范》JTG B05—2015"><div class="ch4-reading-bar"><div class="ch4-reading-title-group"><h2 class="ch4-reading-title" title="《公路项目安全性评价规范》JTG B05—2015">《公路项目安全性评价规范》JTG B05—2015</h2><span class="ch4-reading-pts ${complete?'is-done':''}">${complete?'✓ 已得 2 分':'2 分'}</span></div><div class="${progressCls}" data-ch4-reading-progress><div class="ch4-reading-progress-head"><strong class="ch4-reading-clock" data-ch4-reading-clock>${clockText}</strong><span class="ch4-reading-pct" data-ch4-reading-pct>${statusTag}</span></div><div class="ch4-reading-track" role="progressbar" aria-label="规范有效阅读进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pctInt}" data-ch4-reading-track><div class="ch4-reading-fill" data-ch4-reading-bar style="width:${pct.toFixed(2)}%"></div></div></div><div class="ch4-reading-controls">${actionsHtml}</div></div><div class="ch4-standard-pdf-wrap"><iframe class="ch4-standard-pdf" title="公路项目安全性评价规范（JTG B05—2015）" src="assets/jtg-b05-2015.pdf#page=1"></iframe></div></section>`;
   }
-  function qualify(){return readingPanel()+global.DaoanQualification.render(4);}
+  function qualify(){return global.DaoanQualification.render(4);}
   const recordedFindings=()=>game.submittedId?(game.submission?.process?.findings??game.findings):game.findings;
   const topics=()=>requirements.topics;
   const topicName=id=>topics().find(t=>t.id===id)?.label||'历史诊单（未分类）';
@@ -252,7 +304,7 @@
   function missingItems(){
     const items=[];
     if(error)items.push({label:'本地记录读取失败，请刷新重试',step:'prescription',selector:'.ch4-prescription-card'});
-    if(!global.DaoanQualification.hasSubmitted(4))items.push({label:'完成本关 5 题门槛资质作答（至少提交 1 次完整 5 题）',step:'qualify',selector:'.gsStage, .ch4-standard-reading'});
+    if(!global.DaoanQualification.hasSubmitted(4))items.push({label:'完成本关 5 题门槛资质作答（至少提交 1 次完整 5 题）',step:'qualify',selector:'.gsStage'});
     if(!game.site.location?.trim())items.push({label:'填写重庆主城区信号交叉口的具体位置',step:'diagnosis',selector:'#ch4Site-location'});
     if(!game.site.standards?.trim())items.push({label:'列出参考国家标准',step:'diagnosis',selector:'#ch4Site-standards'});
     if(!game.site.survey?.trim())items.push({label:'填写安全隐患、知识点、规范条款与事故诱发机理分析',step:'diagnosis',selector:'#ch4Site-survey'});
@@ -301,25 +353,26 @@
     const progressLabel = game.submittedId ? '诊单已提交' : game.qualPassed ? '四诊处方进行中' :
       global.DaoanQualification.bypassed(4) ? '四诊进行中（AI 待重考解锁）' : '规范前测待核验';
     document.getElementById('projMeta').textContent = `${global.D.course.className} · ${global.D.student.name} · ${archivedSite().location || '重庆主城区信号交叉口待选点'} · ${progressLabel}`;
-    const requested = { submit: 'prescription', meditate: 'diagnosis' }[global.state.projTab] || global.state.projTab;
-    if (game.submittedId && !['qualify', 'diagnosis'].includes(requested)) game.step = 'prescription';
+    const requested = { submit: 'prescription', meditate: 'diagnosis', reading: 'standard' }[global.state.projTab] || global.state.projTab;
+    if (game.submittedId && !['qualify', 'standard', 'diagnosis'].includes(requested)) game.step = 'prescription';
     else if (STEPS.some(([id]) => id === requested)) game.step = requested;
     if (!global.DaoanReview?.active && !game.submittedId && !['brief', 'qualify'].includes(game.step) &&
         !global.DaoanQualification.canEnter(4)) game.step = 'qualify';
     global.state.projTab = game.step;
-    const renderer = { brief, qualify, diagnosis: modePanel, prescription };
+    const renderer = { brief, qualify, standard: readingPanel, diagnosis: modePanel, prescription };
     const body = document.getElementById('projBody');
     const isBrief = game.step === 'brief';
+    const isStandard = game.step === 'standard';
     if (loaded && !error && isBrief && global.DaoanRitual?.isMissionUnfurling?.(body)) {
-      const ctaLabel = game.submittedId ? '查看已封存诊单' : global.DaoanQualification.canEnter(4) ? '继续四诊台' : '启卷入关 · 进入资质门槛';
+      const ctaLabel = game.submittedId ? '查看已封存诊单' : global.DaoanQualification.canEnter(4) ? (game.readStandard?.completed ? '继续四诊台' : '继续规范研读') : '启卷入关 · 进入资质门槛';
       global.DaoanRitual.patchMissionCta(body, ctaLabel);
       global.updateChrome();
       return;
     }
-    const lead = loaded && !error && !isBrief && game.step !== 'qualify'
+    const lead = loaded && !error && !isBrief && !isStandard && game.step !== 'qualify'
       ? global.DaoanClarity?.renderStepLeadHtml(STEP_LEADS[game.step]) || '' : '';
     const contentHtml = !loaded ? note('正在展开卷四图纸…') : error ? note(esc(error)) : renderer[game.step]();
-    body.innerHTML = `<div class="ch4-stage ch4-stage--${game.step}">${isBrief ? contentHtml : `<div class="ch-stage-inner">${lead}${contentHtml}</div>`}</div>`;
+    body.innerHTML = `<div class="ch4-stage ch4-stage--${game.step}">${(isBrief || isStandard) ? contentHtml : `<div class="ch-stage-inner">${lead}${contentHtml}</div>`}</div>`;
     body.querySelectorAll('[data-ux-locate-step]').forEach(el => el.addEventListener('click', () => {
       locateMissing(el.dataset.uxLocateStep, el.dataset.uxLocateSel);
     }));
@@ -346,7 +399,7 @@
   function removeAsset(i,image){if(!editable())return;const files=image?game.images:game.files;if(!files[i])return;files.splice(i,1);if(image)game.selectedImage=-1;remember();renderProject();}
   async function downloadFile(i){const f=game.submission?.files?.[i];if(!f)return;try{const blob=f.blob instanceof Blob?f.blob:(f.downloadUrl&&global.DaoanApi?await global.DaoanApi.fetchBlob(f.downloadUrl,'student'):null);if(!blob)return;const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){global.toast('下载失败',e.message||'请稍后重试');}}
   global.addEventListener('pagehide',()=>urls.forEach(url=>URL.revokeObjectURL(url)));
-  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')pauseReadingClock();else if(game.step==='qualify'&&!game.submittedId&&game.readStandard?.activeSince)startReadingClock();});
-  global.DaoanCh4={STEPS,getHeader,startFromMission(){if(game.submittedId){go('prescription');return;}go(global.DaoanQualification.canEnter(4)?'diagnosis':'qualify');},setSite,setAiDeclaration(mode){if(!editable())return;game.aiDeclaration=mode==='ai_assisted'?{mode:'ai_assisted',label:'借助平台老猴子 / 外部 AI 辅助并已核查'}:{mode:'independent',label:'本次独立完成（未使用 AI）'};remember();},selectImage,downloadFile,addImages:list=>addAssets(list,'image'),addReports:list=>addAssets(list,'report'),removeImage:i=>removeAsset(i,true),removeReport:i=>removeAsset(i,false),pause:()=>{},syncSound:()=>{},init,renderProject,getState:()=>game,missing,go,beginStandardReading:startReadingClock,toggleStandardReading:toggleReadingClock,confirmStandardReading,readingElapsed,markGuide(value){if(!editable())return;game.readGuide=!!value;remember();renderProject();},openQuiz(){if(editable()&&game.readGuide){game.qualPane='quiz';remember();renderProject();}},setAnswer(id,value){global.DaoanQualification.choose(4,id,value);},submitQuiz(){return global.DaoanQualification.submit(4);},setText(group,key,value){if(!editable()||group!=='prescription'||key!=='measures')return;game.prescription.measures=value;remember();updateCompletion();},saveDraft(){if(!editable())return;remember();global.toast('四诊草稿已保存','选点、隐患分析、资料与整改处方已按当前账号留档。');},submit,nextChapter(){global.openProject(5,'brief');}};
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')pauseReadingClock();else if(game.step==='standard'&&!game.submittedId&&game.readStandard?.activeSince)startReadingClock();});
+  global.DaoanCh4={STEPS,getHeader,startFromMission(){if(game.submittedId){go('prescription');return;}if(!global.DaoanQualification.canEnter(4)){go('qualify');return;}go(game.readStandard?.completed?'diagnosis':'standard');},continueAfterQualification(){go(game.readStandard?.completed?'diagnosis':'standard');},setSite,setAiDeclaration(mode){if(!editable())return;game.aiDeclaration=mode==='ai_assisted'?{mode:'ai_assisted',label:'借助平台老猴子 / 外部 AI 辅助并已核查'}:{mode:'independent',label:'本次独立完成（未使用 AI）'};remember();},selectImage,downloadFile,addImages:list=>addAssets(list,'image'),addReports:list=>addAssets(list,'report'),removeImage:i=>removeAsset(i,true),removeReport:i=>removeAsset(i,false),pause:()=>{},syncSound:()=>{},init,renderProject,getState:()=>game,missing,go,beginStandardReading:startReadingClock,toggleStandardReading:toggleReadingClock,confirmStandardReading,readingElapsed,markGuide(value){if(!editable())return;game.readGuide=!!value;remember();renderProject();},openQuiz(){if(editable()&&game.readGuide){game.qualPane='quiz';remember();renderProject();}},setAnswer(id,value){global.DaoanQualification.choose(4,id,value);},submitQuiz(){return global.DaoanQualification.submit(4);},setText(group,key,value){if(!editable()||group!=='prescription'||key!=='measures')return;game.prescription.measures=value;remember();updateCompletion();},saveDraft(){if(!editable())return;remember();global.toast('四诊草稿已保存','选点、隐患分析、资料与整改处方已按当前账号留档。');},submit,nextChapter(){global.openProject(5,'brief');}};
   global.addEventListener('pagehide',()=>{pauseReadingClock();remember();});
 })(window);

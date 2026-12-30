@@ -97,7 +97,7 @@
       return;
     }
     if(id===2)global.DaoanCh2.accept();
-    else if(id===4)global.DaoanCh4.go('diagnosis');
+    else if(id===4)global.DaoanCh4.continueAfterQualification();
     else global.DaoanCh6.continueAfterQualification();
   }
   function render(id){
@@ -132,7 +132,7 @@
       threshold:3,
       vol:({2:'卷二',4:'卷四',6:'卷六'})[id],
       chapterTitle:data.chapters[id].title,
-      continueLabel:'进入本关',
+      continueLabel:id===4?(global.DaoanCh4?.getState?.()?.readStandard?.completed?'进入四诊台':'进入规范研读'):'进入本关',
       bypassLabel:'暂不用 AI，继续入关',
       passNote:id===4?'门槛资质已核验，老猴子可协助本关隐患分析、规范查证与整改方案梳理。':'门槛资质已核验。进入打坐禁字诀时，老猴子仍将暂退封缄；完成独立作答并封签后恢复。',
       unfurl:ui.unfurl,

@@ -736,7 +736,7 @@ input:disabled {
   color: #ddd2be !important;
 }
 .ch2-stage:not(.ch2-stage--brief):not(.ch2-stage--qual),
-.ch4-stage:not(.ch4-stage--brief):not(.ch4-stage--qualify),
+.ch4-stage:not(.ch4-stage--brief):not(.ch4-stage--qualify):not(.ch4-stage--standard),
 .ch6-stage:not(.ch6-stage--brief):not(.ch6-stage--qual) {
   padding: var(--sp-6) var(--sp-8) var(--sp-8) !important;
 }

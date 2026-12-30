@@ -159,7 +159,8 @@
     } else if (chId === 4) {
       const s = global.DaoanCh4?.getState?.() || {};
       items = [
-        { label: '资质门槛与规范阅读', done: !!global.DaoanQualification?.hasSubmitted?.(4), step: 'qualify' },
+        { label: '资质门槛（5 题）', done: !!global.DaoanQualification?.hasSubmitted?.(4), step: 'qualify' },
+        { label: '规范研读（5 分钟 · 2 分）', done: !!s.readStandard?.completed, step: 'standard' },
         { label: '选点建档与隐患诊断', done: !!(s.site?.location?.trim() && s.site?.standards?.trim() && s.site?.survey?.trim()), step: 'diagnosis' },
         { label: '整改处方与报告呈卷', done: !!s.submittedId, step: 'prescription' },
         { label: '本卷自评（15%）', done: selfDone, action: 'selfeval', requiresSubmit: !s.submittedId }
