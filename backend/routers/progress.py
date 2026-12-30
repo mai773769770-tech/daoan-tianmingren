@@ -18,7 +18,7 @@ router = APIRouter(tags=["progress"])
 
 CH4_STANDARD_CODE = "JTG-B05-2015"
 CH4_MIN_SECONDS = 300  # 5 minutes
-CH6_SOLEMN_MIN_SECONDS = 29.0  # 30s solemn vigil minus 1s clock tolerance
+CH6_SOLEMN_MIN_SECONDS = 30.0  # strict server-enforced 30s solemn vigil
 MAX_HEARTBEAT_STEP_SECONDS = 30  # hard upper bound per heartbeat
 MAX_RECENT_HEARTBEAT_IDS = 100  # bounded multi-heartbeat dedup window
 
@@ -594,7 +594,7 @@ def update_ch6_solemn_lock(
 
     Serialized under the unified User row lock with monotonic clientSeq anti-reordering:
     - start: records server ch6SolemnStartedAt (never resets if already running) and locks AI (ch6_solemn)
-    - complete: requires server wall-clock elapsed >= 29.0s since ch6SolemnStartedAt before setting
+    - complete: requires server wall-clock elapsed >= 30.0s since ch6SolemnStartedAt before setting
       ch6SolemnCompleted=True and transitioning AI seal to ch6_soul_write
     - enter_write: requires server ch6SolemnCompleted==True (NEVER sets it!), re-engages ch6_soul_write
     - pause_write: requires server ch6SolemnCompleted==True and not in ch6_solemn, releases AI seal for earlier steps
@@ -612,7 +612,9 @@ def update_ch6_solemn_lock(
     action = body.action
 
     stored_seq = int(med.get("ch6SolemnClientSeq") or 0)
-    if body.client_seq is not None and body.client_seq <= stored_seq:
+    if (stored_seq > 0 and (body.client_seq is None or body.client_seq <= stored_seq)) or (
+        body.client_seq is not None and body.client_seq <= stored_seq
+    ):
         db.rollback()
         raise HTTPException(
             status_code=409,
@@ -654,6 +656,7 @@ def update_ch6_solemn_lock(
                 )
             elapsed = (now - started_dt).total_seconds()
             if elapsed < CH6_SOLEMN_MIN_SECONDS:
+                remaining_ms = max(1, int((CH6_SOLEMN_MIN_SECONDS - elapsed) * 1000))
                 db.rollback()
                 raise HTTPException(
                     status_code=409,
@@ -662,6 +665,7 @@ def update_ch6_solemn_lock(
                         "error": "SOLEMN_TOO_EARLY",
                         "message": f"三十秒肃穆尚未满时（服务端已静默 {max(0.0, elapsed):.1f} 秒，需满 30 秒）。",
                         "elapsedSeconds": round(max(0.0, elapsed), 2),
+                        "remainingMs": remaining_ms,
                     },
                 )
             med["ch6SolemnCompleted"] = True

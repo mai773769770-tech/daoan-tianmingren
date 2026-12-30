@@ -110,7 +110,7 @@ def _validate_ch6_process_snapshot(
         missing.append("三十秒肃穆尚未完成")
 
     # Authoritative server-side solemn completion check: client cannot forge solemn.completed=true while
-    # server has not confirmed >=29s solemn completion or is still locked in ch6_solemn.
+    # server has not confirmed >=30s solemn completion or is still locked in ch6_solemn.
     srv_med = server_med if isinstance(server_med, dict) else {}
     if srv_med.get("ch6SolemnCompleted") is not True or srv_med.get("ch6NoAiMode") == "ch6_solemn":
         missing.append("服务端尚未确认三十秒肃穆完成")

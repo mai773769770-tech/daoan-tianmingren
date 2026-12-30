@@ -140,20 +140,23 @@ async def upload_file(
     def _persist_upload_row() -> Optional[Dict]:
         with persist_lock:
             if persist_state["cancelled"]:
+                entered = False
                 do_clean = not persist_state["cleaned"]
                 if do_clean:
                     persist_state["cleaned"] = True
             else:
                 persist_state["entered"] = True
+                entered = True
                 do_clean = False
-        if do_clean:
-            _unlink_staged_disk_file("cancelled_before_db_enter")
-            return None
-        if persist_state["cancelled"]:
+        if not entered:
+            if do_clean:
+                _unlink_staged_disk_file("cancelled_before_db_enter")
             return None
 
         committed = False
         try:
+            if persist_state["cancelled"]:
+                return None
             with session_factory() as db:
                 # Serialize with concurrent student deletion via user-level row lock off the ASGI event loop
                 locked_uid = db.scalar(

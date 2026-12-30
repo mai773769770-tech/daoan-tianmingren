@@ -6273,6 +6273,116 @@ def test_p1_03_barrier_cancellation_across_open_rename_and_db_commit(tmp_path, m
         assert app.state.storage.exists(rows[0].storage_key)
 
 
+def test_p1_03_cancel_after_entered_before_db_session_leaves_zero_orphans(tmp_path, monkeypatch):
+    """P1-03 R4: Cancelling right after persist_state['entered']=True and before DB session opens MUST leave 0 DB rows, 0 files, 0 .tmp."""
+    import asyncio
+    import sys
+    import threading
+    import time
+    from sqlalchemy import select
+    from backend.config import get_settings
+    from backend.main import create_app
+    from backend.models import SubmissionFile
+
+    uploads_dir = tmp_path / "r4_entered_uploads"
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'r4_entered.db'}")
+    monkeypatch.setenv("UPLOAD_DIR", str(uploads_dir))
+    monkeypatch.setenv("AUTO_SEED", "true")
+    monkeypatch.setenv("DEMO_MODE", "true")
+    monkeypatch.setenv("SERVE_STATIC", "false")
+
+    app = create_app(get_settings())
+    with TestClient(app) as client:
+        stu = _login_student(client, "2023080412", "陆青川", default_student_password("2023080412"))
+        token = stu["token"]
+
+        paused_after_entered = threading.Event()
+        release_worker = threading.Event()
+        worker_exited = threading.Event()
+        hit = {"armed": True}
+
+        def _trace_worker(frame, event, arg):
+            if frame.f_code.co_name == "_persist_upload_row" and frame.f_code.co_filename.endswith("files.py"):
+                if (
+                    event == "line"
+                    and hit["armed"]
+                    and frame.f_locals.get("entered") is True
+                    and ("committed" in frame.f_locals)
+                ):
+                    # Pause immediately after entered=True & persist_lock exit, right before DB session opens!
+                    hit["armed"] = False
+                    paused_after_entered.set()
+                    release_worker.wait(timeout=10.0)
+                elif event == "return":
+                    worker_exited.set()
+                return _trace_worker
+            return None
+
+        boundary = b"----DaoanR4EnteredBoundary"
+        mp_body = (
+            b"--" + boundary + b'\r\nContent-Disposition: form-data; name="chapter_id"\r\n\r\n1\r\n'
+            b"--" + boundary + b'\r\nContent-Disposition: form-data; name="kind"\r\n\r\nreport\r\n'
+            b"--" + boundary + b'\r\nContent-Disposition: form-data; name="file"; filename="r4-entered.pdf"\r\nContent-Type: application/pdf\r\n\r\n%PDF-1.7\nr4-entered-window\r\n'
+            b"--" + boundary + b"--\r\n"
+        )
+
+        async def _run_r4():
+            sent_body = False
+
+            async def _receive():
+                nonlocal sent_body
+                if not sent_body:
+                    sent_body = True
+                    return {"type": "http.request", "body": mp_body, "more_body": False}
+                return {"type": "http.request", "body": b"", "more_body": False}
+
+            async def _send(_msg):
+                pass
+
+            scope = {
+                "type": "http",
+                "asgi": {"version": "3.0"},
+                "http_version": "1.1",
+                "method": "POST",
+                "scheme": "http",
+                "path": "/api/files/upload",
+                "raw_path": b"/api/files/upload",
+                "query_string": b"",
+                "headers": [
+                    (b"authorization", f"Bearer {token}".encode("ascii")),
+                    (b"content-type", b"multipart/form-data; boundary=" + boundary),
+                    (b"content-length", str(len(mp_body)).encode("ascii")),
+                ],
+                "client": ("127.0.0.1", 12345),
+                "server": ("127.0.0.1", 8910),
+            }
+            threading.settrace(_trace_worker)
+            try:
+                task = asyncio.create_task(app(scope, _receive, _send))
+                assert await asyncio.to_thread(paused_after_entered.wait, 5.0)
+                probe_t0 = time.monotonic()
+                probe_task = asyncio.create_task(asyncio.sleep(0.05))
+                task.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await task
+                await probe_task
+                assert time.monotonic() - probe_t0 < 0.25
+                release_worker.set()
+                assert await asyncio.to_thread(worker_exited.wait, 5.0)
+                await asyncio.sleep(0.05)
+            finally:
+                threading.settrace(None)
+                sys.settrace(None)
+
+        asyncio.run(_run_r4())
+
+        with app.state.session_factory() as db:
+            rows = list(db.scalars(select(SubmissionFile)).all())
+        disk_files = [p for p in uploads_dir.rglob("*") if p.is_file()]
+        assert rows == [], f"Expected 0 DB rows, got {rows}"
+        assert disk_files == [], f"Orphan file leaked after entered=True cancel! disk_files={disk_files}"
+
+
 def test_p1_06_ch6_strict_categories_and_server_solemn_ai_lock(app_ctx):
     """P1-06 R3: Enforces Ch6 valid categories, server 30s solemn wall-clock, anti-reordering clientSeq, and server solemn check on submission."""
     import copy
@@ -6334,12 +6444,27 @@ def test_p1_06_ch6_strict_categories_and_server_solemn_ai_lock(app_ctx):
         ai_still = client.post("/api/ai/invoke", headers=hs, json={"message": "绕过尝试", "context": {"chapterId": 6}, "noAiActive": False})
         assert ai_still.status_code == 403 and ai_still.json()["error"] == "NO_AI_LOCKED"
 
-        # Advance server ch6SolemnStartedAt by 31 seconds to simulate genuine 30s wait
+        # Advance server ch6SolemnStartedAt by 29.2s (< strict 30.0s threshold) -> MUST still return 409 SOLEMN_TOO_EARLY with remainingMs!
         with _app.state.session_factory() as db:
             u = db.scalar(select(User).where(User.account == "2023080412"))
             row = db.scalar(select(ChapterProgress).where(ChapterProgress.user_id == u.id, ChapterProgress.chapter_id == 6))
             med = dict(row.meditation_data or {})
-            med["ch6SolemnStartedAt"] = (utcnow() - timedelta(seconds=31)).isoformat()
+            med["ch6SolemnStartedAt"] = (utcnow() - timedelta(seconds=29.2)).isoformat()
+            row.meditation_data = med
+            db.commit()
+
+        r_292 = client.post("/api/progress/chapters/6/solemn", headers=hs, json={"action": "complete", "clientSeq": 15})
+        assert r_292.status_code == 409 and r_292.json()["error"] == "SOLEMN_TOO_EARLY"
+        assert int(r_292.json().get("remainingMs") or 0) > 0
+        ai_292 = client.post("/api/ai/invoke", headers=hs, json={"message": "29.2秒仍封缄", "context": {"chapterId": 6}, "noAiActive": False})
+        assert ai_292.status_code == 403 and ai_292.json()["error"] == "NO_AI_LOCKED"
+
+        # Advance server ch6SolemnStartedAt by 30.2 seconds (>= strict 30.0s) to simulate genuine 30s wait
+        with _app.state.session_factory() as db:
+            u = db.scalar(select(User).where(User.account == "2023080412"))
+            row = db.scalar(select(ChapterProgress).where(ChapterProgress.user_id == u.id, ChapterProgress.chapter_id == 6))
+            med = dict(row.meditation_data or {})
+            med["ch6SolemnStartedAt"] = (utcnow() - timedelta(seconds=30.2)).isoformat()
             row.meditation_data = med
             db.commit()
 
@@ -6364,6 +6489,13 @@ def test_p1_06_ch6_strict_categories_and_server_solemn_ai_lock(app_ctx):
         assert r_stale_pause.status_code == 409 and r_stale_pause.json()["error"] == "STALE_SOLEMN_TRANSITION"
         ai_relock = client.post("/api/ai/invoke", headers=hs, json={"message": "乱序后重试", "context": {"chapterId": 6}, "noAiActive": False})
         assert ai_relock.status_code == 403 and ai_relock.json()["error"] == "NO_AI_LOCKED"
+
+        # P1-06b: Legacy unsequenced pause_write (omitting clientSeq once stored_seq > 0) MUST ALSO return 409 STALE_SOLEMN_TRANSITION and keep AI 403!
+        r_unseq_pause = client.post("/api/progress/chapters/6/solemn", headers=hs, json={"action": "pause_write"})
+        assert r_unseq_pause.status_code == 409 and r_unseq_pause.json()["error"] == "STALE_SOLEMN_TRANSITION"
+        assert r_unseq_pause.json()["currentClientSeq"] == 30
+        ai_after_unseq = client.post("/api/ai/invoke", headers=hs, json={"message": "无序号乱序后重试", "context": {"chapterId": 6}, "noAiActive": False})
+        assert ai_after_unseq.status_code == 403 and ai_after_unseq.json()["error"] == "NO_AI_LOCKED"
 
         # Formal submission now succeeds (server solemnCompleted=True) and releases ch6_soul_write seal!
         r_sub = client.post("/api/submissions", headers=hs, json={"chapter_id": 6, "submission_kind": "chapter-process", "process_snapshot": base})

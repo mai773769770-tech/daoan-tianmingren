@@ -717,3 +717,25 @@ Orca 复扫登录、全站学生模块、行囊及六卷共 60 个状态、6,843
    - `pytest backend/tests`：**70 passed / 70**；
    - `bash tests/test_deploy_rollback.sh` **16/16**、`tests/assessment-proxy.py -v` **6/6**、`tests/deepseek-proxy.py -v` **7/7（1 skipped）**、`node tests/assessment.mjs` **PASS**；
    - 真实 Orca 浏览器（`http://127.0.0.1:8915` 持续 HTTP 200，`maxUploadMb: 200`）复测卷六裁决↔结语往返、迟到 `pause_write` 触发 `409 STALE_SOLEMN_TRANSITION` 且 AI 仍牢牢 `403 NO_AI_LOCKED`、0 console errors；`git diff --check main..HEAD` 严格退出 `0`。
+
+---
+
+## 十八、Codex R4 最终 4 处微小边界彻底清零（`?v=20261229-ux24`，2026-12-30）
+
+1. **P1-03（消除 `entered=True` 至 `try:` 间的 5 行孤儿文件窗口）**：
+   - `backend/routers/files.py` 将 `_persist_upload_row()` 中原位于 `try:` 外部的 `if persist_state["cancelled"]: return None` 移入同一个 `try ... finally` 保护块内；一旦工作线程在锁内取得 `entered=True` 清理所有权，后续任何提前返回或异常均 100% 经过 `finally:` 块（`not committed` 即确定性删除磁盘文件），彻底消除 0 DB 行却残留 1 正式文件的微秒级窗口；
+   - 新增真实 ASGI + 线程行跟踪屏障用例 `test_p1_03_cancel_after_entered_before_db_session_leaves_zero_orphans`：在 `entered=True` 且释放 `persist_lock` 后、打开 DB 会话前精准暂停并取消请求，实测 50ms 事件循环探针 `< 250ms`、且最终 **0 DB 行 / 0 正式文件 / 0 `.tmp`**。
+2. **P1-06a（服务端严格满 30.0 秒肃穆阈值 + 前端 30.15s 平滑触发与 `remainingMs` 自愈重试）**：
+   - `backend/routers/progress.py` 将 `CH6_SOLEMN_MIN_SECONDS` 由 `29.0` 提升至严格 `30.0`，未满 30.0s 时返回 `409 SOLEMN_TOO_EARLY` 并附带精确 `remainingMs`；
+   - `platform-v2/ch6-shenhuan.js` 将倒计时视觉展示维持 `[0, 30]`、在 `rawElapsed >= 30.15s` 触发服务端 `complete` 同步，并在偶发时钟偏差触发 `409 SOLEMN_TOO_EARLY` 时按 `remainingMs + 150ms` 自动重试，兼顾严格 30.0s 服务端校验与前端零误拒顺滑体验；
+   - 单测实证 `29.2s` 严格返回 `409 SOLEMN_TOO_EARLY`（`remainingMs > 0`、AI 仍 `403 NO_AI_LOCKED`），`30.2s` 正常 `200` 步入 `ch6_soul_write`。
+3. **P1-06b（服务端已有 `clientSeq > 0` 后一律拒绝省略 `clientSeq` 的遗留请求）**：
+   - `backend/routers/progress.py` 在 `stored_seq > 0` 时对 `body.client_seq is None`（无序号遗留请求）与 `client_seq <= stored_seq` 同等返回 `409 STALE_SOLEMN_TRANSITION` 且不改写任何状态；
+   - 单测实证 `enter_write(clientSeq=30)` 后再发无序号 `{action: "pause_write"}` 严格返回 `409 STALE_SOLEMN_TRANSITION`（`currentClientSeq == 30`）且 `/api/ai/invoke` 仍保持 `403 NO_AI_LOCKED`。
+4. **P1-06c（升级前本地旧草稿无损自愈重做服务端 30 秒肃穆）**：
+   - `platform-v2/ch6-shenhuan.js` 在 `init()` 服务端水合、实时 `enter_write`/`complete` 收到 `409 SOLEMN_NOT_COMPLETED`/`SOLEMN_NOT_STARTED` 以及呈卷兜底收到缺失服务端肃穆确认时，均触发 `resetLegacyUnverifiedSolemn()`：**100% 完好保留学生已写全部答案、`v1~v3` 与 `game.soul`《生命判决书》正文**，仅重置本地 `game.solemn`，自动展示 Step 8「开始三十秒肃穆」入口与温和提示；补做 30s 完成后原稿毫发无损回归可正式呈卷；
+   - 真实 Orca 浏览器（`http://127.0.0.1:8915/platform-v2/student.html?v=20261229-ux24`）实测验证 `init()` 水合自愈与 `enter_write` 409 实时自愈两条路径：均自动恢复 `.ch6-solemn` +「开始三十秒肃穆」按钮与提示、`game.soul` 与 `v1~v3` 逐字完好保留、肃穆中 AI 仍 `403 NO_AI_LOCKED`、0 console errors。
+5. **全量验证结果（`ux24`）**：
+   - `pytest backend/tests/test_backend.py`：**71 passed / 71**；
+   - `bash tests/test_deploy_rollback.sh` **16/16**、`tests/assessment-proxy.py -v` **6/6**、`tests/deepseek-proxy.py -v` **7/7（1 skipped）**、`node tests/assessment.mjs` **PASS**；
+   - 全量 `64` 份 JS 与 `14` 份内联 HTML 脚本通过 `node --check`，全部 `.sh` 通过 `bash -n`，缓存统一升至 `?v=20261229-ux24`；`git diff --check main..HEAD` 严格退出 `0`，`http://127.0.0.1:8915` 保持 HTTP 200 在线。
