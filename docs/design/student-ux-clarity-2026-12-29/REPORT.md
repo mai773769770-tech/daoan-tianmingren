@@ -649,3 +649,26 @@ Orca 复扫登录、全站学生模块、行囊及六卷共 60 个状态、6,843
 | 182 | `182-ux20-ch6-solemn-1305x863.png` | 中等桌面视口（`22 秒`，净空 `111px`，0 滚动、0 溢出，双侧灯烛对称完整） | 1305×863 |
 | 183 | `183-ux20-ch6-solemn-mobile-390x844.png` | 移动端竖屏适配（`18 秒`，`scrollW === 390`，香鼎、守安烛与青烟完整构图、0 溢出） | 390×844 |
 
+---
+
+## 十五、Codex 只读盲审全部 6 项 P1 阻断与 5 项 P2 清零修复（`?v=20261229-ux21`，2026-12-30）
+
+1. **6 项 P1 上线阻断 100% 根治并新增自动化回归覆盖**：
+   - **P1-01（收紧非上传 API 体积上限）**：`deploy/aliyun/nginx-subpath.conf` 拆出精确 `location = /daoan/api/files/upload` 保留 `210m` / `300s`，通用 `location ^~ /daoan/api/` 收紧回 `16m` / `120s`；`backend/main.py` 新增纯 ASGI 流式请求体守卫 `ApiBodySizeLimitMiddleware`（同时校验 `Content-Length` 与 chunk 累加字节），非上传 API 严格上限 `16 MiB` 超限即返 `413 PAYLOAD_TOO_LARGE`，附件上传放行至 `max_upload_bytes + 10 MiB`（`test_p1_01_streaming_body_limit_non_upload_vs_upload_and_health_mb` 通过）。
+   - **P1-02（现网 `MAX_UPLOAD_MB` 兼容迁移与健康校验）**：`/api/health` 与 `/daoan/api/health` 返回只读字段 `maxUploadMb`；`deploy/aliyun/deploy-fullstack.sh` 滚动发布前先备份 `ENV_FILE`、在保留原有 DB/存储/密钥的前提下安全迁移 `<200`（如旧 `50`）至 `MAX_UPLOAD_MB=200`（支持 `DAOAN_KEEP_UPLOAD_MB=1` 跳过）、回滚时自动还原原 env 文件，并在候选与切换健康探针中断言 `maxUploadMb >= 200`（`tests/test_deploy_rollback.sh` Case 9a / 9b / 9c 全通过）。
+   - **P1-03（上传协程取消清理与过期 `.tmp` 回收）**：`backend/storage.py` 写盘改为 `except BaseException:` 同步零 await 关句柄与删 `.tmp`，并新增 `cleanup_stale_tmp_files(max_age_seconds=86400)` 于应用启动 `lifespan` 执行；`backend/routers/files.py` 落盘后至 DB `commit()` 前改用 `except BaseException:` 按 `committed` 标记同步清理未提交物理文件（`test_p1_03_upload_cancelled_error_cleans_tmp_and_orphan_files` 验证 `CancelledError` 下 0 残留）。
+   - **P1-04（自评跨视图并发乐观锁与版本锁定）**：`backend/routers/assessments.py` 为席位记录增加 `updatedAt`、接收可选 `expectedUpdatedAt`，版本不匹配返回 `409 DRAFT_CONFLICT`（附最新 `record` 与 `latestUpdatedAt`），已正式锁定返 `409 SELF_LOCKED` 亦附 `record`；`platform-v2/assessment-store.js` 与 `platform-v2/assessment-ui.js` 隔离弹窗与修养两视图的基线版本、遇 `409` 自动刷新最新内容或切只读，并严格锁定显式 `submissionId`（后端单测 + 真实浏览器实测通过）。
+   - **P1-05（卷四离页立即停止有效阅读计时）**：`platform-v2/ch4-bamai.js` 实现真实 `DaoanCh4.pause()` 与 `isReadingContextActive()` 守卫，离开卷四、返回首页、切换步骤、打开行囊/浮层或切后台立即清计时器、结转有效时长并清 `activeSince`，返回后保持暂停态待手动点击「继续阅读」（真实浏览器实测离页 4 秒 `60000 -> 60000` 零偷跑、手动继续正常递增）。
+   - **P1-06（卷六终局单一呈卷谓词与独立结语 AI 封缄）**：`platform-v2/ch6-shenhuan.js` 收敛唯一权威 `canFinalSubmit()` 贯穿警告/按钮/提交，`backend/routers/submissions.py` 对卷六正式呈卷同步强校验四色卷宗/查规/听证/裁决/14 题/30 秒肃穆与《生命判决书》（缺项返 `400 CH6_INCOMPLETE_SUBMISSION`）；书写《生命判决书》阶段启用 `ch6_soul_write` 封缄全站 AI 入口，同时允许点击「← 上一步 / 暂退结语补齐前序」回退补齐并解除/复归封缄无死锁（后端 8 项变异单测 + 真实浏览器实测通过）。
+2. **5 项 P2 顺手清零**：
+   - **P2-01**：`student.html` Toast 改用 DOM `textContent`（0 `innerHTML` 注入面）；`api-client.js` 统一将反代 HTML 413/502-504 映射为清晰中文提示；`assessment-ui.js` 移除内联 JS 字符串拼 ID 改为 `data-dser-*` 事件委托；
+   - **P2-02**：卷六图板复用统一关闭函数清理旧 `keydown` 监听；肃穆运行态 `pause(true)` 彻底停掉 120ms ticker；
+   - **P2-03**：`submission-store.js` 多附件上传按文件指纹缓存已成功上传的 `serverId`，部分失败重试跳过已传文件；
+   - **P2-05**：`getSelfEvalStatus` 与 `openSelfEvalModal` 严格锁定显式 `submissionId`，409 后自动刷新切换只读；
+   - **P2-06**：卷四现场图文案统一为 `每张 ≤ 20 MB` 与校验一致；清理本报告末尾空行，`git diff --check main..HEAD` 严格退出 0。
+3. **全量自动化与真实浏览器复测结果**：
+   - `pytest backend/tests`：**67 passed / 67**（含 4 项新增 P1 回归单测）；
+   - `tests/assessment-proxy.py -v`：**6/6 OK**；`tests/deepseek-proxy.py -v`：**7/7 OK（1 skipped）**；
+   - `bash tests/test_deploy_rollback.sh`：**Cases 1–9c 全通过（`ALL_DEPLOY_ROLLBACK_TESTS_PASSED`）**；
+   - `node tests/assessment.mjs`：**PASS**；全部改动 JS 通过 JSC 与 `node --check`；`git diff --check main..HEAD` 严格退出 `0`；
+   - 真实 Orca 浏览器（`http://127.0.0.1:8915` 持续 HTTP 200，`maxUploadMb: 200`）复测 P1-04 / P1-05 / P1-06 / P2-01 全通过，0 意外控制台报错。

@@ -123,25 +123,34 @@
     }
   }
 
+  function cacheRecord(record) {
+    if (!record || !record.submissionId) return record || null;
+    serverCache.set(record.submissionId, record);
+    g.dispatchEvent(new Event('daoan:assessment'));
+    return record;
+  }
+
   async function saveAsync(scope, role, review) {
     if (!hasBackend()) {
       return save(scope, role, review);
     }
     C.validateReview(scope.chapterId, role, review);
+    const body = {
+      version: review.version || C.schema.version,
+      status: review.status || 'draft',
+      items: review.items || {},
+      reflection: review.reflection || ''
+    };
+    if (review.expectedUpdatedAt !== undefined) {
+      body.expectedUpdatedAt = review.expectedUpdatedAt === null ? '' : String(review.expectedUpdatedAt);
+    }
     const res = await g.DaoanApi.put(
       '/assessments/' + encodeURIComponent(scope.submissionId) + '/seat/' + encodeURIComponent(role),
-      {
-        version: review.version || C.schema.version,
-        status: review.status || 'draft',
-        items: review.items || {},
-        reflection: review.reflection || ''
-      },
+      body,
       { portal: currentPortal() }
     );
     if (res.record) {
-      serverCache.set(res.record.submissionId, res.record);
-      g.dispatchEvent(new Event('daoan:assessment'));
-      return res.record;
+      return cacheRecord(res.record);
     }
     return null;
   }
@@ -215,6 +224,6 @@
 
   g.DaoanAssessmentStore = {
     key, read, actor, create, save, all, plain, submissions,
-    hasBackend, syncServerRecords, removeStudentCache, saveAsync, evaluateAiAsync, fetchPortrait, fetchOverview
+    hasBackend, syncServerRecords, removeStudentCache, cacheRecord, saveAsync, evaluateAiAsync, fetchPortrait, fetchOverview
   };
 })(window);

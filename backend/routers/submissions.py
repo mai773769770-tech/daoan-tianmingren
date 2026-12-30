@@ -44,6 +44,66 @@ CHAPTER_TITLES = {
     6: "卷六 · 审患护安",
 }
 
+CH6_REQUIRED_PACKETS = ("red", "blue", "green", "yellow")
+CH6_REQUIRED_HEARINGS = ("design", "public")
+CH6_REQUIRED_MEASURES = ("M1", "M2", "M3")
+CH6_VALID_BANDS = {"A", "B", "C", "D"}
+CH6_REQUIRED_QUESTIONS = (
+    "p1", "p2", "p3", "p4",
+    "e1", "e2", "e3",
+    "m1", "m2", "m3", "m4",
+    "v1", "v2", "v3",
+)
+
+
+def _validate_ch6_process_snapshot(process_data: Dict[str, Any]) -> List[str]:
+    """Authoritative server-side completeness predicate for Chapter 6 formal submissions."""
+    missing: List[str] = []
+    evidence = process_data.get("evidence") if isinstance(process_data.get("evidence"), dict) else {}
+    for pkt in CH6_REQUIRED_PACKETS:
+        entry = evidence.get(pkt) if isinstance(evidence.get(pkt), dict) else {}
+        cards = entry.get("cards") if isinstance(entry.get("cards"), list) else []
+        if not entry.get("savedAt") or not any(str(c or "").strip() for c in cards):
+            missing.append(f"四色取证({pkt})未封存")
+
+    citations = process_data.get("citations") if isinstance(process_data.get("citations"), list) else []
+    if not citations:
+        missing.append("查规核验进度未记录")
+
+    hearings = process_data.get("hearings") if isinstance(process_data.get("hearings"), list) else []
+    hearing_ids = {str(h.get("id") or "").strip() for h in hearings if isinstance(h, dict)}
+    for hid in CH6_REQUIRED_HEARINGS:
+        if hid not in hearing_ids:
+            missing.append(f"三方听证({hid})未提交留痕")
+
+    verdicts = process_data.get("verdicts") if isinstance(process_data.get("verdicts"), dict) else {}
+    categories: List[str] = []
+    for mid in CH6_REQUIRED_MEASURES:
+        v = verdicts.get(mid) if isinstance(verdicts.get(mid), dict) else {}
+        band = str(v.get("band") or "").strip().upper()
+        reason = str(v.get("reason") or "").strip()
+        if band not in CH6_VALID_BANDS or not reason:
+            missing.append(f"四档裁决({mid})未落判或缺少依据")
+        cat = str(v.get("category") or "").strip()
+        if cat:
+            categories.append(cat)
+    if len(categories) == len(CH6_REQUIRED_MEASURES) and len(set(categories)) < len(CH6_REQUIRED_MEASURES):
+        missing.append("四档裁决三项措施的典型问题类别重复")
+
+    chain_answers = process_data.get("chainAnswers") if isinstance(process_data.get("chainAnswers"), dict) else {}
+    missing_qs = [qid for qid in CH6_REQUIRED_QUESTIONS if not str(chain_answers.get(qid) or "").strip()]
+    if missing_qs:
+        missing.append(f"随关问题未完整作答({','.join(missing_qs)})")
+
+    solemn = process_data.get("solemn") if isinstance(process_data.get("solemn"), dict) else {}
+    if solemn.get("completed") is not True:
+        missing.append("三十秒肃穆尚未完成")
+
+    if not str(process_data.get("soul") or "").strip():
+        missing.append("《生命判决书》尚未书写")
+
+    return missing
+
 
 class CreateSubmissionRequest(BaseModel):
     chapter_id: int = Field(..., ge=1, le=6)
@@ -191,6 +251,19 @@ def create_submission(
                         "message": f"卷{body.chapter_id}服务端门槛记录不完整或题库版本已更新，请重新提交 1 次完整 5 题门槛作答后再正式呈卷。",
                     },
                 )
+
+            if body.chapter_id == 6:
+                ch6_missing = _validate_ch6_process_snapshot(process_data)
+                if ch6_missing:
+                    raise HTTPException(
+                        status_code=400,
+                        detail={
+                            "ok": False,
+                            "error": "CH6_INCOMPLETE_SUBMISSION",
+                            "message": "卷六尚有未完成环节，补齐后方可正式呈卷：" + "；".join(ch6_missing),
+                            "missing": ch6_missing,
+                        },
+                    )
 
             if dedup_file_ids:
                 files_to_bind = list(

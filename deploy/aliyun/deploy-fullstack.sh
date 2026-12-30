@@ -34,12 +34,15 @@ BACKEND_RELEASE_DIR="${APP_DIR}/releases/${STAMP}"
 FRONTEND_RELEASE_DIR="${WEB_BASE}/releases/${STAMP}"
 NGINX_SNIPPET_BACKUP="${TMPDIR:-/tmp}/daoan-demo-${STAMP}.conf.bak"
 SYSTEMD_UNIT_BACKUP="${TMPDIR:-/tmp}/daoan-api-${STAMP}.service.bak"
+ENV_FILE_BACKUP="${TMPDIR:-/tmp}/daoan-api-${STAMP}.env.bak"
 CANDIDATE_LOG="${TMPDIR:-/tmp}/daoan-candidate-${STAMP}.log"
+MIN_UPLOAD_MB="${DAOAN_MIN_UPLOAD_MB:-200}"
 
 PREV_WEB_TARGET=""
 PREV_BACKEND_TARGET=""
 NGINX_SNIPPET_EXISTED=0
 SYSTEMD_UNIT_EXISTED=0
+ENV_MODIFIED=0
 BACKEND_SWITCHED=0
 FRONTEND_SWITCHED=0
 NGINX_MODIFIED=0
@@ -109,7 +112,43 @@ health_json_ok() {
 candidate_health_json_ok() {
   local json="${1:-}"
   health_json_ok "${json}" \
-    && echo "${json}" | grep -q '"evidenceData":"ok"'
+    && echo "${json}" | grep -q '"evidenceData":"ok"' || return 1
+  if [[ "${DAOAN_KEEP_UPLOAD_MB:-0}" != "1" ]]; then
+    local mb
+    mb=$(echo "${json}" | grep -oE '"maxUploadMb":[0-9]+' | head -n 1 | cut -d: -f2 || true)
+    if [[ -z "${mb}" || "${mb}" -lt "${MIN_UPLOAD_MB}" ]]; then
+      echo "    [HEALTH] maxUploadMb=${mb:-<missing>} is below required ${MIN_UPLOAD_MB} MB" >&2
+      return 1
+    fi
+  fi
+  return 0
+}
+
+migrate_upload_limit_env() {
+  if [[ "${DAOAN_KEEP_UPLOAD_MB:-0}" == "1" ]]; then
+    echo "    Skipping MAX_UPLOAD_MB migration (DAOAN_KEEP_UPLOAD_MB=1)."
+    return 0
+  fi
+  local cur_raw cur_val
+  cur_raw=$(grep -E '^[[:space:]]*(export[[:space:]]+)?MAX_UPLOAD_MB=' "${ENV_FILE}" 2>/dev/null | tail -n 1 | sed -E 's/^[^=]*=//' | tr -d '"' | tr -d "'" | tr -d '[:space:]' || true)
+  cur_val="${cur_raw:-0}"
+  if [[ "${cur_val}" =~ ^[0-9]+$ && "${cur_val}" -ge "${MIN_UPLOAD_MB}" ]]; then
+    echo "    ${ENV_FILE} MAX_UPLOAD_MB=${cur_val} already >= ${MIN_UPLOAD_MB}; preserving existing value."
+    return 0
+  fi
+  local tmp_env
+  tmp_env=$(mktemp "${TMPDIR:-/tmp}/daoan-env-mig.XXXXXX")
+  awk -v target="${MIN_UPLOAD_MB}" '
+    /^[[:space:]]*(export[[:space:]]+)?MAX_UPLOAD_MB=/ { next }
+    { print }
+    END { print "MAX_UPLOAD_MB=" target }
+  ' "${ENV_FILE}" > "${tmp_env}"
+  # Preserve original ownership & mode by copying content in place
+  cat "${tmp_env}" > "${ENV_FILE}"
+  rm -f "${tmp_env}"
+  ENV_MODIFIED=1
+  export MAX_UPLOAD_MB="${MIN_UPLOAD_MB}"
+  echo "    Migrated ${ENV_FILE} MAX_UPLOAD_MB (${cur_raw:-<unset>} -> ${MIN_UPLOAD_MB}); rollback backup saved."
 }
 
 url_status_and_sig() {
@@ -202,6 +241,11 @@ fail_and_rollback() {
     else
       echo "[ROLLBACK][WARN] nginx -t failed while restoring snippet" >&2
     fi
+  fi
+
+  if [[ "${ENV_MODIFIED}" -eq 1 && -f "${ENV_FILE_BACKUP}" ]]; then
+    cat "${ENV_FILE_BACKUP}" > "${ENV_FILE}" || true
+    echo "[ROLLBACK] Restored original ${ENV_FILE} from backup" >&2
   fi
 
   if [[ "${BACKEND_SWITCHED}" -eq 1 ]]; then
@@ -304,7 +348,7 @@ fail_and_rollback() {
     fi
   fi
 
-  rm -f "${NGINX_SNIPPET_BACKUP}" "${SYSTEMD_UNIT_BACKUP}" "${CANDIDATE_LOG}"
+  rm -f "${NGINX_SNIPPET_BACKUP}" "${SYSTEMD_UNIT_BACKUP}" "${ENV_FILE_BACKUP}" "${CANDIDATE_LOG}"
   exit 1
 }
 
@@ -399,6 +443,8 @@ if [[ -f "${SYSTEMD_UNIT_PATH}" ]]; then
   SYSTEMD_UNIT_EXISTED=1
   cp "${SYSTEMD_UNIT_PATH}" "${SYSTEMD_UNIT_BACKUP}"
 fi
+cp -p "${ENV_FILE}" "${ENV_FILE_BACKUP}"
+migrate_upload_limit_env
 
 if systemctl is-enabled --quiet daoan-api.service 2>/dev/null; then
   OLD_API_WAS_ENABLED=1
@@ -600,7 +646,7 @@ echo "    Original socrates preserved: '/' -> HTTP ${POST_ROOT_CODE} loc='${POST
 
 # Success: disable rollback trap & prune old releases (keep latest 5)
 trap - ERR
-rm -f "${NGINX_SNIPPET_BACKUP}" "${SYSTEMD_UNIT_BACKUP}" "${CANDIDATE_LOG}"
+rm -f "${NGINX_SNIPPET_BACKUP}" "${SYSTEMD_UNIT_BACKUP}" "${ENV_FILE_BACKUP}" "${CANDIDATE_LOG}"
 for old_dir in $(ls -dt "${APP_DIR}"/releases/20* 2>/dev/null | tail -n +6); do
   rm -rf "${old_dir}"
 done

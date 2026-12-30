@@ -45,9 +45,11 @@ class SeatReviewPayload(BaseModel):
     status: str = Field("draft", pattern="^(draft|submitted)$")
     items: Dict[str, SeatItemEntry] = Field(default_factory=dict)
     reflection: str = Field("", max_length=10000)
+    expectedUpdatedAt: Optional[str] = Field(None, max_length=64)
 
 
 def _seat_to_review_dict(row: Assessment) -> Dict[str, Any]:
+    updated_iso = iso_utc(row.updated_at or row.created_at)
     return {
         "version": row.rubric_version,
         "status": row.status,
@@ -58,6 +60,7 @@ def _seat_to_review_dict(row: Assessment) -> Dict[str, Any]:
         "model": row.ai_model,
         "supplement": row.supplement_text or "",
         "at": iso_utc(row.submitted_at or row.updated_at or row.created_at),
+        "updatedAt": updated_iso,
     }
 
 
@@ -282,13 +285,48 @@ def save_assessment_seat(
     )
 
     now = utcnow()
-    if existing:
-        if seat == "self" and existing.status == "submitted":
-            db.rollback()
-            raise HTTPException(
-                status_code=409,
-                detail={"ok": False, "error": "SELF_LOCKED", "message": "自评已正式提交并锁定，不可修改。"},
+    current_updated_at = iso_utc(existing.updated_at or existing.created_at) if existing else ""
+
+    def _load_latest_record_for_conflict() -> Dict[str, Any]:
+        seats_now = db.scalars(
+            select(Assessment)
+            .where(
+                Assessment.submission_id == sub.id,
+                Assessment.rubric_version == rubric_ver,
             )
+            .execution_options(populate_existing=True)
+        ).all()
+        return build_submission_assessment_record(sub, seats_now, rubric_ver)
+
+    if existing and seat == "self" and existing.status == "submitted":
+        latest_rec = _load_latest_record_for_conflict()
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "ok": False,
+                "error": "SELF_LOCKED",
+                "message": "自评已正式提交并锁定，不可修改。",
+                "latestUpdatedAt": current_updated_at,
+                "record": latest_rec,
+            },
+        )
+
+    if body.expectedUpdatedAt is not None and current_updated_at != body.expectedUpdatedAt:
+        latest_rec = _load_latest_record_for_conflict()
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "ok": False,
+                "error": "DRAFT_CONFLICT",
+                "message": "检测到另一页面已更新本卷自评，已为你刷新最新内容，请核对后再保存。",
+                "latestUpdatedAt": current_updated_at,
+                "record": latest_rec,
+            },
+        )
+
+    if existing:
         prev_snapshot = _seat_to_review_dict(existing)
         hist = list(existing.history or [])
         hist.append(prev_snapshot)
@@ -317,6 +355,7 @@ def save_assessment_seat(
             evaluator_account=user.account,
             evaluator_name=user.name,
             history=[],
+            updated_at=now,
             submitted_at=now if body.status == "submitted" else None,
         )
         db.add(existing)

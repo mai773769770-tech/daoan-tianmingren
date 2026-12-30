@@ -21,6 +21,15 @@
   // Per-chapter serialized write chain & monotonic sequence number (prevents out-of-order overwrites)
   const chapterWriteChains = new Map();
   const chapterWriteSeq = new Map();
+  // Fingerprint cache of successfully uploaded draft files so multi-file retries skip already-uploaded files
+  const uploadedFileCache = new Map();
+
+  function clearUploadedFileCache(ch) {
+    const prefix = `${Number(ch)}:`;
+    for (const k of [...uploadedFileCache.keys()]) {
+      if (k.startsWith(prefix)) uploadedFileCache.delete(k);
+    }
+  }
 
   function submissionIdemStorageKey(ch) {
     const acc = global.__DAOAN_AUTH__?.studentSession?.account || 'guest';
@@ -613,7 +622,14 @@
     const rawFiles = Array.isArray(options.rawFiles) ? options.rawFiles : [];
 
     const onProgress = typeof options.onProgress === 'function' ? options.onProgress : null;
-    const pendingRaw = rawFiles.filter(rf => !rf?.serverId && rf?.blob instanceof Blob);
+    const fpOf = rf => {
+      const b = rf?.blob;
+      const nm = rf?.name || b?.name || 'attachment.bin';
+      const sz = Number(b?.size || rf?.size) || 0;
+      const lm = Number(b?.lastModified || rf?.lastModified) || 0;
+      return `${ch}:${rf?.kind || 'attachment'}:${nm}:${sz}:${lm}`;
+    };
+    const pendingRaw = rawFiles.filter(rf => !rf?.serverId && rf?.blob instanceof Blob && !uploadedFileCache.has(fpOf(rf)));
     const totalUploadBytes = pendingRaw.reduce((sum, rf) => sum + (Number(rf.blob.size || rf.size) || 0), 0);
     let completedBytes = 0;
     let fileIdx = 0;
@@ -622,6 +638,13 @@
       if (rf?.serverId) {
         if (!fileIds.includes(rf.serverId)) fileIds.push(rf.serverId);
       } else if (rf?.blob instanceof Blob) {
+        const fp = fpOf(rf);
+        const cached = uploadedFileCache.get(fp);
+        if (cached?.id) {
+          rf.serverId = cached.id;
+          if (!fileIds.includes(cached.id)) fileIds.push(cached.id);
+          continue;
+        }
         fileIdx += 1;
         const fileObj = rf.blob instanceof File
           ? rf.blob
@@ -636,7 +659,11 @@
           }
         } : undefined);
         completedBytes += fSize;
-        if (!fileIds.includes(meta.id)) fileIds.push(meta.id);
+        if (meta?.id) {
+          rf.serverId = meta.id;
+          uploadedFileCache.set(fp, { id: meta.id, meta });
+          if (!fileIds.includes(meta.id)) fileIds.push(meta.id);
+        }
       }
     }
     if (onProgress && pendingRaw.length) {
@@ -655,6 +682,7 @@
     }, { portal: 'student' });
 
     clearSubmissionIdemKey(ch);
+    clearUploadedFileCache(ch);
     const sub = res.submission;
     // Also immediately sync final chapter progress snapshot via serialized chain
     try {
@@ -677,10 +705,18 @@
     if (!processOnly && !rawFiles.length) throw new Error('请选择实际成果文件');
 
     if (isStudentAuthed()) {
+      const chId = Number(record.chapterId);
       const onProgress = typeof options?.onProgress === 'function' ? options.onProgress : (typeof record?.onProgress === 'function' ? record.onProgress : null);
+      const fpOf = f => {
+        const b = f?.blob;
+        const nm = f?.name || b?.name || 'attachment.bin';
+        const sz = Number(b?.size || f?.size) || 0;
+        const lm = Number(b?.lastModified || f?.lastModified) || 0;
+        return `${chId}:${f?.kind || 'attachment'}:${nm}:${sz}:${lm}`;
+      };
       const uploadedFiles = [];
       const fileIds = [];
-      const pendingFiles = rawFiles.filter(f => !f.serverId && f.blob instanceof Blob);
+      const pendingFiles = rawFiles.filter(f => !f.serverId && f.blob instanceof Blob && !uploadedFileCache.has(fpOf(f)));
       const totalUploadBytes = pendingFiles.reduce((sum, f) => sum + (Number(f.blob.size || f.size) || 0), 0);
       let completedBytes = 0;
       let fileIdx = 0;
@@ -689,6 +725,14 @@
           fileIds.push(f.serverId);
           uploadedFiles.push(f);
         } else if (f.blob instanceof Blob) {
+          const fp = fpOf(f);
+          const cached = uploadedFileCache.get(fp);
+          if (cached?.id) {
+            f.serverId = cached.id;
+            fileIds.push(cached.id);
+            uploadedFiles.push(cached.meta || f);
+            continue;
+          }
           fileIdx += 1;
           const fileObj = f.blob instanceof File ? f.blob : new File([f.blob], f.name || 'attachment.bin', { type: f.type || 'application/octet-stream' });
           const fSize = Number(fileObj.size) || 0;
@@ -701,8 +745,12 @@
             }
           } : undefined);
           completedBytes += fSize;
-          fileIds.push(meta.id);
-          uploadedFiles.push(meta);
+          if (meta?.id) {
+            f.serverId = meta.id;
+            uploadedFileCache.set(fp, { id: meta.id, meta });
+            fileIds.push(meta.id);
+            uploadedFiles.push(meta);
+          }
         }
       }
       if (onProgress && pendingFiles.length) {
@@ -719,6 +767,7 @@
       }, { portal: 'student' });
 
       clearSubmissionIdemKey(record.chapterId);
+      clearUploadedFileCache(chId);
       const sub = res.submission;
       record.id = sub.id;
       record.version = sub.version;

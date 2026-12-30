@@ -62,6 +62,107 @@ for _ext, _mime in EXTRA_MIME_TYPES.items():
 RANGE_RE = re.compile(r"^bytes=(\d*)-(\d*)$")
 BLOCKED_TOP_DIRS = {"backend", ".git", "output", "dist-demo"}
 SENSITIVE_FIELDS = {"password", "old_password", "new_password", "api_key", "token", "secret", "authorization"}
+DEFAULT_API_MAX_BODY_BYTES = 16 * 1024 * 1024  # 16 MiB cap for all non-upload API routes
+UPLOAD_MULTIPART_OVERHEAD_BYTES = 10 * 1024 * 1024  # 10 MiB multipart framing headroom above max_upload_bytes
+
+
+class _BodyTooLargeError(Exception):
+    def __init__(self, limit_bytes: int) -> None:
+        super().__init__("Request body exceeded limit")
+        self.limit_bytes = limit_bytes
+
+
+class ApiBodySizeLimitMiddleware:
+    """Pure ASGI streaming body size guard (zero request buffering).
+
+    - Allows attachment upload endpoints (/api/files/upload, /daoan/api/files/upload) up to
+      max_upload_bytes + multipart overhead (file endpoint itself enforces exact max_upload_bytes).
+    - Enforces compact streaming byte limit (16 MiB) on all other API routes via both
+      Content-Length pre-check and cumulative chunk counting.
+    """
+
+    def __init__(
+        self,
+        app: Any,
+        *,
+        api_prefixes: tuple[str, ...],
+        upload_limit_bytes: int,
+        default_limit_bytes: int = DEFAULT_API_MAX_BODY_BYTES,
+    ) -> None:
+        self.app = app
+        self.api_prefixes = tuple(p.rstrip("/") for p in api_prefixes if p)
+        self.upload_paths = {f"{p}/files/upload" for p in self.api_prefixes}
+        self.upload_limit_bytes = int(upload_limit_bytes)
+        self.default_limit_bytes = int(default_limit_bytes)
+
+    def _limit_for_path(self, path: str) -> Optional[int]:
+        if path in self.upload_paths:
+            return self.upload_limit_bytes
+        for pref in self.api_prefixes:
+            if path == pref or path.startswith(pref + "/"):
+                return self.default_limit_bytes
+        return None
+
+    async def __call__(self, scope: dict, receive: Any, send: Any) -> None:
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+
+        path = scope.get("path") or ""
+        limit = self._limit_for_path(path)
+        if limit is None:
+            await self.app(scope, receive, send)
+            return
+
+        # 1. Fast pre-check on Content-Length header when provided
+        for k, v in scope.get("headers") or ():
+            if k.lower() == b"content-length":
+                try:
+                    if int(v.decode("ascii").strip()) > limit:
+                        await self._send_413(send, limit)
+                        return
+                except ValueError:
+                    pass
+                break
+
+        # 2. Streaming chunk accumulator (catches chunked transfer & spoofed Content-Length)
+        received_bytes = 0
+        response_started = False
+
+        async def _guarded_receive() -> dict:
+            nonlocal received_bytes
+            msg = await receive()
+            if msg.get("type") == "http.request":
+                body = msg.get("body") or b""
+                received_bytes += len(body)
+                if received_bytes > limit:
+                    raise _BodyTooLargeError(limit)
+            return msg
+
+        async def _tracked_send(message: dict) -> None:
+            nonlocal response_started
+            if message.get("type") == "http.response.start":
+                response_started = True
+            await send(message)
+
+        try:
+            await self.app(scope, _guarded_receive, _tracked_send)
+        except _BodyTooLargeError as exc:
+            if not response_started:
+                await self._send_413(send, exc.limit_bytes)
+
+    @staticmethod
+    async def _send_413(send: Any, limit_bytes: int) -> None:
+        limit_mb = max(1, limit_bytes // (1024 * 1024))
+        resp = JSONResponse(
+            status_code=413,
+            content={
+                "ok": False,
+                "error": "PAYLOAD_TOO_LARGE",
+                "message": f"请求体超过允许上限（{limit_mb} MB）。",
+            },
+        )
+        await resp({"type": "http"}, None, send)
 
 
 def _sanitize_validation_errors(errors: Any) -> list:
@@ -136,6 +237,7 @@ def _check_health(app: FastAPI) -> tuple[bool, dict]:
         "version": "1.1.0",
         "appEnv": settings.app_env,
         "demoMode": settings.demo_mode,
+        "maxUploadMb": settings.max_upload_bytes // (1024 * 1024),
         "checks": checks,
         "evidenceDataCounts": ev_probe,
     }
@@ -274,6 +376,8 @@ def create_app(custom_settings: Optional[Settings] = None) -> FastAPI:
     async def lifespan(app: FastAPI):
         if not settings.skip_startup_migrations:
             init_db(engine)
+        if isinstance(storage, LocalDiskStorage):
+            storage.cleanup_stale_tmp_files(max_age_seconds=24 * 3600)
         with session_factory() as db:
             if settings.auto_seed and not settings.is_production and settings.demo_mode:
                 seed_defaults(db, settings)
@@ -320,6 +424,13 @@ def create_app(custom_settings: Optional[Settings] = None) -> FastAPI:
                 "details": _sanitize_validation_errors(exc.errors()),
             },
         )
+
+    app.add_middleware(
+        ApiBodySizeLimitMiddleware,
+        api_prefixes=settings.api_prefixes,
+        upload_limit_bytes=settings.max_upload_bytes + UPLOAD_MULTIPART_OVERHEAD_BYTES,
+        default_limit_bytes=DEFAULT_API_MAX_BODY_BYTES,
+    )
 
     # Mount unified API router on every configured prefix (default: /api and /daoan/api)
     api_router = _build_api_router()

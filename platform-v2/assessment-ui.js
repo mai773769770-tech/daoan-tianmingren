@@ -18,6 +18,13 @@
     selectedEvaluationStudent = '',
     pendingScrollToWorkspace = false;
   const drafts = new Map();
+  const draftBaselines = new Map();
+
+  function reviewTimestamp(record, role) {
+    const rev = record?.reviews?.[role];
+    if (!rev) return '';
+    return String(rev.updatedAt || rev.at || '');
+  }
 
   function scopeOf(row) {
     return Object.fromEntries(['courseId', 'classId', 'studentId', 'studentAccount', 'chapterId', 'submissionId', 'submittedAt', 'studentName'].map(k => [k, row[k]]));
@@ -67,7 +74,10 @@
 
   function draftFor(scope, role, record) {
     const key = Store.key(scope) + ':' + role;
-    if (!drafts.has(key)) drafts.set(key, structuredClone(record?.reviews?.[role] || { version: S.version, status: 'draft', items: {}, reflection: '' }));
+    if (!drafts.has(key)) {
+      drafts.set(key, structuredClone(record?.reviews?.[role] || { version: S.version, status: 'draft', items: {}, reflection: '' }));
+      draftBaselines.set(key, reviewTimestamp(record, role));
+    }
     return drafts.get(key);
   }
 
@@ -617,12 +627,31 @@
       if (draftBtn) draftBtn.disabled = true;
       if (submitBtn) submitBtn.disabled = true;
       notice(status === 'submitted' ? '正在提交并核算……' : '正在保存草稿……');
+      const dKey = Store.key(scope) + ':' + role;
+      const baseTs = draftBaselines.has(dKey) ? draftBaselines.get(dKey) : reviewTimestamp(record, role);
       try {
-        const payload = { ...structuredClone(draft), version: S.version, status };
+        const payload = { ...structuredClone(draft), version: S.version, status, expectedUpdatedAt: baseTs };
         await Store.saveAsync(scope, role, payload);
-        drafts.delete(Store.key(scope) + ':' + role);
+        drafts.delete(dKey);
+        draftBaselines.delete(dKey);
         redraw();
       } catch (e) {
+        if (e?.status === 409 && (e.code === 'DRAFT_CONFLICT' || e.code === 'SELF_LOCKED')) {
+          drafts.delete(dKey);
+          draftBaselines.delete(dKey);
+          if (e.data?.record) {
+            Store.cacheRecord?.(e.data.record);
+          } else {
+            try { await Store.syncServerRecords({ submissionId: scope.submissionId }); } catch (_) {}
+          }
+          const msg = e.code === 'SELF_LOCKED'
+            ? '本卷自评已在另一页面正式提交并锁定，已为你切换为只读展示。'
+            : '检测到另一页面已更新本卷自评，已为你刷新最新内容，请核对后再保存。';
+          g.toast?.('自评已同步最新内容', msg);
+          await redraw();
+          notice(msg);
+          return;
+        }
         notice(e.message);
         if (draftBtn) draftBtn.disabled = false;
         if (submitBtn) submitBtn.disabled = false;
@@ -671,27 +700,30 @@
     pendingScrollToWorkspace = true;
   }
 
-  function getSelfEvalStatus(chapterId) {
+  function getSelfEvalStatus(chapterId, submissionId = '') {
     const cid = Number(chapterId);
     const records = Store.all()
       .filter(r => Number(r.chapterId) === cid)
       .sort((a, b) => String(b.submittedAt || '').localeCompare(String(a.submittedAt || '')));
-    const latest = records[0];
-    const selfRev = latest?.reviews?.self;
-    const vals = latest ? (latest.computed || C.chapterResult(cid, latest)) : null;
+    const target = submissionId
+      ? (records.find(r => r.submissionId === String(submissionId)) || null)
+      : (records[0] || null);
+    const selfRev = target?.reviews?.self;
+    const vals = target ? (target.computed || C.chapterResult(cid, target)) : null;
     const score = vals?.roles?.self?.value ?? null;
     return {
       submitted: !!(selfRev && selfRev.status === 'submitted'),
       draft: !!(selfRev && selfRev.status === 'draft'),
-      submissionId: latest?.submissionId || '',
+      submissionId: target?.submissionId || String(submissionId || ''),
       score
     };
   }
 
   function renderSelfEvalReminder(chapterId, opts = {}) {
     const cid = Number(chapterId) || 1;
-    const status = getSelfEvalStatus(cid);
-    const subId = opts.submissionId || status.submissionId || '';
+    const explicitSubId = opts.submissionId ? String(opts.submissionId) : '';
+    const status = getSelfEvalStatus(cid, explicitSubId);
+    const subId = explicitSubId || status.submissionId || '';
     const theme = opts.theme === 'paper' ? 'is-paper' : 'is-dark';
     const isPreSubmit = opts.submitted === false && !subId && !status.submitted;
     if (isPreSubmit) {
@@ -707,10 +739,10 @@
     const scoreBadge = done && status.score != null ? ` · ${show(status.score)} 分` : '';
     const openModalAttr = opts.buttonAttr
       ? opts.buttonAttr
-      : `onclick="window.DaoanOpenSelfEvalModal ? window.DaoanOpenSelfEvalModal(${cid}, '${esc(subId)}') : (window.DaoanOpenSelfEval && window.DaoanOpenSelfEval(${cid}, '${esc(subId)}'))"`;
+      : `data-dser-action="modal" data-dser-chapter="${cid}" data-dser-sub="${esc(subId)}"`;
     const gotoXiuyangAttr = opts.xiuyangAttr
       ? opts.xiuyangAttr
-      : `onclick="window.DaoanOpenSelfEval && window.DaoanOpenSelfEval(${cid}, '${esc(subId)}')"`;
+      : `data-dser-action="xiuyang" data-dser-chapter="${cid}" data-dser-sub="${esc(subId)}"`;
 
     return `<aside class="daoan-self-eval-reminder ${theme} ${done ? 'is-done' : 'is-pending'}" data-self-eval-chapter="${cid}" role="region" aria-label="卷${VOL_CHARS[cid - 1]}本卷自评">
       <div class="dser-copy">
@@ -777,15 +809,23 @@
     }
     if (selfEvalModalToken !== token) return false;
 
+    const explicitId = submissionId ? String(submissionId) : '';
     const candidates = rows.filter(r => Number(r.chapterId) === cid);
-    const row = (submissionId ? candidates.find(r => r.submissionId === submissionId) : null) || candidates[0] || null;
-    const scope = row ? scopeOf(row) : (submissionId ? {
+    // Lock strictly to explicit submissionId when given (never silently fall back to an unrelated version).
+    const row = explicitId
+      ? (candidates.find(r => r.submissionId === explicitId) || null)
+      : (candidates[0] || null);
+    if (explicitId && !row && Store.hasBackend()) {
+      try { await Store.syncServerRecords({ submissionId: explicitId }); } catch (_) {}
+      if (selfEvalModalToken !== token) return false;
+    }
+    const scope = row ? scopeOf(row) : (explicitId ? {
       courseId: g.DAOAN_DATA?.course?.id || 'CRS-2026-AUT-01',
       classId: g.__DAOAN_AUTH__?.studentSession?.classId || 'c1',
       studentId: context.studentId,
       studentAccount: context.account,
       chapterId: cid,
-      submissionId: String(submissionId),
+      submissionId: explicitId,
       submittedAt: new Date().toISOString(),
       studentName: context.studentName || g.DAOAN_DATA?.student?.name || ''
     } : null);
@@ -817,9 +857,11 @@
 
     const rubricItems = C.itemsFor(cid, 'self');
     const dimMap = Object.fromEntries(S.dimensions.map(d => [d.id, d.label]));
-    const draft = draftFor(scope, 'self', record);
+    // Keep modal draft & optimistic-lock baseline isolated from other open views so concurrent edits never silently clobber.
+    let draft = structuredClone(record?.reviews?.self || { version: S.version, status: 'draft', items: {}, reflection: '' });
+    let baseUpdatedAt = reviewTimestamp(record, 'self');
 
-    function renderModal(currentRecord) {
+    function renderModal(currentRecord, initialFeedback = '') {
       if (!root.isConnected || selfEvalModalToken !== token) return;
       const curReview = currentRecord?.reviews?.self || null;
       const isSubmitted = !!(curReview && curReview.status === 'submitted');
@@ -905,6 +947,7 @@
         const el = root.querySelector('[data-se="feedback"]');
         if (el) el.textContent = msg || '';
       };
+      if (initialFeedback) setFeedback(initialFeedback);
       const updateProg = () => {
         const el = root.querySelector('[data-se="progress"]');
         if (!el) return;
@@ -950,10 +993,13 @@
         if (drBtn) drBtn.disabled = true;
         setFeedback(status === 'submitted' ? '正在提交本卷自评并同步…' : '正在保存草稿…');
         try {
-          const payload = { ...structuredClone(draft), version: S.version, status };
+          const payload = { ...structuredClone(draft), version: S.version, status, expectedUpdatedAt: baseUpdatedAt };
           const saved = await Store.saveAsync(scope, 'self', payload);
           drafts.delete(Store.key(scope) + ':self');
+          draftBaselines.delete(Store.key(scope) + ':self');
           const freshRecord = saved || Store.read(scope) || currentRecord;
+          draft = structuredClone(freshRecord?.reviews?.self || { version: S.version, status: 'draft', items: {}, reflection: '' });
+          baseUpdatedAt = reviewTimestamp(freshRecord, 'self');
           notifySelfEvalSynced(cid);
           if (status === 'submitted') {
             g.DaoanSFX?.playConfirm?.();
@@ -966,6 +1012,30 @@
             if (drBtn) drBtn.disabled = false;
           }
         } catch (err) {
+          if (err?.status === 409 && (err.code === 'DRAFT_CONFLICT' || err.code === 'SELF_LOCKED')) {
+            let latestRec = err.data?.record || null;
+            if (latestRec) {
+              Store.cacheRecord?.(latestRec);
+            } else {
+              try {
+                await Store.syncServerRecords({ submissionId: scope.submissionId });
+                latestRec = Store.read(scope);
+              } catch (_) {}
+            }
+            drafts.delete(Store.key(scope) + ':self');
+            draftBaselines.delete(Store.key(scope) + ':self');
+            if (latestRec) {
+              draft = structuredClone(latestRec.reviews?.self || { version: S.version, status: 'draft', items: {}, reflection: '' });
+              baseUpdatedAt = reviewTimestamp(latestRec, 'self');
+            }
+            const conflictMsg = err.code === 'SELF_LOCKED'
+              ? '本卷自评已在另一页面正式提交并锁定，已切换为只读展示。'
+              : '检测到另一页面已更新本卷自评，已为你刷新最新内容，请核对后再保存。';
+            g.toast?.('自评已同步最新内容', conflictMsg);
+            notifySelfEvalSynced(cid);
+            renderModal(latestRec || currentRecord, conflictMsg);
+            return;
+          }
           setFeedback(err?.message || '提交失败，请检查每项评分与反思是否完整填写。');
           if (subBtn) subBtn.disabled = false;
           if (drBtn) drBtn.disabled = false;
@@ -1085,6 +1155,18 @@
     document.addEventListener('click', e => {
       const btn = e.target && e.target.closest ? e.target.closest('button[data-as="open-student-eval"]') : null;
       if (btn) openStudentEvaluation();
+      const dser = e.target && e.target.closest ? e.target.closest('[data-dser-action]') : null;
+      if (dser) {
+        const action = dser.dataset.dserAction;
+        const cid = Number(dser.dataset.dserChapter) || 1;
+        const subId = dser.dataset.dserSub || '';
+        if (action === 'modal') {
+          if (typeof g.DaoanOpenSelfEvalModal === 'function') g.DaoanOpenSelfEvalModal(cid, subId);
+          else if (typeof g.DaoanOpenSelfEval === 'function') g.DaoanOpenSelfEval(cid, subId);
+        } else if (action === 'xiuyang') {
+          if (typeof g.DaoanOpenSelfEval === 'function') g.DaoanOpenSelfEval(cid, subId);
+        }
+      }
     });
   }
 

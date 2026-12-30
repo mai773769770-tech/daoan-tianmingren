@@ -137,6 +137,33 @@ def _make_review(chapter_id: int, role: str, ratio: float, status: str = "submit
     }
 
 
+def _valid_ch6_process_snapshot() -> dict:
+    return {
+        "evidence": {
+            "red": {"cards": ["R1"], "note": "事故统计核对", "savedAt": "2026-12-30T08:00:00Z"},
+            "blue": {"cards": ["B1"], "note": "平纵线形核对", "savedAt": "2026-12-30T08:01:00Z"},
+            "green": {"cards": ["G1"], "note": "改善方案核对", "savedAt": "2026-12-30T08:02:00Z"},
+            "yellow": {"cards": ["Y1"], "note": "作业约束核对", "savedAt": "2026-12-30T08:03:00Z"},
+        },
+        "citations": [{"id": "ext-1", "title": "学习通国标查询 · 本人确认", "savedAt": "2026-12-30T08:04:00Z"}],
+        "hearings": [
+            {"id": "design", "role": "设计方", "claim": "限速衔接需复核", "savedAt": "2026-12-30T08:05:00Z"},
+            {"id": "public", "role": "公众方", "claim": "夜间货车诱导需加强", "savedAt": "2026-12-30T08:06:00Z"},
+        ],
+        "verdicts": {
+            "M1": {"category": "accident", "band": "A", "reason": "立交F/I匝道优先设置防撞与视线诱导设施。"},
+            "M2": {"category": "geometry", "band": "B", "reason": "主线与匝道速度差需增设逐级减速与标线提示。"},
+            "M3": {"category": "measures", "band": "C", "reason": "长期优化衔接标识并补采设计说明与台账。"},
+        },
+        "chainAnswers": {
+            qid: f"卷六完整作答-{qid}"
+            for qid in ("p1", "p2", "p3", "p4", "e1", "e2", "e3", "m1", "m2", "m3", "m4", "v1", "v2", "v3")
+        },
+        "solemn": {"started": 1700000000000, "completed": True, "pausedAt": None},
+        "soul": "每一条设计线都关乎道路使用者的生命安全，审患护安责无旁贷。",
+    }
+
+
 def _correct_gate_answers(chapter_id: int) -> dict:
     if chapter_id in (2, 4, 6):
         bank = engine._load_qualification_bank()
@@ -2377,10 +2404,11 @@ def test_scheme_a_unified_six_chapter_gate_rules_and_eval(app_ctx):
 
             # Formal submission + AI evaluate -> gate item MUST be 4.0 (NEVER None!)
             mock_ai.return_value = (_fake_eval_reply(cid), "deepseek-flash", None)
+            snap_2 = _valid_ch6_process_snapshot() if cid == 6 else {"notes": {"what": f"卷{cid}独立作答"}}
             sub_2 = client.post(
                 "/api/submissions",
                 headers=hs,
-                json={"chapter_id": cid, "process_snapshot": {"notes": {"what": f"卷{cid}独立作答"}}},
+                json={"chapter_id": cid, "process_snapshot": snap_2},
             )
             assert sub_2.status_code == 200, sub_2.text
             sub_2_obj = sub_2.json()["submission"]
@@ -2413,10 +2441,11 @@ def test_scheme_a_unified_six_chapter_gate_rules_and_eval(app_ctx):
             assert r_ai_ok.status_code == 200 and r_ai_ok.json()["reply"] == "老猴子已启封答复"
 
             mock_ai.return_value = (_fake_eval_reply(cid), "deepseek-flash", None)
+            snap_3 = _valid_ch6_process_snapshot() if cid == 6 else {"notes": {"what": f"卷{cid}二次提交"}}
             sub_3 = client.post(
                 "/api/submissions",
                 headers=hs,
-                json={"chapter_id": cid, "process_snapshot": {"notes": {"what": f"卷{cid}二次提交"}}},
+                json={"chapter_id": cid, "process_snapshot": snap_3},
             ).json()["submission"]
             ev_3 = client.post(
                 "/api/ai/evaluate",
@@ -2438,10 +2467,11 @@ def test_scheme_a_unified_six_chapter_gate_rules_and_eval(app_ctx):
             assert d5["progress"]["gateScore"] == 10
 
             mock_ai.return_value = (_fake_eval_reply(cid), "deepseek-flash", None)
+            snap_5 = _valid_ch6_process_snapshot() if cid == 6 else {"notes": {"what": f"卷{cid}满分刷分提交"}}
             sub_5 = client.post(
                 "/api/submissions",
                 headers=hs,
-                json={"chapter_id": cid, "process_snapshot": {"notes": {"what": f"卷{cid}满分刷分提交"}}},
+                json={"chapter_id": cid, "process_snapshot": snap_5},
             ).json()["submission"]
             ev_5 = client.post(
                 "/api/ai/evaluate",
@@ -5649,3 +5679,292 @@ def test_upload_limit_default_200mb_streaming_cutoff_and_extractor_oom_guard(tmp
     by_id = {item["fileId"]: item for item in summaries}
     assert by_id["f-big-pptx"]["extractStatus"] == "too_large"
     assert by_id["f-big-mp3"]["extractStatus"] == "binary_media"
+
+
+def test_p1_01_streaming_body_limit_non_upload_vs_upload_and_health_mb(tmp_path, monkeypatch):
+    """P1-01 & P1-02: Non-upload API routes enforce streaming 16 MiB body cap, /files/upload allows 200 MiB, /health reports maxUploadMb."""
+    import asyncio
+    from backend.config import get_settings
+    from backend.main import ApiBodySizeLimitMiddleware, create_app
+
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'p101.db'}")
+    monkeypatch.setenv("UPLOAD_DIR", str(tmp_path / "p101_uploads"))
+    monkeypatch.setenv("MAX_UPLOAD_MB", "200")
+    monkeypatch.setenv("AUTO_SEED", "true")
+    monkeypatch.setenv("DEMO_MODE", "true")
+    monkeypatch.setenv("SERVE_STATIC", "false")
+
+    app = create_app(get_settings())
+    with TestClient(app) as client:
+        # 1. /api/health reports maxUploadMb = 200
+        h = client.get("/api/health")
+        assert h.status_code == 200
+        assert h.json()["maxUploadMb"] == 200
+
+        stu = _login_student(client, "2023080412", "陆青川", default_student_password("2023080412"))
+        hs = {"Authorization": f"Bearer {stu['token']}"}
+
+        # 2. Content-Length > 16 MiB on non-upload JSON API route -> immediate 413 PAYLOAD_TOO_LARGE
+        r_cl = client.put(
+            "/api/progress/1",
+            headers={**hs, "Content-Type": "application/json", "Content-Length": str(17 * 1024 * 1024)},
+            content=b"{}",
+        )
+        assert r_cl.status_code == 413, r_cl.text
+        assert r_cl.json()["error"] == "PAYLOAD_TOO_LARGE"
+
+        # 3. /api/files/upload is allowed above 16 MiB (test a 17 MiB PDF under 200 MiB limit)
+        big_pdf = b"%PDF-1.7\n" + b"0" * (17 * 1024 * 1024)
+        r_up = client.post(
+            "/api/files/upload",
+            headers=hs,
+            data={"chapter_id": "1", "kind": "report"},
+            files={"file": ("report17m.pdf", big_pdf, "application/pdf")},
+        )
+        assert r_up.status_code == 200, r_up.text
+        assert r_up.json()["file"]["sizeBytes"] == len(big_pdf)
+
+    # 4. Direct ASGI streaming chunked test (NO Content-Length header!) proves streaming guard aborts at byte limit
+    async def _run_chunked_overflow():
+        async def _inner_app(scope, receive, send):
+            while True:
+                msg = await receive()
+                if not msg.get("more_body", False):
+                    break
+            await send({"type": "http.response.start", "status": 200, "headers": []})
+            await send({"type": "http.response.body", "body": b"ok"})
+
+        mw = ApiBodySizeLimitMiddleware(
+            _inner_app,
+            api_prefixes=("/api", "/daoan/api"),
+            upload_limit_bytes=210 * 1024 * 1024,
+            default_limit_bytes=64 * 1024,  # 64 KiB cap for fast unit assertion
+        )
+        chunks = [b"x" * (32 * 1024), b"y" * (32 * 1024), b"z" * 1024]
+        idx = 0
+
+        async def _receive():
+            nonlocal idx
+            if idx < len(chunks):
+                b = chunks[idx]
+                idx += 1
+                return {"type": "http.request", "body": b, "more_body": idx < len(chunks)}
+            return {"type": "http.request", "body": b"", "more_body": False}
+
+        sent = []
+
+        async def _send(msg):
+            sent.append(msg)
+
+        await mw({"type": "http", "path": "/daoan/api/ai/invoke", "headers": []}, _receive, _send)
+        return sent
+
+    sent_msgs = asyncio.run(_run_chunked_overflow())
+    start_msg = next(m for m in sent_msgs if m["type"] == "http.response.start")
+    body_msg = next(m for m in sent_msgs if m["type"] == "http.response.body")
+    assert start_msg["status"] == 413
+    assert b"PAYLOAD_TOO_LARGE" in body_msg["body"]
+
+
+def test_p1_03_upload_cancelled_error_cleans_tmp_and_orphan_files(tmp_path, monkeypatch):
+    """P1-03: asyncio.CancelledError during streaming write or before DB commit leaves ZERO .tmp or orphan files."""
+    import asyncio
+    import os
+    import time
+    from backend.config import get_settings
+    from backend.main import create_app
+    from backend.storage import LocalDiskStorage
+
+    # A. Direct put_stream CancelledError after writing first 128 KiB chunk -> 0 .tmp files left
+    disk = LocalDiskStorage(tmp_path / "cancel_stream")
+
+    async def _cancelling_chunks():
+        yield b"%PDF-1.7\n" + b"A" * (128 * 1024)
+        raise asyncio.CancelledError("simulated client disconnect / task cancel")
+
+    async def _run_cancel_stream():
+        with pytest.raises(asyncio.CancelledError):
+            await disk.put_stream(
+                _cancelling_chunks(),
+                "interrupted.pdf",
+                namespace="ch1",
+                max_bytes=10 * 1024 * 1024,
+                ext="pdf",
+            )
+
+    asyncio.run(_run_cancel_stream())
+    leftover = [p for p in (tmp_path / "cancel_stream").rglob("*") if p.is_file()]
+    assert leftover == [], f"Cancelled put_stream leaked files: {leftover}"
+
+    # B. CancelledError AFTER put_stream rename, BEFORE DB commit -> router unlinks staged physical file!
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'cancel_db.db'}")
+    monkeypatch.setenv("UPLOAD_DIR", str(tmp_path / "cancel_router_uploads"))
+    monkeypatch.setenv("AUTO_SEED", "true")
+    monkeypatch.setenv("DEMO_MODE", "true")
+    monkeypatch.setenv("SERVE_STATIC", "false")
+
+    from backend.routers import files as files_router
+
+    app = create_app(get_settings())
+    with TestClient(app) as client:
+        stu = _login_student(client, "2023080412", "陆青川", default_student_password("2023080412"))
+        hs = {"Authorization": f"Bearer {stu['token']}"}
+
+        async def _cancel_persist(_fn, *args, **kwargs):
+            raise asyncio.CancelledError("simulated cancel before DB commit")
+
+        monkeypatch.setattr(files_router, "run_in_threadpool", _cancel_persist)
+        with pytest.raises(BaseException):
+            client.post(
+                "/api/files/upload",
+                headers=hs,
+                data={"chapter_id": "1", "kind": "report"},
+                files={"file": ("precommit-cancel.pdf", b"%PDF-1.7\nhello", "application/pdf")},
+            )
+
+    router_leftover = [p for p in (tmp_path / "cancel_router_uploads").rglob("*") if p.is_file()]
+    assert router_leftover == [], f"Cancelled upload before DB commit leaked orphan files: {router_leftover}"
+
+    # C. Stale .tmp sweeper removes >24h old .tmp while preserving fresh .tmp and committed files
+    sweep_root = tmp_path / "sweep_uploads"
+    sweeper = LocalDiskStorage(sweep_root)
+    real_obj = sweeper.put_file(b"%PDF-1.7\nreal", "keep.pdf", namespace="ch1")
+    old_tmp = sweep_root / "ch1" / "stale.pdf.tmp"
+    old_tmp.parent.mkdir(parents=True, exist_ok=True)
+    old_tmp.write_bytes(b"stale")
+    old_ts = time.time() - (26 * 3600)
+    os.utime(old_tmp, (old_ts, old_ts))
+    fresh_tmp = sweep_root / "ch1" / "fresh.pdf.tmp"
+    fresh_tmp.write_bytes(b"fresh")
+
+    removed = sweeper.cleanup_stale_tmp_files(max_age_seconds=24 * 3600)
+    assert removed == 1
+    assert not old_tmp.exists()
+    assert fresh_tmp.exists()
+    assert sweeper.exists(real_obj.storage_key)
+
+
+def test_p1_04_self_eval_optimistic_concurrency_prevents_stale_overwrite(app_ctx):
+    """P1-04: Concurrent modal & Xiuyang self-eval draft edits reject stale expectedUpdatedAt with 409 DRAFT_CONFLICT."""
+    _app, client, _settings = app_ctx
+    stu = _login_student(client, "2023080412", "陆青川", default_student_password("2023080412"))
+    hs = {"Authorization": f"Bearer {stu['token']}"}
+
+    assert _submit_gate(client, hs, 4).status_code == 200
+    sub = client.post("/api/submissions", headers=hs, json={"chapter_id": 4, "process_snapshot": {"site": {"location": "观音桥"}}}).json()["submission"]
+    sub_id = sub["id"]
+    self_items = engine.items_for(4, "self")
+    first_item = self_items[0]["id"]
+
+    # Both View A (modal) and View B (Xiuyang) open when no self-eval exists yet (expectedUpdatedAt == "")
+    r_b = client.put(
+        f"/api/assessments/{sub_id}/seat/self",
+        headers=hs,
+        json={
+            "status": "draft",
+            "expectedUpdatedAt": "",
+            "items": {first_item: {"score": 8.0, "evidence": "B在修养保存的新版证据"}},
+            "reflection": "",
+        },
+    )
+    assert r_b.status_code == 200, r_b.text
+    t1 = r_b.json()["record"]["reviews"]["self"]["updatedAt"]
+    assert t1
+
+    # View A tries to save with stale expectedUpdatedAt="" -> MUST get 409 DRAFT_CONFLICT & NOT overwrite View B!
+    r_a_stale = client.put(
+        f"/api/assessments/{sub_id}/seat/self",
+        headers=hs,
+        json={
+            "status": "draft",
+            "expectedUpdatedAt": "",
+            "items": {first_item: {"score": 5.0, "evidence": "A的旧证据不应覆盖"}},
+            "reflection": "A刚写的反思",
+        },
+    )
+    assert r_a_stale.status_code == 409, r_a_stale.text
+    conflict_body = r_a_stale.json()
+    assert conflict_body["error"] == "DRAFT_CONFLICT"
+    assert conflict_body["latestUpdatedAt"] == t1
+    assert conflict_body["record"]["reviews"]["self"]["items"][first_item]["evidence"] == "B在修养保存的新版证据"
+
+    # Server record still has View B's evidence intact
+    cur = client.get(f"/api/assessments?submission_id={sub_id}", headers=hs).json()["records"][0]
+    assert cur["reviews"]["self"]["items"][first_item]["evidence"] == "B在修养保存的新版证据"
+
+    # After refreshing to t1, View A's merged save succeeds (200)
+    r_a_ok = client.put(
+        f"/api/assessments/{sub_id}/seat/self",
+        headers=hs,
+        json={
+            "status": "draft",
+            "expectedUpdatedAt": t1,
+            "items": {first_item: {"score": 8.0, "evidence": "B在修养保存的新版证据"}},
+            "reflection": "A核对后补充反思",
+        },
+    )
+    assert r_a_ok.status_code == 200, r_a_ok.text
+    t2 = r_a_ok.json()["record"]["reviews"]["self"]["updatedAt"]
+
+    # Formal submission locks seat; stale save receives 409 SELF_LOCKED with latest record snapshot
+    full_items = {it["id"]: {"score": min(float(it["max"]), 10.0), "evidence": "完整核对依据"} for it in self_items}
+    r_sub = client.put(
+        f"/api/assessments/{sub_id}/seat/self",
+        headers=hs,
+        json={"status": "submitted", "expectedUpdatedAt": t2, "items": full_items, "reflection": "正式自评反思"},
+    )
+    assert r_sub.status_code == 200, r_sub.text
+
+    r_after_lock = client.put(
+        f"/api/assessments/{sub_id}/seat/self",
+        headers=hs,
+        json={"status": "draft", "expectedUpdatedAt": t1, "items": full_items, "reflection": "试图改写"},
+    )
+    assert r_after_lock.status_code == 409
+    assert r_after_lock.json()["error"] == "SELF_LOCKED"
+    assert r_after_lock.json()["record"]["reviews"]["self"]["status"] == "submitted"
+
+
+def test_p1_06_ch6_submission_enforces_complete_business_predicate(app_ctx):
+    """P1-06: Backend strictly rejects incomplete Chapter 6 formal submissions and accepts complete ones."""
+    import copy
+
+    _app, client, _settings = app_ctx
+    stu = _login_student(client, "2023080412", "陆青川", default_student_password("2023080412"))
+    hs = {"Authorization": f"Bearer {stu['token']}"}
+    assert _submit_gate(client, hs, 6).status_code == 200
+
+    base = _valid_ch6_process_snapshot()
+
+    # Each missing prerequisite MUST be rejected with 400 CH6_INCOMPLETE_SUBMISSION
+    mutations = [
+        ("missing_packet", lambda s: s["evidence"]["yellow"].pop("savedAt")),
+        ("missing_citations", lambda s: s["citations"].clear()),
+        ("missing_hearing", lambda s: s["hearings"].pop()),
+        ("missing_verdict_reason", lambda s: s["verdicts"]["M2"].__setitem__("reason", "")),
+        ("duplicate_category", lambda s: s["verdicts"]["M3"].__setitem__("category", "accident")),
+        ("missing_question", lambda s: s["chainAnswers"].__setitem__("p4", "   ")),
+        ("solemn_incomplete", lambda s: s["solemn"].__setitem__("completed", False)),
+        ("empty_soul", lambda s: s.__setitem__("soul", "")),
+    ]
+    for label, mutate in mutations:
+        bad = copy.deepcopy(base)
+        mutate(bad)
+        resp = client.post(
+            "/api/submissions",
+            headers=hs,
+            json={"chapter_id": 6, "submission_kind": "chapter-process", "process_snapshot": bad},
+        )
+        assert resp.status_code == 400, (label, resp.status_code, resp.text)
+        body = resp.json()
+        assert body["error"] == "CH6_INCOMPLETE_SUBMISSION", (label, body)
+        assert body.get("missing"), (label, body)
+
+    # Complete snapshot passes cleanly (200)
+    ok_resp = client.post(
+        "/api/submissions",
+        headers=hs,
+        json={"chapter_id": 6, "submission_kind": "chapter-process", "process_snapshot": base},
+    )
+    assert ok_resp.status_code == 200, ok_resp.text
+    assert ok_resp.json()["submission"]["chapterId"] == 6

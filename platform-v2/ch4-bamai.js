@@ -157,10 +157,22 @@
     });
   }
 
+  function isReadingContextActive(){
+    const packState=global.DaoanChapterPack?.getState?.();
+    const packCovered=!!(packState&&(packState.curtainOpen||packState.activeTool));
+    return (
+      global.state?.view==='project' &&
+      Number(global.state?.activeChapterId)===4 &&
+      game.step==='standard' &&
+      document.visibilityState==='visible' &&
+      !packCovered &&
+      !game.submittedId
+    );
+  }
   function readingElapsed(){
     const r=game.readStandard||{};
     let elapsed=Number(r.accumulatedMs)||0;
-    if(r.activeSince&&game.step==='standard'&&document.visibilityState==='visible')elapsed+=Math.max(0,Date.now()-Number(r.activeSince));
+    if(r.activeSince&&isReadingContextActive())elapsed+=Math.max(0,Date.now()-Number(r.activeSince));
     return elapsed;
   }
   function formatReadingClock(ms){
@@ -192,6 +204,10 @@
     button.textContent=active?'暂停阅读':game.readStandard?.startedAt?'继续阅读':'开始阅读';
   }
   function refreshReadingClock(){
+    if(game.readStandard?.activeSince&&!isReadingContextActive()){
+      pauseReadingClock();
+      return;
+    }
     const elapsed=readingElapsed();
     const complete=!!game.readStandard?.completed;
     const ok=elapsed>=STANDARD_MIN_MS;
@@ -222,15 +238,24 @@
     if(active)syncReadingHeartbeat(false);
   }
   function startReadingClock(){
-    if(game.submittedId||game.readStandard.completed)return;
+    if(game.submittedId||game.readStandard.completed||!isReadingContextActive())return;
     const r=game.readStandard;r.startedAt??=new Date().toISOString();r.activeSince??=Date.now();remember();
     // Anchor reading session timestamp on server immediately
     syncReadingHeartbeat(true);
     if(!readingTimer)readingTimer=setInterval(refreshReadingClock,1000);refreshReadingClock();
   }
   function pauseReadingClock(){
+    if(readingTimer){clearInterval(readingTimer);readingTimer=null;}
     const r=game.readStandard;if(!r?.activeSince)return;
-    r.accumulatedMs=readingElapsed();r.activeSince=null;remember();syncReadingHeartbeat(true);refreshReadingClock();
+    const added=Math.max(0,Date.now()-Number(r.activeSince));
+    r.accumulatedMs=(Number(r.accumulatedMs)||0)+added;
+    r.activeSince=null;
+    remember();
+    syncReadingHeartbeat(true);
+    refreshReadingClock();
+  }
+  function pause(value){
+    if(value)pauseReadingClock();
   }
   function toggleReadingClock(){if(game.readStandard?.activeSince)pauseReadingClock();else startReadingClock();}
   async function confirmStandardReading(){
@@ -277,7 +302,7 @@
   const archivedImages=()=>game.submittedId?(game.submission?.process?.images||[]):game.images;
   const imageUrls=new WeakMap(),urls=new Set();
   function imageUrl(file){if(!file?.blob)return '';if(!imageUrls.has(file.blob)){const url=URL.createObjectURL(file.blob);imageUrls.set(file.blob,url);urls.add(url);}return imageUrls.get(file.blob);}
-  function sitePanel(){const site=archivedSite(),images=archivedImages(),readonly=!!game.submittedId;return `<section class="ch4-site-record"><div class="ch4-kicker">选点建档 · 重庆市主城区</div><h3>先写清楚，你在诊断哪一个信号交叉口</h3><div class="ch4-site-fields">${[['location','信号交叉口具体位置','区、道路交汇名称、进口方向或定位描述；尚未选点时可先留空。'],['standards','参考国家标准清单','逐项填写正式名称、标准编号、版本、条款与适用对象，核对原文。'],['survey',requirements.analysisPrompt,'在此综合记录安全隐患、课程知识点、规范条款、现状与基准对比、事故诱发机理；缺少资料请注明待核内容。']].map(([key,label,placeholder])=>`<label class="ch2-field ${key==='survey'?'ch4-analysis-field':''}">${label}<textarea id="ch4Site-${key}" class="ink-textarea" maxlength="6000" ${readonly?'readonly':''} placeholder="${esc(placeholder)}" oninput="DaoanCh4.setSite('${key}',this.value)">${esc(site[key])}</textarea></label>`).join('')}</div><p class="ch4-note">可添入现场照片或平面图，供分析与报告引用（支持 PNG / JPG / WebP，最多 6 张，每张 ≤ 10 MB）。</p>${readonly?'':`<label class="ch4-image-pick">上传现场图<input id="ch4Images" type="file" accept=".png,.jpg,.jpeg,.webp" multiple onchange="DaoanCh4.addImages(this.files)"></label>`}${images.length?`<div class="ch4-image-tabs">${images.map((f,i)=>`<figure class="ch4-source-image"><img src="${esc(imageUrl(f))}" alt="调查资料图${i+1}"><figcaption>${esc(f.name)}</figcaption>${readonly?'':btn('移除',`removeImage(${i})`)}</figure>`).join('')}</div>`:''}</section>`;}
+  function sitePanel(){const site=archivedSite(),images=archivedImages(),readonly=!!game.submittedId;return `<section class="ch4-site-record"><div class="ch4-kicker">选点建档 · 重庆市主城区</div><h3>先写清楚，你在诊断哪一个信号交叉口</h3><div class="ch4-site-fields">${[['location','信号交叉口具体位置','区、道路交汇名称、进口方向或定位描述；尚未选点时可先留空。'],['standards','参考国家标准清单','逐项填写正式名称、标准编号、版本、条款与适用对象，核对原文。'],['survey',requirements.analysisPrompt,'在此综合记录安全隐患、课程知识点、规范条款、现状与基准对比、事故诱发机理；缺少资料请注明待核内容。']].map(([key,label,placeholder])=>`<label class="ch2-field ${key==='survey'?'ch4-analysis-field':''}">${label}<textarea id="ch4Site-${key}" class="ink-textarea" maxlength="6000" ${readonly?'readonly':''} placeholder="${esc(placeholder)}" oninput="DaoanCh4.setSite('${key}',this.value)">${esc(site[key])}</textarea></label>`).join('')}</div><p class="ch4-note">可添入现场照片或平面图，供分析与报告引用（支持 PNG / JPG / WebP，最多 6 张，每张 ≤ 20 MB）。</p>${readonly?'':`<label class="ch4-image-pick">上传现场图<input id="ch4Images" type="file" accept=".png,.jpg,.jpeg,.webp" multiple onchange="DaoanCh4.addImages(this.files)"></label>`}${images.length?`<div class="ch4-image-tabs">${images.map((f,i)=>`<figure class="ch4-source-image"><img src="${esc(imageUrl(f))}" alt="调查资料图${i+1}"><figcaption>${esc(f.name)}</figcaption>${readonly?'':btn('移除',`removeImage(${i})`)}</figure>`).join('')}</div>`:''}</section>`;}
   function reportUpload(){return `<section class="ch4-report-upload"><div class="chapter-upload" ondragover="event.preventDefault();this.classList.add('is-over')" ondragleave="this.classList.remove('is-over')" ondrop="event.preventDefault();this.classList.remove('is-over');DaoanCh4.addReports(event.dataTransfer.files)"><div class="chapter-upload-icon" aria-hidden="true">卷</div><div class="chapter-upload-copy"><h3>上传图文诊断报告</h3><p>${esc(requirements.report)}</p><small>.doc / .docx / .pdf · 最多 3 份 · 单份 ≤ 200 MB · 不限字数</small></div><label class="chapter-upload-cta">选择文件<input id="ch4Reports" type="file" accept=".doc,.docx,.pdf" multiple onchange="DaoanCh4.addReports(this.files)"></label></div><div id="ch4UploadProgressHost">${global.DaoanClarity?.renderUploadProgressHtml?.(uploadProgress)||''}</div>${game.files.map((f,i)=>`<div class="chapter-file-card"><span class="chapter-file-badge">文档</span><div class="chapter-file-copy">${esc(f.name)}<small>${store.size(f.size)} · 原文件</small></div><button type="button" class="chapter-file-remove" onclick="DaoanCh4.removeReport(${i})">移除</button></div>`).join('')}</section>`;}
   function modePanel(){return `<div class="ch4-kicker">信号交叉口 · 安全诊断</div><h2>梳理安全隐患，说明诱发机理</h2>${sitePanel()}<div class="ch4-actions">${game.submittedId?'':btn('保存草稿','saveDraft()')}${btn(game.submittedId?'查看已封存处方':'前往处方',"go('prescription')",true)}</div>`;}
 
@@ -399,7 +424,7 @@
   function removeAsset(i,image){if(!editable())return;const files=image?game.images:game.files;if(!files[i])return;files.splice(i,1);if(image)game.selectedImage=-1;remember();renderProject();}
   async function downloadFile(i){const f=game.submission?.files?.[i];if(!f)return;try{const blob=f.blob instanceof Blob?f.blob:(f.downloadUrl&&global.DaoanApi?await global.DaoanApi.fetchBlob(f.downloadUrl,'student'):null);if(!blob)return;const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){global.toast('下载失败',e.message||'请稍后重试');}}
   global.addEventListener('pagehide',()=>urls.forEach(url=>URL.revokeObjectURL(url)));
-  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')pauseReadingClock();else if(game.step==='standard'&&!game.submittedId&&game.readStandard?.activeSince)startReadingClock();});
-  global.DaoanCh4={STEPS,getHeader,startFromMission(){if(game.submittedId){go('prescription');return;}if(!global.DaoanQualification.canEnter(4)){go('qualify');return;}go(game.readStandard?.completed?'diagnosis':'standard');},continueAfterQualification(){go(game.readStandard?.completed?'diagnosis':'standard');},setSite,setAiDeclaration(mode){if(!editable())return;game.aiDeclaration=mode==='ai_assisted'?{mode:'ai_assisted',label:'借助平台老猴子 / 外部 AI 辅助并已核查'}:{mode:'independent',label:'本次独立完成（未使用 AI）'};remember();},selectImage,downloadFile,addImages:list=>addAssets(list,'image'),addReports:list=>addAssets(list,'report'),removeImage:i=>removeAsset(i,true),removeReport:i=>removeAsset(i,false),pause:()=>{},syncSound:()=>{},init,renderProject,getState:()=>game,missing,go,beginStandardReading:startReadingClock,toggleStandardReading:toggleReadingClock,confirmStandardReading,readingElapsed,markGuide(value){if(!editable())return;game.readGuide=!!value;remember();renderProject();},openQuiz(){if(editable()&&game.readGuide){game.qualPane='quiz';remember();renderProject();}},setAnswer(id,value){global.DaoanQualification.choose(4,id,value);},submitQuiz(){return global.DaoanQualification.submit(4);},setText(group,key,value){if(!editable()||group!=='prescription'||key!=='measures')return;game.prescription.measures=value;remember();updateCompletion();},saveDraft(){if(!editable())return;remember();global.toast('四诊草稿已保存','选点、隐患分析、资料与整改处方已按当前账号留档。');},submit,nextChapter(){global.openProject(5,'brief');}};
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')pauseReadingClock();});
+  global.DaoanCh4={STEPS,getHeader,startFromMission(){if(game.submittedId){go('prescription');return;}if(!global.DaoanQualification.canEnter(4)){go('qualify');return;}go(game.readStandard?.completed?'diagnosis':'standard');},continueAfterQualification(){go(game.readStandard?.completed?'diagnosis':'standard');},setSite,setAiDeclaration(mode){if(!editable())return;game.aiDeclaration=mode==='ai_assisted'?{mode:'ai_assisted',label:'借助平台老猴子 / 外部 AI 辅助并已核查'}:{mode:'independent',label:'本次独立完成（未使用 AI）'};remember();},selectImage,downloadFile,addImages:list=>addAssets(list,'image'),addReports:list=>addAssets(list,'report'),removeImage:i=>removeAsset(i,true),removeReport:i=>removeAsset(i,false),pause,syncSound:()=>{},init,renderProject,getState:()=>game,missing,go,beginStandardReading:startReadingClock,toggleStandardReading:toggleReadingClock,confirmStandardReading,readingElapsed,markGuide(value){if(!editable())return;game.readGuide=!!value;remember();renderProject();},openQuiz(){if(editable()&&game.readGuide){game.qualPane='quiz';remember();renderProject();}},setAnswer(id,value){global.DaoanQualification.choose(4,id,value);},submitQuiz(){return global.DaoanQualification.submit(4);},setText(group,key,value){if(!editable()||group!=='prescription'||key!=='measures')return;game.prescription.measures=value;remember();updateCompletion();},saveDraft(){if(!editable())return;remember();global.toast('四诊草稿已保存','选点、隐患分析、资料与整改处方已按当前账号留档。');},submit,nextChapter(){global.openProject(5,'brief');}};
   global.addEventListener('pagehide',()=>{pauseReadingClock();remember();});
 })(window);

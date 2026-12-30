@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import logging
 import os
 import re
+import time
 import uuid
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
@@ -12,6 +14,8 @@ from pathlib import Path
 from typing import AsyncIterator, BinaryIO, Optional
 
 from backend.config import Settings
+
+logger = logging.getLogger(__name__)
 
 SAFE_EXT_RE = re.compile(r"^[a-z0-9]{1,10}$")
 
@@ -212,8 +216,11 @@ class LocalDiskStorage(StorageBackend):
             with tmp.open("wb") as fp:
                 fp.write(data)
             os.replace(tmp, dest)
-        except Exception:
-            tmp.unlink(missing_ok=True)
+        except BaseException:
+            try:
+                tmp.unlink(missing_ok=True)
+            except OSError:
+                pass
             raise
         return StoredObject(storage_key=storage_key, size_bytes=len(data), sha256=digest)
 
@@ -255,14 +262,38 @@ class LocalDiskStorage(StorageBackend):
                 verify_magic_bytes(ext, bytes(header_buf))
             await asyncio.to_thread(os.replace, tmp, dest)
             return StoredObject(storage_key=storage_key, size_bytes=total, sha256=hasher.hexdigest())
-        except Exception:
+        except BaseException:
+            # Close and unlink synchronously with ZERO await suspension points so
+            # asyncio.CancelledError / KeyboardInterrupt can NEVER leave behind a .tmp file.
             if fp is not None:
                 try:
-                    await asyncio.to_thread(fp.close)
-                except Exception:
+                    fp.close()
+                except BaseException:
                     pass
-            await asyncio.to_thread(tmp.unlink, True)
+                fp = None
+            try:
+                tmp.unlink(missing_ok=True)
+            except OSError as exc:
+                logger.warning("Failed to remove temporary upload file %s: %s", tmp, exc)
             raise
+
+    def cleanup_stale_tmp_files(self, max_age_seconds: int = 86400) -> int:
+        """Remove orphaned *.tmp staging files older than max_age_seconds."""
+        cutoff = time.time() - max(0, int(max_age_seconds))
+        removed = 0
+        try:
+            for candidate in self.root_dir.rglob("*.tmp"):
+                try:
+                    if not candidate.is_file():
+                        continue
+                    if candidate.stat().st_mtime <= cutoff:
+                        candidate.unlink(missing_ok=True)
+                        removed += 1
+                except OSError:
+                    continue
+        except OSError as exc:
+            logger.warning("Stale tmp sweep skipped under %s: %s", self.root_dir, exc)
+        return removed
 
     def open_file(self, storage_key: str) -> BinaryIO:
         path = self._safe_path(storage_key)

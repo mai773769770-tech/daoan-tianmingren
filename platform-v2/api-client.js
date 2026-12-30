@@ -188,6 +188,18 @@
     } catch (_) {}
   }
 
+  function humanizeHttpError(status, data, fallbackLabel) {
+    const rawMsg = data && (data.message || data.detail);
+    const str = typeof rawMsg === 'string' ? rawMsg.trim() : '';
+    const looksHtml = /^<(?:!doctype|html|head|body|title|h[1-6]|center|p|div)\b/i.test(str) || /<\/(?:html|body|title|h1|center)>/i.test(str);
+    if (str && !looksHtml) return str;
+    if (status === 413) return '文件或请求内容超过 200 MB 上传上限，请压缩或拆分后再试。';
+    if (status === 502 || status === 503 || status === 504) return '服务暂时繁忙或正在维护，请稍后重试（HTTP ' + status + '）。';
+    if (status === 401) return '登录状态已失效，请重新登录。';
+    if (status === 403) return '当前账号无权执行该操作（HTTP 403）。';
+    return (fallbackLabel || '请求失败') + '（HTTP ' + status + '）';
+  }
+
   async function request(path, options) {
     const opts = options || {};
     const portal = opts.portal || detectPortal();
@@ -220,7 +232,7 @@
       if (resp.status === 403 && code === 'PASSWORD_CHANGE_REQUIRED') {
         maybeRedirectPasswordChange(portal);
       }
-      const err = new Error((data && (data.message || data.detail)) || ('请求失败（HTTP ' + resp.status + '）'));
+      const err = new Error(humanizeHttpError(resp.status, data, '请求失败'));
       err.status = resp.status;
       err.code = code;
       err.data = data;
@@ -284,7 +296,7 @@
           if (xhr.status === 403 && code === 'PASSWORD_CHANGE_REQUIRED') {
             maybeRedirectPasswordChange(portal);
           }
-          const err = new Error((data && (data.message || data.detail)) || ('上传失败（HTTP ' + xhr.status + '）'));
+          const err = new Error(humanizeHttpError(xhr.status, data, '上传失败'));
           err.status = xhr.status;
           err.code = code;
           err.data = data;

@@ -110,13 +110,17 @@ async def upload_file(
             detail={"ok": False, "error": "EMPTY_FILE", "message": str(exc)},
         )
     finally:
-        await file.close()
+        try:
+            await file.close()
+        except BaseException:
+            pass
 
     # Derive canonical safe MIME type from verified extension rather than trusting client Content-Type
     mime_type = CANONICAL_MIME_BY_EXT.get(ext, "application/octet-stream").split(";")[0]
     prefix = _detect_api_prefix(request)
     user_id = int(user.id)
     session_factory = request.app.state.session_factory
+    persist_state = {"committed": False}
 
     def _persist_upload_row() -> Optional[Dict]:
         with session_factory() as db:
@@ -147,11 +151,19 @@ async def upload_file(
             # Serialize BEFORE commit so a concurrent post-commit delete cannot break a post-commit refresh()
             payload = serialize_file(rec, prefix)
             db.commit()
+            persist_state["committed"] = True
             return payload
 
-    async def _cleanup_staged_disk_file(reason: str) -> None:
+    def _cleanup_staged_disk_file_sync(reason: str) -> None:
+        if persist_state["committed"]:
+            logger.warning(
+                "UPLOAD_CANCELLED_AFTER_COMMIT: keeping committed storage_key=%s (%s)",
+                stored.storage_key,
+                reason,
+            )
+            return
         try:
-            await asyncio.to_thread(storage.delete_file, stored.storage_key)
+            storage.delete_file(stored.storage_key)
         except FileNotFoundError:
             pass
         except Exception as cleanup_exc:
@@ -164,12 +176,12 @@ async def upload_file(
 
     try:
         file_payload = await run_in_threadpool(_persist_upload_row)
-    except Exception:
-        await _cleanup_staged_disk_file("db_persist_error")
+    except BaseException as exc:
+        _cleanup_staged_disk_file_sync(f"db_persist_{type(exc).__name__}")
         raise
 
     if file_payload is None:
-        await _cleanup_staged_disk_file("user_deleted_during_upload")
+        _cleanup_staged_disk_file_sync("user_deleted_during_upload")
         raise HTTPException(
             status_code=401,
             detail={"ok": False, "error": "UNAUTHORIZED", "message": "账号已失效或已被删除，上传已取消。"},

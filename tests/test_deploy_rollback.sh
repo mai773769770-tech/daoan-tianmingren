@@ -36,6 +36,8 @@ setup_mock_env() {
   local case_dir="$1"
   local mode="$2" # "candidate_fail" | "post_switch_fail" | "api_sig_drift" | "root_302_drift" | "api_302_drift" | "dev_env_reject" | "dev_env_masked_by_ai"
   local legacy_ai="${3:-0}" # "1" => legacy daoan-ai.service starts active + enabled (daoan-api inactive + disabled)
+  local initial_upload_mb="${4:-}" # e.g. "50" to simulate legacy prod env
+  local health_upload_mb="${5:-200}" # what mock /health reports as maxUploadMb
   mkdir -p "${case_dir}/bin" "${case_dir}/opt/daoan-api/releases/prev-backend" \
     "${case_dir}/opt/daoan-api/.venv/bin" \
     "${case_dir}/var/www/daoan-demo/releases/prev-web" \
@@ -69,9 +71,14 @@ setup_mock_env() {
   fi
   cat > "${case_dir}/etc/daoan-api.env" <<EOF
 APP_ENV=${env_val}
+DATABASE_URL=postgresql+psycopg://daoan:keep-secret@127.0.0.1:5432/daoan
+UPLOAD_DIR=${case_dir}/var/data/daoan-uploads
 APP_JWT_SECRET=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 AI_SETTINGS_ENCRYPTION_KEY=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 EOF
+  if [[ -n "${initial_upload_mb}" ]]; then
+    echo "MAX_UPLOAD_MB=${initial_upload_mb}" >> "${case_dir}/etc/daoan-api.env"
+  fi
   if [[ "${mode}" == "dev_env_masked_by_ai" ]]; then
     cat > "${case_dir}/etc/daoan-ai.env" <<EOF
 APP_ENV=production
@@ -216,20 +223,20 @@ emit() {
 
 if [[ "\${URL}" == *":18898/"* ]]; then
   if [[ "\${MODE}" == "candidate_fail" ]]; then
-    emit 503 '{"ok":false,"checks":{"db":"error","evidenceData":"error"}}'
+    emit 503 '{"ok":false,"maxUploadMb":${health_upload_mb},"checks":{"db":"error","evidenceData":"error"}}'
     exit 22
   else
-    emit 200 '{"ok":true,"checks":{"db":"ok","storage":"ok","rubric":"ok","evidenceData":"ok"}}'
+    emit 200 '{"ok":true,"maxUploadMb":${health_upload_mb},"checks":{"db":"ok","storage":"ok","rubric":"ok","evidenceData":"ok"}}'
     exit 0
   fi
 elif [[ "\${URL}" == *":8898/daoan/api/health" ]]; then
-  emit 200 '{"ok":true,"checks":{"db":"ok","storage":"ok","rubric":"ok","evidenceData":"ok"}}'
+  emit 200 '{"ok":true,"maxUploadMb":${health_upload_mb},"checks":{"db":"ok","storage":"ok","rubric":"ok","evidenceData":"ok"}}'
   exit 0
 elif [[ "\${URL}" == *"/daoan/.env" ]]; then
   emit 404 '' 'text/plain' || true
   exit 0
 elif [[ "\${URL}" == *"/daoan/api/health" ]]; then
-  emit 200 '{"ok":true,"checks":{"db":"ok","storage":"ok","rubric":"ok","evidenceData":"ok"}}'
+  emit 200 '{"ok":true,"maxUploadMb":${health_upload_mb},"checks":{"db":"ok","storage":"ok","rubric":"ok","evidenceData":"ok"}}'
   exit 0
 elif [[ "\${URL}" == *"/daoan/" ]]; then
   emit 200 '<html>daoan</html>' 'text/html'
@@ -623,4 +630,83 @@ print("[PASS] Staged release layout verified:", probe)
 PY
 )
 echo "[PASS] Case 8 verified."
+
+echo "=== Case 9a (P1-02): Legacy MAX_UPLOAD_MB=50 migrates safely to 200 while preserving DB/secrets ==="
+C9A="${WORK}/case9a"
+setup_mock_env "${C9A}" "success" 0 "50" "200"
+OUT9A=$(
+  PATH="${C9A}/bin:${PATH}" \
+  DAOAN_DEPLOY_DRY_TEST=1 \
+  DAOAN_DEPLOY_SKIP_PIP=1 \
+  APP_DIR="${C9A}/opt/daoan-api" \
+  WEB_BASE="${C9A}/var/www/daoan-demo" \
+  UPLOAD_DIR="${C9A}/var/data/daoan-uploads" \
+  ENV_FILE="${C9A}/etc/daoan-api.env" \
+  AI_ENV_FILE="${C9A}/etc/daoan-ai.env" \
+  NGINX_SNIPPET="${C9A}/etc/nginx/snippets/daoan-demo.conf" \
+  NGINX_SITE="${C9A}/etc/nginx/sites-available/socrates" \
+  SYSTEMD_UNIT_PATH="${C9A}/etc/systemd/system/daoan-api.service" \
+  TMPDIR="${C9A}/tmp" \
+  HEALTH_RETRIES=2 HEALTH_SLEEP=0 \
+  bash "${DEPLOY_SCRIPT}" "${REPO_DIR}" 2>&1
+)
+grep -q '^MAX_UPLOAD_MB=200$' "${C9A}/etc/daoan-api.env" || { echo "[FAIL] Case 9a did not migrate MAX_UPLOAD_MB to 200"; cat "${C9A}/etc/daoan-api.env"; exit 1; }
+grep -q '^DATABASE_URL=postgresql+psycopg://daoan:keep-secret@127.0.0.1:5432/daoan$' "${C9A}/etc/daoan-api.env" || { echo "[FAIL] Case 9a altered DATABASE_URL!"; exit 1; }
+grep -q '^APP_JWT_SECRET=aaaa' "${C9A}/etc/daoan-api.env" || { echo "[FAIL] Case 9a altered APP_JWT_SECRET!"; exit 1; }
+grep -q 'location = /daoan/api/files/upload' "${C9A}/etc/nginx/snippets/daoan-demo.conf" || { echo "[FAIL] Case 9a nginx snippet missing dedicated upload location"; exit 1; }
+grep -q 'client_max_body_size 16m;' "${C9A}/etc/nginx/snippets/daoan-demo.conf" || { echo "[FAIL] Case 9a nginx snippet missing 16m general API cap"; exit 1; }
+echo "[PASS] Case 9a verified."
+
+echo "=== Case 9b (P1-02): Post-cutover rollback restores original MAX_UPLOAD_MB=50 in ENV_FILE ==="
+C9B="${WORK}/case9b"
+setup_mock_env "${C9B}" "api_sig_drift" 0 "50" "200"
+set +e
+OUT9B=$(
+  PATH="${C9B}/bin:${PATH}" \
+  DAOAN_DEPLOY_DRY_TEST=1 \
+  DAOAN_DEPLOY_SKIP_PIP=1 \
+  APP_DIR="${C9B}/opt/daoan-api" \
+  WEB_BASE="${C9B}/var/www/daoan-demo" \
+  UPLOAD_DIR="${C9B}/var/data/daoan-uploads" \
+  ENV_FILE="${C9B}/etc/daoan-api.env" \
+  AI_ENV_FILE="${C9B}/etc/daoan-ai.env" \
+  NGINX_SNIPPET="${C9B}/etc/nginx/snippets/daoan-demo.conf" \
+  NGINX_SITE="${C9B}/etc/nginx/sites-available/socrates" \
+  SYSTEMD_UNIT_PATH="${C9B}/etc/systemd/system/daoan-api.service" \
+  TMPDIR="${C9B}/tmp" \
+  HEALTH_RETRIES=2 HEALTH_SLEEP=0 \
+  bash "${DEPLOY_SCRIPT}" "${REPO_DIR}" 2>&1
+)
+RC9B=$?
+set -e
+[[ "${RC9B}" -ne 0 ]] || { echo "[FAIL] Case 9b expected rollback exit code != 0"; exit 1; }
+grep -q '^MAX_UPLOAD_MB=50$' "${C9B}/etc/daoan-api.env" || { echo "[FAIL] Case 9b did not restore MAX_UPLOAD_MB=50 on rollback!"; cat "${C9B}/etc/daoan-api.env"; exit 1; }
+echo "[PASS] Case 9b verified."
+
+echo "=== Case 9c (P1-02): Health probe rejects candidate still reporting maxUploadMb=50 ==="
+C9C="${WORK}/case9c"
+setup_mock_env "${C9C}" "success" 0 "50" "50"
+set +e
+OUT9C=$(
+  PATH="${C9C}/bin:${PATH}" \
+  DAOAN_DEPLOY_DRY_TEST=1 \
+  DAOAN_DEPLOY_SKIP_PIP=1 \
+  APP_DIR="${C9C}/opt/daoan-api" \
+  WEB_BASE="${C9C}/var/www/daoan-demo" \
+  UPLOAD_DIR="${C9C}/var/data/daoan-uploads" \
+  ENV_FILE="${C9C}/etc/daoan-api.env" \
+  AI_ENV_FILE="${C9C}/etc/daoan-ai.env" \
+  NGINX_SNIPPET="${C9C}/etc/nginx/snippets/daoan-demo.conf" \
+  NGINX_SITE="${C9C}/etc/nginx/sites-available/socrates" \
+  SYSTEMD_UNIT_PATH="${C9C}/etc/systemd/system/daoan-api.service" \
+  TMPDIR="${C9C}/tmp" \
+  HEALTH_RETRIES=2 HEALTH_SLEEP=0 \
+  bash "${DEPLOY_SCRIPT}" "${REPO_DIR}" 2>&1
+)
+RC9C=$?
+set -e
+[[ "${RC9C}" -ne 0 ]] || { echo "[FAIL] Case 9c expected health probe rejection when maxUploadMb=50"; exit 1; }
+echo "${OUT9C}" | grep -q "maxUploadMb=50 is below required 200 MB" || { echo "[FAIL] Case 9c missing maxUploadMb rejection log"; echo "${OUT9C}"; exit 1; }
+grep -q '^MAX_UPLOAD_MB=50$' "${C9C}/etc/daoan-api.env" || { echo "[FAIL] Case 9c did not restore MAX_UPLOAD_MB=50 after candidate failure"; exit 1; }
+echo "[PASS] Case 9c verified."
 echo "ALL_DEPLOY_ROLLBACK_TESTS_PASSED"
