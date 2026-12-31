@@ -502,6 +502,14 @@ def is_vision_unsupported_http400(status_code: int, response_body: str) -> bool:
     return False
 
 
+def is_response_format_unsupported_http400(status_code: int, response_body: str) -> bool:
+    """Detect upstream HTTP 400 errors caused by unsupported response_format json_object."""
+    if int(status_code) != 400:
+        return False
+    body = str(response_body or "").lower()
+    return bool(body and ("response_format" in body or "json_object" in body))
+
+
 def messages_have_image_parts(messages: List[Dict[str, Any]]) -> bool:
     for m in messages or []:
         content = m.get("content") if isinstance(m, dict) else None
@@ -555,6 +563,7 @@ async def call_deepseek_chat_async(
     max_tokens: int = 1200,
     temperature: float = 0.4,
     timeout: float = 45.0,
+    response_format: Optional[Dict[str, Any]] = None,
     allowed_hosts: Optional[Iterable[str]] = None,
     allow_proxy_fake_ip: bool = False,
     trust_env: bool = False,
@@ -579,12 +588,14 @@ async def call_deepseek_chat_async(
     _acquire_queue_slot(lid)
 
     async def _send_once(client: httpx.AsyncClient, url: str, req_messages: List[Dict[str, Any]]) -> Tuple[int, bytes]:
-        payload = {
+        payload: Dict[str, Any] = {
             "model": model,
             "temperature": temperature,
             "max_tokens": max_tokens,
             "messages": req_messages,
         }
+        if response_format is not None:
+            payload["response_format"] = response_format
         async with client.stream("POST", url, json=payload, headers=headers) as resp:
             if 300 <= resp.status_code < 400:
                 return resp.status_code, b""
@@ -685,7 +696,7 @@ async def test_deepseek_connectivity_async(
             [{"role": "user", "content": "请回复：连通正常"}],
             base_url=safe_base,
             model=model,
-            max_tokens=16,
+            max_tokens=128,
             temperature=0.0,
             timeout=20.0,
             allowed_hosts=allowed_hosts,

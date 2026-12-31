@@ -75,7 +75,7 @@ const fresh = () => ({
 let s = fresh();
 try {
   const saved = STAGE_HOST.loadForStage();
-  if (saved && saved.v === 3) {
+  if (saved && (saved.v === 3 || saved.done || saved.submissionId || saved.gatePassed || saved.sealed || saved.id)) {
     const legacyMonkey = saved.aiUsage?.monkey || saved.aiUsage?.firefly || [];
     const base = fresh();
     const hasGateMeta = !!(
@@ -205,8 +205,8 @@ let endActiveStage = 'lot';
 let endScrollTab = 'summary';
 
 const own = () => C(s.id);
-const quiet = () => !!(s.started && !s.sealed) && (!REVIEW_MODE || s.scene === 'sit');
-const waiting = () => s.skip ? 0 : Math.max(0, 300 - Math.floor(((packPausedAt ?? Date.now()) - (s.started || Date.now())) / 1000));
+const quiet = () => !s.done && !!(s.started && !s.sealed) && (!REVIEW_MODE || s.scene === 'sit');
+const waiting = () => (s.skip || s.done || s.sealed) ? 0 : Math.max(0, 300 - Math.floor(((packPausedAt ?? Date.now()) - (s.started || Date.now())) / 1000));
 const proofFieldsFor = id => C(id)?.proofFields || [];
 
 function getCh1GateQuestions() {
@@ -626,6 +626,7 @@ function stepDoneStatus(key) {
 
 function stepCanOpen(key) {
   if (REVIEW_MODE) return true;
+  if (s.done) return true;
   if (quiet()) return key === 'sit';
   if (key === 'intro' || key === 'gate') return true;
   if (!gateCanEnterChapter()) return false;
@@ -655,21 +656,21 @@ const scenes = {
 
 function jump(nextScene, event, useInk = true) {
   if (MEDITATION_PROFILE && nextScene !== 'sit') { if(s.sealed)STAGE_HOST.next(); return; }
-  if (!REVIEW_MODE && quiet() && nextScene !== 'sit') {
+  if (!REVIEW_MODE && !s.done && quiet() && nextScene !== 'sit') {
     toast('打坐即禁字诀 · 请先完成独立作答并封签，请先独立完成三问。');
     return;
   }
-  if (!REVIEW_MODE && !gateCanEnterChapter() && !['home', 'gate'].includes(nextScene)) {
+  if (!REVIEW_MODE && !s.done && !gateCanEnterChapter() && !['home', 'gate'].includes(nextScene)) {
     toast('请先完成入关 5 题资质门槛测试（首次未过亦可暂不解锁 AI 直接入关）。');
     nextScene = 'gate';
   }
-  if(REVIEW_MODE&&!MEDITATION_PROFILE&&!s.id&&!['home','gate','draw'].includes(nextScene)){s.id=COUNTRIES[0].id;countryId=s.id;}
+  if((REVIEW_MODE||s.done)&&!MEDITATION_PROFILE&&!s.id&&!['home','gate','draw'].includes(nextScene)){s.id=COUNTRIES[0].id;countryId=s.id;}
   const doJump = () => {
     FX.AtlasClouds.unmount();
     if (nextScene !== 'atlas') atlasDrawer = '';
     if (nextScene !== 'draw') pickerOpen = false;
     if (nextScene === 'scale') scaleTrendIdx = -1;
-    if (nextScene === 'sit' && !s.sealed) floatMonkeyOpen = false;
+    if (nextScene === 'sit' && !s.sealed && !s.done) floatMonkeyOpen = false;
     if (nextScene === 'gate') monkeyGatePopOpen = false;
     if (nextScene === 'report') {
       reportTab = 'body';
@@ -684,7 +685,11 @@ function jump(nextScene, event, useInk = true) {
     if (nextScene !== 'draw') slipFresh = false;
     if (dlg.open) dlg.close();
     s.scene = nextScene;
-    save(event);
+    if (s.done) {
+      if (window.GuanlanStage) publishChapter();
+    } else {
+      save(event);
+    }
     paint();
     scrollTo(0, 0);
     main.focus({ preventScroll: true });
@@ -714,13 +719,31 @@ function syncMonkeyContextToHost() {
   });
 }
 
+function readonlyBannerHtml() {
+  if (!s.done || MEDITATION_PROFILE || s.scene === 'end') return '';
+  if (parent.DaoanChapterPack?.renderReadonlyBanner) {
+    return parent.DaoanChapterPack.renderReadonlyBanner({
+      buttonAttr: 'data-a="toEnd"'
+    });
+  }
+  return `<aside class="ui-readonly-banner" role="status" data-readonly-banner="1"><div class="ui-readonly-banner-copy"><span class="ui-badge ui-badge-jade">已封存</span><strong>本卷已封存 · 当前为只读回看</strong><span class="ui-readonly-sub">原答与呈卷记录已封存锁定，不会修改或重新触发计时。</span></div><button type="button" class="ui-btn-secondary ui-btn-sm ui-readonly-banner-btn" data-a="toEnd">返回呈卷页 →</button></aside>`;
+}
+
+function applyReadonlyReviewDom() {
+  if (!s.done || MEDITATION_PROFILE || s.scene === 'end') return;
+  main.querySelectorAll('textarea, input[type="text"], input[type="number"]').forEach(el => { el.readOnly = true; });
+  main.querySelectorAll('input[type="file"], input[type="checkbox"], input[type="radio"], select').forEach(el => { el.disabled = true; });
+  main.querySelectorAll('[data-a="gateSubmit"], [data-a="gateRetryOrSubmit"], [data-a="gateBypassEnter"], [data-a="gateRetakeForScore"], [data-a^="gatePick-"], [data-a="light"], [data-a="sealSit"], [data-a="submit"], [data-a="removeFile"], [data-a="make"], [data-a="draw"], [data-a="drawBtn"], [data-a="rePickLot"], [data-a="pickCountry"], [data-a="stampProof"], [data-a="weigh"]').forEach(el => { el.disabled = true; });
+}
+
 function paint() {
   main.classList.remove('interacting');
   const [artKey, , fn] = scenes[s.scene] || scenes.home;
-  document.body.className = `${s.scene}${s.scene === 'draw' && s.id ? ' hasSlip' : ''}${s.low ? ' low' : ''}${quiet() ? ' silent' : ''}`;
+  document.body.className = `${s.scene}${s.scene === 'draw' && s.id ? ' hasSlip' : ''}${s.low ? ' low' : ''}${quiet() ? ' silent' : ''}${s.done ? ' is-readonly-review' : ''}`;
   $('#scene').style.backgroundImage = `url(${art[artKey]})`;
   if (window.GuanlanStage) publishChapter();
-  main.innerHTML = fn();
+  main.innerHTML = readonlyBannerHtml() + fn();
+  applyReadonlyReviewDom();
   afterMount();
   syncMonkeyContextToHost();
   syncFloatingMonkey();
@@ -751,7 +774,8 @@ function redraw(focusAction) {
     syncFloatingMonkey();
     return;
   }
-  main.innerHTML = fn();
+  main.innerHTML = readonlyBannerHtml() + fn();
+  applyReadonlyReviewDom();
   if (preservedPdfFrame && s.scene === 'proof') {
     const placeholder = $('#fullPdfFrame');
     if (placeholder && placeholder.dataset.docId === preservedPdfFrame.dataset.docId) {
@@ -2334,6 +2358,15 @@ function jinSealOverlayHtml() {
 }
 
 function sitTimerMeta() {
+  if (s.sealed || s.done) {
+    return {
+      phase: 'done',
+      timeText: '00:00',
+      seal: '解',
+      badgeText: s.done ? '本卷已封存 · 只读回看' : '交答出定 · 禁字已解',
+      tip: MEDITATION_PROFILE ? MEDITATION_PROFILE.sealedNote : '已火漆封签出定，老猴子法器与散云图鉴已解封'
+    };
+  }
   if (!s.started) {
     return {
       phase: 'idle',
@@ -2341,15 +2374,6 @@ function sitTimerMeta() {
       seal: '禁',
       badgeText: '禁字诀 · 待入定',
       tip: '五分钟为建议时长，完成必答内容即可提前封签'
-    };
-  }
-  if (s.sealed) {
-    return {
-      phase: 'done',
-      timeText: '00:00',
-      seal: '解',
-      badgeText: '交答出定 · 禁字已解',
-      tip: MEDITATION_PROFILE ? MEDITATION_PROFILE.sealedNote : '已火漆封签出定，老猴子法器与散云图鉴已解封'
     };
   }
   const t = waiting();
@@ -2392,8 +2416,8 @@ function syncSitTimerBlock() {
 }
 
 function sitView() {
-  const locked = !!s.sealed;
-  const active = !!s.started;
+  const locked = !!(s.sealed || s.done);
+  const active = !!(s.started || s.sealed || s.done);
   const t = waiting();
   const meta = sitTimerMeta();
   const sealCls = meta.phase === 'done' ? 'isDone' : meta.phase === 'idle' ? 'isIdle' : meta.phase === 'ready' ? 'isReady' : '';
@@ -5460,23 +5484,71 @@ document.addEventListener('click', e => {
       break;
     }
     case 'light':
-      if (!s.started) {
-        s.started = Date.now();
-        chimePlayed = false;
-        clearTimeout(jinSealTimer);
-        jinSealFresh = !s.low;
-        if (isStudentBackend()) {
-          parent.DaoanApi.startMeditation(1).catch(() => {});
-        }
-        SFX.play('cinnabarSeal');
-        jump('sit', '点炉入定 · 透雾镜落禁');
-        if (jinSealFresh) {
-          jinSealTimer = setTimeout(() => {
-            jinSealFresh = false;
-            $('#jinSealFlash')?.remove();
-          }, 1480);
-        }
-        setTimeout(() => { if (quiet()) SFX.suspend(); }, 180);
+      if (!s.started && !s.sealed && !s.done) {
+        if (b.dataset.starting === '1') break;
+        b.dataset.starting = '1';
+        b.disabled = true;
+        (async () => {
+          let startedAt = Date.now();
+          if (typeof STAGE_HOST.startMeditation === 'function') {
+            const res = await STAGE_HOST.startMeditation();
+            if (!res || !res.ok) {
+              delete b.dataset.starting;
+              b.disabled = false;
+              toast(res?.message || '无法连接服务端启动打坐，请检查网络后重试');
+              return;
+            }
+            if (res.alreadySealed) {
+              delete b.dataset.starting;
+              s.started = res.startedAt || res.sealedAt || Date.now();
+              s.sealed = res.sealedAt || Date.now();
+              if (res.notes && typeof res.notes === 'object') {
+                s.notes = Object.assign({}, res.notes, s.notes || {});
+              }
+              toast('云端已检测到本卷静思封签，已自动同步恢复。');
+              paint();
+              return;
+            }
+            startedAt = res.startedAt || startedAt;
+          } else if (isStudentBackend()) {
+            try {
+              const res = await parent.DaoanSubmissions.startMeditationSafe(1);
+              if (res.alreadySealed) {
+                delete b.dataset.starting;
+                const srvNotes = res.progress?.meditationData?.sealedNotes || res.progress?.meditationData?.notes;
+                s.started = Date.parse(res.progress?.meditationStartedAt) || Date.parse(res.progress?.meditationSealedAt) || Date.now();
+                s.sealed = Date.parse(res.progress?.meditationSealedAt) || Date.now();
+                if (srvNotes && typeof srvNotes === 'object') s.notes = Object.assign({}, srvNotes, s.notes || {});
+                save('云端已同步既有打坐封签');
+                toast('云端已检测到本卷静思封签，已自动同步恢复。');
+                paint();
+                return;
+              }
+              if (res.progress?.meditationStartedAt) {
+                startedAt = Date.parse(res.progress.meditationStartedAt) || startedAt;
+              }
+            } catch (err) {
+              delete b.dataset.starting;
+              b.disabled = false;
+              toast((err?.message || '无法连接服务端启动打坐') + '，请检查网络后重试。');
+              return;
+            }
+          }
+          delete b.dataset.starting;
+          s.started = startedAt;
+          chimePlayed = false;
+          clearTimeout(jinSealTimer);
+          jinSealFresh = !s.low;
+          SFX.play('cinnabarSeal');
+          jump('sit', '点炉入定 · 透雾镜落禁');
+          if (jinSealFresh) {
+            jinSealTimer = setTimeout(() => {
+              jinSealFresh = false;
+              $('#jinSealFlash')?.remove();
+            }, 1480);
+          }
+          setTimeout(() => { if (quiet()) SFX.suspend(); }, 180);
+        })();
       }
       break;
     case 'skip':
@@ -5556,7 +5628,10 @@ document.addEventListener('click', e => {
         }
         if (isStudentBackend()) {
           try {
-            await parent.DaoanApi.completeMeditation(1, { notes: s.notes, elapsed_seconds: elapsedSeconds });
+            const sealRes = await parent.DaoanSubmissions.completeMeditationSafe(1, { notes: s.notes, elapsed_seconds: elapsedSeconds });
+            if (sealRes?.progress?.meditationSealedAt) {
+              s.sealed = Date.parse(sealRes.progress.meditationSealedAt) || sealedAt;
+            }
           } catch (err) {
             parent.toast?.('云端封签未完成', (err?.message || '服务端暂时不可用') + '，已保留你的作答，请稍后重试。');
             restoreBtn('云端封签未完成，已保留你的作答，请稍后重试');
@@ -5564,7 +5639,7 @@ document.addEventListener('click', e => {
           }
         }
         s.elapsedSeconds = elapsedSeconds;
-        s.sealed = sealedAt;
+        s.sealed = s.sealed || sealedAt;
         sealingSit = false;
         save('火漆封签出定 · 透雾镜解封');
         SFX.play('cinnabarSeal');

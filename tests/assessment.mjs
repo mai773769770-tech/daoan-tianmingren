@@ -28,6 +28,23 @@ assert(profile.dimensions.every(d=>d.display===80));
 full[5].reviews.ai.items['c6-09'].score=null;
 const pending=C.profile(full);assert.equal(pending.course,null);assert.equal(pending.dimensions.find(d=>d.id==='values').value,null);
 assert.equal(pending.coverage,80);
+// Single-chapter partial seat (e.g. AI-only 40% or teacher-only 30%) lights up effective portrait immediately without counting missing seats as 0!
+const singleAiOnly=[{version:S.version,chapterId:1,reviews:{ai:review(1,'ai',.85)}}];
+const pSingle=C.profile(singleAiOnly);
+assert.equal(pSingle.course,null);
+assert.equal(pSingle.effectiveCourseDisplay,85);
+assert.equal(pSingle.activeChapters,1);
+assert.equal(pSingle.dimensions.find(d=>d.id==='knowledge').effectiveDisplay,85);
+assert.equal(pSingle.dimensions.find(d=>d.id==='engineering').effectiveDisplay,85);
+assert.equal(pSingle.dimensions.find(d=>d.id==='digital').effectiveDisplay,85);
+assert.equal(pSingle.dimensions.find(d=>d.id==='values').effectiveValue,null);
+assert.equal(pSingle.effectiveIndexDisplay,85);
+// Adding teacher seat (90%) on Ch1 normalizes by active seat weights (AI 40%, Teacher 30%) and lights up all 4 dimensions!
+const singleAiAndTeacher=[{version:S.version,chapterId:1,reviews:{ai:review(1,'ai',.8),teacher:review(1,'teacher',.9)}}];
+const pTwo=C.profile(singleAiAndTeacher);
+assert.equal(pTwo.chapters[0].effectiveDisplay,84.3);
+assert.equal(pTwo.dimensions.find(d=>d.id==='values').effectiveDisplay,90);
+assert(pTwo.dimensions.every(d=>d.effectiveValue!=null));
 const invalid=review(1,'self',1);invalid.items['c1-01'].score=13;assert.throws(()=>C.validateReview(1,'self',invalid));
 assert.throws(()=>C.validateReview(1,'peer',{}));
 const self=review(1,'self',1);self.items['c1-01'].score=null;assert.throws(()=>C.validateReview(1,'self',self));

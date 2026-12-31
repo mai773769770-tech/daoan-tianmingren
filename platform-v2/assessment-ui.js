@@ -32,36 +32,68 @@
   function latestFor(records, row) {
     return S.chapters.map(ch => records.filter(r => r.studentId === row.studentId && r.chapterId === ch.id).sort((a, b) => String(b.submittedAt || '').localeCompare(String(a.submittedAt || '')))[0]).filter(Boolean);
   }
+  function dimShownVal(d) {
+    return d?.value != null ? d.value : (d?.effectiveValue != null ? d.effectiveValue : null);
+  }
+  function actorShownVal(a) {
+    return a?.value != null ? a.value : (a?.observedValue != null ? a.observedValue : null);
+  }
   function radar(profile) {
+    const dimVals = profile.dimensions.map(d => dimShownVal(d));
+    const hasAny = dimVals.some(v => v != null);
+    const allFull = profile.dimensions.every(d => d.value != null);
     const points = profile.dimensions.map((d, i) => {
-      const a = i * Math.PI / 2 - Math.PI / 2, r = (d.value || 0) * 1.12;
-      return `${160 + Math.cos(a) * r},${153 + Math.sin(a) * r}`;
+      const a = i * Math.PI / 2 - Math.PI / 2;
+      const v = dimShownVal(d);
+      const r = (v != null ? v : 0) * 1.12;
+      return `${(160 + Math.cos(a) * r).toFixed(1)},${(153 + Math.sin(a) * r).toFixed(1)}`;
     }).join(' ');
-    return `<figure class="as-radar"><svg viewBox="0 0 320 320" role="img" aria-label="四维能力画像，${profile.dimensions.map(d => d.label + show(d.value)).join('，')}">
+    const dots = profile.dimensions.map((d, i) => {
+      const v = dimShownVal(d);
+      if (v == null) return '';
+      const a = i * Math.PI / 2 - Math.PI / 2;
+      const r = v * 1.12;
+      return `<circle cx="${(160 + Math.cos(a) * r).toFixed(1)}" cy="${(153 + Math.sin(a) * r).toFixed(1)}" r="4" fill="currentColor"/>`;
+    }).join('');
+    return `<figure class="as-radar"><svg viewBox="0 0 320 320" role="img" aria-label="四维能力画像，${profile.dimensions.map(d => d.label + show(dimShownVal(d))).join('，')}">
       ${[.25, .5, .75, 1].map(r => `<polygon points="160,${153 - 112 * r} ${160 + 112 * r},153 160,${153 + 112 * r} ${160 - 112 * r},153" fill="none" stroke="currentColor" opacity=".22"/>`).join('')}
       <path d="M160 41V265M48 153H272" stroke="currentColor" opacity=".2"/>
-      ${profile.dimensions.every(d => d.value != null) ? `<polygon points="${points}" fill="currentColor" fill-opacity=".15" stroke="currentColor" stroke-width="2"/>` : '<text x="160" y="156" text-anchor="middle" opacity=".75">证据待齐</text>'}
-      ${profile.dimensions.map((d, i) => { const pos = [[160, 18], [280, 147], [160, 292], [40, 147]][i]; return `<text x="${pos[0]}" y="${pos[1]}" text-anchor="middle">${d.label}<tspan x="${pos[0]}" dy="17">${show(d.value)}</tspan></text>`; }).join('')}</svg>
-      <figcaption>服务端权威核算 · 四维结构与游戏修为分别计算</figcaption></figure>`;
+      ${hasAny ? `<polygon points="${points}" fill="currentColor" fill-opacity="${allFull ? '.18' : '.14'}" stroke="currentColor" stroke-width="2"${allFull ? '' : ' stroke-dasharray="5 3"'}/>${dots}` : '<text x="160" y="156" text-anchor="middle" opacity=".75">证据待齐</text>'}
+      ${profile.dimensions.map((d, i) => { const pos = [[160, 18], [280, 147], [160, 292], [40, 147]][i]; const v = dimShownVal(d); return `<text x="${pos[0]}" y="${pos[1]}" text-anchor="middle">${d.label}<tspan x="${pos[0]}" dy="17">${show(v)}</tspan></text>`; }).join('')}</svg>
+      <figcaption>${allFull ? '服务端权威核算 · 四维四方完整定评' : hasAny ? '服务端实时阶段画像 · 已评席位按有效权重归一化（缺项不计0分）' : '服务端权威核算 · 任一章节出分后即时亮起四维画像'}</figcaption></figure>`;
   }
   function profileHtml(profile) {
+    const courseVal = profile.course != null ? profile.course : profile.effectiveCourse;
+    const courseIsPartial = profile.course == null && profile.effectiveCourse != null;
+    const indexVal = profile.index != null ? profile.index : profile.effectiveIndex;
+    const indexIsPartial = profile.index == null && profile.effectiveIndex != null;
+    const activeChapters = profile.activeChapters ?? (profile.chapters || []).filter(c => c.effectiveTotal != null || c.total != null).length;
+    const headChip = profile.coverage === 100
+      ? `已定评权重 100%`
+      : activeChapters > 0
+        ? `阶段画像 · 已出分 ${activeChapters}/6 关（完整定评 ${profile.coverage}%）`
+        : `已评关卡权重 ${profile.coverage}%`;
     return `<section class="as-profile-card">
       <div class="as-profile">
         <div class="as-profile-visual">${radar(profile)}</div>
         <div class="as-profile-body">
           <div class="as-profile-head">
             <h3>四维四方数字画像</h3>
-            <span class="as-chip">已评关卡权重 ${profile.coverage}%</span>
+            <span class="as-chip">${esc(headChip)}</span>
           </div>
           <div class="as-profile-metrics">
-            <div class="as-metric-cell"><span>课程总评</span><strong class="tabular">${show(profile.course)}</strong></div>
-            <div class="as-metric-cell"><span>画像观察指数</span><strong class="tabular">${show(profile.index)}</strong><small>知识25% · 工程30% · 数字25% · 价值20%</small></div>
+            <div class="as-metric-cell"><span>${courseIsPartial ? '课程总评（阶段参考）' : '课程总评'}</span><strong class="tabular">${show(courseVal)}</strong>${courseIsPartial ? '<small>已评席位有效权重归一 · 四方齐备后转为正式定评</small>' : ''}</div>
+            <div class="as-metric-cell"><span>${indexIsPartial ? '画像观察指数（阶段）' : '画像观察指数'}</span><strong class="tabular">${show(indexVal)}</strong><small>知识25% · 工程30% · 数字25% · 价值20%</small></div>
           </div>
           <div class="as-dim-details">
-            ${profile.dimensions.map(d => `<details><summary><span>${d.label}</span><strong class="tabular">${show(d.value)}</strong><small>证据覆盖 ${pct(d.coverage)}</small></summary><p>${d.actors.filter(a => a.applicable).map(a => `${roleNames[a.role]} ${show(a.value)}（${pct(a.coverage)}）`).join('；')}</p><p class="as-dim-items">映射指标：${d.actors.filter(a => a.applicable).flatMap(a => a.items).filter((x, i, a) => a.indexOf(x) === i).join('、')}</p></details>`).join('')}
+            ${profile.dimensions.map(d => {
+              const dv = dimShownVal(d);
+              const partialTag = d.value == null && d.effectiveValue != null ? ' · 阶段' : '';
+              return `<details><summary><span>${d.label}</span><strong class="tabular">${show(dv)}</strong><small>证据覆盖 ${pct(d.coverage)}${partialTag}</small></summary><p>${d.actors.filter(a => a.applicable).map(a => `${roleNames[a.role]} ${show(actorShownVal(a))}（${pct(a.coverage)}）`).join('；')}</p><p class="as-dim-items">映射指标：${d.actors.filter(a => a.applicable).flatMap(a => a.items).filter((x, i, a) => a.indexOf(x) === i).join('、')}</p></details>`;
+            }).join('')}
           </div>
           <div class="as-badges">${profile.badges.map(b => `<span class="as-badge ${b.met ? 'is-met' : ''}">${b.label} · ${b.met === null ? '待核' : b.met ? '已达成' : '继续修习'}</span>`).join('')}</div>
-          <p class="as-note">缺项保持待评，不记零分；0分仅代表证实未达成。画像指数与发展性称号均不代替摘箍条件。</p>
+          <p class="as-note">四主体缺项保持待评，绝不计零分；已出分席位按有效权重实时归一化展示四维画像，0分仅代表证实未达成。</p>
         </div>
       </div>
     </section>`;
@@ -1094,6 +1126,7 @@
     const student = members.find(s => s.id === selectedProfileStudent) || members[0];
     if (student) selectedProfileStudent = student.id;
     const completeChapters = student?.profile?.chapters?.filter(c => c.total != null).length || 0;
+    const activeChapters = student?.profile?.activeChapters ?? (student?.profile?.chapters?.filter(c => c.effectiveTotal != null || c.total != null).length || 0);
     const courseDims = overview?.dimensions || [];
     return `<section class="as-workbench as-light">
       <div class="as-layer as-nav-layer">
@@ -1110,11 +1143,11 @@
       </div>
       ${student ? `<section class="as-student-profile">
         <div class="as-student-profile-head">
-          <div><h3>${esc(student.name)}</h3><p>学号 ${esc(student.no)} · 已呈卷 ${student.submittedCount}/6 关 · 已完整评定 ${completeChapters}/6 关</p></div>
+          <div><h3>${esc(student.name)}</h3><p>学号 ${esc(student.no)} · 已呈卷 ${student.submittedCount}/6 关 · 已有分 ${activeChapters}/6 关 · 四方定评 ${completeChapters}/6 关</p></div>
         </div>
         ${profileHtml(student.profile)}
       </section>` : '<p class="as-empty-card">当前暂无学生名册，请先在「学生账号管理」导入学生名单。</p>'}
-      <p class="as-note">由服务端实时按当前量表版本核算，展示全体选课学生（不按班级切割）。缺项显示「待评」，绝不补零。</p>
+      <p class="as-note">由服务端实时按当前量表版本核算，展示全体选课学生（不按班级切割）。缺项显示「待评」绝不补零，已评席位按有效权重归一化即时呈现四维画像。</p>
     </section>`;
   }
 

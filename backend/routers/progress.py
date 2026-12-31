@@ -497,7 +497,12 @@ def start_chapter_meditation(
         )
         db.commit()
         db.refresh(row)
-    return {"ok": True, "meditationActive": bool(row.meditation_active), "progress": _serialize_progress(row)}
+    return {
+        "ok": True,
+        "meditationActive": bool(row.meditation_active),
+        "alreadySealed": row.meditation_sealed_at is not None,
+        "progress": _serialize_progress(row),
+    }
 
 
 @router.post("/progress/chapters/{chapter_id}/meditation/complete")
@@ -516,12 +521,19 @@ def complete_chapter_meditation(
         raise HTTPException(status_code=400, detail={"ok": False, "error": "INVALID_CHAPTER", "message": "无效卷次。"})
     row = _get_or_create_progress(db, user.id, chapter_id)
     if not row.meditation_active:
+        already_sealed = row.meditation_sealed_at is not None
         raise HTTPException(
             status_code=409,
             detail={
                 "ok": False,
                 "error": "MEDITATION_NOT_ACTIVE",
-                "message": "当前未处于服务端打坐静思状态，无法完成静思封签。",
+                "alreadySealed": already_sealed,
+                "message": (
+                    "本卷打坐静思已在服务端完成封签，请刷新同步最新状态。"
+                    if already_sealed
+                    else "当前未处于服务端打坐静思状态，无法完成静思封签。"
+                ),
+                "progress": _serialize_progress(row),
             },
         )
     now = utcnow()

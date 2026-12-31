@@ -295,37 +295,40 @@ window.JW5Views = ({ state, data, C, esc, btn, field, header, monkey, advance, c
 
   function initial(meta = { phase: 'active', timeText: '05:00', seal: '禁', badgeText: '禁字诀 · AI 暂退', tip: '封存案前预判后老猴子法器自动解封；写妥可随时提前封签' }) {
     const s = state();
+    const locked = !!(s.submission || s.initialSeal);
+    const pred = (s.submission ? s.submission.prediction?.answers : null) || s.initialSeal?.answers || s.prediction || { angle: '事故频数', causes: [], text: '' };
+    const causesList = Array.isArray(pred.causes) ? pred.causes : [];
     const angleChoices = [
       { value: '事故频数', title: '事故频数', sub: '按全年各类事故发生起数高低判断' },
       { value: '单起死亡人数（人/起）', title: '单起死亡人数（人/起）', sub: '按单起事故致死严重程度判断' }
     ];
     const causeChoices = ['汽车事故最多', '摩托车事故最多', '无隔离超过九成', '正面相撞单起最致命', '坠车单起最致命', '财损与伤亡同向变化', '财损与伤亡走势背离'];
-    const ready = !!(s.prediction.causes.length && s.prediction.text.trim());
+    const ready = !!(causesList.length && String(pred.text || '').trim());
     const sealCls = meta.phase === 'ready' ? 'isReady' : meta.phase === 'done' ? 'isDone' : '';
 
     return `
-      <div class="time sit-time" id="clock" data-phase="${meta.phase}" aria-live="off">
-        <strong id="timer">${meta.timeText}</strong>
+      <div class="time sit-time" id="clock" data-phase="${locked ? 'done' : meta.phase}" aria-live="off">
+        <strong id="timer">${locked ? '00:00' : meta.timeText}</strong>
         <span class="jinQuietBadge" tabindex="0" aria-describedby="jinQuietTip">
-          <span class="jinMiniSeal ${sealCls}" aria-hidden="true">${meta.seal}</span>
-          <span class="jinQuietText">${meta.badgeText}</span>
-          <span class="jinQuietTip" id="jinQuietTip" role="tooltip">${meta.tip}</span>
+          <span class="jinMiniSeal ${locked ? 'isDone' : sealCls}" aria-hidden="true">${locked ? '解' : meta.seal}</span>
+          <span class="jinQuietText">${locked ? (s.submission ? '本卷已封存 · 只读回看' : '封签出定 · 禁字已解') : meta.badgeText}</span>
+          <span class="jinQuietTip" id="jinQuietTip" role="tooltip">${locked ? '已完成案前预判封存，当前为只读展示' : meta.tip}</span>
         </span>
       </div>
 
       <section class="quiet sit-ch5-quiet" aria-label="听雪静思案前预判区">
         <header class="sitHeader">
           <div class="sitCountryTag">卷五 · 鉴往知来（打坐点 · 真实交警 21 表）</div>
-          <h2 class="sitTitle">听雪静思</h2>
+          <h2 class="sitTitle">${locked ? '案前预判 · 已封存' : '听雪静思'}</h2>
         </header>
         <div class="sitForm">
           <div class="sitQ">
             <div class="sitQLabel">一 · 我判断的角度：先以何种尺子审视本区事故？</div>
             <div class="picks sitPicks sitPicks2" role="radiogroup" aria-label="我判断的角度">
               ${angleChoices.map(a => {
-                const isOn = angle(s.prediction.angle) === a.value;
+                const isOn = angle(pred.angle) === a.value;
                 return `<label class="sitPickBtn ${isOn ? 'chosen' : ''}" data-pick-angle="${esc(a.value)}">
-                  <input type="radio" name="angle" value="${esc(a.value)}" class="sr-only" ${isOn ? 'checked' : ''}>
+                  <input type="radio" name="angle" value="${esc(a.value)}" class="sr-only" ${isOn ? 'checked' : ''} ${locked ? 'disabled' : ''}>
                   <b>${esc(a.title)}</b>
                   <small>${esc(a.sub)}</small>
                 </label>`;
@@ -337,9 +340,9 @@ window.JW5Views = ({ state, data, C, esc, btn, field, header, monkey, advance, c
             <div class="sitQLabel">二 · 案前直觉：凭既有认知勾选你预判成立的命题（可多选）</div>
             <div class="picks sitPicks sitCausesGrid" role="group" aria-label="案前直觉">
               ${causeChoices.map(c => {
-                const isOn = s.prediction.causes.includes(c);
+                const isOn = causesList.includes(c);
                 return `<label class="sitPickBtn sitCauseBtn ${isOn ? 'chosen' : ''}" data-pick-cause="${esc(c)}">
-                  <input type="checkbox" name="cause" value="${esc(c)}" class="sr-only" ${isOn ? 'checked' : ''}>
+                  <input type="checkbox" name="cause" value="${esc(c)}" class="sr-only" ${isOn ? 'checked' : ''} ${locked ? 'disabled' : ''}>
                   <span>${esc(c)}</span>
                 </label>`;
               }).join('')}
@@ -347,24 +350,23 @@ window.JW5Views = ({ state, data, C, esc, btn, field, header, monkey, advance, c
           </div>
 
           <div class="sitQ">
-            <label class="sitQLabel" for="ch5PredText">三 · 简述判断依据（封存后开卷查证，写妥即可提前封签）</label>
-            <textarea id="ch5PredText" class="sitInkField" rows="2" maxlength="4000" data-field="prediction.text" aria-label="简述判断依据" placeholder="写下你的初步判断：最常发生与后果最重可是同一回事？财损与伤亡走势是否同向？">${esc(s.prediction.text)}</textarea>
+            <label class="sitQLabel" for="ch5PredText">三 · 简述判断依据（${locked ? '已封存只读原答' : '封存后开卷查证，写妥即可提前封签'}）</label>
+            <textarea id="ch5PredText" class="sitInkField" rows="2" maxlength="4000" data-field="prediction.text" aria-label="简述判断依据" placeholder="写下你的初步判断：最常发生与后果最重可是同一回事？财损与伤亡走势是否同向？" ${locked ? 'readonly' : ''}>${esc(pred.text || '')}</textarea>
             <p class="sitTimeoutHint" id="timeoutHint" hidden></p>
           </div>
 
           <div class="sitActionRow">
-            <button type="button" id="sealSitBtn" class="btnInkD sitSealBtn ${ready ? 'armed' : 'pending'}" data-act="seal">
-              <span>朱砂封存 · 开卷验图</span>
-              <span class="inkArrow" aria-hidden="true">→</span>
-            </button>
+            ${locked
+              ? `<button type="button" class="btnInkD sitSealBtn armed" data-act="${s.submission ? 'returnFinalSubmitted' : 'gotoGallery'}"><span>${s.submission ? '返回定案呈卷页' : '前往 21 图逐验'}</span><span class="inkArrow" aria-hidden="true">→</span></button>`
+              : `<button type="button" id="sealSitBtn" class="btnInkD sitSealBtn ${ready ? 'armed' : 'pending'}" data-act="seal"><span>朱砂封存 · 开卷验图</span><span class="inkArrow" aria-hidden="true">→</span></button>`}
           </div>
         </div>
       </section>
 
-      <div class="sit-jinzi-pill" role="status">打坐静思中 · AI 暂退</div>
+      ${locked ? '' : '<div class="sit-jinzi-pill" role="status">打坐静思中 · AI 暂退</div>'}
       <div class="sit-footbar" aria-hidden="true">
         <span class="sit-foot-badge">真实交警报表 · 21 份原卷（2025）</span>
-        <span class="sit-foot-save">本机已存档</span>
+        <span class="sit-foot-save">${s.submission ? '本卷已封存' : '本机已存档'}</span>
       </div>`;
   }
 
@@ -525,15 +527,20 @@ window.JW5Views = ({ state, data, C, esc, btn, field, header, monkey, advance, c
   function finalPaper(submitted = false) {
     const s = state();
     const D = data();
-    const a = submitted ? s.submission : null;
-    const pred = submitted ? a.prediction.answers : s.initialSeal.answers;
-    const links = submitted ? a.links : C.activeLinks(s);
-    const reasoning = submitted ? a.reasoning : s.reasoning;
-    const interpretation = submitted ? a.interpretation : (C.yoyReady(s) ? s.interpretation : '');
-    const chartIds = submitted ? Object.keys(a.charts) : Object.keys(s.charts);
+    const a = submitted ? (s.submission || {}) : null;
+    const rawPred = (submitted ? (a?.prediction?.answers || a?.prediction) : null) || s.initialSeal?.answers || s.prediction || {};
+    const pred = {
+      angle: rawPred.angle || '事故频数',
+      causes: Array.isArray(rawPred.causes) ? rawPred.causes : [],
+      text: String(rawPred.text || '')
+    };
+    const links = submitted ? (Array.isArray(a?.links) ? a.links : C.activeLinks(s)) : C.activeLinks(s);
+    const reasoning = String((submitted ? (a?.reasoning ?? s.reasoning) : s.reasoning) || '');
+    const interpretation = String((submitted ? (a?.interpretation ?? s.interpretation) : (C.yoyReady(s) ? s.interpretation : '')) || '');
+    const chartIds = Object.keys((submitted && a?.charts && typeof a.charts === 'object') ? a.charts : (s.charts || {}));
     const chartHtml = chartIds.map(id => chartSVG(id)).filter(Boolean).join('');
-    const serial = String(s.seed).slice(-4);
-    const stampDate = new Date((submitted ? a.at : s.initialSeal?.at) || Date.now()).toLocaleDateString('zh-CN');
+    const serial = String(s.seed || '0000').slice(-4);
+    const stampDate = new Date((submitted ? a?.at : s.initialSeal?.at) || Date.now()).toLocaleDateString('zh-CN');
     const selfSt = submitted && typeof parent !== 'undefined' && parent?.DaoanAssessmentUI?.getSelfEvalStatus
       ? parent.DaoanAssessmentUI.getSelfEvalStatus(5)
       : { submitted: false, submissionId: a?.id || '', score: null };
@@ -602,11 +609,11 @@ window.JW5Views = ({ state, data, C, esc, btn, field, header, monkey, advance, c
             <div class="xuan-verdict-final">
               <div class="xuan-final-block">
                 <h4>事故规律归纳</h4>
-                <p>${esc(a.reflection)}</p>
+                <p>${esc(a?.reflection || s.reflection || '')}</p>
               </div>
               <div class="xuan-final-block">
                 <h4>交通安全改善建议</h4>
-                <p>${esc(a.suggestion)}</p>
+                <p>${esc(a?.suggestion || s.suggestion || '')}</p>
               </div>
               <div class="final-vermilion-chop" aria-label="朱砂定案大印 鉴往知来 · 规律已现">
                 <b>鉴往知来</b>
@@ -638,8 +645,8 @@ window.JW5Views = ({ state, data, C, esc, btn, field, header, monkey, advance, c
               <p><b>总体与子集边界：</b>表 18 全项 144 起中机动车 143 起；表 16 无驾驶证 36 起，表 17 持证有驾龄 107 起。表 11 无隔离 141/144＝97.92%；表 18 摩托车 69 起、汽车 67 起。应进一步查表 3 时段、表 20 人员类型和表 21 年龄；边际分布不直接证明个案重合或因果。</p>
               <p><b>跨年背离警示：</b>表 13 起数、死亡、受伤分别上升 14.62%、8.70%、20.10%，直接财产损失下降 36.68%；不宜用财损下降代替伤亡改善。</p>
             </div>
-            ${(a.isolated?.links.length || a.isolated?.charts.length) ? `
-              <p class="xuan-isolated-note">隔离草稿留痕：${a.isolated?.links.length || 0} 条旧线、${a.isolated?.charts.length || 0} 张旧图未计入定案。</p>
+            ${(a?.isolated?.links?.length || a?.isolated?.charts?.length) ? `
+              <p class="xuan-isolated-note">隔离草稿留痕：${a?.isolated?.links?.length || 0} 条旧线、${a?.isolated?.charts?.length || 0} 张旧图未计入定案。</p>
             ` : ''}
             <details class="xuan-atlas-drawer">
               <summary>二十一卷原表留痕</summary>

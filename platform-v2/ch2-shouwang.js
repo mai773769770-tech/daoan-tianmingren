@@ -42,11 +42,11 @@
     return false;
   }
   function getHeader() {
-    const thinking = game.thinking && !game.thoughtDone;
+    const thinking = !game.submittedId && game.thinking && !game.thoughtDone;
     return {
       currentStep: game.step,
       steps: STEPS.map(([id, label]) => ({ id, label, done: isStepDone(id), disabled:
-        game.submittedId ? !['submit', 'qual'].includes(id) :
+        game.submittedId ? false :
           thinking ? id !== 'meditate' : !['brief', 'qual'].includes(id) && !global.DaoanQualification.canEnter(2)
       }))
     };
@@ -64,6 +64,7 @@
   const isPreview = () => global.__DAOAN_AUTH__?.mode === 'teacher_preview';
   const say = (title, message) => global.toast(title, message);
   function remember() {
+    if (game.submittedId) return;
     storageFailed = false;
     const snapshot = structuredClone(game); delete snapshot.saving;
     saveQueue = saveQueue.catch(() => {}).then(() => store.putDraft(snapshot));
@@ -71,6 +72,10 @@
   }
   function syncLock() {
     if (!global.state) return;
+    if (game.submittedId) {
+      if (global.state.noAiMode === 'ch2_meditate') { global.state.noAiActive=false; global.state.noAiMode='jinzifa'; }
+      return;
+    }
     if (game.thinking && !game.thoughtDone) { global.state.noAiActive=true; global.state.noAiMode='ch2_meditate'; }
     else if (global.state.noAiMode === 'ch2_meditate') { global.state.noAiActive=false; global.state.noAiMode='jinzifa'; }
   }
@@ -97,8 +102,34 @@
       if(game.thoughtDone&&!game.meditationSealedAt)game.meditationSealedAt=Date.now();
       const who=store.identity();
       const records=(await store.list()).filter(s=>s.studentId===who.studentId&&s.classId===who.classId&&s.courseId===who.courseId&&s.chapterId===2).sort((a,b)=>b.submittedAt.localeCompare(a.submittedAt));
-      if(records[0]) { game.submittedId=records[0].id; game.submittedAt=records[0].submittedAt; }
-      try { if(localStore.getItem(lockKey())==='locked') { game.thinking=true; game.thoughtDone=false; } } catch { lockMirrorFailed=true; }
+      if(records[0]) {
+        const proc=records[0].process||{};
+        game={...game,...structuredClone(proc),submittedId:records[0].id,submittedAt:records[0].submittedAt,submission:records[0],saving:false,thinking:false,thoughtDone:true,step:'submit'};
+        try { localStore.removeItem(lockKey()); } catch {}
+      } else {
+        try { if(localStore.getItem(lockKey())==='locked') { game.thinking=true; game.thoughtDone=false; } } catch { lockMirrorFailed=true; }
+        // Authoritative server reconciliation for Ch2 meditation state
+        if(global.__DAOAN_AUTH__?.mode==='student'&&!global.DaoanReview?.active){
+          const srvCh2=store.getServerChapterProgress?.(2);
+          if(srvCh2){
+            const srvNotes=srvCh2.meditationData?.sealedNotes||srvCh2.meditationData?.notes||null;
+            if(srvCh2.meditationSealedAt){
+              game.thoughtDone=true; game.thinking=false;
+              game.meditationSealedAt=Date.parse(srvCh2.meditationSealedAt)||game.meditationSealedAt||Date.now();
+              if(srvCh2.meditationStartedAt) game.meditationStartedAt=Date.parse(srvCh2.meditationStartedAt)||game.meditationStartedAt;
+              if(srvNotes){ if(!game.judgment&&srvNotes.what)game.judgment=String(srvNotes.what); if(!game.rationale&&srvNotes.why)game.rationale=String(srvNotes.why); }
+              try { localStore.removeItem(lockKey()); } catch {}
+            } else if(srvCh2.meditationActive){
+              game.thinking=true; game.thoughtDone=false;
+              game.meditationStartedAt=Date.parse(srvCh2.meditationStartedAt)||game.meditationStartedAt||Date.now();
+              try { localStore.setItem(lockKey(),'locked'); } catch {}
+            } else if(game.thinking&&!game.thoughtDone){
+              game.thinking=false;
+              try { localStore.removeItem(lockKey()); } catch {}
+            }
+          }
+        }
+      }
     } catch { loadError='无法读取本地记录，请检查浏览器存储权限后刷新；当前不能可靠提交。'; }
     loaded=true; syncLock(); progress();
     global.updateChrome();
@@ -109,7 +140,11 @@
     if(step==='workshop') step='submit';
     if(!loaded || game.saving) return;
     if(global.DaoanReview?.active){if(!STEPS.some(s=>s[0]===step))return;game.step=step;global.state.projTab=step;renderProject();return;}
-    if(game.submittedId && !['submit','qual'].includes(step)) { say('成果已封存','可在教师端查看已提交的过程与附件。'); return; }
+    if(game.submittedId) {
+      if(!STEPS.some(s=>s[0]===step)) return;
+      if(step==='brief'&&game.step!=='brief') missionScrollFresh = true;
+      game.step=step; global.state.projTab=step; global.playSfx('playScrollTurn'); renderProject(); return;
+    }
     if(!STEPS.some(s=>s[0]===step)) return;
     if(game.thinking&&!game.thoughtDone&&step!=='meditate'){say('独立首判尚未封签','请先完成首判与依据，再离开静思。');step='meditate';}
     if(!['brief','qual'].includes(step)&&!global.DaoanQualification.canEnter(2)&&!(game.thinking&&!game.thoughtDone&&step==='meditate'))step='qual';
@@ -355,6 +390,37 @@
       ctaAttr: 'onclick="DaoanCh2.startFromMission()"'
     });
   }
+  function readonlyMeditationView() {
+    const proc = game.submission?.process || game;
+    const sealedTime = proc.meditationSealedAt ? new Date(proc.meditationSealedAt).toLocaleString('zh-CN') : '';
+    return `<section class="ui-readonly-meditation-card" aria-label="卷二 · 独立首判只读回看">
+      <div class="ui-readonly-meditation-head">
+        <h2>四 · 无 AI 独立首判（只读回看）</h2>
+        <span class="ui-badge ui-badge-jade">${sealedTime ? '已于 ' + esc(sealedTime) + ' 火漆封签' : '已封签 · 禁字已解'}</span>
+      </div>
+      <div class="ui-readonly-meditation-q">
+        <label>一 · 我的初步判断</label>
+        <textarea readonly>${esc(proc.judgment || '（原提交未记录）')}</textarea>
+      </div>
+      <div class="ui-readonly-meditation-q">
+        <label>二 · 判断依据</label>
+        <textarea readonly>${esc(proc.rationale || '（原提交未记录）')}</textarea>
+      </div>
+      <div class="ch2-actions">
+        ${btn('← 返回兼听拼图',"go('puzzle')",false)}
+        ${btn('查看三维析因 →',"go('matrix')",false)}
+        ${btn('返回呈卷页 →',"go('submit')",true)}
+      </div>
+    </section>`;
+  }
+  function applyCh2Readonly(body) {
+    if (!game.submittedId || game.step === 'submit') return;
+    body.querySelectorAll('textarea').forEach(el => { el.readOnly = true; });
+    body.querySelectorAll('input, select').forEach(el => { el.disabled = true; });
+    body.querySelectorAll('[draggable]').forEach(el => { el.draggable = false; });
+    body.querySelectorAll('.daoan-choice-btn').forEach(el => { el.disabled = true; });
+    body.querySelectorAll('.ch2-clue-chip').forEach(el => { el.removeAttribute('onclick'); el.removeAttribute('onkeydown'); el.style.cursor = 'default'; });
+  }
   function renderProject() {
     syncLock();
     document.getElementById('projMuralBg').style.backgroundImage=`url('assets/ch2-scene-bg.jpg')`;
@@ -363,10 +429,9 @@
     document.getElementById('projMeta').textContent=`${global.D.course.className} · ${global.D.student.name} · 个人独立取证 · ${game.submittedId?'成果已上传':game.thinking&&!game.thoughtDone?'无 AI 独立首判中':'五方取证进行中'}`;
     if(global.state.projTab==='workshop') global.state.projTab='submit';
     if(STEPS.some(s=>s[0]===global.state.projTab)) game.step=global.state.projTab;
-    if(game.submittedId&&game.step!=='qual') game.step='submit';
     if(!global.DaoanReview?.active&&!game.submittedId&&!['brief','qual'].includes(game.step)&&!global.DaoanQualification.canEnter(2)&&!(game.thinking&&!game.thoughtDone&&game.step==='meditate'))game.step='qual';
     const body=document.getElementById('projBody');
-    if(loaded&&!loadError&&game.step==='meditate')global.DaoanMeditationStage.mount(2,body);
+    if(loaded&&!loadError&&game.step==='meditate'&&!game.submittedId)global.DaoanMeditationStage.mount(2,body);
     else {
       global.DaoanMeditationStage.unmount(2);
       if (loaded && !loadError && game.step === 'brief' && global.DaoanRitual?.isMissionUnfurling?.(body)) {
@@ -377,11 +442,15 @@
         global.updateChrome();
         return;
       }
+      const readonlyBanner = loaded && !loadError && game.submittedId && game.step !== 'submit'
+        ? (global.DaoanChapterPack?.renderReadonlyBanner?.({ buttonAttr: `onclick="DaoanCh2.go('submit')"` }) || '')
+        : '';
       const isScrollStep = game.step === 'brief' || game.step === 'qual';
-      const stepStrip = loaded && !loadError && !isScrollStep
+      const stepStrip = loaded && !loadError && !isScrollStep && !game.submittedId
         ? global.DaoanClarity?.renderStepLeadHtml(STEP_LEADS[game.step]) || '' : '';
-      const contentHtml = !loaded ? note('正在展开守护案卷…') : loadError ? note(esc(loadError)) : ({brief,qual:()=>global.DaoanQualification.render(2),evidence,puzzle,matrix,submit:submitView})[game.step]();
-      body.innerHTML=`<div class="ch2-stage ch2-stage--${game.step}">${isScrollStep ? contentHtml : `<div class="ch-stage-inner">${stepStrip}${contentHtml}</div>`}</div>`;
+      const contentHtml = !loaded ? note('正在展开守护案卷…') : loadError ? note(esc(loadError)) : ({brief,qual:()=>global.DaoanQualification.render(2),evidence,puzzle,meditate:readonlyMeditationView,matrix,submit:submitView})[game.step]();
+      body.innerHTML=`<div class="ch2-stage ch2-stage--${game.step}">${isScrollStep ? `${readonlyBanner}${contentHtml}` : `<div class="ch-stage-inner">${readonlyBanner}${stepStrip}${contentHtml}</div>`}</div>`;
+      applyCh2Readonly(body);
       body.querySelectorAll('[data-ux-locate-step]').forEach(el => {
         el.addEventListener('click', () => locateMissing(el.getAttribute('data-ux-locate-step'), el.getAttribute('data-ux-locate-sel'), el.getAttribute('data-ux-locate-extra')));
       });
@@ -454,7 +523,10 @@
     if(useCloud){
       sealingMeditation=true;
       try{
-        await global.DaoanApi.completeMeditation(2,{notes:{what:j,why:r},elapsed_seconds:elapsed});
+        const sealRes = await store.completeMeditationSafe(2,{notes:{what:j,why:r},elapsed_seconds:elapsed});
+        if(sealRes?.progress?.meditationSealedAt){
+          sealedAt = Date.parse(sealRes.progress.meditationSealedAt) || sealedAt;
+        }
       }catch(err){
         sealingMeditation=false;
         syncLock();progress();global.updateChrome();
@@ -474,12 +546,39 @@
   const meditationHost={
     loadForStage:()=>({v:3,scene:'sit',started:game.meditationStartedAt||(game.thoughtDone?game.meditationSealedAt:null),sealed:game.thoughtDone?game.meditationSealedAt:null,elapsedSeconds:game.meditationElapsedSeconds,notes:{what:game.judgment,why:game.rationale},skip:false}),
     owner:()=>({name:global.D.student.name,className:global.D.course.className}),
+    async startMeditation(){
+      if(game.thoughtDone||game.submittedId)return {ok:true,alreadySealed:true,sealedAt:game.meditationSealedAt||Date.now()};
+      const useCloud=!!(global.DaoanApi&&global.__DAOAN_AUTH__?.mode==='student'&&!global.DaoanReview?.active);
+      if(useCloud){
+        try{
+          const res=await store.startMeditationSafe(2);
+          if(res.alreadySealed){
+            const srvNotes=res.progress?.meditationData?.sealedNotes||res.progress?.meditationData?.notes;
+            game.thoughtDone=true;game.thinking=false;
+            game.meditationSealedAt=Date.parse(res.progress?.meditationSealedAt)||Date.now();
+            if(srvNotes){if(!game.judgment&&srvNotes.what)game.judgment=String(srvNotes.what);if(!game.rationale&&srvNotes.why)game.rationale=String(srvNotes.why);}
+            try{localStore.removeItem(lockKey());}catch{}
+            syncLock();progress();remember();global.updateChrome();
+            return {ok:true,alreadySealed:true,sealedAt:game.meditationSealedAt,notes:{what:game.judgment,why:game.rationale}};
+          }
+          game.meditationStartedAt=Date.parse(res.progress?.meditationStartedAt)||Date.now();
+        }catch(err){
+          say('云端启动打坐失败',(err?.message||'服务端暂时不可用')+'，请检查网络后重试。');
+          return {ok:false,message:err?.message||'无法连接服务端启动打坐，请检查网络后重试。'};
+        }
+      }else{
+        game.meditationStartedAt=game.meditationStartedAt||Date.now();
+      }
+      game.thinking=true;game.thoughtDone=false;
+      try{localStore.setItem(lockKey(),'locked');}catch{lockMirrorFailed=true;}
+      syncLock();progress();remember();global.updateChrome();
+      return {ok:true,alreadySealed:false,startedAt:game.meditationStartedAt};
+    },
     completeSeal(candidate){
       return commitMeditationSeal(candidate?.started,candidate?.sealed,candidate?.elapsedSeconds,candidate?.notes);
     },
     persist(saved){
       if(game.thoughtDone||game.submittedId)return true;
-      const wasThinking=!!game.thinking;
       game.meditationStartedAt=saved.started;game.judgment=saved.notes.what||'';game.rationale=saved.notes.why||'';
       const wantsSeal=!!(saved.sealed&&saved.started&&game.judgment.trim()&&game.rationale.trim());
       if(wantsSeal){
@@ -492,7 +591,6 @@
       }else{
         game.thinking=!!saved.started;
       }
-      if(!wasThinking&&game.thinking&&global.DaoanApi&&global.__DAOAN_AUTH__?.mode==='student'&&!global.DaoanReview?.active){global.DaoanApi.startMeditation(2).catch(()=>{});}
       try{if(game.thinking)localStore.setItem(lockKey(),'locked');else localStore.removeItem(lockKey());}catch{lockMirrorFailed=true;}
       syncLock();progress();remember();global.updateChrome();
       if(wantsSeal) global.DaoanChapterAccess?.enforceMounted?.({reason:'recovery_done'});
@@ -511,9 +609,9 @@
     startFromMission(){game.accepted=true;remember();if(game.submittedId){go('submit');return;}go(global.DaoanQualification.canEnter(2)?'evidence':'qual');},
     accept(){game.accepted=true;remember();go(global.DaoanQualification.canEnter(2)?'evidence':'qual');},
     selectSource(i){game.source=i;remember();renderProject();},
-    classify(id,value){const c=cards.find(c=>c.id===id);if(!c||!choices.some(x=>x[0]===value))return;game.decisions[id]=value;game.attempts.push({id,value,correct:value===c.answer,time:new Date().toISOString()});remember();global.playSfx('playSeal');renderProject();},
+    classify(id,value){if(game.submittedId)return;const c=cards.find(c=>c.id===id);if(!c||!choices.some(x=>x[0]===value))return;game.decisions[id]=value;game.attempts.push({id,value,correct:value===c.answer,time:new Date().toISOString()});remember();global.playSfx('playSeal');renderProject();},
     selectRole(i){game.focusRole=i;renderProject();},
-    bindEvidence(i,id,on){const ids=new Set(game.assignments[i]||[]);on?ids.add(id):ids.delete(id);game.assignments[i]=[...ids];remember();renderProject();if(on){const piece=document.querySelector(`.ch2-piece[data-role="${i}"]`);piece?.classList.add('just-linked');global.playSfx('playSeal');}},
+    bindEvidence(i,id,on){if(game.submittedId)return;const ids=new Set(game.assignments[i]||[]);on?ids.add(id):ids.delete(id);game.assignments[i]=[...ids];remember();renderProject();if(on){const piece=document.querySelector(`.ch2-piece[data-role="${i}"]`);piece?.classList.add('just-linked');global.playSfx('playSeal');}},
     setField(group,key,value){if(game.submittedId||(group==='root'&&game.thoughtDone))return;if(group==='root')game[key]=value;else {game[group]??={};game[group][key]=value;}if(group==='personAnalysis'){const badge=document.querySelector(`[data-analysis-person="${key}"]`);if(badge)badge.textContent=' · '+(value.trim()?'已填写':'待填写');}remember();},
     selectPerson(i){game.person=i;remember();renderProject();},
     startThinking(){if(global.state.noAiActive&&global.state.noAiMode!=='ch2_meditate'){say('另一静思尚未完成','请先完成当前无 AI 环节。');return;}game.thinking=true;game.meditationStartedAt??=Date.now();if(global.DaoanApi&&global.__DAOAN_AUTH__?.mode==='student'&&!global.DaoanReview?.active){global.DaoanApi.startMeditation(2).catch(()=>{});}try{localStore.setItem(lockKey(),'locked');}catch{lockMirrorFailed=true;}syncLock();remember();renderProject();},

@@ -115,9 +115,9 @@
     if(!loaded||game.saving||!STEPS.some(s=>s[0]===step))return;
     if(game.step==='standard'&&step!=='standard')pauseReadingClock();
     if(global.DaoanReview?.active){game.step=step;global.state.projTab=step;renderProject();return;}
-    // A sealed submission may be revisited, without reopening its answers for editing.
+    // A sealed submission may be revisited across all steps in read-only mode without reopening answers for editing.
     if(game.submittedId){
-      if(!['prescription','qualify','standard','diagnosis'].includes(step))return;
+      if(step==='brief'&&game.step!=='brief')missionScrollFresh=true;
       game.step=step;global.state.projTab=step;global.playSfx('playScrollTurn');renderProject();return;
     }
     if(!['brief','qualify'].includes(step)&&!global.DaoanQualification.canEnter(4))step='qualify';
@@ -365,7 +365,7 @@
     return {
       currentStep: game.step,
       steps: STEPS.map(([id, label]) => ({ id, label, done: isStepDone(id), disabled:
-        game.submittedId ? id === 'brief' : !['brief', 'qualify'].includes(id) && !global.DaoanQualification.canEnter(4)
+        game.submittedId ? false : !['brief', 'qualify'].includes(id) && !global.DaoanQualification.canEnter(4)
       }))
     };
   }
@@ -379,8 +379,11 @@
       global.DaoanQualification.bypassed(4) ? '四诊进行中（AI 待重考解锁）' : '规范前测待核验';
     document.getElementById('projMeta').textContent = `${global.D.course.className} · ${global.D.student.name} · ${archivedSite().location || '重庆主城区信号交叉口待选点'} · ${progressLabel}`;
     const requested = { submit: 'prescription', meditate: 'diagnosis', reading: 'standard' }[global.state.projTab] || global.state.projTab;
-    if (game.submittedId && !['qualify', 'standard', 'diagnosis'].includes(requested)) game.step = 'prescription';
-    else if (STEPS.some(([id]) => id === requested)) game.step = requested;
+    if (game.submittedId) {
+      game.step = STEPS.some(([id]) => id === requested) ? requested : 'prescription';
+    } else if (STEPS.some(([id]) => id === requested)) {
+      game.step = requested;
+    }
     if (!global.DaoanReview?.active && !game.submittedId && !['brief', 'qualify'].includes(game.step) &&
         !global.DaoanQualification.canEnter(4)) game.step = 'qualify';
     global.state.projTab = game.step;
@@ -394,10 +397,13 @@
       global.updateChrome();
       return;
     }
+    const readonlyBanner = loaded && !error && game.submittedId && game.step !== 'prescription'
+      ? (global.DaoanChapterPack?.renderReadonlyBanner?.({ buttonAttr: `onclick="DaoanCh4.go('prescription')"` }) || '')
+      : '';
     const lead = loaded && !error && !isBrief && !isStandard && game.step !== 'qualify'
       ? global.DaoanClarity?.renderStepLeadHtml(STEP_LEADS[game.step]) || '' : '';
     const contentHtml = !loaded ? note('正在展开卷四图纸…') : error ? note(esc(error)) : renderer[game.step]();
-    body.innerHTML = `<div class="ch4-stage ch4-stage--${game.step}">${(isBrief || isStandard) ? contentHtml : `<div class="ch-stage-inner">${lead}${contentHtml}</div>`}</div>`;
+    body.innerHTML = `<div class="ch4-stage ch4-stage--${game.step}">${(isBrief || isStandard) ? `${readonlyBanner}${contentHtml}` : `<div class="ch-stage-inner">${readonlyBanner}${lead}${contentHtml}</div>`}</div>`;
     body.querySelectorAll('[data-ux-locate-step]').forEach(el => el.addEventListener('click', () => {
       locateMissing(el.dataset.uxLocateStep, el.dataset.uxLocateSel);
     }));

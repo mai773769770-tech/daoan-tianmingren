@@ -152,13 +152,46 @@ def messages(payload):
     return [{'role': 'system', 'content': system}, {'role': 'user', 'content': user}]
 
 
+def _extract_json_object(raw_text):
+    text = str(raw_text or '').strip()
+    if not text:
+        raise ValueError('AI返回内容为空，未保存评分。')
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        pass
+    m = re.search(r'```(?:json)?\s*([\s\S]*?)\s*```', text, re.IGNORECASE)
+    if m:
+        try:
+            return json.loads(m.group(1).strip())
+        except json.JSONDecodeError:
+            pass
+    start = text.find('{')
+    if start != -1:
+        depth, in_str, esc_next = 0, False, False
+        for idx in range(start, len(text)):
+            ch = text[idx]
+            if in_str:
+                if esc_next:
+                    esc_next = False
+                elif ch == '\\':
+                    esc_next = True
+                elif ch == '"':
+                    in_str = False
+            else:
+                if ch == '"':
+                    in_str = True
+                elif ch == '{':
+                    depth += 1
+                elif ch == '}':
+                    depth -= 1
+                    if depth == 0:
+                        return json.loads(text[start : idx + 1])
+    return json.loads(text)
+
+
 def validate(reply, payload):
-    text = str(reply).strip()
-    if text.startswith('```'):
-        text = re.sub(r'^```(?:json)?\s*', '', text)
-        text = re.sub(r'\s*```$', '', text)
-    obj = json.loads(text)
-    items = obj.get('items') if isinstance(obj, dict) else None
+    obj = _extract_json_object(reply)
     chapter_id = int(payload['chapterId'])
     chapter = next(c for c in schema()['chapters'] if c['id'] == chapter_id)
     expected = [i for i in chapter['items'] if i['block'] == 'process']
@@ -166,7 +199,29 @@ def validate(reply, payload):
     det_ids = {gate_id} | ({READING_ITEM_ID} if chapter_id == 4 else set())
     all_ids = {i['id'] for i in expected}
     llm_ids = all_ids - det_ids
-    if not isinstance(items, dict) or set(items) not in (llm_ids, all_ids):
+
+    raw_items = None
+    if isinstance(obj, dict):
+        if 'items' in obj:
+            raw_items = obj.get('items')
+        elif any(str(k).strip().lower() in llm_ids for k in obj.keys()):
+            raw_items = obj
+
+    items = {}
+    if isinstance(raw_items, dict):
+        for k, v in raw_items.items():
+            items[str(k).strip().lower()] = v
+    elif isinstance(raw_items, list):
+        for entry in raw_items:
+            if isinstance(entry, dict):
+                eid = str(entry.get('id') or entry.get('itemId') or entry.get('item_id') or '').strip().lower()
+                if eid:
+                    items[eid] = entry
+    else:
+        raise ValueError('AI返回的指标不完整，未保存评分。')
+
+    unknown_keys = set(items) - all_ids
+    if (llm_ids - set(items)) or any(re.fullmatch(r'c\d+-\d+', k) for k in unknown_keys):
         raise ValueError('AI返回的指标不完整，未保存评分。')
 
     result = {}
@@ -191,7 +246,17 @@ def validate(reply, payload):
         item = items[iid]
         if not isinstance(item, dict) or 'score' not in item:
             raise ValueError('AI评分结构无效。')
-        score, evidence = item['score'], str(item.get('evidence') or '').strip()
+        raw_score = item['score']
+        if isinstance(raw_score, str):
+            cs = raw_score.strip()
+            if cs.lower() in ('null', 'none', '待评', ''):
+                raw_score = None
+            else:
+                try:
+                    raw_score = float(cs)
+                except ValueError:
+                    pass
+        score, evidence = raw_score, str(item.get('evidence') or item.get('reason') or '').strip()
         if score is not None and (type(score) not in (int, float) or not math.isfinite(score) or not 0 <= score <= i['max']):
             raise ValueError('AI评分超出该指标范围，未保存。')
         if not evidence:

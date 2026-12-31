@@ -1,7 +1,7 @@
 /* Host-owned, account-isolated chapter five adapter (v14: unified gate scroll + ch1-aligned meditation). */
 (function (g) {
   const localStore=g.DaoanReview?.active?g.DaoanReview.storage:localStorage;
-  const BUILD = 'v=23&build=20261229-ux24';
+  const BUILD = 'v=23&build=20261231-hotfix1';
   let frame, latest, lastStored, conflict = false, demoId = '', demoStep = -1, demoEntryChecked = false, demoReturnLegacy = false, demoReturnArchive = false, pendingStep = null, prevGatePassed = null, prevNoAi = null;
   const subscribers = new Set();
   const safeUuid = () => g.DaoanApi?.uuid ? g.DaoanApi.uuid() : (Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10));
@@ -61,7 +61,8 @@
     } catch (_) { return false; }
   }
   function isLocked(s = read()) {
-    return (s.schemaVersion === 2 || s.schemaVersion === 3 || s.schemaVersion === 4 || s.schemaVersion === 5 || !!s.claimed) && s.step !== -1 && s.step !== 0 && !s.initialSeal;
+    if (s.submission) return false;
+    return (s.schemaVersion === 2 || s.schemaVersion === 3 || s.schemaVersion === 4 || s.schemaVersion === 5 || !!s.claimed) && s.step !== -1 && s.step !== 0 && !!s.started && !s.initialSeal;
   }
   function openGateRetest() {
     if (g.state?.noAiActive) {
@@ -102,7 +103,7 @@
   function syncLock(s = read()) {
     if (!g.state) return;
     const one = g.DaoanCh1?.getState();
-    const lock1 = !!one?.started && !one.sealed;
+    const lock1 = !one?.done && !!one?.started && !one.sealed;
     const lock5 = isLocked(s) && (!g.DaoanReview?.active || g.state?.activeChapterId === 5);
     g.state.noAiActive = lock1 || lock5 || (g.state.noAiActive && !['ch1_meditate', 'ch5_meditate'].includes(g.state.noAiMode));
     if (lock5) g.state.noAiMode = 'ch5_meditate';
@@ -234,10 +235,11 @@
     const target = Object.hasOwn(aliases, raw) ? aliases[raw] : Number(id);
     if (!Number.isInteger(target)) return;
     if (frame?.contentWindow?.JianwangStage) {
-      if (target === 0 && !isGatePassed()) frame.contentWindow.JianwangStage.openGateForRetest?.();
+      if (read().submission) frame.contentWindow.JianwangStage.go(target);
+      else if (target === 0 && !isGatePassed()) frame.contentWindow.JianwangStage.openGateForRetest?.();
       else frame.contentWindow.JianwangStage.go(target);
     } else {
-      pendingStep = target === 0 ? 'retest' : target;
+      pendingStep = (!read().submission && target === 0) ? 'retest' : target;
     }
   }
   function aiState() {

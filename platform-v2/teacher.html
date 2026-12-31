@@ -1996,10 +1996,10 @@ table .btn-primary {
 .teacher-only-nav[hidden] { display: none !important; }
 @media(max-width:1050px){.volumes {grid-template-columns:repeat(3,1fr)}.dim-grid,.form-grid-2{grid-template-columns:1fr}}
 </style>
-<link rel="stylesheet" href="assessment.css?v=20261229-ux24" />
-<link rel="stylesheet" href="ui-select.css?v=20261229-ux24">
-<link rel="stylesheet" href="ui-kit.css?v=20261229-ux24" />
-<script src="ui-select.js?v=20261229-ux24" defer></script>
+<link rel="stylesheet" href="assessment.css?v=20261231-hotfix1" />
+<link rel="stylesheet" href="ui-select.css?v=20261231-hotfix1">
+<link rel="stylesheet" href="ui-kit.css?v=20261231-hotfix1" />
+<script src="ui-select.js?v=20261231-hotfix1" defer></script>
 </head>
 <body class="ui-paper-portal">
 <div class="layout" id="teacherAppShell">
@@ -2067,9 +2067,9 @@ table .btn-primary {
 <script src="data.js?v=cf03cad929ca"></script>
 <script src="submission-store.js?v=20261222-ai2"></script>
 <script src="assessment-data.js?v=20261221-rubric-v3"></script>
-<script src="assessment-core.js?v=bb2870ef7d7b"></script>
-<script src="assessment-store.js?v=20261229-ux24"></script>
-<script src="assessment-ui.js?v=20261229-ux24"></script>
+<script src="assessment-core.js?v=20261231-hotfix1"></script>
+<script src="assessment-store.js?v=20261231-hotfix1"></script>
+<script src="assessment-ui.js?v=20261231-hotfix1"></script>
 <script src="qualification-data.js?v=08354ab8a853"></script>
 <script src="qualification.js?v=20261222-ai2"></script>
 <script src="ch4-requirements.js?v=62fa937ffb1a"></script>
@@ -2264,7 +2264,16 @@ function renderClasses() {
   const ov = state.overview;
   const chStats = ov?.chapterStats || chapters.map(c => ({ id: c.id, title: c.title, weight: c.weight, submittedCount: 0, evaluatedCount: 0 }));
   const totalSubs = chStats.reduce((sum, c) => sum + (c.submittedCount || 0), 0);
-  const courseAvg = ov?.courseAverage == null ? '待评' : ov.courseAverage.toFixed(1);
+  const courseAvg = ov?.courseAverage != null
+    ? ov.courseAverage.toFixed(1)
+    : ov?.effectiveCourseAverage != null
+      ? `${ov.effectiveCourseAverage.toFixed(1)}（阶段）`
+      : '待评';
+  const courseAvgSub = ov
+    ? (ov.courseEvaluatedSamples > 0
+      ? `完整样本 ${ov.courseEvaluatedSamples} / ${ov.totalStudents} 人`
+      : `已有分样本 ${ov.effectiveCourseSamples || 0} / ${ov.totalStudents} 人（按有效权重归一）`)
+    : '读取中';
   return head(
     '汇总全部选课学生的六关呈卷进度、待评成果与课程整体四维画像（不按班级切割）。',
     `<div class="actions" style="margin:0;">${actionBtn('刷新服务端数据', 'refresh')} ${actionBtn('查看学生个人画像', 'open-sec', { target: 'analytics' })}</div>`
@@ -2272,7 +2281,7 @@ function renderClasses() {
     ['选课学生总数', `${roster.length} 人`, '全体学生统一视图', 'jade'],
     ['累计正式呈卷', `${totalSubs} 份`, '六关跨端持久归档', ''],
     ['待完成四方评定', `${pendingCount()} 份`, 'AI 40% · 教师 30% · 行业 15% · 自评 15%', 'gold'],
-    ['课程完整总评均分', `${courseAvg}`, ov ? `完整样本 ${ov.courseEvaluatedSamples} / ${ov.totalStudents} 人` : '读取中', '']
+    ['课程综合均分', `${courseAvg}`, courseAvgSub, '']
   ]) + `<div class="grid-12">${card('六关实时呈卷进度', chStats.map((c, i) => `
     <div class="chapter-row"><span class="chapter-index">卷${'一二三四五六'[i]} · ${esc(c.title)}</span>
     <div class="track"><i style="width:${roster.length ? (c.submittedCount / roster.length * 100) : 0}%"></i></div>

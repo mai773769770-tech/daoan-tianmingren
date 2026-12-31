@@ -280,15 +280,23 @@ def role_result(chapter_id: int, role: str, review: Optional[Dict[str, Any]]) ->
             entry = rev_items.get(item["id"]) or {}
             if is_valid_score(entry.get("score"), item["max"]) and str(entry.get("evidence") or "").strip():
                 done.append(item)
+    done_points = sum(i["max"] for i in done)
     value = (
         sum(float(review["items"][i["id"]]["score"]) for i in done) / points * 100.0
         if len(done) == len(items) and points > 0
         else None
     )
-    coverage = sum(i["max"] for i in done) / points if points > 0 else 0.0
+    observed_value = (
+        sum(float(review["items"][i["id"]]["score"]) for i in done) / done_points * 100.0
+        if done and done_points > 0
+        else None
+    )
+    coverage = done_points / points if points > 0 else 0.0
     return {
         "value": value,
         "display": round1(value),
+        "observedValue": observed_value,
+        "observedDisplay": round1(observed_value),
         "coverage": coverage,
         "evaluated": len(done),
         "count": len(items),
@@ -305,11 +313,24 @@ def chapter_result(chapter_id: int, record: Optional[Dict[str, Any]]) -> Dict[st
         if complete
         else None
     )
+    # Effective real-time normalized chapter score across all seats with real scored items (missing seats never count as 0)
+    active_roles = [role for role in ROLES if results[role]["observedValue"] is not None]
+    active_weight_sum = sum(schema["weights"][role] for role in active_roles)
+    effective_total = (
+        sum(results[role]["observedValue"] * schema["weights"][role] for role in active_roles) / active_weight_sum
+        if active_roles and active_weight_sum > 0
+        else None
+    )
     return {
         "roles": results,
         "total": total,
         "display": round1(total),
         "level": score_level(total),
+        "effectiveTotal": effective_total,
+        "effectiveDisplay": round1(effective_total),
+        "effectiveLevel": score_level(effective_total),
+        "effectiveWeightPct": active_weight_sum,
+        "evaluatedSeats": len(active_roles),
     }
 
 
@@ -329,6 +350,13 @@ def compute_profile(records: List[Dict[str, Any]]) -> Dict[str, Any]:
     course = (
         sum(c["weight"] * c["total"] / 100.0 for c in chapters)
         if all(c["total"] is not None for c in chapters)
+        else None
+    )
+    active_chapters = [c for c in chapters if c["effectiveTotal"] is not None]
+    active_ch_weight = sum(c["weight"] for c in active_chapters)
+    effective_course = (
+        sum(c["weight"] * c["effectiveTotal"] for c in active_chapters) / active_ch_weight
+        if active_chapters and active_ch_weight > 0
         else None
     )
 
@@ -355,7 +383,8 @@ def compute_profile(records: List[Dict[str, Any]]) -> Dict[str, Any]:
                     and bool(str(v.get("evidence") or "").strip())
                 ):
                     ready.append(a)
-            cov = (sum(a["weight"] for a in ready) / denom) if denom else None
+            ready_weight = sum(a["weight"] for a in ready)
+            cov = (ready_weight / denom) if denom else None
             val = (
                 sum(
                     float(by_chapter[a["chapterId"]]["reviews"][role]["items"][a["item"]["id"]]["score"])
@@ -368,12 +397,26 @@ def compute_profile(records: List[Dict[str, Any]]) -> Dict[str, Any]:
                 if denom and cov == 1
                 else None
             )
+            obs_val = (
+                sum(
+                    float(by_chapter[a["chapterId"]]["reviews"][role]["items"][a["item"]["id"]]["score"])
+                    / a["item"]["max"]
+                    * 100.0
+                    * a["weight"]
+                    for a in ready
+                )
+                / ready_weight
+                if ready and ready_weight > 0
+                else None
+            )
             actors.append(
                 {
                     "role": role,
                     "applicable": bool(denom),
                     "value": val,
                     "display": round1(val),
+                    "observedValue": obs_val,
+                    "observedDisplay": round1(obs_val),
                     "coverage": cov,
                     "items": [a["item"]["id"] for a in applicable_items],
                 }
@@ -386,6 +429,13 @@ def compute_profile(records: List[Dict[str, Any]]) -> Dict[str, Any]:
             if app_actors and all(a["value"] is not None for a in app_actors)
             else None
         )
+        ready_actors = [a for a in app_actors if a["observedValue"] is not None]
+        ready_w_denom = sum(schema["weights"][a["role"]] for a in ready_actors)
+        dim_eff_val = (
+            sum(a["observedValue"] * schema["weights"][a["role"]] for a in ready_actors) / ready_w_denom
+            if ready_actors and ready_w_denom > 0
+            else None
+        )
         dim_cov = (
             sum((a["coverage"] or 0.0) * schema["weights"][a["role"]] for a in app_actors) / w_denom
             if w_denom
@@ -396,6 +446,9 @@ def compute_profile(records: List[Dict[str, Any]]) -> Dict[str, Any]:
                 **dim,
                 "value": dim_val,
                 "display": round1(dim_val),
+                "effectiveValue": dim_eff_val,
+                "effectiveDisplay": round1(dim_eff_val),
+                "isPartial": bool(dim_val is None and dim_eff_val is not None),
                 "actors": actors,
                 "coverage": dim_cov,
             }
@@ -404,6 +457,13 @@ def compute_profile(records: List[Dict[str, Any]]) -> Dict[str, Any]:
     index = (
         sum(d["weight"] * d["value"] / 100.0 for d in dimensions)
         if all(d["value"] is not None for d in dimensions)
+        else None
+    )
+    eff_dims = [d for d in dimensions if d["effectiveValue"] is not None]
+    eff_dim_w = sum(d["weight"] for d in eff_dims)
+    effective_index = (
+        sum(d["weight"] * d["effectiveValue"] for d in eff_dims) / eff_dim_w
+        if eff_dims and eff_dim_w > 0
         else None
     )
 
@@ -469,10 +529,17 @@ def compute_profile(records: List[Dict[str, Any]]) -> Dict[str, Any]:
         "course": course,
         "courseDisplay": round1(course),
         "courseLevel": score_level(course),
+        "effectiveCourse": effective_course,
+        "effectiveCourseDisplay": round1(effective_course),
+        "effectiveCourseLevel": score_level(effective_course),
+        "activeChapters": len(active_chapters),
+        "activeCoverage": active_ch_weight,
         "chapters": chapters,
         "dimensions": dimensions,
         "index": index,
         "indexDisplay": round1(index),
+        "effectiveIndex": effective_index,
+        "effectiveIndexDisplay": round1(effective_index),
         "badges": badges,
         "coverage": coverage,
     }
@@ -793,18 +860,76 @@ def build_eval_messages(
     return [{"role": "system", "content": system}, {"role": "user", "content": user_text}]
 
 
+def _extract_json_object(raw_text: str) -> Any:
+    """Parse JSON from an LLM reply, gracefully stripping surrounding prose or markdown code fences."""
+    text = str(raw_text or "").strip()
+    if not text:
+        raise ValueError("AI返回内容为空，未保存评分。")
+    # 1. Direct parse
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        pass
+    # 2. Markdown ```json ... ``` fence anywhere in the text
+    fence_match = re.search(r"```(?:json)?\s*([\s\S]*?)\s*```", text, re.IGNORECASE)
+    if fence_match:
+        try:
+            return json.loads(fence_match.group(1).strip())
+        except json.JSONDecodeError:
+            pass
+    # 3. Balanced outermost JSON object extraction (handles leading/trailing Chinese explanations)
+    start = text.find("{")
+    if start != -1:
+        depth = 0
+        in_str = False
+        esc_next = False
+        for idx in range(start, len(text)):
+            ch = text[idx]
+            if in_str:
+                if esc_next:
+                    esc_next = False
+                elif ch == "\\":
+                    esc_next = True
+                elif ch == '"':
+                    in_str = False
+            else:
+                if ch == '"':
+                    in_str = True
+                elif ch == "{":
+                    depth += 1
+                elif ch == "}":
+                    depth -= 1
+                    if depth == 0:
+                        candidate = text[start : idx + 1]
+                        return json.loads(candidate)
+    return json.loads(text)
+
+
+def _coerce_eval_score(raw_score: Any) -> Any:
+    if raw_score is None:
+        return None
+    if isinstance(raw_score, bool):
+        return raw_score
+    if isinstance(raw_score, (int, float)):
+        return raw_score
+    if isinstance(raw_score, str):
+        cleaned = raw_score.strip()
+        if cleaned.lower() in ("null", "none", "待评", ""):
+            return None
+        try:
+            return float(cleaned)
+        except ValueError:
+            return raw_score
+    return raw_score
+
+
 def validate_ai_eval_reply(
     reply: str,
     payload: Dict[str, Any],
     server_reading: Optional[Dict[str, Any]] = None,
     gate_source: str = "sealed",
 ) -> Dict[str, Dict[str, Any]]:
-    text = str(reply).strip()
-    if text.startswith("```"):
-        text = re.sub(r"^```(?:json)?\s*", "", text)
-        text = re.sub(r"\s*```$", "", text)
-    obj = json.loads(text)
-    items = obj.get("items") if isinstance(obj, dict) else None
+    obj = _extract_json_object(reply)
     chapter_id = int(payload["chapterId"])
     chapter = get_chapter_schema(chapter_id)
     all_expected = [i for i in chapter["items"] if i["block"] == "process"]
@@ -812,12 +937,41 @@ def validate_ai_eval_reply(
     llm_ids = {i["id"] for i in llm_expected}
     all_ids = {i["id"] for i in all_expected}
 
-    if not isinstance(items, dict):
+    raw_items: Any = None
+    if isinstance(obj, dict):
+        if "items" in obj:
+            raw_items = obj.get("items")
+        elif any(str(k).strip().lower() in llm_ids for k in obj.keys()):
+            # Model returned flat {"c1-06": {...}, ...} directly at top level
+            raw_items = obj
+
+    normalized_items: Dict[str, Any] = {}
+    if isinstance(raw_items, dict):
+        for k, v in raw_items.items():
+            normalized_items[str(k).strip().lower()] = v
+    elif isinstance(raw_items, list):
+        for entry in raw_items:
+            if isinstance(entry, dict):
+                eid = str(entry.get("id") or entry.get("itemId") or entry.get("item_id") or "").strip().lower()
+                if eid:
+                    normalized_items[eid] = entry
+    else:
         raise ValueError("AI返回的指标结构无效，未保存评分。")
-    returned_keys = set(items.keys())
-    # Accept either ONLY subjective items (new prompt) or ALL process items (backward compatibility)
-    if not (returned_keys == llm_ids or returned_keys == all_ids):
+
+    returned_keys = set(normalized_items.keys())
+    # Reject unknown arbitrary item IDs outside this chapter's process items,
+    # while requiring ALL subjective items (llm_ids) and tolerating optional deterministic items.
+    unknown_keys = returned_keys - all_ids
+    missing_keys = llm_ids - returned_keys
+    if missing_keys:
+        raise ValueError(f"AI返回的指标不完整（缺少 {','.join(sorted(missing_keys))}），未保存评分。")
+    if unknown_keys and len(returned_keys - unknown_keys) < len(llm_ids):
         raise ValueError("AI返回的指标不完整，未保存评分。")
+    if unknown_keys:
+        # Strict check: reject fabricated unknown item IDs (e.g. c1-99 or work items c1-01)
+        work_or_item_like = [k for k in unknown_keys if re.fullmatch(r"c\d+-\d+", k)]
+        if work_or_item_like:
+            raise ValueError(f"AI返回了非本席位指标（{','.join(sorted(work_or_item_like))}），未保存评分。")
 
     # 1. Independently compute deterministic items (gate + Ch4 reading) by ID
     det_results = compute_deterministic_items(
@@ -835,17 +989,17 @@ def validate_ai_eval_reply(
             result[iid] = det_results[iid]
             continue
 
-        item = items.get(iid)
+        item = normalized_items.get(iid)
         if not isinstance(item, dict):
-            raise ValueError("AI评分结构无效。")
+            raise ValueError(f"AI评分结构无效（{iid}）。")
         if "score" not in item:
             raise ValueError(f"AI返回指标 {iid} 缺少 score 字段，未保存。")
-        score = item["score"]
-        evidence = sanitize_eval_evidence_text(str(item.get("evidence") or ""))
+        score = _coerce_eval_score(item["score"])
+        evidence = sanitize_eval_evidence_text(str(item.get("evidence") or item.get("reason") or item.get("rationale") or ""))
         if score is not None and not is_valid_score(score, item_spec["max"]):
-            raise ValueError("AI评分超出该指标范围，未保存。")
+            raise ValueError(f"AI评分超出该指标范围（{iid}: {score} / {item_spec['max']}），未保存。")
         if not evidence:
-            raise ValueError("AI未提供逐项证据与理由，未保存。")
+            raise ValueError(f"AI未提供逐项证据与理由（{iid}），未保存。")
 
         result[iid] = {
             "score": round(float(score), 1) if score is not None else None,

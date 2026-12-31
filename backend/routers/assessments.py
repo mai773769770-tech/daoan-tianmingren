@@ -76,7 +76,29 @@ def build_submission_assessment_record(
     for row in seat_rows:
         if row.rubric_version != ver:
             continue
-        reviews[row.seat] = _seat_to_review_dict(row)
+        rev_dict = _seat_to_review_dict(row)
+        # Never show stale "正在排队等待" text on null subjective items when submission AI status already failed/disabled/unconfigured
+        if (
+            row.seat == "ai"
+            and sub.ai_eval_status in ("failed", "disabled", "unconfigured")
+            and isinstance(rev_dict.get("items"), dict)
+        ):
+            fallback_ev = (
+                sub.ai_eval_message
+                or "本次 AI 自动评阅未完成，请由教师点击「一键重新执行 AI 循证评价」补全；服务端核验项已独立保留。"
+            )
+            cleaned_items = {}
+            for k, v in rev_dict["items"].items():
+                if (
+                    isinstance(v, dict)
+                    and v.get("score") is None
+                    and "正在排队等待" in str(v.get("evidence") or "")
+                ):
+                    cleaned_items[k] = {**v, "evidence": fallback_ev}
+                else:
+                    cleaned_items[k] = v
+            rev_dict["items"] = cleaned_items
+        reviews[row.seat] = rev_dict
         for h in (row.history or []):
             history.append({"role": row.seat, **h})
     history.sort(key=lambda x: str(x.get("at") or ""), reverse=True)
@@ -422,6 +444,7 @@ def get_course_overview(
     chapter_evaluated_counts = {int(c["id"]): 0 for c in schema["chapters"]}
     dim_values: Dict[str, List[float]] = {d["id"]: [] for d in schema["dimensions"]}
     course_scores: List[float] = []
+    effective_course_scores: List[float] = []
     pending_submissions = 0
 
     for stu in students:
@@ -435,10 +458,13 @@ def get_course_overview(
             elif ch["id"] in data["submittedChapters"]:
                 pending_submissions += 1
         for d in prof["dimensions"]:
-            if d["value"] is not None:
-                dim_values[d["id"]].append(d["value"])
+            val_for_overview = d["value"] if d["value"] is not None else d.get("effectiveValue")
+            if val_for_overview is not None:
+                dim_values[d["id"]].append(val_for_overview)
         if prof["course"] is not None:
             course_scores.append(prof["course"])
+        if prof.get("effectiveCourse") is not None:
+            effective_course_scores.append(prof["effectiveCourse"])
 
         student_summaries.append(
             {
@@ -448,9 +474,13 @@ def get_course_overview(
                 "submittedChapters": data["submittedChapters"],
                 "submittedCount": len(data["submittedChapters"]),
                 "evaluatedChapters": sum(1 for c in prof["chapters"] if c["total"] is not None),
+                "activeEvaluatedChapters": prof.get("activeChapters", 0),
                 "courseDisplay": prof["courseDisplay"],
                 "courseLevel": prof["courseLevel"],
+                "effectiveCourseDisplay": prof.get("effectiveCourseDisplay"),
+                "effectiveCourseLevel": prof.get("effectiveCourseLevel", "待评"),
                 "indexDisplay": prof["indexDisplay"],
+                "effectiveIndexDisplay": prof.get("effectiveIndexDisplay"),
                 "profile": prof,
             }
         )
@@ -472,13 +502,16 @@ def get_course_overview(
         )
 
     course_avg = (sum(course_scores) / len(course_scores)) if course_scores else None
+    effective_course_avg = (sum(effective_course_scores) / len(effective_course_scores)) if effective_course_scores else None
     return {
         "ok": True,
         "version": schema["version"],
         "totalStudents": len(students),
         "pendingSubmissions": pending_submissions,
         "courseAverage": round1(course_avg),
+        "effectiveCourseAverage": round1(effective_course_avg),
         "courseEvaluatedSamples": len(course_scores),
+        "effectiveCourseSamples": len(effective_course_scores),
         "chapterStats": [
             {
                 "id": c["id"],

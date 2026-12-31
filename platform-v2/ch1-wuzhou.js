@@ -126,7 +126,7 @@
     const prevNoAi = !!state.noAiActive;
     const prevGate = previousGatePassed;
     previousGatePassed = gatePassed;
-    const locked = !!(saved.started && !saved.sealed);
+    const locked = !done && !!(saved.started && !saved.sealed);
     state.noAiActive = locked || otherMeditation;
     state.noAiMode = locked ? 'ch1_meditate' : otherMeditation ? state.noAiMode : 'jinzifa';
     state.ch1GateLocked = !gatePassed;
@@ -153,7 +153,7 @@
     if (!frame) {
       frame = document.createElement('iframe');
       frame.id = 'guanlanStage'; frame.title = '卷一 · 五洲观澜 · 散云图鉴精修版';
-      frame.src = 'ch1-guanlan/index.html?v=20261229-ux24';
+      frame.src = 'ch1-guanlan/index.html?v=20261231-hotfix1';
       frame.addEventListener('load', () => {
         const pack = global.DaoanChapterPack.getState();
         pause(!pack.active || pack.curtainOpen || !!pack.activeTool);
@@ -203,7 +203,7 @@
     const saved = read();
     const changed = previousDone !== !!saved.done ||
       previousGatePassed !== isGatePassed(saved) ||
-      (global.state.noAiMode === 'ch1_meditate') !== !!(saved.started && !saved.sealed);
+      (global.state.noAiMode === 'ch1_meditate') !== (!saved.done && !!(saved.started && !saved.sealed));
     syncProgress(saved);
     if (changed) {
       global.updateChrome?.();

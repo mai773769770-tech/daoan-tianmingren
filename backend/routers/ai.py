@@ -33,6 +33,7 @@ from backend.ai_service import (
     UpstreamQueueFullError,
     build_monkey_system_prompt,
     call_deepseek_chat_async,
+    is_response_format_unsupported_http400,
     is_vision_unsupported_http400,
     messages_have_image_parts,
     model_supports_vision,
@@ -46,6 +47,7 @@ from backend.assessment_engine import (
     has_authoritative_reading_record,
     items_for,
     load_rubric_schema,
+    subjective_process_items_for,
     validate_ai_eval_reply,
 )
 from backend.config import Settings
@@ -86,8 +88,11 @@ _EXTRACT_TIMEOUT_SECONDS = 12.0
 _EXTRACT_SEM_LOCK = threading.Lock()
 _EXTRACT_SEMAPHORES: Dict[int, asyncio.Semaphore] = {}
 
-# Stale running lease threshold for atomic AI evaluation task claiming
+# Stale running lease threshold & orphaned queued recovery threshold
 AI_EVAL_STALE_SECONDS = 180
+AI_EVAL_ORPHAN_QUEUED_SECONDS = 60
+AI_EVAL_RECOVERY_INTERVAL_SECONDS = 120
+AI_EVAL_MAX_TOKENS = 3072
 
 
 def _get_extract_semaphore() -> asyncio.Semaphore:
@@ -842,12 +847,7 @@ async def _call_eval_with_single_vision_fallback(
     eval_model: str,
     settings: Settings,
 ) -> Tuple[str, str, Optional[Dict[str, Any]], Dict[str, Any]]:
-    """Single-layer multimodal call with precise HTTP 400 vision-unsupported detection & full plain-text rebuild.
-
-    - Never retries unrelated HTTP 400 errors (e.g. invalid parameters).
-    - When upstream explicitly rejects image_url / multimodal input with HTTP 400, shares the SAME total
-      deadline, rebuilds system/user prompts and evidence metadata cleanly with vision_images=[], and retries ONCE.
-    """
+    """Single-layer multimodal call with precise HTTP 400 vision/response_format fallback & full plain-text rebuild."""
     ctx = _assemble_eval_context(
         db_inputs,
         attachment_summaries=attachment_summaries,
@@ -856,26 +856,54 @@ async def _call_eval_with_single_vision_fallback(
         vision_fallback=False,
     )
     has_images = messages_have_image_parts(ctx["messages"])
-    total_timeout = 75.0 if has_images else 60.0
+    total_timeout = 85.0 if has_images else 70.0
     deadline = time.monotonic() + total_timeout
 
+    async def _invoke_with_json_mode(msgs: List[Dict[str, Any]]) -> Tuple[str, str, Optional[Dict[str, Any]]]:
+        rem = max(0.5, deadline - time.monotonic())
+        try:
+            return await call_deepseek_chat_async(
+                api_key,
+                msgs,
+                base_url=base_url,
+                model=eval_model,
+                temperature=0.2,
+                max_tokens=AI_EVAL_MAX_TOKENS,
+                timeout=rem,
+                response_format={"type": "json_object"},
+                allowed_hosts=settings.ai_allowed_hosts,
+                allow_proxy_fake_ip=settings.proxy_fake_ip_allowed,
+                trust_env=settings.httpx_trust_env,
+            )
+        except UpstreamHttpError as rf_exc:
+            rem_after = deadline - time.monotonic()
+            if not (is_response_format_unsupported_http400(rf_exc.code, rf_exc.response_body) and rem_after > 0.5):
+                raise
+            logger.info(
+                "Upstream rejected response_format=json_object (HTTP 400) for submission=%s model=%s; retrying without response_format",
+                db_inputs["submission_id"],
+                eval_model,
+            )
+            return await call_deepseek_chat_async(
+                api_key,
+                msgs,
+                base_url=base_url,
+                model=eval_model,
+                temperature=0.2,
+                max_tokens=AI_EVAL_MAX_TOKENS,
+                timeout=max(0.5, rem_after),
+                response_format=None,
+                allowed_hosts=settings.ai_allowed_hosts,
+                allow_proxy_fake_ip=settings.proxy_fake_ip_allowed,
+                trust_env=settings.httpx_trust_env,
+            )
+
     try:
-        reply, model_used, usage = await call_deepseek_chat_async(
-            api_key,
-            ctx["messages"],
-            base_url=base_url,
-            model=eval_model,
-            temperature=0.2,
-            max_tokens=1600,
-            timeout=max(0.5, deadline - time.monotonic()),
-            allowed_hosts=settings.ai_allowed_hosts,
-            allow_proxy_fake_ip=settings.proxy_fake_ip_allowed,
-            trust_env=settings.httpx_trust_env,
-        )
+        reply, model_used, usage = await _invoke_with_json_mode(ctx["messages"])
         return reply, model_used, usage, ctx
     except UpstreamHttpError as exc:
         remaining = deadline - time.monotonic()
-        if not (has_images and is_vision_unsupported_http400(exc.code, exc.response_body) and remaining > 0.2):
+        if not (has_images and is_vision_unsupported_http400(exc.code, exc.response_body) and remaining > 0.5):
             raise
         logger.info(
             "Upstream rejected multimodal image_url (HTTP 400) for submission=%s model=%s; rebuilding plain-text prompt (remaining=%.1fs)",
@@ -891,19 +919,102 @@ async def _call_eval_with_single_vision_fallback(
             vision_enabled=False,
             vision_fallback=True,
         )
-        reply, model_used, usage = await call_deepseek_chat_async(
-            api_key,
-            fallback_ctx["messages"],
-            base_url=base_url,
-            model=eval_model,
-            temperature=0.2,
-            max_tokens=1600,
-            timeout=max(0.2, remaining),
-            allowed_hosts=settings.ai_allowed_hosts,
-            allow_proxy_fake_ip=settings.proxy_fake_ip_allowed,
-            trust_env=settings.httpx_trust_env,
-        )
+        reply, model_used, usage = await _invoke_with_json_mode(fallback_ctx["messages"])
         return reply, model_used, usage, fallback_ctx
+
+
+async def _call_and_validate_eval(
+    db_inputs: Dict[str, Any],
+    *,
+    attachment_summaries: List[Dict[str, Any]],
+    vision_images: List[Dict[str, Any]],
+    vision_enabled: bool,
+    api_key: str,
+    base_url: str,
+    eval_model: str,
+    settings: Settings,
+) -> Tuple[Dict[str, Dict[str, Any]], str, Optional[Dict[str, Any]], Dict[str, Any]]:
+    """Invoke upstream AI eval and validate output; performs 1 bounded JSON format-repair retry on format errors."""
+    t_start = time.monotonic()
+    reply, model_used, usage, final_ctx = await _call_eval_with_single_vision_fallback(
+        db_inputs,
+        attachment_summaries=attachment_summaries,
+        vision_images=vision_images,
+        vision_enabled=vision_enabled,
+        api_key=api_key,
+        base_url=base_url,
+        eval_model=eval_model,
+        settings=settings,
+    )
+    try:
+        items = validate_ai_eval_reply(
+            reply,
+            db_inputs["eval_payload"],
+            server_reading=db_inputs["server_reading"],
+            gate_source=db_inputs["gate_source"],
+        )
+        return items, model_used, usage, final_ctx
+    except (ValueError, TypeError, KeyError) as first_err:
+        elapsed = time.monotonic() - t_start
+        remaining = max(0.0, 80.0 - elapsed)
+        if remaining < 6.0:
+            raise
+        sub_specs = subjective_process_items_for(db_inputs["chapter_id"])
+        spec_desc = "、".join(f"{it['id']}（满分 {it['max']}）" for it in sub_specs)
+        logger.info(
+            "AI eval reply failed validation submission=%s err=%s (%s); performing 1 bounded format-repair retry (remaining=%.1fs)",
+            db_inputs["submission_id"],
+            type(first_err).__name__,
+            str(first_err)[:120],
+            remaining,
+        )
+        repair_msgs = list(final_ctx["messages"]) + [
+            {
+                "role": "user",
+                "content": (
+                    f"上一次回复未通过格式校验（原因：{str(first_err)[:100]}）。"
+                    f"请严格只输出一个合法 JSON 对象，格式为 {{\"items\":{{\"指标id\":{{\"score\":数字或null,\"evidence\":\"简明中文评语\"}}}}}}，"
+                    f"必须完整包含全部待评指标：{spec_desc}，每项 score 在 0 至对应满分之间（最多1位小数，数字类型）且 evidence 非空，不得输出 JSON 之外的任何说明文字。"
+                ),
+            }
+        ]
+        try:
+            retry_reply, retry_model, retry_usage = await call_deepseek_chat_async(
+                api_key,
+                repair_msgs,
+                base_url=base_url,
+                model=eval_model,
+                temperature=0.1,
+                max_tokens=AI_EVAL_MAX_TOKENS,
+                timeout=min(45.0, remaining),
+                response_format={"type": "json_object"},
+                allowed_hosts=settings.ai_allowed_hosts,
+                allow_proxy_fake_ip=settings.proxy_fake_ip_allowed,
+                trust_env=settings.httpx_trust_env,
+            )
+        except UpstreamHttpError as rf_exc:
+            if not is_response_format_unsupported_http400(rf_exc.code, rf_exc.response_body):
+                raise first_err
+            retry_reply, retry_model, retry_usage = await call_deepseek_chat_async(
+                api_key,
+                repair_msgs,
+                base_url=base_url,
+                model=eval_model,
+                temperature=0.1,
+                max_tokens=AI_EVAL_MAX_TOKENS,
+                timeout=min(45.0, max(5.0, 80.0 - (time.monotonic() - t_start))),
+                response_format=None,
+                allowed_hosts=settings.ai_allowed_hosts,
+                allow_proxy_fake_ip=settings.proxy_fake_ip_allowed,
+                trust_env=settings.httpx_trust_env,
+            )
+        items = validate_ai_eval_reply(
+            retry_reply,
+            db_inputs["eval_payload"],
+            server_reading=db_inputs["server_reading"],
+            gate_source=db_inputs["gate_source"],
+        )
+        return items, retry_model, retry_usage, final_ctx
 
 
 def _claim_ai_eval_run(
@@ -1133,7 +1244,7 @@ def _persist_deterministic_fallback_if_needed(
         )
         det_scored = sum(1 for v in deterministic_items.values() if v.get("score") is not None)
         if existing_scored >= det_scored:
-            # Never overwrite an existing richer AI seat (or equal deterministic seed); just release running lease cleanly
+            # Never overwrite an existing richer AI seat; update stale "正在排队等待" wording on deterministic seeds cleanly
             total_items = len(items_for(int(submission.chapter_id), "ai"))
             if existing.ai_model != "server-deterministic" and existing_scored >= total_items:
                 submission.ai_eval_status = "completed"
@@ -1141,6 +1252,18 @@ def _persist_deterministic_fallback_if_needed(
             else:
                 submission.ai_eval_status = "failed"
                 submission.ai_eval_message = status_message
+                if existing.ai_model == "server-deterministic" and isinstance(existing.items, dict):
+                    updated_items = {}
+                    changed_ev = False
+                    for k, v in existing.items.items():
+                        if isinstance(v, dict) and v.get("score") is None:
+                            updated_items[k] = {**v, "evidence": status_message}
+                            changed_ev = True
+                        else:
+                            updated_items[k] = v
+                    if changed_ev:
+                        existing.items = updated_items
+                        existing.updated_at = utcnow()
             submission.ai_eval_started_at = None
             db.commit()
             all_seats = db.scalars(
@@ -1288,7 +1411,7 @@ async def run_auto_ai_evaluation(
             chart_notes=db_inputs["chart_notes"],
             vision_enabled=use_vision,
         )
-        reply, model_used, _usage, final_ctx = await _call_eval_with_single_vision_fallback(
+        items, model_used, _usage, final_ctx = await _call_and_validate_eval(
             db_inputs,
             attachment_summaries=attachment_summaries,
             vision_images=vision_images,
@@ -1299,12 +1422,6 @@ async def run_auto_ai_evaluation(
             settings=settings,
         )
         evidence_snapshot_record = final_ctx["evidence_snapshot_record"]
-        items = validate_ai_eval_reply(
-            reply,
-            db_inputs["eval_payload"],
-            server_reading=db_inputs["server_reading"],
-            gate_source=db_inputs["gate_source"],
-        )
 
         # Phase 3: fresh DB session off event loop — lock user, populate_existing, verify run generation & persist
         def _phase3_auto():
@@ -1351,11 +1468,12 @@ async def run_auto_ai_evaluation(
         await run_in_threadpool(_phase3_auto)
     except Exception as exc:
         logger.warning(
-            "Auto AI eval failed submission=%s chapter=%s run=%s err=%s",
+            "Auto AI eval failed submission=%s chapter=%s run=%s err=%s detail=%s",
             submission_id,
             ch_id,
             (run_id or "")[:8],
             type(exc).__name__,
+            str(exc)[:160],
         )
         try:
             def _phase3_auto_fail():
@@ -1409,6 +1527,93 @@ async def run_auto_ai_evaluation(
                 submission_id,
                 type(persist_exc).__name__,
             )
+
+
+async def recover_stale_ai_evaluations(
+    *,
+    session_factory,
+    settings: Settings,
+    ai_cache: AiConfigCache,
+    storage: Optional[StorageBackend] = None,
+    max_batch: int = 10,
+    orphan_queued_seconds: int = AI_EVAL_ORPHAN_QUEUED_SECONDS,
+    stale_running_seconds: int = AI_EVAL_STALE_SECONDS,
+) -> int:
+    """Safely reclaim orphaned 'queued' or stale-lease 'running' submissions across multi-worker restarts.
+
+    - Strictly skips when AI is disabled or unconfigured (never wastes calls or loops).
+    - Delegates actual claim & execution to run_auto_ai_evaluation, whose atomic SQL conditional claim
+      prevents duplicate execution across 2+ uvicorn workers.
+    """
+    def _find_candidates() -> List[str]:
+        with session_factory() as db:
+            cfg = resolve_ai_config(db, settings)
+            if not cfg.enabled or not cfg.api_key:
+                return []
+            now = utcnow()
+            queued_cutoff = now - timedelta(seconds=max(0, int(orphan_queued_seconds)))
+            running_cutoff = now - timedelta(seconds=max(1, int(stale_running_seconds)))
+            rows = db.scalars(
+                select(Submission.id)
+                .where(
+                    or_(
+                        (Submission.ai_eval_status == "queued") & (Submission.submitted_at <= queued_cutoff),
+                        (Submission.ai_eval_status == "running")
+                        & or_(
+                            Submission.ai_eval_started_at.is_(None),
+                            Submission.ai_eval_started_at < running_cutoff,
+                        ),
+                    )
+                )
+                .order_by(Submission.submitted_at.asc())
+                .limit(max(1, int(max_batch)))
+            ).all()
+            return [str(sid) for sid in rows]
+
+    candidate_ids = await run_in_threadpool(_find_candidates)
+    if not candidate_ids:
+        return 0
+    logger.info("AI eval recovery sweep found %d stale/orphaned submission(s)", len(candidate_ids))
+    processed = 0
+    for sid in candidate_ids:
+        await run_auto_ai_evaluation(
+            sid,
+            session_factory=session_factory,
+            settings=settings,
+            ai_cache=ai_cache,
+            storage=storage,
+        )
+        processed += 1
+    return processed
+
+
+async def ai_eval_recovery_loop(
+    *,
+    session_factory,
+    settings: Settings,
+    ai_cache: AiConfigCache,
+    storage: Optional[StorageBackend] = None,
+    initial_delay_seconds: float = 5.0,
+    interval_seconds: float = AI_EVAL_RECOVERY_INTERVAL_SECONDS,
+) -> None:
+    """Non-blocking background sweeper started in app lifespan; cleanly cancelled on shutdown."""
+    try:
+        await asyncio.sleep(max(0.1, float(initial_delay_seconds)))
+        while True:
+            try:
+                await recover_stale_ai_evaluations(
+                    session_factory=session_factory,
+                    settings=settings,
+                    ai_cache=ai_cache,
+                    storage=storage,
+                )
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                logger.warning("AI eval recovery sweep error: %s", type(exc).__name__)
+            await asyncio.sleep(max(10.0, float(interval_seconds)))
+    except asyncio.CancelledError:
+        return
 
 
 @router.post("/evaluate")
@@ -1601,7 +1806,7 @@ async def ai_evaluate(
             chart_notes=db_inputs["chart_notes"],
             vision_enabled=use_vision,
         )
-        reply, model_used, _usage, final_ctx = await _call_eval_with_single_vision_fallback(
+        items, model_used, _usage, final_ctx = await _call_and_validate_eval(
             db_inputs,
             attachment_summaries=attachment_summaries,
             vision_images=vision_images,
@@ -1612,12 +1817,6 @@ async def ai_evaluate(
             settings=settings,
         )
         evidence_snapshot_record = final_ctx["evidence_snapshot_record"]
-        items = validate_ai_eval_reply(
-            reply,
-            eval_payload,
-            server_reading=db_inputs["server_reading"],
-            gate_source=db_inputs["gate_source"],
-        )
     except UpstreamQueueFullError as exc:
         logger.warning("Manual AI eval queue full submission=%s run=%s", submission_id, (run_id or "")[:8])
         await run_in_threadpool(_manual_eval_fail_persist, "AI 评价并发繁忙，已保留服务端核验得分，请稍后重试。", 503, "QUEUE_FULL")
@@ -1641,7 +1840,13 @@ async def ai_evaluate(
             },
         )
     except (ValueError, TypeError, KeyError) as exc:
-        logger.warning("Manual AI eval invalid reply submission=%s run=%s err=%s", submission_id, (run_id or "")[:8], type(exc).__name__)
+        logger.warning(
+            "Manual AI eval invalid reply submission=%s run=%s err=%s detail=%s",
+            submission_id,
+            (run_id or "")[:8],
+            type(exc).__name__,
+            str(exc)[:160],
+        )
         fallback_rec = await run_in_threadpool(
             _manual_eval_fail_persist,
             "AI 模型返回结果未通过校验，已先保留服务端核验得分（门槛/规范阅读），请重试。",

@@ -298,8 +298,17 @@
     current = api;
     return api;
   }
+  function renderReadonlyBanner(opts = {}) {
+    const label = opts.label || '本卷已封存 · 当前为只读回看';
+    const sub = opts.sub || '原答与呈卷记录已封存锁定，不会修改或重新触发计时。';
+    const btnLabel = opts.buttonLabel || '返回呈卷页 →';
+    const btnAttr = opts.buttonAttr || '';
+    const extraCls = opts.className ? ' ' + escape(opts.className) : '';
+    return `<aside class="ui-readonly-banner${extraCls}" role="status" aria-live="polite" data-readonly-banner="1"><div class="ui-readonly-banner-copy"><span class="ui-badge ui-badge-jade">已封存</span><strong>${escape(label)}</strong><span class="ui-readonly-sub">${escape(sub)}</span></div>${btnAttr ? `<button type="button" class="ui-btn-secondary ui-btn-sm ui-readonly-banner-btn" ${btnAttr}>${escape(btnLabel)}</button>` : ''}</aside>`;
+  }
   global.DaoanChapterPack = {
     version: '1.1.0', mount,
+    renderReadonlyBanner,
     update: options => current?.update(options),
     setActive: value => current?.setActive(value),
     setNoAiLock: value => current?.setNoAiLock(value),

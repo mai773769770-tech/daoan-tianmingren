@@ -1,6 +1,6 @@
 /* The five-step playable stage v14 (unified gate scroll + ch1-aligned meditation). Host owns authentication, storage and common tools. */
 (async () => {
-  const BUILD = 'v=14&build=20261216-v14-gate-sit';
+  const BUILD = 'v=14&build=20261231-hotfix1';
   const H = parent.DaoanCh5, C = window.JW5;
   const main = document.querySelector('main');
   const legacyFoot = document.querySelector('footer');
@@ -68,18 +68,76 @@
       }
     }
     save();
+  } else {
+    const base = C.fresh();
+    s = {
+      ...base,
+      ...s,
+      prediction: { ...base.prediction, ...(s.prediction && typeof s.prediction === 'object' ? s.prediction : {}) },
+      audits: (s.audits && typeof s.audits === 'object') ? s.audits : {},
+      charts: (s.charts && typeof s.charts === 'object') ? s.charts : {},
+      links: Array.isArray(s.links) ? s.links : [],
+      yoy: (s.yoy && typeof s.yoy === 'object') ? s.yoy : {},
+      mistakes: (s.mistakes && typeof s.mistakes === 'object') ? s.mistakes : {},
+      aiChat: Array.isArray(s.aiChat) ? s.aiChat : [],
+      reasoning: typeof s.reasoning === 'string' ? s.reasoning : '',
+      interpretation: typeof s.interpretation === 'string' ? s.interpretation : '',
+      reflection: typeof s.reflection === 'string' ? s.reflection : '',
+      suggestion: typeof s.suggestion === 'string' ? s.suggestion : '',
+      clue: s.clue || base.clue
+    };
+  }
+  async function ensureServerMeditationStarted() {
+    if (s.submission || s.initialSeal) return { ok: true, alreadySealed: true };
+    if (!isStudentBackend()) {
+      if (!s.started) s.started = Date.now();
+      return { ok: true, alreadySealed: false };
+    }
+    try {
+      const res = await parent.DaoanSubmissions.startMeditationSafe(5);
+      if (res.alreadySealed) {
+        const srvNotes = res.progress?.meditationData?.sealedNotes || res.progress?.meditationData?.notes;
+        const sealedMs = Date.parse(res.progress?.meditationSealedAt) || Date.now();
+        s.started = Date.parse(res.progress?.meditationStartedAt) || sealedMs;
+        if (!s.initialSeal) {
+          const pred = (srvNotes && typeof srvNotes === 'object') ? srvNotes : s.prediction;
+          s.initialSeal = {
+            at: sealedMs,
+            answers: {
+              angle: pred.angle || '事故频数',
+              causes: Array.isArray(pred.causes) ? pred.causes.slice() : [],
+              text: String(pred.text || '')
+            }
+          };
+        }
+        return { ok: true, alreadySealed: true };
+      }
+      s.started = Date.parse(res.progress?.meditationStartedAt) || s.started || Date.now();
+      return { ok: true, alreadySealed: false };
+    } catch (err) {
+      toast((err?.message || '无法连接服务端启动打坐') + '，请检查网络后重试。');
+      return { ok: false, alreadySealed: false };
+    }
   }
   C.ensureGate(s);
-  if (s.initialSeal) {
+  if (s.initialSeal || s.submission) {
     await loadData();
-    if (C.yoyReady(s)) await script('table13-full');
+    if (C.yoyReady(s) || s.submission) await script('table13-full');
   } else if (s.step === 0 && C.isGateBypassed(s) && !s.gate.returnStep) {
-    s.step = 1;
-    if (!s.started) s.started = Date.now();
-    save();
+    const startRes = await ensureServerMeditationStarted();
+    if (startRes.ok) {
+      s.step = startRes.alreadySealed ? 2 : 1;
+      if (s.step === 2) await loadData();
+      save();
+    }
   } else if (s.step === 1 && !s.started) {
-    s.started = Date.now();
-    save();
+    const startRes = await ensureServerMeditationStarted();
+    if (startRes.ok) {
+      if (startRes.alreadySealed) { s.step = 2; await loadData(); }
+      save();
+    } else {
+      s.step = -1;
+    }
   }
 
   function sound(type = 'playConfirm') { parent.DaoanSFX?.[type]?.(); }
@@ -164,19 +222,19 @@
   }
 
   function sitTimerMeta() {
-    const startTs = s.started || Date.now();
-    const sec = Math.max(0, 300 - Math.floor((Date.now() - startTs - (s.pausedTime || 0)) / 1000));
-    const timeText = `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
-    if (s.initialSeal) {
+    if (s.initialSeal || s.submission) {
       return {
         phase: 'done',
         sec: 0,
         timeText: '00:00',
         seal: '解',
-        badgeText: '封签出定 · 禁字已解',
+        badgeText: s.submission ? '本卷已封存 · 只读回看' : '封签出定 · 禁字已解',
         tip: '已完成案前预判封存，禁字诀已解'
       };
     }
+    const startTs = s.started || Date.now();
+    const sec = Math.max(0, 300 - Math.floor((Date.now() - startTs - (s.pausedTime || 0)) / 1000));
+    const timeText = `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
     if (sec === 0) {
       return {
         phase: 'ready',
@@ -531,10 +589,27 @@
   const mist = () => V.mist();
   const finale = () => V.finale();
 
+  function readonlyBannerHtml() {
+    if (!s.submission || s.step === 5) return '';
+    if (parent.DaoanChapterPack?.renderReadonlyBanner) {
+      return parent.DaoanChapterPack.renderReadonlyBanner({
+        buttonAttr: 'data-act="returnFinalSubmitted"'
+      });
+    }
+    return `<aside class="ui-readonly-banner" role="status" data-readonly-banner="1"><div class="ui-readonly-banner-copy"><span class="ui-badge ui-badge-jade">已封存</span><strong>本卷已封存 · 当前为只读回看</strong><span class="ui-readonly-sub">原答与呈卷记录已封存锁定，不会修改或重新触发计时。</span></div><button type="button" class="ui-btn-secondary ui-btn-sm ui-readonly-banner-btn" data-act="returnFinalSubmitted">返回呈卷页 →</button></aside>`;
+  }
+
+  function applyCh5ReadonlyDom() {
+    if (!s.submission || s.step === 5) return;
+    main.querySelectorAll('textarea, input[type="text"], input[type="number"]').forEach(el => { el.readOnly = true; });
+    main.querySelectorAll('input[type="file"], input[type="checkbox"], input[type="radio"], select').forEach(el => { el.disabled = true; });
+    main.querySelectorAll('[data-act="seal"], [data-act="verify"], [data-act="stamp"], [data-act="submit"], [data-act="tear"], [data-act="gatePick"], [data-act="gateSubmit"], [data-act="gateRetryOrSubmit"], [data-act="gateBypassEnter"], [data-act="gateRetakeForScore"]').forEach(el => { el.disabled = true; });
+  }
+
   function render() {
     if (opened) closeTable();
     C.ensureGate(s);
-    if (s.step > 0) s.reached = Math.max(s.reached || 1, s.step);
+    if (!s.submission && s.step > 0) s.reached = Math.max(s.reached || 1, s.step);
     document.body.dataset.step = s.step;
     document.body.classList.toggle('brief', s.step === -1);
     document.body.classList.toggle('gate', s.step === 0);
@@ -544,14 +619,17 @@
     document.querySelector('.teacher-float-wrap')?.remove();
 
     const showLocalHud = s.step >= 2;
+    const roBanner = readonlyBannerHtml();
     if (s.step === -1 && window.DaoanRitual?.isMissionUnfurling?.(main)) {
       const ctaLabel = s.submission ? '查看定案复盘卷' : (C.canEnterChapter(s) ? '继续进入案前预判' : '启卷入关 · 进入资质门槛');
       window.DaoanRitual.patchMissionCta(main, ctaLabel);
     } else {
       const bodyHtml = s.step === -1 ? missionView() : [gateView, initial, gallery, board, mist, finale][s.step]();
       main.innerHTML = (showLocalHud ? progress() : '')
-        + (s.repairReturn && s.step !== 5 && s.step >= 2 ? `<div class="repair-return">${btn('返回定案', 'returnFinal')}</div>` : '')
+        + roBanner
+        + (!s.submission && s.repairReturn && s.step !== 5 && s.step >= 2 ? `<div class="repair-return">${btn('返回定案', 'returnFinal')}</div>` : '')
         + bodyHtml;
+      applyCh5ReadonlyDom();
       X.hydrateImages?.();
     }
 
@@ -564,16 +642,16 @@
       document.body.prepend(wrap);
     }
 
-    const inMeditation = s.step === 1 && !s.initialSeal;
+    const inMeditation = !s.submission && s.step === 1 && !s.initialSeal && !!s.started;
     const canEnter = C.canEnterChapter(s);
     const reached = s.reached || (canEnter ? 1 : 0);
     H.receive({
       step: s.step,
-      label: s.submission ? '只读回顾' : stepLabel(s.step),
+      label: s.submission ? `${stepLabel(s.step)}（只读回看）` : stepLabel(s.step),
       steps: stepDefs.map(def => {
         const i = def.id;
         let disabled = false;
-        if (s.submission) disabled = i !== 5 && i !== -1;
+        if (s.submission) disabled = false;
         else if (inMeditation) disabled = i !== 1;
         else if (i === -1 || i === 0) disabled = false;
         else if (i === 1) disabled = !!s.initialSeal || !canEnter;
@@ -583,7 +661,7 @@
       })
     });
     H.syncLock();
-    if (s.step === 1) {
+    if (s.step === 1 && !s.submission && !s.initialSeal) {
       tick();
       sitFx.start();
     } else {
@@ -790,6 +868,24 @@
       return;
     }
     const a = b.dataset.act;
+    if (a === 'returnFinalSubmitted') {
+      sound('playScrollTurn');
+      s.step = 5;
+      await loadData();
+      if (C.yoyReady(s) || s.submission) await script('table13-full');
+      render();
+      scrollTo(0, 0);
+      return;
+    }
+    if (a === 'gotoGallery') {
+      sound('playScrollTurn');
+      await loadData();
+      s.step = 2;
+      if (!s.submission) save();
+      render();
+      scrollTo(0, 0);
+      return;
+    }
     if (a === 'enterFromMission') {
       sound('playScrollTurn');
       if (s.submission) {
@@ -799,10 +895,11 @@
         return;
       }
       if (C.canEnterChapter(s)) {
-        const targetStep = s.initialSeal ? 2 : 1;
+        let targetStep = s.initialSeal ? 2 : 1;
         if (targetStep === 1 && !s.started) {
-          s.started = Date.now();
-          if (isStudentBackend()) parent.DaoanApi.startMeditation(5).catch(() => {});
+          const st = await ensureServerMeditationStarted();
+          if (!st.ok) return;
+          if (st.alreadySealed) targetStep = 2;
         }
         if (targetStep >= 2) await loadData();
         s.step = targetStep;
@@ -954,13 +1051,14 @@
         g.bypassed = true;
         g.bypassedAt = Date.now();
       }
-      const targetStep = g.returnStep || (s.initialSeal ? 2 : 1);
+      let targetStep = g.returnStep || (s.initialSeal ? 2 : 1);
       const targetTable = g.returnTableId || null;
       g.returnStep = null;
       g.returnTableId = null;
       if (targetStep === 1 && !s.started) {
-        s.started = Date.now();
-        if (isStudentBackend()) parent.DaoanApi.startMeditation(5).catch(() => {});
+        const st = await ensureServerMeditationStarted();
+        if (!st.ok) return;
+        if (st.alreadySealed) targetStep = 2;
       }
       if (targetStep >= 2) await loadData();
       s.step = targetStep;
@@ -974,8 +1072,14 @@
       return;
     }
     if (a === 'gateReturnPrev' || a === 'gateEnterChapter') {
+      if (s.submission) {
+        s.step = 5;
+        render();
+        scrollTo(0, 0);
+        return;
+      }
       const g = C.ensureGate(s);
-      const targetStep = a === 'gateReturnPrev'
+      let targetStep = a === 'gateReturnPrev'
         ? (g.returnStep || (s.initialSeal ? 2 : 1))
         : (s.initialSeal ? 2 : 1);
       const targetTable = a === 'gateReturnPrev' ? (g.returnTableId || null) : null;
@@ -986,8 +1090,9 @@
       g.returnStep = null;
       g.returnTableId = null;
       if (targetStep === 1 && !s.started) {
-        s.started = Date.now();
-        if (isStudentBackend()) parent.DaoanApi.startMeditation(5).catch(() => {});
+        const st = await ensureServerMeditationStarted();
+        if (!st.ok) return;
+        if (st.alreadySealed) targetStep = 2;
       }
       if (targetStep >= 2) await loadData();
       s.step = targetStep;
@@ -1038,7 +1143,7 @@
       b.disabled = true;
       if (isStudentBackend()) {
         try {
-          await parent.DaoanApi.completeMeditation(5, { notes: s.prediction });
+          await parent.DaoanSubmissions.completeMeditationSafe(5, { notes: s.prediction });
         } catch (err) {
           delete b.dataset.sealing;
           b.disabled = false;
@@ -1338,8 +1443,17 @@
     },
     async go(n) {
       if(parent.DaoanReview?.active){H.goStep(String(n));return;}
-      if (s.submission) return;
-      if (s.step === 1 && !s.initialSeal && n !== 1) {
+      if (s.submission) {
+        if (!Number.isInteger(n) || n < -1 || n > 5) return;
+        if (n >= 2) await loadData();
+        if (n >= 4 && !window.JW5Full13) await script('table13-full');
+        if (n === -1) missionScrollFresh = true;
+        s.step = n;
+        render();
+        scrollTo(0, 0);
+        return;
+      }
+      if (s.step === 1 && !s.initialSeal && s.started && n !== 1) {
         toast('打坐（禁字诀）静思中，请先完成案前预判并朱砂封存。');
         return;
       }
@@ -1355,8 +1469,14 @@
         return;
       }
       if (n === 1 && !s.initialSeal && C.canEnterChapter(s)) {
-        if (!s.started) s.started = Date.now();
-        s.step = 1;
+        const st = await ensureServerMeditationStarted();
+        if (!st.ok) return;
+        if (st.alreadySealed) {
+          await loadData();
+          s.step = 2;
+        } else {
+          s.step = 1;
+        }
         save();
         render();
         return;

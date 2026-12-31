@@ -239,6 +239,55 @@
       base.gateBypassed = keepBypassed;
     }
 
+    // Always apply server-authoritative meditation state onto ch1 & ch5 snapshots
+    if (serverEntry && (chId === 1 || chId === 5)) {
+      const srvMed = serverEntry.meditationData || {};
+      const srvStartedMs = serverEntry.meditationStartedAt ? Date.parse(serverEntry.meditationStartedAt) : null;
+      const srvSealedMs = serverEntry.meditationSealedAt ? Date.parse(serverEntry.meditationSealedAt) : null;
+      const srvNotes = srvMed.sealedNotes || srvMed.notes || null;
+      if (chId === 1) {
+        if (srvSealedMs) {
+          base.started = base.started || srvStartedMs || srvSealedMs;
+          base.sealed = base.sealed || srvSealedMs;
+          if (srvNotes && typeof srvNotes === 'object') {
+            base.notes = Object.assign({}, srvNotes, base.notes || {});
+          }
+        } else if (serverEntry.meditationActive) {
+          base.started = base.started || srvStartedMs || Date.now();
+          base.sealed = null;
+        } else if (!latestSub && base.started && !base.sealed) {
+          base.started = null;
+        }
+      } else if (chId === 5) {
+        if (srvSealedMs) {
+          base.started = base.started || srvStartedMs || srvSealedMs;
+          if (!base.initialSeal) {
+            const pred = (srvNotes && typeof srvNotes === 'object') ? srvNotes : (base.prediction || {});
+            base.initialSeal = {
+              at: srvSealedMs,
+              answers: {
+                angle: pred.angle || '事故频数',
+                causes: Array.isArray(pred.causes) ? pred.causes.slice() : [],
+                text: String(pred.text || '')
+              }
+            };
+          }
+          if (!base.step || base.step === 1) base.step = 2;
+        } else if (serverEntry.meditationActive) {
+          base.started = base.started || srvStartedMs || Date.now();
+          base.initialSeal = null;
+        } else if (!latestSub && !base.initialSeal && base.step === 1 && base.started) {
+          base.started = null;
+        }
+      }
+    }
+
+    if (Object.keys(base).length > 0 || latestSub) {
+      if (chId === 1) base.v = 3;
+      if (chId === 3) base.schemaVersion = 6;
+      if (chId === 5) base.schemaVersion = 5;
+    }
+
     if (!latestSub) {
       return Object.keys(base).length > 0 ? base : null;
     }
@@ -247,8 +296,10 @@
     const subTs = latestSub.submittedAt ? new Date(latestSub.submittedAt).getTime() : Date.now();
 
     if (chId === 1) {
+      base.v = 3;
       base.done = base.done || subTs;
       base.submissionId = latestSub.id;
+      if (!base.scene || base.scene === 'home') base.scene = 'end';
       if (subFiles.length > 0) {
         const f = subFiles[0];
         base.file = {
@@ -404,6 +455,48 @@
                 localObj.gateBypassed = keepBypassed;
                 localStorage.setItem(k, JSON.stringify(localObj));
               }
+              // Reconcile authoritative server meditation state for Ch1 & Ch5 on existing local drafts
+              if (entry && (chId === 1 || chId === 5)) {
+                let medChanged = false;
+                const srvMed = entry.meditationData || {};
+                const srvStartedMs = entry.meditationStartedAt ? Date.parse(entry.meditationStartedAt) : null;
+                const srvSealedMs = entry.meditationSealedAt ? Date.parse(entry.meditationSealedAt) : null;
+                const srvNotes = srvMed.sealedNotes || srvMed.notes || null;
+                if (chId === 1) {
+                  if (srvSealedMs && !localObj.sealed) {
+                    localObj.started = localObj.started || srvStartedMs || srvSealedMs;
+                    localObj.sealed = srvSealedMs;
+                    if (srvNotes && typeof srvNotes === 'object') {
+                      localObj.notes = Object.assign({}, srvNotes, localObj.notes || {});
+                    }
+                    medChanged = true;
+                  } else if (!entry.meditationActive && !srvSealedMs && localObj.started && !localObj.sealed && !localObj.done) {
+                    localObj.started = null;
+                    medChanged = true;
+                  }
+                } else if (chId === 5) {
+                  if (srvSealedMs && !localObj.initialSeal) {
+                    localObj.started = localObj.started || srvStartedMs || srvSealedMs;
+                    const pred = (srvNotes && typeof srvNotes === 'object') ? srvNotes : (localObj.prediction || {});
+                    localObj.initialSeal = {
+                      at: srvSealedMs,
+                      answers: {
+                        angle: pred.angle || '事故频数',
+                        causes: Array.isArray(pred.causes) ? pred.causes.slice() : [],
+                        text: String(pred.text || '')
+                      }
+                    };
+                    if (localObj.step === 1) localObj.step = 2;
+                    medChanged = true;
+                  } else if (!entry.meditationActive && !srvSealedMs && !localObj.initialSeal && !localObj.submission && localObj.step === 1) {
+                    localObj.started = null;
+                    localObj.step = (localObj.gatePassed || localObj.gate?.passed || localObj.gateBypassed || localObj.gate?.bypassed) ? -1 : 0;
+                    medChanged = true;
+                  }
+                }
+                if (medChanged) localStorage.setItem(k, JSON.stringify(localObj));
+              }
+
               const serverHasSealed = (chId === 1 && !!hydrated.done) || ((chId === 3 || chId === 5) && !!hydrated.submission);
               const localHasSealed = (chId === 1 && !!localObj.done) || ((chId === 3 || chId === 5) && !!localObj.submission);
               if (serverHasSealed && !localHasSealed) {
@@ -447,6 +540,71 @@
       serverChapters[String(ch)] = res.progress;
     }
     return res;
+  }
+
+  async function startMeditationSafe(chapterId) {
+    const ch = Number(chapterId);
+    if (!isStudentAuthed() || !global.DaoanApi) {
+      return { ok: true, offline: true, meditationActive: true, alreadySealed: false, progress: null };
+    }
+    const res = await global.DaoanApi.startMeditation(ch);
+    if (res?.progress) {
+      serverChapters[String(ch)] = res.progress;
+    }
+    const alreadySealed = !!(res?.alreadySealed || res?.progress?.meditationSealedAt);
+    return {
+      ok: true,
+      alreadySealed,
+      meditationActive: !!res?.meditationActive && !alreadySealed,
+      progress: res?.progress || serverChapters[String(ch)] || null
+    };
+  }
+
+  async function completeMeditationSafe(chapterId, payload) {
+    const ch = Number(chapterId);
+    if (!isStudentAuthed() || !global.DaoanApi) {
+      return { ok: true, offline: true, alreadySealed: false, recovered: false, progress: null };
+    }
+    try {
+      const res = await global.DaoanApi.completeMeditation(ch, payload || {});
+      if (res?.progress) {
+        serverChapters[String(ch)] = res.progress;
+      }
+      return { ok: true, alreadySealed: false, recovered: false, progress: res?.progress || null };
+    } catch (err) {
+      const isNotActive = err?.status === 409 && (err?.code === 'MEDITATION_NOT_ACTIVE' || String(err?.message || '').includes('打坐静思状态'));
+      if (!isNotActive) throw err;
+
+      // Inspect authoritative server state first (from 409 body or fresh GET /progress/{ch})
+      let srvProg = err?.data?.progress || null;
+      if (!srvProg) {
+        try {
+          const fresh = await global.DaoanApi.get('/progress/' + ch, { portal: 'student' });
+          srvProg = fresh?.progress || null;
+        } catch (_) {}
+      }
+      if (srvProg) {
+        serverChapters[String(ch)] = srvProg;
+      }
+      if (err?.data?.alreadySealed || srvProg?.meditationSealedAt) {
+        return { ok: true, alreadySealed: true, recovered: false, progress: srvProg };
+      }
+
+      // Safe recovery for legacy/desynced clients where student legitimately entered meditation & wrote answers
+      // but the earlier /meditation/start call never reached the server: register server session then seal once.
+      const startRes = await startMeditationSafe(ch);
+      if (startRes.alreadySealed) {
+        return { ok: true, alreadySealed: true, recovered: false, progress: startRes.progress };
+      }
+      if (!startRes.meditationActive) {
+        throw err;
+      }
+      const retryRes = await global.DaoanApi.completeMeditation(ch, payload || {});
+      if (retryRes?.progress) {
+        serverChapters[String(ch)] = retryRes.progress;
+      }
+      return { ok: true, alreadySealed: false, recovered: true, progress: retryRes?.progress || null };
+    }
   }
 
   function enqueueSerializedChapterPush(ch, snapshotToSend, seqVersion) {
@@ -829,6 +987,9 @@
     hydrateFromServer,
     hasServerAuthoritativeGate,
     getServerChapterProgress,
+    getAllServerChapters: () => ({ ...serverChapters }),
+    startMeditationSafe,
+    completeMeditationSafe,
     flushPendingSyncs,
     hasPendingSyncs: () => pendingPayloads.size > 0,
     getServerReadingCh4: () => serverReadingCh4,

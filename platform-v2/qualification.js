@@ -100,10 +100,23 @@
     else if(id===4)global.DaoanCh4.continueAfterQualification();
     else global.DaoanCh6.continueAfterQualification();
   }
+  function sealedQualificationFor(id){
+    if(!isChapterSubmitted(id))return null;
+    const st=id===2?global.DaoanCh2?.getState?.():id===4?global.DaoanCh4?.getState?.():id===6?global.DaoanCh6?.getState?.():null;
+    const q=st?.submission?.process?.qualification;
+    return q&&typeof q==='object'?q:null;
+  }
   function render(id){
     if(!loaded)return '<p class="ch2-note">正在读取门槛测试…</p>';
-    const r=records[id],ok=passed(id),submitted=hasSubmitted(id),last=lastAttempt(id),ui=view(id);
-    const answers=Object.fromEntries(questions(id).flatMap((q,i)=>Number.isInteger(r.answers[q.id])?[[i,'ABCD'[r.answers[q.id]]]]:[]));
+    const isSealed=isChapterSubmitted(id);
+    const sealedQ=sealedQualificationFor(id);
+    const r=(isSealed&&sealedQ&&(!records[id]?.attempts?.length))?{...fresh(),...sealedQ}:records[id];
+    const ok=isSealed?(!!r.passed||passed(id)):passed(id);
+    const submitted=isSealed?(!!(r.attempts?.length)||hasSubmitted(id)):hasSubmitted(id);
+    const last=r.attempts?.at(-1)||lastAttempt(id);
+    const ui=view(id);
+    const rawAns=(last?.answers&&Object.keys(last.answers).length)?last.answers:(r.answers||{});
+    const answers=Object.fromEntries(questions(id).flatMap((q,i)=>Number.isInteger(rawAns[q.id])?[[i,'ABCD'[rawAns[q.id]]]]:[]));
     const bankHints=global.DAOAN_GATE_QUIZ_BANK?.getChapter?.(id)?.questions||[];
     const bank=questions(id).map((q,i)=>({
       index:i+1,
@@ -115,14 +128,14 @@
     }));
     const lastScore=Number.isFinite(Number(r.lastScore))?Number(r.lastScore):(last?last.score:null);
     const lastSubMap=last?.answers?Object.fromEntries(questions(id).flatMap((q,i)=>Number.isInteger(last.answers[q.id])?[[i,'ABCD'[last.answers[q.id]]]]:[])):null;
-    const wrongIndices=submitted?(Array.isArray(r.wrongIndices)?r.wrongIndices:computeWrongIndices(id,last?.answers||{})):[];
+    const wrongIndices=submitted?(Array.isArray(r.wrongIndices)&&r.wrongIndices.length?r.wrongIndices:computeWrongIndices(id,last?.answers||{})):[];
     const retStep=ui.returnStep&&!['brief','qual','qualify'].includes(ui.returnStep)?ui.returnStep:'';
     const resultNote=r.error||'';
     let html=global.DaoanGateScrollView.render({
       questions:bank,
       passed:ok,
-      retaking:ok&&!!ui.retaking,
-      allowRetakeForHigher:!isChapterSubmitted(id),
+      retaking:!isSealed&&ok&&!!ui.retaking,
+      allowRetakeForHigher:!isSealed,
       index:ui.index,
       returnScene:retStep,
       returnLabel:retStep?stepLabel(id,retStep):'',
@@ -132,17 +145,21 @@
       threshold:3,
       vol:({2:'卷二',4:'卷四',6:'卷六'})[id],
       chapterTitle:data.chapters[id].title,
-      continueLabel:id===4?(global.DaoanCh4?.getState?.()?.readStandard?.completed?'进入四诊台':'进入规范研读'):'进入本关',
+      continueLabel:isSealed?'返回已封存呈卷':(id===4?(global.DaoanCh4?.getState?.()?.readStandard?.completed?'进入四诊台':'进入规范研读'):'进入本关'),
       bypassLabel:'暂不用 AI，继续入关',
       passNote:id===4?'门槛资质已核验，老猴子可协助本关隐患分析、规范查证与整改方案梳理。':'门槛资质已核验。进入打坐禁字诀时，老猴子仍将暂退封缄；完成独立作答并封签后恢复。',
       unfurl:ui.unfurl,
-      allowBypass:true,
-      reviewAllowed:false,
+      allowBypass:!isSealed,
+      reviewAllowed:isSealed,
       decorate:html=>html.replace(/data-a="([^"]+)"/g,(_,action)=>`data-qualification-action="${action}" data-qualification-id="${id}"`)
     });
     ui.unfurl=false;
     if(r.busy||r.error)html=html.replace(/<button /g,'<button disabled ');
-    const staleBanner=isStaleLocal(id)
+    if(isSealed){
+      // Disable option picks & submit/retry controls in sealed read-only review while keeping navigation buttons clickable.
+      html=html.replace(/<button([^>]*data-qualification-action="(?:gatePick-[^"]+|gateSubmit|gateRetryOrSubmit|gateBypassEnter|gateRetakeForScore|retry)"[^>]*)>/g,'<button$1 disabled>');
+    }
+    const staleBanner=!isSealed&&isStaleLocal(id)
       ? `<div class="qual-stale-banner" role="alert" style="margin:0 0 14px;padding:12px 16px;border:1px solid rgba(212,168,79,.55);background:rgba(142,108,58,.14);color:#f3e5c8;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;"><span>检测到本地旧版门槛记录尚未在服务端核验计分，请重新完成本卷 5 题门槛（占 10 分）以确保 AI 评分完整（已写的笔记与草稿均完整保留）。</span><button type="button" class="brush-gold-cta" data-qualification-action="retry" data-qualification-id="${id}">立即重新作答 5 题 →</button></div>`
       : '';
     return `<section class="qualification" data-qualification="${id}" aria-label="本关门槛资质测试">${staleBanner}${html}</section>`;
@@ -150,7 +167,7 @@
   async function submit(id){
     const r=records[id],ui=view(id);
     const wasPassed=passed(id);
-    if(!loaded||r.busy||r.error||(wasPassed&&!ui.retaking))return;
+    if(!loaded||r.busy||r.error||isChapterSubmitted(id)||(wasPassed&&!ui.retaking))return;
     if(!complete(id,r.answers)){
       const missIdx=questions(id).findIndex(q=>!Number.isInteger(r.answers[q.id]));
       if(missIdx>=0){ui.index=missIdx;refresh(id);}
@@ -220,14 +237,14 @@
   global.DaoanQualification={init,passed,hasSubmitted,bypassed,canEnter,isStaleLocal,sync,snapshot,questions,render,review,guard,enter,
     choose(id,key,value){
       const r=records[id],ui=view(id);
-      if(!loaded||r.error||r.busy||(passed(id)&&!ui.retaking)||!questions(id).some(q=>q.id===key&&Number.isInteger(value)&&value>=0&&value<q.options.length))return;
+      if(!loaded||r.error||r.busy||isChapterSubmitted(id)||(passed(id)&&!ui.retaking)||!questions(id).some(q=>q.id===key&&Number.isInteger(value)&&value>=0&&value<q.options.length))return;
       r.answers[key]=value;
       remember(id).catch(()=>global.toast('答案草稿未保存','请检查浏览器存储后重试。'));
       refresh(id);
     },
     retry(id){
       const r=records[id],ui=view(id);
-      if(!loaded||r.busy||r.error||passed(id))return;
+      if(!loaded||r.busy||r.error||isChapterSubmitted(id)||passed(id))return;
       r.answers={};r.wrongIndices=[];r.retrying=true;ui.index=0;ui.unfurl=true;
       remember(id).catch(()=>{});
       refresh(id);
@@ -268,6 +285,12 @@
     },
     submit,
     next(id){
+      if(isChapterSubmitted(id)){
+        if(id===2)global.DaoanCh2.go('submit');
+        else if(id===4)global.DaoanCh4.go('prescription');
+        else global.DaoanCh6.go('soul');
+        return;
+      }
       const ui=view(id);
       if(!canEnter(id)){global.toast('请先完成 5 题门槛','请完成并提交全部 5 道门槛题；答对 ≥ 3 题解锁老猴子，未达 3 题亦可选择暂不解锁 AI 直接入关。');enter(id);return;}
       const target=ui.returnStep;ui.returnStep='';

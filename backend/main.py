@@ -10,11 +10,12 @@ Features:
 """
 from __future__ import annotations
 
+import asyncio
 import mimetypes
 import os
 import re
 import uuid
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from typing import Any, Optional
 from urllib.parse import unquote
@@ -392,8 +393,24 @@ def create_app(custom_settings: Optional[Settings] = None) -> FastAPI:
                 seed_defaults(db, settings)
             else:
                 ensure_ai_setting_row(db, settings)
-        yield
-        engine.dispose()
+        recovery_task: Optional[asyncio.Task] = None
+        if os.environ.get("DAOAN_DISABLE_AI_RECOVERY_LOOP", "").lower() not in ("1", "true", "yes"):
+            recovery_task = asyncio.create_task(
+                ai.ai_eval_recovery_loop(
+                    session_factory=session_factory,
+                    settings=settings,
+                    ai_cache=ai_cache,
+                    storage=storage,
+                )
+            )
+        try:
+            yield
+        finally:
+            if recovery_task is not None:
+                recovery_task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await recovery_task
+            engine.dispose()
 
     app = FastAPI(
         title="道安天命人 · 第一阶段全栈后端 API",

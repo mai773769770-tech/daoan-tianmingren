@@ -248,6 +248,14 @@
   }
 
   function buildStepsMeta() {
+    if (s.submission) {
+      return [
+        { id: 'intro', label: '序 · 任务书', done: true, disabled: false },
+        { id: 'gate', label: '一 · 资质门槛', done: true, disabled: false },
+        { id: 'upload', label: '二 · 思维导图呈卷', done: true, disabled: false },
+        { id: 'end', label: '终 · 回顾长卷', done: true, disabled: false }
+      ];
+    }
     return [
       { id: 'intro', label: '序 · 任务书', done: s.scene !== 'intro' },
       { id: 'gate', label: '一 · 资质门槛', done: gatePassed() },
@@ -313,7 +321,11 @@
     if (nextScene !== 'gate') gateUnfurl = false;
     s.scene = nextScene;
     if (!opts.silent) sound('playScrollTurn');
-    save();
+    if (s.submission) {
+      notifyHost();
+    } else {
+      save();
+    }
     render();
     window.scrollTo({ top: 0, behavior: 'instant' });
   }
@@ -1361,17 +1373,33 @@
     toast('已导出卷三思维导图卷宗 JSON');
   }
 
+  function readonlyBannerHtml() {
+    if (!s.submission || s.scene === 'end') return '';
+    if (parent.DaoanChapterPack?.renderReadonlyBanner) {
+      return parent.DaoanChapterPack.renderReadonlyBanner({
+        buttonAttr: 'data-action="goEnd"'
+      });
+    }
+    return `<aside class="ui-readonly-banner" role="status" data-readonly-banner="1"><div class="ui-readonly-banner-copy"><span class="ui-badge ui-badge-jade">已封存</span><strong>本卷已封存 · 当前为只读回看</strong><span class="ui-readonly-sub">原答与呈卷记录已封存锁定，不会修改或覆盖提交。</span></div><button type="button" class="ui-btn-secondary ui-btn-sm ui-readonly-banner-btn" data-action="goEnd">返回呈卷页 →</button></aside>`;
+  }
+
   function render() {
-    document.body.className = `scene-${s.scene}${paused ? ' is-paused' : ''}`;
+    document.body.className = `scene-${s.scene}${paused ? ' is-paused' : ''}${s.submission ? ' is-readonly-review' : ''}`;
+    const bannerHtml = readonlyBannerHtml();
     if (s.scene === 'intro') {
       if (window.DaoanRitual?.isMissionUnfurling?.(main)) {
         window.DaoanRitual.patchMissionCta(main, introCtaText());
       } else {
-        main.innerHTML = renderIntro();
+        main.innerHTML = bannerHtml + renderIntro();
       }
     }
-    else if (s.scene === 'gate') main.innerHTML = renderGate();
-    else if (s.scene === 'upload') main.innerHTML = renderUpload();
+    else if (s.scene === 'gate') {
+      main.innerHTML = bannerHtml + renderGate();
+      if (s.submission) {
+        main.querySelectorAll('[data-action="gatePick"], [data-action="gateSubmit"], [data-action="gateRetryOrSubmit"], [data-action="gateBypassEnter"], [data-action="gateRetakeForScore"]').forEach(el => { el.disabled = true; });
+      }
+    }
+    else if (s.scene === 'upload') main.innerHTML = bannerHtml + renderUpload();
     else main.innerHTML = renderEnd();
 
     if (s.scene === 'upload') bindUploadInputs();
@@ -1408,7 +1436,7 @@
     }
 
     if (action === 'gatePick') {
-      if (gatePassed() && !gateRetaking) return;
+      if (s.submission || (gatePassed() && !gateRetaking)) return;
       const idx = Number(btn.dataset.idx);
       const key = btn.dataset.key;
       if (!Number.isNaN(idx) && key) {
@@ -1467,11 +1495,13 @@
     }
 
     if (action === 'gateSubmit') {
+      if (s.submission) return;
       submitGateQuiz();
       return;
     }
 
     if (action === 'gateRetryOrSubmit') {
+      if (s.submission) return;
       const qs = getGateQuestions();
       const unanswered = qs.findIndex((_, i) => !s.gate.answers[i]);
       if (unanswered >= 0) {

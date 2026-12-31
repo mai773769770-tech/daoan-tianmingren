@@ -6502,3 +6502,321 @@ def test_p1_06_ch6_strict_categories_and_server_solemn_ai_lock(app_ctx):
         assert r_sub.status_code == 200, r_sub.text
         ai_after = client.post("/api/ai/invoke", headers=hs, json={"message": "提交后复盘", "context": {"chapterId": 6}, "noAiActive": False})
         assert ai_after.status_code == 503 and ai_after.json()["error"] == "NOT_CONFIGURED"
+
+
+def test_hotfix_ch6_meditation_start_already_sealed_and_409_metadata(app_ctx):
+    """Hotfix #2: Ch6 meditation start/complete preserves 409 anti-cheat contract while exposing alreadySealed + authoritative progress for self-healing."""
+    _app, client, _settings = app_ctx
+    stu = _login_student(client, "2023080412", "陆青川", default_student_password("2023080412"))
+    hs = {"Authorization": f"Bearer {stu['token']}"}
+
+    # 1. Start Ch6 meditation -> active=True, alreadySealed=False, AI locked (403)
+    r_start = client.post("/api/progress/chapters/6/meditation/start", headers=hs)
+    assert r_start.status_code == 200, r_start.text
+    d_start = r_start.json()
+    assert d_start["meditationActive"] is True
+    assert d_start["alreadySealed"] is False
+    assert d_start["progress"]["meditationActive"] is True
+    assert d_start["progress"]["meditationStartedAt"] is not None
+
+    ai_locked = client.post("/api/ai/invoke", headers=hs, json={"message": "测试打坐封缄", "context": {"chapterId": 6}, "noAiActive": False})
+    assert ai_locked.status_code == 403 and ai_locked.json()["error"] == "NO_AI_LOCKED"
+
+    # 2. Complete Ch6 meditation -> active=False, sealedAt set, notes stored
+    notes = {
+        "q1": "两起事故都存在速度管理与路权冲突叠加，关键证据是制动轨迹与限速标识。",
+        "q2": "若采用单因归责会忽略道路设计缺陷，需多维度交叉核验。",
+        "q3": "待查证监控原始时间戳与信号配时方案。",
+    }
+    r_done = client.post(
+        "/api/progress/chapters/6/meditation/complete",
+        headers=hs,
+        json={"notes": notes, "elapsed_seconds": 35},
+    )
+    assert r_done.status_code == 200, r_done.text
+    d_done = r_done.json()
+    assert d_done["meditationActive"] is False
+    assert d_done["progress"]["meditationSealedAt"] is not None
+    assert d_done["progress"]["meditationData"]["sealedNotes"]["q1"] == notes["q1"]
+
+    # 3. Subsequent /meditation/start on already-sealed chapter returns 200 with alreadySealed=True & meditationActive=False
+    r_restart = client.post("/api/progress/chapters/6/meditation/start", headers=hs)
+    assert r_restart.status_code == 200, r_restart.text
+    d_restart = r_restart.json()
+    assert d_restart["meditationActive"] is False
+    assert d_restart["alreadySealed"] is True
+    assert d_restart["progress"]["meditationSealedAt"] == d_done["progress"]["meditationSealedAt"]
+
+    # 4. Subsequent /meditation/complete MUST still return 409 MEDITATION_NOT_ACTIVE, enriched with alreadySealed=True & progress
+    r_again = client.post("/api/progress/chapters/6/meditation/complete", headers=hs, json={"notes": notes})
+    assert r_again.status_code == 409
+    d_again = r_again.json()
+    assert d_again["error"] == "MEDITATION_NOT_ACTIVE"
+    assert d_again["alreadySealed"] is True
+    assert d_again["progress"]["meditationSealedAt"] == d_done["progress"]["meditationSealedAt"]
+
+
+def test_hotfix_ai_eval_json_extraction_repair_retry_and_stale_queue_recovery(app_ctx):
+    """Hotfix #3: Robust JSON extraction, format-repair retry, stale '正在排队等待' cleanup, and multi-worker-safe orphan/stale queue recovery."""
+    from datetime import timedelta
+    from sqlalchemy import select
+    from backend.models import Assessment
+    from backend.routers.ai import recover_stale_ai_evaluations
+
+    app, client, settings = app_ctx
+    schema = engine.load_rubric_schema()
+    ctx_ch1 = {"version": schema["version"], "chapterId": 1, "process": {"id": "kh"}}
+
+    # 1. validate_ai_eval_reply handles prose + markdown fences, flat top-level keys, and list-format items with string scores
+    prose_fenced = (
+        "好的，以下是严格循证评审结果：\n```json\n"
+        + json.dumps(
+            {
+                "items": {
+                    "c1-06": {"score": "7.5", "evidence": "基于过程记录提取三国数据并做基础对照。"},
+                    "c1-08": {"score": 8, "evidence": "独立思考指出道路设计差异。"},
+                    "c1-09": {"score": "9.0", "evidence": "报告结构完整且证据链清晰。"},
+                }
+            },
+            ensure_ascii=False,
+        )
+        + "\n```\n请查收。"
+    )
+    v1 = engine.validate_ai_eval_reply(prose_fenced, ctx_ch1)
+    assert v1["c1-06"]["score"] == 7.5 and v1["c1-08"]["score"] == 8.0 and v1["c1-09"]["score"] == 9.0
+
+    flat_top = json.dumps(
+        {
+            "c1-06": {"score": 6.5, "evidence": "覆盖两个国家指标。"},
+            "c1-08": {"score": 7.0, "evidence": "静思记录完整。"},
+            "c1-09": {"score": 8.0, "evidence": "呈卷报告逻辑连贯。"},
+        },
+        ensure_ascii=False,
+    )
+    v2 = engine.validate_ai_eval_reply(flat_top, ctx_ch1)
+    assert v2["c1-06"]["score"] == 6.5 and v2["c1-09"]["score"] == 8.0
+
+    list_fmt = json.dumps(
+        {
+            "items": [
+                {"id": "c1-06", "score": "8", "evidence": "多国指标提取准确。"},
+                {"id": "c1-08", "score": "7.5", "evidence": "独立研判有理有据。"},
+                {"id": "c1-09", "score": "8.5", "evidence": "论证严谨完整。"},
+            ]
+        },
+        ensure_ascii=False,
+    )
+    v3 = engine.validate_ai_eval_reply(list_fmt, ctx_ch1)
+    assert v3["c1-06"]["score"] == 8.0 and v3["c1-08"]["score"] == 7.5
+
+    # Strict validation still rejects empty evidence and out-of-range scores
+    with pytest.raises(ValueError, match="证据"):
+        engine.validate_ai_eval_reply(
+            json.dumps({"items": {"c1-06": {"score": 5, "evidence": "   "}, "c1-08": {"score": 5, "evidence": "ok"}, "c1-09": {"score": 5, "evidence": "ok"}}}),
+            ctx_ch1,
+        )
+    with pytest.raises(ValueError, match="超出.*范围"):
+        engine.validate_ai_eval_reply(
+            json.dumps({"items": {"c1-06": {"score": 99, "evidence": "超分"}, "c1-08": {"score": 5, "evidence": "ok"}, "c1-09": {"score": 5, "evidence": "ok"}}}),
+            ctx_ch1,
+        )
+
+    # 2. Format-repair retry on /api/ai/evaluate + stale '正在排队等待' cleanup on failure & historical read
+    stu = _login_student(client, "2023080412", "陆青川", default_student_password("2023080412"))
+    tea = _login_staff(client, "T202601")
+    hs = {"Authorization": f"Bearer {stu['token']}"}
+    ht = {"Authorization": f"Bearer {tea['token']}"}
+    assert _submit_gate(client, hs, 1, _correct_gate_answers(1)).status_code == 200
+
+    with patch("backend.ai_service.load_env_deepseek_key", return_value=""):
+        sub = client.post(
+            "/api/submissions",
+            headers=hs,
+            json={"chapter_id": 1, "process_snapshot": {"id": "kh", "notes": {"what": "柬埔寨与挪威对比"}}},
+        ).json()["submission"]
+
+    # First call returns malformed reply, second call (repair retry) returns valid JSON -> 200 OK!
+    valid_reply = json.dumps(
+        {
+            "items": {
+                "c1-06": {"score": 8.0, "evidence": "完成中柬对照与关键数据引用。"},
+                "c1-08": {"score": 7.5, "evidence": "静思记录聚焦结构性风险。"},
+                "c1-09": {"score": 9.0, "evidence": "呈卷报告逻辑闭环。"},
+            }
+        },
+        ensure_ascii=False,
+    )
+    mock_repair = AsyncMock(side_effect=[("完全无法解析的纯文本回复", "deepseek-chat", None), (valid_reply, "deepseek-chat", None)])
+    with patch("backend.ai_service.load_env_deepseek_key", return_value="sk-hotfix-repair-01"), \
+            patch("backend.routers.ai.call_deepseek_chat_async", mock_repair):
+        ev_ok = client.post(
+            "/api/ai/evaluate",
+            headers=ht,
+            json={"version": schema["version"], "chapterId": 1, "submissionId": sub["id"]},
+        )
+        assert ev_ok.status_code == 200, ev_ok.text
+        assert mock_repair.await_count == 2
+        assert ev_ok.json()["items"]["c1-07"]["score"] == 10.0
+        assert ev_ok.json()["items"]["c1-06"]["score"] == 8.0
+
+    # Simulate a second submission whose auto-eval fails after seeding '正在排队等待...' -> stale wording MUST be replaced!
+    with patch("backend.ai_service._resolve_host_ips", return_value=["198.18.0.211"]), \
+            patch("backend.ai_service.load_env_deepseek_key", return_value=""):
+        save_cfg = client.put(
+            "/api/settings/ai",
+            headers=ht,
+            json={"enabled": True, "base_url": "https://api.deepseek.com", "api_key": "sk-hotfix-recovery-9999"},
+        )
+        assert save_cfg.status_code == 200
+
+    with patch("backend.ai_service.load_env_deepseek_key", return_value=""), \
+            patch("backend.routers.ai.call_deepseek_chat_async", new_callable=AsyncMock, side_effect=RuntimeError("boom")):
+        sub_fail = client.post(
+            "/api/submissions",
+            headers=hs,
+            json={"chapter_id": 1, "process_snapshot": {"id": "kh", "notes": {"what": "失败文案清理测试"}}},
+        ).json()["submission"]
+
+    rec_fail = client.get(f"/api/assessments?submission_id={sub_fail['id']}", headers=ht).json()["records"][0]
+    assert rec_fail["aiEvalStatus"] == "failed"
+    for subj_id in ("c1-06", "c1-08", "c1-09"):
+        ev_text = rec_fail["reviews"]["ai"]["items"][subj_id]["evidence"]
+        assert "正在排队等待" not in ev_text, f"Stale queued wording leaked into failed item {subj_id}: {ev_text}"
+
+    # Also verify read-time sanitization of historical DB rows that already stored '正在排队等待' while status='failed'
+    with app.state.session_factory() as db:
+        a_row = db.scalar(select(Assessment).where(Assessment.submission_id == sub_fail["id"], Assessment.seat == "ai"))
+        patched_items = dict(a_row.items or {})
+        patched_items["c1-06"] = {"score": None, "evidence": "正在排队等待 DeepSeek 后台循证评定（服务端核验项已先行落库）。"}
+        a_row.items = patched_items
+        db.commit()
+    rec_sanitized = client.get(f"/api/assessments?submission_id={sub_fail['id']}", headers=ht).json()["records"][0]
+    assert "正在排队等待" not in rec_sanitized["reviews"]["ai"]["items"]["c1-06"]["evidence"]
+
+    # 3. Orphan 'queued' (>60s) and stale-lease 'running' (>180s) recovery
+    with app.state.session_factory() as db:
+        stu_row = db.scalar(select(User).where(User.account == "2023080412"))
+        old_queued = Submission(
+            id=f"ch1-orphan-q-{uuid.uuid4().hex[:8]}",
+            user_id=stu_row.id,
+            chapter_id=1,
+            version=91,
+            chapter_title="卷一 · 观澜知危",
+            submission_kind="chapter-process",
+            process_snapshot={"id": "kh", "notes": {"what": "孤儿排队呈卷"}},
+            submitted_at=utcnow() - timedelta(minutes=5),
+            ai_eval_status="queued",
+        )
+        old_running = Submission(
+            id=f"ch1-stale-r-{uuid.uuid4().hex[:8]}",
+            user_id=stu_row.id,
+            chapter_id=1,
+            version=92,
+            chapter_title="卷一 · 观澜知危",
+            submission_kind="chapter-process",
+            process_snapshot={"id": "kh", "notes": {"what": "过期租约呈卷"}},
+            submitted_at=utcnow() - timedelta(minutes=10),
+            ai_eval_status="running",
+            ai_eval_started_at=utcnow() - timedelta(minutes=10),
+            ai_eval_run_id="stale-run-0001",
+        )
+        db.add_all([old_queued, old_running])
+        db.commit()
+        q_id, r_id = old_queued.id, old_running.id
+
+    mock_recov = AsyncMock(return_value=(valid_reply, "deepseek-chat", None))
+    with patch("backend.routers.ai.call_deepseek_chat_async", mock_recov):
+        reclaimed = asyncio.run(
+            recover_stale_ai_evaluations(
+                session_factory=app.state.session_factory,
+                settings=settings,
+                ai_cache=app.state.ai_cache,
+                storage=app.state.storage,
+                max_batch=10,
+                orphan_queued_seconds=60,
+                stale_running_seconds=180,
+            )
+        )
+        assert reclaimed == 2
+        assert mock_recov.await_count == 2
+        # Running a second pass immediately must find 0 candidates (already completed!)
+        reclaimed_again = asyncio.run(
+            recover_stale_ai_evaluations(
+                session_factory=app.state.session_factory,
+                settings=settings,
+                ai_cache=app.state.ai_cache,
+                storage=app.state.storage,
+            )
+        )
+        assert reclaimed_again == 0
+
+    for sid in (q_id, r_id):
+        rec = client.get(f"/api/assessments?submission_id={sid}", headers=ht).json()["records"][0]
+        assert rec["aiEvalStatus"] == "completed"
+        assert rec["reviews"]["ai"]["items"]["c1-06"]["score"] == 8.0
+
+
+def test_hotfix_single_chapter_effective_digital_portrait(app_ctx):
+    """Hotfix #3: A single chapter with AI (or partial-seat) score immediately lights up normalized 4D portrait while keeping formal fields strict."""
+    _app, client, _settings = app_ctx
+    stu = _login_student(client, "2023080419", "周牧野", default_student_password("2023080419"))
+    tea = _login_staff(client, "T202601")
+    hs = {"Authorization": f"Bearer {stu['token']}"}
+    ht = {"Authorization": f"Bearer {tea['token']}"}
+
+    assert _submit_gate(client, hs, 1, _correct_gate_answers(1)).status_code == 200
+    schema = engine.load_rubric_schema()
+    with patch("backend.ai_service.load_env_deepseek_key", return_value=""):
+        sub = client.post(
+            "/api/submissions",
+            headers=hs,
+            json={"chapter_id": 1, "process_snapshot": {"id": "kh", "notes": {"what": "单章画像实时呈现"}}},
+        ).json()["submission"]
+
+    valid_reply = json.dumps(
+        {
+            "items": {
+                "c1-06": {"score": 8.0, "evidence": "提取指标完整。"},
+                "c1-08": {"score": 8.0, "evidence": "打坐独立分析清晰。"},
+                "c1-09": {"score": 9.0, "evidence": "汇报论证严谨。"},
+            }
+        },
+        ensure_ascii=False,
+    )
+    with patch("backend.ai_service.load_env_deepseek_key", return_value="sk-hotfix-portrait-01"), \
+            patch("backend.routers.ai.call_deepseek_chat_async", new_callable=AsyncMock, return_value=(valid_reply, "deepseek-chat", None)):
+        ev = client.post(
+            "/api/ai/evaluate",
+            headers=ht,
+            json={"version": schema["version"], "chapterId": 1, "submissionId": sub["id"]},
+        )
+        assert ev.status_code == 200, ev.text
+
+    # Student /api/portraits/me and Teacher /api/portraits/students/{acc}
+    for url, hdr in [("/api/portraits/me", hs), (f"/api/portraits/students/{stu['user']['account']}", ht)]:
+        p = client.get(url, headers=hdr)
+        assert p.status_code == 200, p.text
+        prof = p.json()["profile"]
+        # Formal strict fields stay None until all 4 seats & 6 chapters finish
+        assert prof["course"] is None
+        assert prof["chapters"][0]["total"] is None
+        # Effective normalized portrait lights up immediately from Ch1 AI seat (8.0+10.0+8.0+9.0 = 35/40 -> 87.5)!
+        assert prof["activeChapters"] == 1
+        assert prof["effectiveCourse"] == 87.5
+        assert prof["effectiveCourseDisplay"] == 87.5
+        assert prof["effectiveIndex"] is not None
+        assert prof["chapters"][0]["effectiveTotal"] == 87.5
+        assert prof["chapters"][0]["effectiveWeightPct"] == 40
+        # Ch1 AI items (c1-06/07/08/09) map across multiple dimensions and immediately produce effectiveValue
+        lit_dims = [d for d in prof["dimensions"] if d["effectiveValue"] is not None]
+        assert len(lit_dims) >= 3, prof["dimensions"]
+
+    # Teacher class overview also reflects effective course metrics immediately
+    ov = client.get("/api/portraits/overview", headers=ht)
+    assert ov.status_code == 200, ov.text
+    ov_data = ov.json()
+    assert ov_data["effectiveCourseSamples"] >= 1
+    assert ov_data["effectiveCourseAverage"] is not None
+    stu_ov = next(s for s in ov_data["students"] if s["account"] == stu["user"]["account"])
+    assert stu_ov["activeEvaluatedChapters"] == 1
+    assert stu_ov["effectiveCourseDisplay"] == 87.5
