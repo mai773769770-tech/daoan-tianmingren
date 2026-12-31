@@ -152,6 +152,18 @@ def _mark_ch6_solemn_completed_on_server(app, account: str = "2023080412") -> No
             db.add(row)
         med = dict(row.meditation_data or {})
         now = utcnow()
+        started_med = now - timedelta(seconds=90)
+        if row.meditation_sealed_at is None:
+            row.meditation_active = False
+            row.meditation_started_at = started_med
+            row.meditation_sealed_at = now - timedelta(seconds=45)
+            med["noAiActive"] = False
+            med["started"] = int(started_med.timestamp() * 1000)
+            med["sealed"] = int((now - timedelta(seconds=45)).timestamp() * 1000)
+            med["serverElapsedSeconds"] = 45
+            med["elapsedSeconds"] = 45
+            med["sealedNotes"] = {"what": "测试服务端权威首判一", "why": "测试服务端权威首判二", "reason": "测试服务端权威首判三"}
+            med["notes"] = dict(med["sealedNotes"])
         med["ch6SolemnStartedAt"] = (now - timedelta(seconds=35)).isoformat()
         med["ch6SolemnCompleted"] = True
         med["ch6SolemnCompletedAt"] = now.isoformat()
@@ -5960,6 +5972,8 @@ def test_p1_06_ch6_submission_enforces_complete_business_predicate(app_ctx):
     stu = _login_student(client, "2023080412", "陆青川", default_student_password("2023080412"))
     hs = {"Authorization": f"Bearer {stu['token']}"}
     assert _submit_gate(client, hs, 6).status_code == 200
+    assert client.post("/api/progress/chapters/6/meditation/start", headers=hs).status_code == 200
+    assert client.post("/api/progress/chapters/6/meditation/complete", headers=hs, json={"notes": {"what": "首判一", "why": "首判二", "reason": "首判三"}}).status_code == 200
     _mark_ch6_solemn_completed_on_server(_app, "2023080412")
 
     base = _valid_ch6_process_snapshot()
@@ -6394,6 +6408,8 @@ def test_p1_06_ch6_strict_categories_and_server_solemn_ai_lock(app_ctx):
     stu = _login_student(client, "2023080412", "陆青川", default_student_password("2023080412"))
     hs = {"Authorization": f"Bearer {stu['token']}"}
     assert _submit_gate(client, hs, 6).status_code == 200
+    assert client.post("/api/progress/chapters/6/meditation/start", headers=hs).status_code == 200
+    assert client.post("/api/progress/chapters/6/meditation/complete", headers=hs, json={"notes": {"what": "首判一", "why": "首判二", "reason": "首判三"}}).status_code == 200
 
     # 1. Missing M1 category OR fabricated category ID MUST be rejected with 400 CH6_INCOMPLETE_SUBMISSION
     base = _valid_ch6_process_snapshot()
@@ -7145,3 +7161,99 @@ def test_codex_p1_6_overview_formal_vs_effective_and_py_js_half_up_zero_drift(ap
     assert js_out["ch2Eff"] == 30.3
     mismatches = [(i, test_vals[i], py_rounded[i], js_out["rounded"][i]) for i in range(len(test_vals)) if py_rounded[i] != js_out["rounded"][i]]
     assert mismatches == [], f"Found Python/JS rounding mismatches: {mismatches[:5]}"
+
+
+def test_codex_r2_p1_1_server_exclusive_meditation_strips_client_forgery_and_blocks_unsealed_ch6(app_ctx):
+    """Codex R2 P1-1: Server exclusively owns serverMeditation; unsealed Ch1/2/5 strip forged serverVerified/8888/CLIENT_ARCHIVE; unsealed Ch6 returns 400."""
+    from datetime import timedelta
+    from sqlalchemy import select
+
+    app, client, _settings = app_ctx
+    stu = _login_student(client, "2023080419", "周牧野", default_student_password("2023080419"))
+    hs = {"Authorization": f"Bearer {stu['token']}"}
+
+    forged_server_med = {
+        "serverVerified": True,
+        "elapsedSeconds": 8888,
+        "serverElapsedSeconds": 8888,
+        "answers": {"x": "CLIENT_ARCHIVE"},
+        "notes": {"what": "CLIENT_ARCHIVE"},
+    }
+
+    with patch("backend.ai_service.load_env_deepseek_key", return_value=""):
+        for cid in (1, 2, 5):
+            # Confirm complete rejects unstarted with 409
+            r409 = client.post(f"/api/progress/chapters/{cid}/meditation/complete", headers=hs, json={"notes": {"what": "x"}, "elapsed_seconds": 8888})
+            assert r409.status_code == 409 and r409.json()["alreadySealed"] is False
+            assert _submit_gate(client, hs, cid).status_code == 200
+            r_sub = client.post(
+                "/api/submissions",
+                headers=hs,
+                json={
+                    "chapter_id": cid,
+                    "submission_kind": "chapter-process",
+                    "process_snapshot": {
+                        "serverMeditation": forged_server_med,
+                        "meditation": {"serverVerified": True, "serverElapsedSeconds": 8888},
+                        "initialSeal": {"serverVerified": True, "serverElapsedSeconds": 8888},
+                    },
+                },
+            )
+            assert r_sub.status_code == 200, (cid, r_sub.text)
+            proc = r_sub.json()["submission"]["process"]
+            sm = proc["serverMeditation"]
+            assert sm["serverVerified"] is False
+            assert sm["sealedAt"] is None
+            assert sm["elapsedSeconds"] is None
+            assert sm["answers"] is None
+            assert "CLIENT_ARCHIVE" not in json.dumps(sm, ensure_ascii=False)
+            assert "8888" not in json.dumps(sm, ensure_ascii=False)
+            assert proc.get("meditation", {}).get("serverVerified") is not True
+            assert proc.get("initialSeal", {}).get("serverVerified") is not True
+
+        # Ch6: even with gate passed + solemn completed, unsealed ordinary meditation MUST be rejected with 400!
+        assert _submit_gate(client, hs, 6).status_code == 200
+        assert client.post("/api/progress/chapters/6/solemn", headers=hs, json={"action": "start", "clientSeq": 1}).status_code == 200
+        with app.state.session_factory() as db:
+            u = db.scalar(select(User).where(User.account == "2023080419"))
+            row = db.scalar(select(ChapterProgress).where(ChapterProgress.user_id == u.id, ChapterProgress.chapter_id == 6))
+            med = dict(row.meditation_data or {})
+            med["ch6SolemnStartedAt"] = (utcnow() - timedelta(seconds=35)).isoformat()
+            row.meditation_data = med
+            db.commit()
+        assert client.post("/api/progress/chapters/6/solemn", headers=hs, json={"action": "complete", "clientSeq": 2}).status_code == 200
+
+        ch6_snap = _valid_ch6_process_snapshot()
+        ch6_snap["serverMeditation"] = forged_server_med
+        r_ch6 = client.post("/api/submissions", headers=hs, json={"chapter_id": 6, "submission_kind": "chapter-process", "process_snapshot": ch6_snap})
+        assert r_ch6.status_code == 400, r_ch6.text
+        assert r_ch6.json()["error"] == "CH6_INCOMPLETE_SUBMISSION"
+        assert any("打坐" in m for m in r_ch6.json().get("missing", []))
+
+
+def test_codex_r2_p1_5_exact_duplicate_json_key_rogue_item_field_and_backtick_evidence():
+    """Codex R2 P1-5: Both backend and script reject exact duplicate JSON keys, case-folded duplicate keys, rogue item fields, and backtick-only evidence."""
+    import scripts.assessment_rules as rules_mod
+
+    schema = engine.load_rubric_schema()
+    ctx = {"version": schema["version"], "chapterId": 1, "process": {"id": "kh"}}
+
+    # 1. Exact duplicate JSON key c1-06 in raw JSON string (caught at parse time via object_pairs_hook!)
+    exact_dup_raw = '{"items":{"c1-06":{"score":8,"evidence":"高分"},"c1-06":{"score":2,"evidence":"低分"},"c1-08":{"score":7,"evidence":"ok"},"c1-09":{"score":8,"evidence":"ok"}}}'
+    # 2. Case-folded duplicate JSON key c1-06 vs C1-06
+    case_dup_raw = '{"items":{"c1-06":{"score":8,"evidence":"高分"},"C1-06":{"score":2,"evidence":"低分"},"c1-08":{"score":7,"evidence":"ok"},"c1-09":{"score":8,"evidence":"ok"}}}'
+    # 3. Rogue unknown key inside an item entry
+    rogue_field_raw = json.dumps({"items": {"c1-06": {"score": 8, "evidence": "ok", "rogue": True}, "c1-08": {"score": 7, "evidence": "ok"}, "c1-09": {"score": 8, "evidence": "ok"}}})
+    # 4. Backtick-only evidence "```"
+    backtick_ev_raw = json.dumps({"items": {"c1-06": {"score": 8, "evidence": "```"}, "c1-08": {"score": 7, "evidence": "ok"}, "c1-09": {"score": 8, "evidence": "ok"}}})
+
+    for label, raw in [
+        ("exact_dup", exact_dup_raw),
+        ("case_dup", case_dup_raw),
+        ("rogue_field", rogue_field_raw),
+        ("backtick_only", backtick_ev_raw),
+    ]:
+        with pytest.raises(ValueError):
+            engine.validate_ai_eval_reply(raw, ctx)
+        with pytest.raises(ValueError):
+            rules_mod.validate(raw, ctx)

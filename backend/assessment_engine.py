@@ -867,21 +867,34 @@ def build_eval_messages(
     return [{"role": "system", "content": system}, {"role": "user", "content": user_text}]
 
 
+def _strict_object_pairs_hook(pairs: List[tuple]) -> Dict[str, Any]:
+    """Reject BOTH exact duplicate JSON keys (e.g. two 'c1-06') AND case/whitespace-folded duplicate keys at parse time."""
+    out: Dict[str, Any] = {}
+    seen_norm: set = set()
+    for k, v in pairs:
+        norm_k = str(k).strip().lower()
+        if k in out or norm_k in seen_norm:
+            raise ValueError(f"AI返回了重复的JSON键（{k}），未保存评分。")
+        seen_norm.add(norm_k)
+        out[k] = v
+    return out
+
+
 def _extract_json_object(raw_text: str) -> Any:
-    """Parse JSON from an LLM reply, gracefully stripping surrounding prose or markdown code fences."""
+    """Parse JSON from an LLM reply with parse-time duplicate-key rejection, stripping surrounding prose or markdown fences."""
     text = str(raw_text or "").strip()
     if not text:
         raise ValueError("AI返回内容为空，未保存评分。")
-    # 1. Direct parse
+    # 1. Direct parse (JSONDecodeError falls through; duplicate-key ValueError propagates immediately!)
     try:
-        return json.loads(text)
+        return json.loads(text, object_pairs_hook=_strict_object_pairs_hook)
     except json.JSONDecodeError:
         pass
     # 2. Markdown ```json ... ``` fence anywhere in the text
     fence_match = re.search(r"```(?:json)?\s*([\s\S]*?)\s*```", text, re.IGNORECASE)
     if fence_match:
         try:
-            return json.loads(fence_match.group(1).strip())
+            return json.loads(fence_match.group(1).strip(), object_pairs_hook=_strict_object_pairs_hook)
         except json.JSONDecodeError:
             pass
     # 3. Balanced outermost JSON object extraction (handles leading/trailing Chinese explanations)
@@ -908,8 +921,8 @@ def _extract_json_object(raw_text: str) -> Any:
                     depth -= 1
                     if depth == 0:
                         candidate = text[start : idx + 1]
-                        return json.loads(candidate)
-    return json.loads(text)
+                        return json.loads(candidate, object_pairs_hook=_strict_object_pairs_hook)
+    return json.loads(text, object_pairs_hook=_strict_object_pairs_hook)
 
 
 def _coerce_eval_score(raw_score: Any) -> Any:
@@ -932,6 +945,9 @@ def _coerce_eval_score(raw_score: Any) -> Any:
 
 _ALLOWED_AI_EVAL_WRAPPER_KEYS = frozenset(
     {"items", "criteria", "scores", "evaluations", "summary", "notes", "comment", "overall", "version"}
+)
+_ALLOWED_AI_EVAL_ITEM_KEYS = frozenset(
+    {"score", "points", "evidence", "reason", "rationale", "id", "itemid", "item_id", "criterionid", "criterion_id", "code"}
 )
 
 
@@ -1003,7 +1019,15 @@ def validate_ai_eval_reply(
         for entry in raw_items:
             if not isinstance(entry, dict):
                 raise ValueError("AI返回的指标列表项必须为对象，未保存评分。")
-            eid = str(entry.get("id") or entry.get("itemId") or entry.get("item_id") or "").strip().lower()
+            eid = str(
+                entry.get("id")
+                or entry.get("itemId")
+                or entry.get("item_id")
+                or entry.get("criterionId")
+                or entry.get("criterion_id")
+                or entry.get("code")
+                or ""
+            ).strip().lower()
             if not eid:
                 raise ValueError("AI返回的指标列表项缺少有效ID，未保存评分。")
             if eid in normalized_items:
@@ -1039,9 +1063,16 @@ def validate_ai_eval_reply(
         item = normalized_items.get(iid)
         if not isinstance(item, dict):
             raise ValueError(f"AI评分结构无效（{iid}）。")
-        if "score" not in item:
+        unknown_item_keys = [str(k) for k in item.keys() if str(k).strip().lower() not in _ALLOWED_AI_EVAL_ITEM_KEYS]
+        if unknown_item_keys:
+            raise ValueError(f"AI评分条目 {iid} 包含未允许字段（{','.join(sorted(unknown_item_keys)[:5])}），未保存。")
+        has_score = "score" in item
+        has_points = "points" in item
+        if not has_score and not has_points:
             raise ValueError(f"AI返回指标 {iid} 缺少 score 字段，未保存。")
-        score = _coerce_eval_score(item["score"])
+        if has_score and has_points:
+            raise ValueError(f"AI返回指标 {iid} 同时包含 score 与 points 字段，未保存。")
+        score = _coerce_eval_score(item["score"] if has_score else item["points"])
         evidence = _extract_strict_evidence_str(item)
         if score is not None and not is_valid_score(score, item_spec["max"]):
             raise ValueError(f"AI评分超出该指标范围（{iid}: {score} / {item_spec['max']}），未保存。")

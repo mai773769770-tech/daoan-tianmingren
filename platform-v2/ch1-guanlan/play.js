@@ -1043,12 +1043,14 @@ function gateView() {
     ? `<div role="alert" style="margin:0 auto 12px;max-width:980px;padding:11px 16px;border:1px solid rgba(212,168,79,.6);background:rgba(142,108,58,.18);color:#f5e7cb;font-size:13px;line-height:1.65;">检测到本地旧版门槛记录尚未在服务端核验计分，请重新完成本卷 5 题门槛（占 10 分）以确保 AI 评分完整（你已写的译云笔记、打坐原答与草稿均完整保留）。</div>`
     : '';
   return staleBanner + window.DaoanGateScrollView.render({
-    questions:getCh1GateQuestions(), passed:gatePassed(), retaking:gatePassed()&&gateRetaking, allowRetakeForHigher:!s.done,
+    questions:getCh1GateQuestions(), passed:s.done && s.gateArchiveMissing ? false : gatePassed(),
+    readonly:!!s.done, missingArchiveGate:!!(s.done && s.gateArchiveMissing),
+    retaking:!s.done&&gatePassed()&&gateRetaking, allowRetakeForHigher:!s.done,
     gate:ensureGateState(), index:gateIdx,
     returnScene, returnLabel:returnScene?getSceneLabel(returnScene):'', hasTask:!!s.id,
-    attempted:gateAttempted(), bypassed:gateBypassed(), unfurl:gateScrollFresh&&!s.low,
+    attempted:s.done && s.gateArchiveMissing ? false : gateAttempted(), bypassed:s.done && s.gateArchiveMissing ? false : gateBypassed(), unfurl:gateScrollFresh&&!s.low,
     reviewOpen:gateReviewOpen, monkeyImage:art.monkey,
-    continueLabel:s.id?'前往摇签 / 继续本局研读':'启程摇签 · 领取本局国别（43 国）'
+    continueLabel:s.done?'返回已封存呈卷':(s.id?'前往摇签 / 继续本局研读':'启程摇签 · 领取本局国别（43 国）')
   });
 }
 

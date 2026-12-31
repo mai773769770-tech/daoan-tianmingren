@@ -20,6 +20,24 @@ def _round1(value):
 
 
 _ALLOWED_WRAPPER_KEYS = frozenset({'items', 'criteria', 'scores', 'evaluations', 'summary', 'notes', 'comment', 'overall', 'version'})
+_ALLOWED_ITEM_KEYS = frozenset({'score', 'points', 'evidence', 'reason', 'rationale', 'id', 'itemid', 'item_id', 'criterionid', 'criterion_id', 'code'})
+
+
+def _strict_object_pairs_hook(pairs):
+    out = {}
+    seen_norm = set()
+    for k, v in pairs:
+        nk = str(k).strip().lower()
+        if k in out or nk in seen_norm:
+            raise ValueError(f'AI返回了重复的JSON键（{k}），未保存评分。')
+        seen_norm.add(nk)
+        out[k] = v
+    return out
+
+
+def _sanitize_evidence(raw_ev):
+    cleaned = re.sub(r'[`]+', '', str(raw_ev or '')).strip()
+    return cleaned
 
 GATE_ITEM_ID_BY_CHAPTER = {
     1: 'c1-07',
@@ -172,13 +190,13 @@ def _extract_json_object(raw_text):
     if not text:
         raise ValueError('AI返回内容为空，未保存评分。')
     try:
-        return json.loads(text)
+        return json.loads(text, object_pairs_hook=_strict_object_pairs_hook)
     except json.JSONDecodeError:
         pass
     m = re.search(r'```(?:json)?\s*([\s\S]*?)\s*```', text, re.IGNORECASE)
     if m:
         try:
-            return json.loads(m.group(1).strip())
+            return json.loads(m.group(1).strip(), object_pairs_hook=_strict_object_pairs_hook)
         except json.JSONDecodeError:
             pass
     start = text.find('{')
@@ -201,8 +219,8 @@ def _extract_json_object(raw_text):
                 elif ch == '}':
                     depth -= 1
                     if depth == 0:
-                        return json.loads(text[start : idx + 1])
-    return json.loads(text)
+                        return json.loads(text[start : idx + 1], object_pairs_hook=_strict_object_pairs_hook)
+    return json.loads(text, object_pairs_hook=_strict_object_pairs_hook)
 
 
 def validate(reply, payload):
@@ -245,7 +263,15 @@ def validate(reply, payload):
         for entry in raw_items:
             if not isinstance(entry, dict):
                 raise ValueError('AI返回的指标列表项无效，未保存评分。')
-            eid = str(entry.get('id') or entry.get('itemId') or entry.get('item_id') or '').strip().lower()
+            eid = str(
+                entry.get('id')
+                or entry.get('itemId')
+                or entry.get('item_id')
+                or entry.get('criterionId')
+                or entry.get('criterion_id')
+                or entry.get('code')
+                or ''
+            ).strip().lower()
             if not eid or eid in items:
                 raise ValueError('AI返回了重复或缺少ID的指标项，未保存评分。')
             items[eid] = entry
@@ -276,9 +302,15 @@ def validate(reply, payload):
             continue
 
         item = items[iid]
-        if not isinstance(item, dict) or 'score' not in item:
+        if not isinstance(item, dict):
             raise ValueError('AI评分结构无效。')
-        raw_score = item['score']
+        if any(str(k).strip().lower() not in _ALLOWED_ITEM_KEYS for k in item.keys()):
+            raise ValueError('AI评分条目包含未允许字段，未保存。')
+        has_score = 'score' in item
+        has_points = 'points' in item
+        if (not has_score and not has_points) or (has_score and has_points):
+            raise ValueError('AI评分结构无效。')
+        raw_score = item['score'] if has_score else item['points']
         if isinstance(raw_score, str):
             cs = raw_score.strip()
             if cs.lower() in ('null', 'none', '待评', ''):
@@ -295,7 +327,7 @@ def validate(reply, payload):
                 break
         if raw_ev is not None and not isinstance(raw_ev, str):
             raise ValueError('AI证据字段必须为纯文本字符串，未保存。')
-        score, evidence = raw_score, (raw_ev.strip() if isinstance(raw_ev, str) else '')
+        score, evidence = raw_score, (_sanitize_evidence(raw_ev) if isinstance(raw_ev, str) else '')
         if score is not None and (type(score) not in (int, float) or not math.isfinite(score) or not 0 <= score <= i['max']):
             raise ValueError('AI评分超出该指标范围，未保存。')
         if not evidence:

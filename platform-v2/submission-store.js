@@ -229,48 +229,69 @@
         ? structuredClone(serverEntry.snapshot)
         : {});
 
-    // Apply live server-authoritative gate state ONLY when chapter is not yet archived,
-    // or when legacy archived snapshot lacks a frozen authoritative gate record.
-    const sealedGateAuth = !!(base.gate && base.gate.gateAuthoritySource === 'server_gate_submit_v2' && base.gate.gateGradedAt);
-    if (serverEntry?.gateAuthoritySource === 'server_gate_submit_v2' && (!hasSealedSub || !sealedGateAuth)) {
-      const keepBypassed = !serverEntry.gatePassed && !!(base.gate?.bypassed || base.gateBypassed);
-      base.gate = Object.assign({}, base.gate || {}, serverEntry.gateData || {}, {
-        passed: !!serverEntry.gatePassed,
-        bypassed: keepBypassed,
-        serverVerified: true,
-        gateAuthoritySource: serverEntry.gateAuthoritySource,
-        gateGradedAt: serverEntry.gateGradedAt,
-        staleLocalGate: false
-      });
-      base.gatePassed = !!serverEntry.gatePassed;
-      base.gateBypassed = keepBypassed;
-    }
+    // P1-3: Archived chapters MUST strictly isolate from live ChapterProgress gate & meditation state!
+    // Never overwrite or backfill an archived submission's gate/meditation with live ChapterProgress data.
+    if (hasSealedSub) {
+      const archivedGate = base.gate && typeof base.gate === 'object' ? base.gate : null;
+      const hasArchivedGateMeta = !!(
+        archivedGate && (
+          archivedGate.gateAuthoritySource === 'server_gate_submit_v2' ||
+          archivedGate.lastScore != null ||
+          (archivedGate.answers && Object.keys(archivedGate.answers).length > 0) ||
+          (archivedGate.lastSubmittedAnswers && Object.keys(archivedGate.lastSubmittedAnswers).length > 0) ||
+          archivedGate.attempted === true
+        )
+      );
+      if (!hasArchivedGateMeta) {
+        base.gate = {};
+        base.gatePassed = false;
+        base.gateBypassed = false;
+        base.gateArchiveMissing = true;
+      } else {
+        base.gatePassed = !!archivedGate.passed;
+        base.gateBypassed = !base.gatePassed && !!archivedGate.bypassed;
+        base.gateArchiveMissing = false;
+      }
+    } else {
+      // Unsubmitted chapter: apply live server-authoritative gate state
+      if (serverEntry?.gateAuthoritySource === 'server_gate_submit_v2') {
+        const keepBypassed = !serverEntry.gatePassed && !!(base.gate?.bypassed || base.gateBypassed);
+        base.gate = Object.assign({}, base.gate || {}, serverEntry.gateData || {}, {
+          passed: !!serverEntry.gatePassed,
+          bypassed: keepBypassed,
+          serverVerified: true,
+          gateAuthoritySource: serverEntry.gateAuthoritySource,
+          gateGradedAt: serverEntry.gateGradedAt,
+          staleLocalGate: false
+        });
+        base.gatePassed = !!serverEntry.gatePassed;
+        base.gateBypassed = keepBypassed;
+      }
 
-    // Apply authoritative server meditation state onto ch1 & ch5 snapshots (server notes & server clock always win!)
-    if (serverEntry && (chId === 1 || chId === 5)) {
-      const srvMed = serverEntry.meditationData || {};
-      const srvStartedMs = serverEntry.meditationStartedAt ? Date.parse(serverEntry.meditationStartedAt) : null;
-      const srvSealedMs = serverEntry.meditationSealedAt ? Date.parse(serverEntry.meditationSealedAt) : null;
-      const srvElapsed = Number.isFinite(Number(srvMed.serverElapsedSeconds)) ? Number(srvMed.serverElapsedSeconds) : null;
-      const srvNotes = srvMed.sealedNotes || srvMed.notes || null;
-      if (chId === 1) {
-        if (srvSealedMs) {
-          base.started = srvStartedMs || base.started || srvSealedMs;
-          base.sealed = srvSealedMs;
-          if (srvElapsed != null) base.elapsedSeconds = srvElapsed;
-          if (srvNotes && typeof srvNotes === 'object' && (!hasSealedSub || !base.serverMeditation)) {
-            base.notes = Object.assign({}, base.notes || {}, srvNotes);
+      // Unsubmitted chapter: apply live authoritative server meditation state onto ch1 & ch5 drafts
+      if (serverEntry && (chId === 1 || chId === 5)) {
+        const srvMed = serverEntry.meditationData || {};
+        const srvStartedMs = serverEntry.meditationStartedAt ? Date.parse(serverEntry.meditationStartedAt) : null;
+        const srvSealedMs = serverEntry.meditationSealedAt ? Date.parse(serverEntry.meditationSealedAt) : null;
+        const srvElapsed = Number.isFinite(Number(srvMed.serverElapsedSeconds)) ? Number(srvMed.serverElapsedSeconds) : null;
+        const srvNotes = srvMed.sealedNotes || srvMed.notes || null;
+        if (chId === 1) {
+          if (srvSealedMs) {
+            base.started = srvStartedMs || base.started || srvSealedMs;
+            base.sealed = srvSealedMs;
+            if (srvElapsed != null) base.elapsedSeconds = srvElapsed;
+            if (srvNotes && typeof srvNotes === 'object') {
+              base.notes = Object.assign({}, base.notes || {}, srvNotes);
+            }
+          } else if (serverEntry.meditationActive) {
+            base.started = srvStartedMs || base.started || Date.now();
+            base.sealed = null;
+          } else if (base.started && !base.sealed) {
+            base.started = null;
           }
-        } else if (!hasSealedSub && serverEntry.meditationActive) {
-          base.started = srvStartedMs || base.started || Date.now();
-          base.sealed = null;
-        } else if (!hasSealedSub && base.started && !base.sealed) {
-          base.started = null;
-        }
-      } else if (chId === 5) {
-        if (srvSealedMs) {
-          base.started = srvStartedMs || base.started || srvSealedMs;
-          if (!hasSealedSub || !base.initialSeal?.serverVerified) {
+        } else if (chId === 5) {
+          if (srvSealedMs) {
+            base.started = srvStartedMs || base.started || srvSealedMs;
             const pred = (srvNotes && typeof srvNotes === 'object') ? srvNotes : (base.initialSeal?.answers || base.prediction || {});
             base.initialSeal = {
               at: srvSealedMs,
@@ -282,13 +303,13 @@
                 text: String(pred.text || '')
               }
             };
+            if (!base.step || base.step === 1) base.step = 2;
+          } else if (serverEntry.meditationActive) {
+            base.started = srvStartedMs || base.started || Date.now();
+            base.initialSeal = null;
+          } else if (!base.initialSeal && base.step === 1 && base.started) {
+            base.started = null;
           }
-          if (!base.step || base.step === 1) base.step = 2;
-        } else if (!hasSealedSub && serverEntry.meditationActive) {
-          base.started = srvStartedMs || base.started || Date.now();
-          base.initialSeal = null;
-        } else if (!hasSealedSub && !base.initialSeal && base.step === 1 && base.started) {
-          base.started = null;
         }
       }
     }

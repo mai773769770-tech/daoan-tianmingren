@@ -788,6 +788,17 @@
   }
 
   function renderGate() {
+    if (s.submission && s.gateArchiveMissing) {
+      return window.DaoanRitual.gateScroll({
+        content: `<header class="gsHead gate-card-head"><h2 class="gsHeading gate-heading">卷三 · 资质门槛</h2><span class="gsStepCount">归档未记录</span></header><div class="gsAnnotation" role="status"><div class="gsAnnotationText">该历史归档未记录门槛明细（不会混用后续实时补考结果）。</div></div>`,
+        passed: false,
+        unfurl: gateUnfurl,
+        stageClass: 'gate-stage',
+        cardClass: 'gate-card',
+        ariaLabel: '卷三 · 资质门槛（历史归档未记录）',
+        role: 'status'
+      });
+    }
     const qs = getGateQuestions();
     const returnScene = s.gate.returnScene || '';
     const returnLabel = returnScene === 'end' ? '终 · 回顾长卷' : (returnScene ? '二 · 思维导图呈卷' : '');

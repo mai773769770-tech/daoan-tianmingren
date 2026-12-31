@@ -110,11 +110,14 @@
     if(!loaded)return '<p class="ch2-note">正在读取门槛测试…</p>';
     const isSealed=isChapterSubmitted(id);
     const sealedQ=sealedQualificationFor(id);
-    // P1-3: Archived chapter MUST render from its frozen submission qualification snapshot, never live draft!
-    const r=(isSealed&&sealedQ)?{...fresh(),...sealedQ}:records[id];
-    const ok=isSealed?(!!r.passed||passed(id)):passed(id);
-    const submitted=isSealed?(!!(r.attempts?.length)||hasSubmitted(id)):hasSubmitted(id);
-    const last=r.attempts?.at(-1)||lastAttempt(id);
+    // P1-3: Archived chapter MUST 100% isolate from live ChapterProgress (records[id], passed(id), hasSubmitted(id), lastAttempt(id), bypassed(id))!
+    const r=isSealed?(sealedQ?{...fresh(),...sealedQ}:fresh()):records[id];
+    const ok=isSealed?!!(sealedQ&&r.passed):passed(id);
+    const submitted=isSealed
+      ? !!(sealedQ&&((Array.isArray(r.attempts)&&r.attempts.length>0)||r.lastScore!=null||(r.answers&&Object.keys(r.answers).length>0)))
+      : hasSubmitted(id);
+    const last=isSealed?(Array.isArray(r.attempts)?r.attempts.at(-1)||null:null):(r.attempts?.at(-1)||lastAttempt(id));
+    const isBypassed=isSealed?!!(sealedQ&&!ok):bypassed(id);
     const ui=view(id);
     const rawAns=(last?.answers&&Object.keys(last.answers).length)?last.answers:(r.answers||{});
     const answers=Object.fromEntries(questions(id).flatMap((q,i)=>Number.isInteger(rawAns[q.id])?[[i,'ABCD'[rawAns[q.id]]]]:[]));
@@ -129,19 +132,21 @@
     }));
     const lastScore=Number.isFinite(Number(r.lastScore))?Number(r.lastScore):(last?last.score:null);
     const lastSubMap=last?.answers?Object.fromEntries(questions(id).flatMap((q,i)=>Number.isInteger(last.answers[q.id])?[[i,'ABCD'[last.answers[q.id]]]]:[])):null;
-    const wrongIndices=submitted?(Array.isArray(r.wrongIndices)&&r.wrongIndices.length?r.wrongIndices:computeWrongIndices(id,last?.answers||{})):[];
+    const wrongIndices=submitted?(Array.isArray(r.wrongIndices)&&r.wrongIndices.length?r.wrongIndices:computeWrongIndices(id,last?.answers||rawAns)):[];
     const retStep=ui.returnStep&&!['brief','qual','qualify'].includes(ui.returnStep)?ui.returnStep:'';
     const resultNote=r.error||'';
     let html=global.DaoanGateScrollView.render({
       questions:bank,
       passed:ok,
+      readonly:isSealed,
+      missingArchiveGate:isSealed&&!sealedQ,
       retaking:!isSealed&&ok&&!!ui.retaking,
       allowRetakeForHigher:!isSealed,
       index:ui.index,
       returnScene:retStep,
       returnLabel:retStep?stepLabel(id,retStep):'',
       attempted:submitted,
-      bypassed:bypassed(id),
+      bypassed:isBypassed,
       gate:{answers,lastScore,wrongIndices,resultNote,attempts:(r.attempts||[]).length,lastSubmittedAnswers:lastSubMap,lastSubmittedAt:ui.lastSubmittedAt||0},
       threshold:3,
       vol:({2:'卷二',4:'卷四',6:'卷六'})[id],

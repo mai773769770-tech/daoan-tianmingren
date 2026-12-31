@@ -70,6 +70,17 @@ window.JW5Views = ({ state, data, C, esc, btn, field, header, monkey, advance, c
 
   function gate({ questions = [], idx = 0, reviewOpen = false, retaking = false, scrollFresh = false, returnStep = null, returnLabel = '' } = {}) {
     const s = state();
+    if (s.submission && s.gateArchiveMissing) {
+      return window.DaoanRitual.gateScroll({
+        content: `<header class="gsHead gateCardHead"><h2 class="gsHeading gateHeading">卷五 · 资质门槛</h2><span class="gsStepCount">归档未记录</span></header><div class="gsAnnotation" role="status"><div class="gsAnnotationText">该历史归档未记录门槛明细（不会混用后续实时补考结果）。</div></div>`,
+        passed: false,
+        unfurl: scrollFresh,
+        stageClass: 'gateStage',
+        cardClass: 'gateCard',
+        ariaLabel: '卷五 · 资质门槛（历史归档未记录）',
+        role: 'status'
+      });
+    }
     const g = C.ensureGate(s);
     const isStale = !!(g.staleLocalGate && g.gateAuthoritySource !== 'server_gate_submit_v2');
     const passed = !isStale && C.isGatePassed(s);

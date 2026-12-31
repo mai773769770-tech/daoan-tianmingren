@@ -104,13 +104,18 @@
       const records=(await store.list()).filter(s=>s.studentId===who.studentId&&s.classId===who.classId&&s.courseId===who.courseId&&s.chapterId===2).sort((a,b)=>b.submittedAt.localeCompare(a.submittedAt));
       if(records[0]) {
         const proc=records[0].process||{};
-        const srvNotes=proc.meditation?.notes||proc.serverMeditation?.notes||null;
-        game={...defaults(),...structuredClone(proc),submittedId:records[0].id,submittedAt:records[0].submittedAt,submission:records[0],saving:false,thinking:false,thoughtDone:true,step:'submit'};
+        // P1-1: ONLY trust serverMeditation answers & elapsedSeconds when serverVerified === true!
+        const verifiedSrvMed=(proc.serverMeditation&&proc.serverMeditation.serverVerified===true)?proc.serverMeditation:null;
+        const srvNotes=verifiedSrvMed?(verifiedSrvMed.answers||verifiedSrvMed.notes||null):null;
+        game={...defaults(),...structuredClone(proc),submittedId:records[0].id,submittedAt:records[0].submittedAt,submission:records[0],saving:false,thinking:false,thoughtDone:!!verifiedSrvMed||!!proc.thoughtDone,step:'submit'};
         if(srvNotes&&typeof srvNotes==='object'){
           if(srvNotes.what!=null)game.judgment=String(srvNotes.what);
           if(srvNotes.why!=null)game.rationale=String(srvNotes.why);
         }
-        if(Number.isFinite(Number(proc.meditation?.serverElapsedSeconds)))game.meditationElapsedSeconds=Number(proc.meditation.serverElapsedSeconds);
+        if(verifiedSrvMed&&Number.isFinite(Number(verifiedSrvMed.serverElapsedSeconds))){
+          game.meditationElapsedSeconds=Number(verifiedSrvMed.serverElapsedSeconds);
+          game.meditationSealedAt=Date.parse(verifiedSrvMed.sealedAt)||verifiedSrvMed.sealed||game.meditationSealedAt;
+        }
         try { localStore.removeItem(lockKey()); } catch {}
       } else {
         try { if(localStore.getItem(lockKey())==='locked') { game.thinking=true; game.thoughtDone=false; } } catch { lockMirrorFailed=true; }
@@ -404,19 +409,27 @@
   }
   function readonlyMeditationView() {
     const proc = game.submission?.process || game;
-    const sealedTime = proc.meditationSealedAt ? new Date(proc.meditationSealedAt).toLocaleString('zh-CN') : '';
+    const verifiedSrvMed = (proc.serverMeditation && proc.serverMeditation.serverVerified === true) ? proc.serverMeditation : null;
+    const sealedTs = verifiedSrvMed ? (Date.parse(verifiedSrvMed.sealedAt) || verifiedSrvMed.sealed || null) : null;
+    const sealedTime = sealedTs ? new Date(sealedTs).toLocaleString('zh-CN') : '';
+    const srvNotes = verifiedSrvMed ? (verifiedSrvMed.answers || verifiedSrvMed.notes || {}) : null;
+    const shownJudgment = srvNotes ? (srvNotes.what ?? '') : (proc.judgment || '');
+    const shownRationale = srvNotes ? (srvNotes.why ?? '') : (proc.rationale || '');
+    const badgeText = verifiedSrvMed
+      ? (sealedTime ? '已于 ' + esc(sealedTime) + ' 火漆封签（服务端核验）' : '已封签（服务端核验）')
+      : '历史归档 · 服务端打坐记录待核验';
     return `<section class="ui-readonly-meditation-card" aria-label="卷二 · 独立首判只读回看">
       <div class="ui-readonly-meditation-head">
         <h2>四 · 无 AI 独立首判（只读回看）</h2>
-        <span class="ui-badge ui-badge-jade">${sealedTime ? '已于 ' + esc(sealedTime) + ' 火漆封签' : '已封签 · 禁字已解'}</span>
+        <span class="ui-badge ${verifiedSrvMed ? 'ui-badge-jade' : 'ui-badge-gold'}">${badgeText}</span>
       </div>
       <div class="ui-readonly-meditation-q">
         <label>一 · 我的初步判断</label>
-        <textarea readonly>${esc(proc.judgment || '（原提交未记录）')}</textarea>
+        <textarea readonly>${esc(shownJudgment || '（原提交未记录）')}</textarea>
       </div>
       <div class="ui-readonly-meditation-q">
         <label>二 · 判断依据</label>
-        <textarea readonly>${esc(proc.rationale || '（原提交未记录）')}</textarea>
+        <textarea readonly>${esc(shownRationale || '（原提交未记录）')}</textarea>
       </div>
       <div class="ch2-actions">
         ${btn('← 返回兼听拼图',"go('puzzle')",false)}
