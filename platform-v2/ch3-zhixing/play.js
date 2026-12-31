@@ -140,6 +140,10 @@
     }
     merged.gatePassed = !!merged.gate.passed;
     merged.gateBypassed = !!(merged.gate.bypassed && !merged.gate.passed);
+    merged.gateArchiveMissing = !!raw.gateArchiveMissing;
+    merged.gateArchivePassed = typeof raw.gateArchivePassed === 'boolean'
+      ? raw.gateArchivePassed
+      : (typeof rawGate.passed === 'boolean' ? rawGate.passed : null);
 
     // Smoothly merge unified files + legacy schemaVersion 6 fields (mainMap / overallMap / detailMaps / referenceFiles)
     const collected = [];
@@ -779,18 +783,32 @@
     });
   }
 
-  function formatGateStatus(score, total, submitCount) {
+  function formatGateStatus(score, total, submitCount, readonly = false, frozenPassed = null) {
     const pts = score * 2;
     const prefix = submitCount > 0 ? `第 ${submitCount} 次已提交 · ` : '';
+    if (readonly && frozenPassed === false) {
+      return `${prefix}答对 <strong>${score}/${total}</strong> 题（${pts}/10 分）· 本次归档未达到解锁门槛（需答对 ≥3 题），未解锁老猴子 AI`;
+    }
     if (score >= total && total > 0) return `✓ ${prefix}答对 <strong>${score}/${total}</strong> 题（${pts}/10 分）· 满分通关，老猴子 AI 已解锁`;
     if (score >= 3) return `✓ ${prefix}答对 <strong>${score}/${total}</strong> 题（${pts}/10 分）· 已解锁老猴子 AI`;
+    if (readonly) return `${prefix}答对 <strong>${score}/${total}</strong> 题（${pts}/10 分）· 本次归档未达到解锁门槛（需答对 ≥3 题），未解锁老猴子 AI`;
     return `${prefix}答对 <strong>${score}/${total}</strong> 题（${pts}/10 分），需答对 ≥3 题解锁 AI（标 ✗ 题可修改后重新提交）`;
   }
 
   function renderGate() {
-    if (s.submission && s.gateArchiveMissing) {
+    const hasCh3ArchiveDetails = (s.gate?.lastScore !== null && s.gate?.lastScore !== undefined && Number.isFinite(Number(s.gate.lastScore)))
+      || Object.keys(s.gate?.answers || {}).length > 0;
+    if (s.submission && (s.gateArchiveMissing || !hasCh3ArchiveDetails)) {
+      const frozenState = typeof s.gateArchivePassed === 'boolean'
+        ? s.gateArchivePassed
+        : (typeof s.gate?.passed === 'boolean' ? s.gate.passed : null);
+      const statusSuffix = frozenState === true
+        ? '（归档状态：已通过，具体得分未记录；不会混用后续实时补考结果。）'
+        : frozenState === false
+          ? '（归档状态：未通过 · 未解锁老猴子 AI；不会混用后续实时补考结果。）'
+          : '（不会混用后续实时补考结果。）';
       return window.DaoanRitual.gateScroll({
-        content: `<header class="gsHead gate-card-head"><h2 class="gsHeading gate-heading">卷三 · 资质门槛</h2><span class="gsStepCount">归档未记录</span></header><div class="gsAnnotation" role="status"><div class="gsAnnotationText">该历史归档未记录门槛明细（不会混用后续实时补考结果）。</div></div>`,
+        content: `<header class="gsHead gate-card-head"><h2 class="gsHeading gate-heading">卷三 · 资质门槛</h2><span class="gsStepCount">归档未记录</span></header><div class="gsAnnotation" role="status"><div class="gsAnnotationText">该历史归档未记录门槛明细${statusSuffix}</div></div>`,
         passed: false,
         unfurl: gateUnfurl,
         stageClass: 'gate-stage',
@@ -886,7 +904,9 @@
     const isWrongHere = showGradedMarks && wrongSet.has(gateIdx) && !isDirtyIndex(gateIdx);
     const isRetestReturn = !isRetaking && !!returnScene;
     const showDualActions = !isRetaking && (hasAttempted || isRetestReturn || gateBypassed());
-    const recordedScore = Number.isFinite(Number(s.gate.lastScore)) ? Number(s.gate.lastScore) : Math.max(0, qs.length - wrongList.length);
+    const recordedScore = (s.gate.lastScore !== null && s.gate.lastScore !== undefined && Number.isFinite(Number(s.gate.lastScore)))
+      ? Number(s.gate.lastScore)
+      : Math.max(0, qs.length - wrongList.length);
     const showFailBanner = !isRetaking && (wrongList.length > 0 || (hasAttempted && !gatePassed()));
 
     const quizInner = `
@@ -929,8 +949,8 @@
         </div>
       ` : showFailBanner ? `
         <div class="gsAnnotation gateRetryBanner gate-retry-banner ${justSubmitted ? 'isJustSubmitted' : ''}" role="status" aria-live="polite">
-          <div class="gsAnnotationText gate-retry-title">${formatGateStatus(recordedScore, qs.length, submitCount)}</div>
-          ${wrongList.length > 0 ? `<div class="gsRetryChips gate-retry-chips">
+          <div class="gsAnnotationText gate-retry-title">${formatGateStatus(recordedScore, qs.length, submitCount, !!s.submission, s.submission ? false : null)}</div>
+          ${!s.submission && wrongList.length > 0 ? `<div class="gsRetryChips gate-retry-chips">
             ${wrongList.map(idx => `<button type="button" class="gsRetryChip gate-retry-chip ${idx === gateIdx ? 'is-active' : ''}" data-action="gateJump" data-idx="${idx}">改第 ${idx + 1} 题</button>`).join('')}
           </div>` : ''}
         </div>

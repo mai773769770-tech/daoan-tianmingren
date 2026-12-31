@@ -8,15 +8,18 @@
     const n = Number(g?.attempts) || 0;
     return n > 0 ? n : (attempted ? 1 : 0);
   }
-  function statusLine(score, total, threshold, submitCount, readonly = false) {
+  function statusLine(score, total, threshold, submitCount, readonly = false, frozenPassed = null) {
     const pts = score * 2;
     const prefix = submitCount > 0 ? `第 ${submitCount} 次已提交 · ` : '';
+    if (readonly && frozenPassed === false) {
+      return `${prefix}答对 <strong>${score}/${total}</strong> 题（${pts}/10 分）· 本次归档未达到解锁门槛（需答对 ≥${threshold} 题），未解锁老猴子 AI`;
+    }
     if (score >= total && total > 0) return `✓ ${prefix}答对 <strong>${score}/${total}</strong> 题（${pts}/10 分）· 满分通关，老猴子 AI 已解锁`;
     if (score >= threshold) return `✓ ${prefix}答对 <strong>${score}/${total}</strong> 题（${pts}/10 分）· 已解锁老猴子 AI`;
     if (readonly) return `${prefix}答对 <strong>${score}/${total}</strong> 题（${pts}/10 分）· 本次归档未达到解锁门槛（需答对 ≥${threshold} 题），未解锁老猴子 AI`;
     return `${prefix}答对 <strong>${score}/${total}</strong> 题（${pts}/10 分），需答对 ≥${threshold} 题解锁 AI（标 ✗ 题可修改后重新提交）`;
   }
-  function render({questions:qs=[],passed=false,readonly=false,missingArchiveGate=false,gate:g={},index:gateIdx=0,returnScene='',returnLabel='',hasTask=false,
+  function render({questions:qs=[],passed=false,readonly=false,missingArchiveGate=false,archivedPassed=null,gate:g={},index:gateIdx=0,returnScene='',returnLabel='',hasTask=false,
     attempted=false,bypassed=false,retaking=false,allowRetakeForHigher=true,unfurl=false,reviewOpen:gateReviewOpen=false,reviewAllowed=true,allowBypass=true,
     threshold=3,vol='卷一',chapterTitle='五洲观澜',monkeyImage='ch1-guanlan/assets/old-monkey-avatar.jpg',
     continueLabel='进入本关',bypassLabel='暂不用 AI，继续入关',
@@ -26,14 +29,22 @@
     const wrongSet=new Set(g.wrongIndices||[]);
     const act=(action,label,cls='',disabled=false,attrs='')=>`<button type="button" class="${cls}" data-a="${action}" ${disabled?'disabled':''} ${attrs}>${label}</button>`;
     const wrap=options=>decorate(global.DaoanRitual.gateScroll(options));
-    const recordedScore=Number.isFinite(Number(g.lastScore))?Number(g.lastScore):null;
+    const recordedScore=(g.lastScore!==null&&g.lastScore!==undefined&&Number.isFinite(Number(g.lastScore)))?Number(g.lastScore):null;
+    const hasArchiveDetails = recordedScore !== null || Object.keys(answers).length > 0;
+    const effectiveMissingArchive = !!(readonly && (missingArchiveGate || !hasArchiveDetails));
     const submitCount=getSubmitCount(g, attempted);
     const justSubmitted=!!(g.lastSubmittedAt && (Date.now() - Number(g.lastSubmittedAt)) < 1800);
     const lastSub=g.lastSubmittedAnswers||null;
     const isDirtyIndex=i=>!!(!readonly && attempted && lastSub && String(answers[i]||'') !== String(lastSub[i]||''));
     const isDirtyAny=!!(!readonly && attempted && lastSub && qs.some((_,i)=>isDirtyIndex(i)));
 
-  if (readonly && missingArchiveGate) {
+  if (effectiveMissingArchive) {
+    const frozenState = typeof archivedPassed === 'boolean' ? archivedPassed : (typeof g.passed === 'boolean' ? g.passed : null);
+    const statusSuffix = frozenState === true
+      ? '（归档状态：已通过，具体得分未记录；不会混用后续实时补考结果。）'
+      : frozenState === false
+        ? '（归档状态：未通过 · 未解锁老猴子 AI；不会混用后续实时补考结果。）'
+        : '（不会混用后续实时补考结果。）';
     return wrap({
       content: `
         <header class="gsHead gateCardHead">
@@ -41,7 +52,7 @@
           <span class="gsStepCount">归档未记录</span>
         </header>
         <div class="gsAnnotation" role="status">
-          <div class="gsAnnotationText">该历史归档未记录门槛明细（不会混用后续实时补考结果）。</div>
+          <div class="gsAnnotationText">该历史归档未记录门槛明细${statusSuffix}</div>
         </div>
       `,
       passed: false,
@@ -183,7 +194,7 @@
       </div>
     ` : showFailBanner ? `
       <div class="gsAnnotation gateRetryBanner ${justSubmitted ? 'isJustSubmitted' : ''}" role="status" aria-live="polite">
-        <div class="gsAnnotationText gateRetryTitle">${statusLine(failScore, qs.length, threshold, submitCount, readonly)}</div>
+        <div class="gsAnnotationText gateRetryTitle">${statusLine(failScore, qs.length, threshold, submitCount, readonly, readonly ? false : null)}</div>
         ${!readonly && wrongList.length > 0 ? `<div class="gsRetryChips gateRetryChips">
           ${wrongList.map(idx => `<button type="button" class="gsRetryChip gateRetryChip ${idx === gateIdx ? 'isActive' : ''}" data-a="gateJump-${idx}">改第 ${idx + 1} 题</button>`).join('')}
         </div>` : ''}

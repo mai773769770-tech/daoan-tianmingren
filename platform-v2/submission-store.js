@@ -233,24 +233,34 @@
     // Never overwrite or backfill an archived submission's gate/meditation with live ChapterProgress data.
     if (hasSealedSub) {
       const archivedGate = base.gate && typeof base.gate === 'object' ? base.gate : null;
-      const hasArchivedGateMeta = !!(
+      const hasVerifiableScore = !!(
         archivedGate && (
-          archivedGate.gateAuthoritySource === 'server_gate_submit_v2' ||
-          archivedGate.lastScore != null ||
-          (archivedGate.answers && Object.keys(archivedGate.answers).length > 0) ||
-          (archivedGate.lastSubmittedAnswers && Object.keys(archivedGate.lastSubmittedAnswers).length > 0) ||
-          archivedGate.attempted === true
+          (archivedGate.lastScore !== null && archivedGate.lastScore !== undefined && Number.isFinite(Number(archivedGate.lastScore))) ||
+          (archivedGate.correctCount !== null && archivedGate.correctCount !== undefined && Number.isFinite(Number(archivedGate.correctCount)))
         )
       );
+      const hasVerifiableAnswers = !!(
+        archivedGate && (
+          (archivedGate.answers && typeof archivedGate.answers === 'object' && Object.keys(archivedGate.answers).length > 0) ||
+          (archivedGate.lastSubmittedAnswers && typeof archivedGate.lastSubmittedAnswers === 'object' && Object.keys(archivedGate.lastSubmittedAnswers).length > 0) ||
+          (archivedGate.lastAnswers && typeof archivedGate.lastAnswers === 'object' && Object.keys(archivedGate.lastAnswers).length > 0)
+        )
+      );
+      const hasArchivedGateMeta = hasVerifiableScore || hasVerifiableAnswers;
       if (!hasArchivedGateMeta) {
-        base.gate = {};
-        base.gatePassed = false;
+        const frozenPassed = typeof archivedGate?.passed === 'boolean'
+          ? archivedGate.passed
+          : (typeof base.gatePassed === 'boolean' ? base.gatePassed : null);
+        base.gate = frozenPassed === null ? {} : { passed: frozenPassed };
+        base.gatePassed = frozenPassed === true;
         base.gateBypassed = false;
         base.gateArchiveMissing = true;
+        base.gateArchivePassed = frozenPassed;
       } else {
         base.gatePassed = !!archivedGate.passed;
         base.gateBypassed = !base.gatePassed && !!archivedGate.bypassed;
         base.gateArchiveMissing = false;
+        base.gateArchivePassed = !!archivedGate.passed;
       }
     } else {
       // Unsubmitted chapter: apply live server-authoritative gate state
