@@ -9,7 +9,17 @@
     return chapter(id).items.filter(i => i.block === (role === 'ai' ? 'process' : 'work'));
   };
   const valid = (value, max = 100) => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= max;
-  const round = n => n == null ? null : Math.round((n + Number.EPSILON) * 10) / 10;
+  const round = n => {
+    if (n === null || n === undefined || typeof n === 'boolean') return null;
+    const f = Number(n);
+    if (!Number.isFinite(f)) return null;
+    const sign = f < 0 ? -1 : 1;
+    // Normalize IEEE-754 noise to 12 significant digits, then apply exact decimal HALF_UP (matches Python round1 100%)
+    const normalized = Number(Math.abs(f).toPrecision(12));
+    const scaled = Math.floor(normalized * 10 + 0.5 + 1e-12) / 10;
+    const res = sign * scaled;
+    return Object.is(res, -0) ? 0 : res;
+  };
   function roleResult(id, role, review) {
     const items = itemsFor(id, role);
     const points = items.reduce((n, i) => n + i.max, 0);

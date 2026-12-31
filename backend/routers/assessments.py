@@ -443,6 +443,7 @@ def get_course_overview(
     chapter_submission_counts = {int(c["id"]): 0 for c in schema["chapters"]}
     chapter_evaluated_counts = {int(c["id"]): 0 for c in schema["chapters"]}
     dim_values: Dict[str, List[float]] = {d["id"]: [] for d in schema["dimensions"]}
+    effective_dim_values: Dict[str, List[float]] = {d["id"]: [] for d in schema["dimensions"]}
     course_scores: List[float] = []
     effective_course_scores: List[float] = []
     pending_submissions = 0
@@ -458,9 +459,11 @@ def get_course_overview(
             elif ch["id"] in data["submittedChapters"]:
                 pending_submissions += 1
         for d in prof["dimensions"]:
-            val_for_overview = d["value"] if d["value"] is not None else d.get("effectiveValue")
-            if val_for_overview is not None:
-                dim_values[d["id"]].append(val_for_overview)
+            if d["value"] is not None:
+                dim_values[d["id"]].append(d["value"])
+            val_for_effective = d["value"] if d["value"] is not None else d.get("effectiveValue")
+            if val_for_effective is not None:
+                effective_dim_values[d["id"]].append(val_for_effective)
         if prof["course"] is not None:
             course_scores.append(prof["course"])
         if prof.get("effectiveCourse") is not None:
@@ -489,6 +492,8 @@ def get_course_overview(
     for d in schema["dimensions"]:
         vals = dim_values[d["id"]]
         avg = (sum(vals) / len(vals)) if vals else None
+        eff_vals = effective_dim_values[d["id"]]
+        eff_avg = (sum(eff_vals) / len(eff_vals)) if eff_vals else None
         course_dimensions.append(
             {
                 "id": d["id"],
@@ -497,6 +502,9 @@ def get_course_overview(
                 "average": avg,
                 "display": round1(avg),
                 "validSamples": len(vals),
+                "effectiveAverage": eff_avg,
+                "effectiveDisplay": round1(eff_avg),
+                "effectiveValidSamples": len(eff_vals),
                 "totalStudents": len(students),
             }
         )

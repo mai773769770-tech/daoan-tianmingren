@@ -276,6 +276,12 @@
   }
 
   function save(note) {
+    // P1-3: Archived Ch3 read-only review NEVER persists drafts or triggers cloud PUT /progress/3!
+    if (s.submission) {
+      if (saveStatusEl) saveStatusEl.textContent = '已落印封存 · 自评15% 已锁';
+      notifyHost();
+      return true;
+    }
     s.gatePassed = gatePassed();
     s.gateBypassed = gateBypassed();
     if (note) {
@@ -331,11 +337,20 @@
   }
 
   function openGateForRetest() {
+    floatMonkeyOpen = false;
+    monkeyGatePopOpen = false;
+    if (s.submission) {
+      // P1-3: Archived chapter opens gate purely read-only with zero writes!
+      s.scene = 'gate';
+      sound('playScrollTurn');
+      notifyHost();
+      render();
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      return true;
+    }
     if (s.scene === 'upload' || s.scene === 'end') {
       s.gate.returnScene = s.scene;
     }
-    floatMonkeyOpen = false;
-    monkeyGatePopOpen = false;
     const qs = getGateQuestions();
     if (s.gate.wrongIndices.length) {
       gateIdx = s.gate.wrongIndices[0];
@@ -1541,6 +1556,10 @@
     }
 
     if (action === 'gateReturnPrev') {
+      if (s.submission) {
+        go(s.gate.returnScene || 'end');
+        return;
+      }
       const target = s.gate.returnScene || 'upload';
       s.gate.returnScene = '';
       if (!gatePassed()) {

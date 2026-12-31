@@ -88,8 +88,8 @@ _EXTRACT_TIMEOUT_SECONDS = 12.0
 _EXTRACT_SEM_LOCK = threading.Lock()
 _EXTRACT_SEMAPHORES: Dict[int, asyncio.Semaphore] = {}
 
-# Stale running lease threshold & orphaned queued recovery threshold
-AI_EVAL_STALE_SECONDS = 180
+# Stale running lease threshold (covers extraction + main call + repair retry) & orphaned queued recovery threshold
+AI_EVAL_STALE_SECONDS = 360
 AI_EVAL_ORPHAN_QUEUED_SECONDS = 60
 AI_EVAL_RECOVERY_INTERVAL_SECONDS = 120
 AI_EVAL_MAX_TOKENS = 3072
@@ -1024,14 +1024,18 @@ def _claim_ai_eval_run(
     allow_rerun_completed: bool,
     status_message: str,
     user_id: Optional[int] = None,
+    recovery_only: bool = False,
+    expected_status: Optional[str] = None,
+    expected_prior_run_id: Optional[str] = None,
+    orphan_queued_seconds: int = AI_EVAL_ORPHAN_QUEUED_SECONDS,
+    stale_running_seconds: int = AI_EVAL_STALE_SECONDS,
 ) -> Tuple[str, Optional[str]]:
     """Atomically lock the student's User row (consistent lock order: users -> submissions)
     and claim an exclusive AI evaluation execution lease.
 
-    Returns:
-    - ("claimed", run_id): lease acquired and committed
-    - ("not_found", None): student or submission no longer exists
-    - ("busy", None): active non-stale evaluation (or already completed when rerun disallowed)
+    When recovery_only=True, the SQL predicate strictly re-verifies that the row is STILL an orphaned
+    'queued' row or a stale-lease 'running' row matching the candidate generation — NEVER re-claiming
+    a row that another worker already finished or marked 'failed'!
     """
     uid = int(user_id) if user_id is not None else db.scalar(
         select(Submission.user_id).where(Submission.id == submission_id)
@@ -1056,24 +1060,53 @@ def _claim_ai_eval_run(
 
     run_id = uuid.uuid4().hex
     now = utcnow()
-    stale_cutoff = now - timedelta(seconds=AI_EVAL_STALE_SECONDS)
+    stale_cutoff = now - timedelta(seconds=max(1, int(stale_running_seconds)))
 
-    conditions = [
-        Submission.id == submission_id,
-        or_(
-            Submission.ai_eval_status.is_(None),
-            Submission.ai_eval_status != "running",
-            Submission.ai_eval_started_at.is_(None),
-            Submission.ai_eval_started_at < stale_cutoff,
-        ),
-    ]
-    if not allow_rerun_completed:
-        conditions.append(
+    if recovery_only:
+        queued_cutoff = now - timedelta(seconds=max(0, int(orphan_queued_seconds)))
+        if expected_status == "queued":
+            conditions = [
+                Submission.id == submission_id,
+                Submission.ai_eval_status == "queued",
+                Submission.submitted_at <= queued_cutoff,
+            ]
+            if expected_prior_run_id is None:
+                conditions.append(Submission.ai_eval_run_id.is_(None))
+            else:
+                conditions.append(Submission.ai_eval_run_id == expected_prior_run_id)
+        elif expected_status == "running":
+            conditions = [
+                Submission.id == submission_id,
+                Submission.ai_eval_status == "running",
+                or_(
+                    Submission.ai_eval_started_at.is_(None),
+                    Submission.ai_eval_started_at < stale_cutoff,
+                ),
+            ]
+            if expected_prior_run_id is None:
+                conditions.append(Submission.ai_eval_run_id.is_(None))
+            else:
+                conditions.append(Submission.ai_eval_run_id == expected_prior_run_id)
+        else:
+            db.rollback()
+            return "busy", None
+    else:
+        conditions = [
+            Submission.id == submission_id,
             or_(
                 Submission.ai_eval_status.is_(None),
-                Submission.ai_eval_status != "completed",
+                Submission.ai_eval_status != "running",
+                Submission.ai_eval_started_at.is_(None),
+                Submission.ai_eval_started_at < stale_cutoff,
+            ),
+        ]
+        if not allow_rerun_completed:
+            conditions.append(
+                or_(
+                    Submission.ai_eval_status.is_(None),
+                    Submission.ai_eval_status != "completed",
+                )
             )
-        )
 
     res = db.execute(
         update(Submission)
@@ -1090,6 +1123,23 @@ def _claim_ai_eval_run(
     if res.rowcount != 1:
         return "busy", None
     return "claimed", run_id
+
+
+def _renew_ai_eval_lease(session_factory, submission_id: str, run_id: str) -> bool:
+    """Refresh lease timestamp right after slow attachment extraction so active LLM calls are never deemed stale."""
+    with session_factory() as db:
+        res = db.execute(
+            update(Submission)
+            .where(
+                Submission.id == submission_id,
+                Submission.ai_eval_run_id == run_id,
+                Submission.ai_eval_status == "running",
+            )
+            .values(ai_eval_started_at=utcnow())
+            .execution_options(synchronize_session=False)
+        )
+        db.commit()
+        return res.rowcount == 1
 
 
 def _build_deterministic_only_items(
@@ -1129,7 +1179,10 @@ def _upsert_ai_assessment(
         .where(Submission.id == submission.id)
         .execution_options(populate_existing=True)
     )
-    if fresh_sub is None or (expected_run_id is not None and fresh_sub.ai_eval_run_id != expected_run_id):
+    if fresh_sub is None or (
+        expected_run_id is not None
+        and (fresh_sub.ai_eval_run_id != expected_run_id or fresh_sub.ai_eval_status != "running")
+    ):
         db.rollback()
         return None
     submission = fresh_sub
@@ -1222,7 +1275,10 @@ def _persist_deterministic_fallback_if_needed(
         .where(Submission.id == submission.id)
         .execution_options(populate_existing=True)
     )
-    if fresh_sub is None or (expected_run_id is not None and fresh_sub.ai_eval_run_id != expected_run_id):
+    if fresh_sub is None or (
+        expected_run_id is not None
+        and (fresh_sub.ai_eval_run_id != expected_run_id or fresh_sub.ai_eval_status != "running")
+    ):
         db.rollback()
         return None
     submission = fresh_sub
@@ -1304,12 +1360,18 @@ async def run_auto_ai_evaluation(
     settings: Settings,
     ai_cache: AiConfigCache,
     storage: Optional[StorageBackend] = None,
-) -> None:
-    """Background task triggered after student submission commits.
+    recovery_only: bool = False,
+    expected_status: Optional[str] = None,
+    expected_prior_run_id: Optional[str] = None,
+    orphan_queued_seconds: int = AI_EVAL_ORPHAN_QUEUED_SECONDS,
+    stale_running_seconds: int = AI_EVAL_STALE_SECONDS,
+) -> bool:
+    """Background task triggered after student submission commits or recovery sweeps.
 
     - Uses atomic SQL conditional claim so concurrent triggers NEVER double-call DeepSeek or overwrite history.
-    - Releases DB session BEFORE off-loop attachment extraction and outbound HTTP.
-    - Verifies run generation on write-back and logs sanitized failures without leaking secrets.
+    - Binds claimed run_id immediately upon claim commit so Phase-1 exceptions NEVER skip generation fencing.
+    - Releases DB session BEFORE off-loop attachment extraction and outbound HTTP, renewing lease before LLM calls.
+    Returns True when this invocation actually claimed and processed the run, False if skipped/busy.
     """
     t0 = time.monotonic()
     ch_id: Optional[int] = None
@@ -1317,6 +1379,7 @@ async def run_auto_ai_evaluation(
     deterministic_items: Dict[str, Dict[str, Any]] = {}
     evidence_snapshot_record: Dict[str, Any] = {}
     run_id: Optional[str] = None
+    claimed_holder: Dict[str, Any] = {"run_id": None, "ch_id": None, "rubric_ver": rubric_ver}
     try:
         # Phase 1: short-lived DB transaction off the ASGI event loop — check config, claim lease, freeze DB inputs
         def _phase1_auto():
@@ -1330,12 +1393,16 @@ async def run_auto_ai_evaluation(
                     return None
                 local_ch_id = int(sub_row.chapter_id)
                 local_uid = int(sub_row.user_id)
-                expected_run_id = sub_row.ai_eval_run_id
+                cur_run_id = sub_row.ai_eval_run_id
                 schema = load_rubric_schema()
                 local_rubric_ver = schema["version"]
+                claimed_holder["ch_id"] = local_ch_id
+                claimed_holder["rubric_ver"] = local_rubric_ver
 
                 cfg = resolve_ai_config(db, settings)
                 if not cfg.enabled or not cfg.api_key:
+                    if recovery_only:
+                        return None
                     # Acquire user row lock + populate_existing and verify no newer lease took over
                     locked_uid = db.scalar(select(User.id).where(User.id == local_uid).with_for_update())
                     if locked_uid is None:
@@ -1348,8 +1415,8 @@ async def run_auto_ai_evaluation(
                     )
                     if (
                         fresh_sub is None
-                        or fresh_sub.ai_eval_run_id != expected_run_id
-                        or fresh_sub.ai_eval_status == "running"
+                        or fresh_sub.ai_eval_run_id != cur_run_id
+                        or fresh_sub.ai_eval_status in ("running", "completed")
                     ):
                         db.rollback()
                         return None
@@ -1369,9 +1436,16 @@ async def run_auto_ai_evaluation(
                     allow_rerun_completed=False,
                     status_message="正在执行 DeepSeek 自动循证评价…",
                     user_id=local_uid,
+                    recovery_only=recovery_only,
+                    expected_status=expected_status,
+                    expected_prior_run_id=expected_prior_run_id,
+                    orphan_queued_seconds=orphan_queued_seconds,
+                    stale_running_seconds=stale_running_seconds,
                 )
                 if claim_status != "claimed" or claimed_run_id is None:
                     return None
+                # Fence immediately in outer holder right after claim commit so Phase-1 errors never bypass run_id check!
+                claimed_holder["run_id"] = claimed_run_id
 
                 inputs = _load_db_eval_inputs(
                     db,
@@ -1392,7 +1466,7 @@ async def run_auto_ai_evaluation(
 
         p1 = await run_in_threadpool(_phase1_auto)
         if p1 is None:
-            return
+            return False
         ch_id = p1["ch_id"]
         rubric_ver = p1["rubric_ver"]
         run_id = p1["run_id"]
@@ -1403,7 +1477,7 @@ async def run_auto_ai_evaluation(
         eval_model = p1["eval_model"]
         use_vision = p1["use_vision"]
 
-        # Phase 2: DB session is CLOSED — offload file/image extraction & perform outbound HTTP
+        # Phase 2: DB session is CLOSED — offload file/image extraction, renew lease, then perform outbound HTTP
         attachment_summaries, vision_images = await _extract_attachments_async(
             db_inputs["frozen_files"],
             storage,
@@ -1411,6 +1485,9 @@ async def run_auto_ai_evaluation(
             chart_notes=db_inputs["chart_notes"],
             vision_enabled=use_vision,
         )
+        still_owned = await run_in_threadpool(_renew_ai_eval_lease, session_factory, submission_id, run_id)
+        if not still_owned:
+            return True
         items, model_used, _usage, final_ctx = await _call_and_validate_eval(
             db_inputs,
             attachment_summaries=attachment_summaries,
@@ -1429,7 +1506,7 @@ async def run_auto_ai_evaluation(
                 sub_row = db.scalar(
                     select(Submission).options(joinedload(Submission.user)).where(Submission.id == submission_id)
                 )
-                if sub_row is None or sub_row.ai_eval_run_id != run_id:
+                if sub_row is None or sub_row.ai_eval_run_id != run_id or sub_row.ai_eval_status != "running":
                     return
                 sub_uid = int(sub_row.user_id)
                 sub_acc = str(sub_row.user.account) if sub_row.user else ""
@@ -1466,7 +1543,11 @@ async def run_auto_ai_evaluation(
                     )
 
         await run_in_threadpool(_phase3_auto)
+        return True
     except Exception as exc:
+        run_id = run_id or claimed_holder.get("run_id")
+        ch_id = ch_id if ch_id is not None else claimed_holder.get("ch_id")
+        rubric_ver = claimed_holder.get("rubric_ver") or rubric_ver
         logger.warning(
             "Auto AI eval failed submission=%s chapter=%s run=%s err=%s detail=%s",
             submission_id,
@@ -1475,13 +1556,17 @@ async def run_auto_ai_evaluation(
             type(exc).__name__,
             str(exc)[:160],
         )
+        # Strict generation fence: if failure happened BEFORE we ever owned a committed run_id lease,
+        # NEVER mutate Submission status (another worker may own it!).
+        if not run_id:
+            return False
         try:
             def _phase3_auto_fail():
                 with session_factory() as db:
                     sub_row = db.scalar(
                         select(Submission).options(joinedload(Submission.user)).where(Submission.id == submission_id)
                     )
-                    if sub_row is None or (run_id is not None and sub_row.ai_eval_run_id != run_id):
+                    if sub_row is None or sub_row.ai_eval_run_id != run_id or sub_row.ai_eval_status != "running":
                         return
                     sub_uid = int(sub_row.user_id)
                     sub_acc = str(sub_row.user.account) if sub_row.user else ""
@@ -1527,6 +1612,7 @@ async def run_auto_ai_evaluation(
                 submission_id,
                 type(persist_exc).__name__,
             )
+        return True
 
 
 async def recover_stale_ai_evaluations(
@@ -1542,10 +1628,10 @@ async def recover_stale_ai_evaluations(
     """Safely reclaim orphaned 'queued' or stale-lease 'running' submissions across multi-worker restarts.
 
     - Strictly skips when AI is disabled or unconfigured (never wastes calls or loops).
-    - Delegates actual claim & execution to run_auto_ai_evaluation, whose atomic SQL conditional claim
-      prevents duplicate execution across 2+ uvicorn workers.
+    - Snapshots each candidate's (id, status, run_id) and enforces atomic recovery-only SQL claim so two
+      workers NEVER double-invoke DeepSeek even if worker A finishes or marks a candidate 'failed' first.
     """
-    def _find_candidates() -> List[str]:
+    def _find_candidates() -> List[Tuple[str, str, Optional[str]]]:
         with session_factory() as db:
             cfg = resolve_ai_config(db, settings)
             if not cfg.enabled or not cfg.api_key:
@@ -1553,8 +1639,8 @@ async def recover_stale_ai_evaluations(
             now = utcnow()
             queued_cutoff = now - timedelta(seconds=max(0, int(orphan_queued_seconds)))
             running_cutoff = now - timedelta(seconds=max(1, int(stale_running_seconds)))
-            rows = db.scalars(
-                select(Submission.id)
+            rows = db.execute(
+                select(Submission.id, Submission.ai_eval_status, Submission.ai_eval_run_id)
                 .where(
                     or_(
                         (Submission.ai_eval_status == "queued") & (Submission.submitted_at <= queued_cutoff),
@@ -1568,23 +1654,29 @@ async def recover_stale_ai_evaluations(
                 .order_by(Submission.submitted_at.asc())
                 .limit(max(1, int(max_batch)))
             ).all()
-            return [str(sid) for sid in rows]
+            return [(str(r[0]), str(r[1]), (str(r[2]) if r[2] is not None else None)) for r in rows]
 
-    candidate_ids = await run_in_threadpool(_find_candidates)
-    if not candidate_ids:
+    candidates = await run_in_threadpool(_find_candidates)
+    if not candidates:
         return 0
-    logger.info("AI eval recovery sweep found %d stale/orphaned submission(s)", len(candidate_ids))
-    processed = 0
-    for sid in candidate_ids:
-        await run_auto_ai_evaluation(
+    logger.info("AI eval recovery sweep found %d stale/orphaned submission(s)", len(candidates))
+    claimed_count = 0
+    for sid, cand_status, cand_run_id in candidates:
+        did_claim = await run_auto_ai_evaluation(
             sid,
             session_factory=session_factory,
             settings=settings,
             ai_cache=ai_cache,
             storage=storage,
+            recovery_only=True,
+            expected_status=cand_status,
+            expected_prior_run_id=cand_run_id,
+            orphan_queued_seconds=orphan_queued_seconds,
+            stale_running_seconds=stale_running_seconds,
         )
-        processed += 1
-    return processed
+        if did_claim:
+            claimed_count += 1
+    return claimed_count
 
 
 async def ai_eval_recovery_loop(

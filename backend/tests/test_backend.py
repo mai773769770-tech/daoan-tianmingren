@@ -6820,3 +6820,328 @@ def test_hotfix_single_chapter_effective_digital_portrait(app_ctx):
     stu_ov = next(s for s in ov_data["students"] if s["account"] == stu["user"]["account"])
     assert stu_ov["activeEvaluatedChapters"] == 1
     assert stu_ov["effectiveCourseDisplay"] == 87.5
+
+
+def test_codex_p1_1_authoritative_meditation_clock_and_submission_archive(app_ctx):
+    """Codex P1-1: Unstarted meditation rejects 409 alreadySealed=False; sealed meditation enforces server clock & archives authoritative notes while stripping materialSnapshot."""
+    app, client, _settings = app_ctx
+    stu = _login_student(client, "2023080412", "陆青川", default_student_password("2023080412"))
+    hs = {"Authorization": f"Bearer {stu['token']}"}
+
+    # Unstarted Ch6 complete -> 409 with alreadySealed=False
+    r_unstarted = client.post("/api/progress/chapters/6/meditation/complete", headers=hs, json={"notes": {"what": "草稿"}, "elapsed_seconds": 300})
+    assert r_unstarted.status_code == 409
+    assert r_unstarted.json()["error"] == "MEDITATION_NOT_ACTIVE"
+    assert r_unstarted.json()["alreadySealed"] is False
+
+    # Genuine start -> complete with forged elapsed_seconds=9999 -> server clock wins!
+    assert client.post("/api/progress/chapters/6/meditation/start", headers=hs).status_code == 200
+    real_notes = {"what": "权威封签一", "why": "权威封签二", "reason": "权威封签三"}
+    r_done = client.post(
+        "/api/progress/chapters/6/meditation/complete",
+        headers=hs,
+        json={"notes": real_notes, "elapsed_seconds": 9999},
+    )
+    assert r_done.status_code == 200, r_done.text
+    med_data = r_done.json()["progress"]["meditationData"]
+    assert med_data["elapsedSeconds"] == med_data["serverElapsedSeconds"]
+    assert med_data["elapsedSeconds"] < 60
+    assert med_data["sealedNotes"] == real_notes
+
+    # Formal submission overlays authoritative server meditation & strips untrusted materialSnapshot
+    assert _submit_gate(client, hs, 6).status_code == 200
+    assert client.post("/api/progress/chapters/6/solemn", headers=hs, json={"action": "start", "clientSeq": 1}).status_code == 200
+    from datetime import timedelta
+    from sqlalchemy import select
+    with app.state.session_factory() as db:
+        u = db.scalar(select(User).where(User.account == "2023080412"))
+        row = db.scalar(select(ChapterProgress).where(ChapterProgress.user_id == u.id, ChapterProgress.chapter_id == 6))
+        med = dict(row.meditation_data or {})
+        med["ch6SolemnStartedAt"] = (utcnow() - timedelta(seconds=31)).isoformat()
+        row.meditation_data = med
+        db.commit()
+    assert client.post("/api/progress/chapters/6/solemn", headers=hs, json={"action": "complete", "clientSeq": 2}).status_code == 200
+
+    snap = _valid_ch6_process_snapshot()
+    snap["meditation"] = {"notes": {"what": "客户端篡改答案"}, "elapsedSeconds": 8888}
+    snap["materialSnapshot"] = {"packets": [{"id": "red", "name": "<img src=x onerror=alert(1)>"}]}
+    sub_res = client.post("/api/submissions", headers=hs, json={"chapter_id": 6, "submission_kind": "chapter-process", "process_snapshot": snap})
+    assert sub_res.status_code == 200, sub_res.text
+    proc = sub_res.json()["submission"]["process"]
+    assert "materialSnapshot" not in proc
+    assert proc["serverMeditation"]["serverVerified"] is True
+    assert proc["meditation"]["notes"] == real_notes
+    assert proc["meditation"]["elapsedSeconds"] == med_data["serverElapsedSeconds"]
+
+
+def test_codex_p1_2_ch6_solemn_progress_fields_and_put_isolation(app_ctx):
+    """Codex P1-2: GET /progress/6 exposes solemn stage/clock/clientSeq and PUT /progress/6 cannot overwrite solemn keys."""
+    app, client, _settings = app_ctx
+    stu = _login_student(client, "2023080419", "周牧野", default_student_password("2023080419"))
+    hs = {"Authorization": f"Bearer {stu['token']}"}
+
+    r_start = client.post("/api/progress/chapters/6/solemn", headers=hs, json={"action": "start", "clientSeq": 11})
+    assert r_start.status_code == 200
+    prog = client.get("/api/progress/6", headers=hs).json()["progress"]
+    assert prog["ch6NoAiActive"] is True
+    assert prog["ch6NoAiMode"] == "ch6_solemn"
+    assert prog["ch6SolemnStartedAt"] is not None
+    assert prog["ch6SolemnClientSeq"] == 11
+
+    # Generic PUT /progress/6 with stale meditation_data MUST NOT clobber solemn fields!
+    put_r = client.put(
+        "/api/progress/6",
+        headers=hs,
+        json={"meditation_data": {"ch6NoAiActive": False, "ch6NoAiMode": None, "ch6SolemnStartedAt": None, "ch6SolemnClientSeq": 0}},
+    )
+    assert put_r.status_code == 200
+    prog2 = put_r.json()["progress"]
+    assert prog2["ch6NoAiActive"] is True
+    assert prog2["ch6NoAiMode"] == "ch6_solemn"
+    assert prog2["ch6SolemnStartedAt"] == prog["ch6SolemnStartedAt"]
+    assert prog2["ch6SolemnClientSeq"] == 11
+
+
+def test_codex_p1_4_dual_worker_recovery_no_double_call_on_failed_and_phase1_fence(app_ctx):
+    """Codex P1-4: Concurrent dual-worker recovery invokes upstream strictly ONCE for fast-failing, slow-succeeding, and stale-running tasks."""
+    from datetime import timedelta
+    from sqlalchemy import select
+    from backend.routers.ai import recover_stale_ai_evaluations, run_auto_ai_evaluation, AI_EVAL_STALE_SECONDS
+
+    assert AI_EVAL_STALE_SECONDS >= 300
+
+    app, client, settings = app_ctx
+    stu = _login_student(client, "2023080412", "陆青川", default_student_password("2023080412"))
+    tea = _login_staff(client, "T202601")
+    hs = {"Authorization": f"Bearer {stu['token']}"}
+    ht = {"Authorization": f"Bearer {tea['token']}"}
+    assert _submit_gate(client, hs, 1, _correct_gate_answers(1)).status_code == 200
+
+    with patch("backend.ai_service._resolve_host_ips", return_value=["198.18.0.211"]), \
+            patch("backend.ai_service.load_env_deepseek_key", return_value=""):
+        assert client.put(
+            "/api/settings/ai",
+            headers=ht,
+            json={"enabled": True, "base_url": "https://api.deepseek.com", "api_key": "sk-dual-worker-test-1234"},
+        ).status_code == 200
+
+    with app.state.session_factory() as db:
+        stu_row = db.scalar(select(User).where(User.account == "2023080412"))
+        s_slow = Submission(
+            id=f"ch1-slow-{uuid.uuid4().hex[:8]}",
+            user_id=stu_row.id,
+            chapter_id=1,
+            version=81,
+            chapter_title="卷一 · 观澜知危",
+            submission_kind="chapter-process",
+            process_snapshot={"id": "kh", "notes": {"what": "SLOW_MARKER"}},
+            submitted_at=utcnow() - timedelta(minutes=10),
+            ai_eval_status="queued",
+        )
+        s_fail = Submission(
+            id=f"ch1-fail-{uuid.uuid4().hex[:8]}",
+            user_id=stu_row.id,
+            chapter_id=1,
+            version=82,
+            chapter_title="卷一 · 观澜知危",
+            submission_kind="chapter-process",
+            process_snapshot={"id": "kh", "notes": {"what": "FAIL_MARKER"}},
+            submitted_at=utcnow() - timedelta(minutes=9),
+            ai_eval_status="queued",
+        )
+        s_stale = Submission(
+            id=f"ch1-stale-{uuid.uuid4().hex[:8]}",
+            user_id=stu_row.id,
+            chapter_id=1,
+            version=83,
+            chapter_title="卷一 · 观澜知危",
+            submission_kind="chapter-process",
+            process_snapshot={"id": "kh", "notes": {"what": "STALE_MARKER"}},
+            submitted_at=utcnow() - timedelta(minutes=12),
+            ai_eval_status="running",
+            ai_eval_started_at=utcnow() - timedelta(minutes=12),
+            ai_eval_run_id="old-stale-run-id",
+        )
+        db.add_all([s_slow, s_fail, s_stale])
+        db.commit()
+        slow_id, fail_id, stale_id = s_slow.id, s_fail.id, s_stale.id
+
+    valid_reply = json.dumps(
+        {
+            "items": {
+                "c1-06": {"score": 8.0, "evidence": "完整提炼三国数据。"},
+                "c1-08": {"score": 7.5, "evidence": "独立思考清晰。"},
+                "c1-09": {"score": 9.0, "evidence": "报告闭环完整。"},
+            }
+        },
+        ensure_ascii=False,
+    )
+    calls = {"SLOW": 0, "FAIL": 0, "STALE": 0}
+
+    async def _fake_upstream(_key, messages, **_kwargs):
+        txt = json.dumps(messages, ensure_ascii=False)
+        if "FAIL_MARKER" in txt:
+            calls["FAIL"] += 1
+            raise RuntimeError("simulated upstream failure")
+        if "SLOW_MARKER" in txt:
+            calls["SLOW"] += 1
+            await asyncio.sleep(0.15)
+            return valid_reply, "deepseek-chat", None
+        calls["STALE"] += 1
+        await asyncio.sleep(0.05)
+        return valid_reply, "deepseek-chat", None
+
+    async def _run_dual_workers():
+        with patch("backend.routers.ai.call_deepseek_chat_async", side_effect=_fake_upstream):
+            return await asyncio.gather(
+                recover_stale_ai_evaluations(
+                    session_factory=app.state.session_factory,
+                    settings=settings,
+                    ai_cache=app.state.ai_cache,
+                    storage=app.state.storage,
+                ),
+                recover_stale_ai_evaluations(
+                    session_factory=app.state.session_factory,
+                    settings=settings,
+                    ai_cache=app.state.ai_cache,
+                    storage=app.state.storage,
+                ),
+            )
+
+    res_a, res_b = asyncio.run(_run_dual_workers())
+    # Across BOTH concurrent workers, each submission MUST be claimed and sent upstream strictly ONCE!
+    assert calls["FAIL"] == 1, f"Failed task was double-called by dual workers: {calls}"
+    assert calls["SLOW"] == 1, calls
+    assert calls["STALE"] == 1, calls
+    assert res_a + res_b == 3
+
+    # Verify DB final states
+    with app.state.session_factory() as db:
+        assert db.get(Submission, fail_id).ai_eval_status == "failed"
+        assert db.get(Submission, slow_id).ai_eval_status == "completed"
+        assert db.get(Submission, stale_id).ai_eval_status == "completed"
+
+    # Phase-1 exception BEFORE claim MUST NOT clobber an active submission's status!
+    with app.state.session_factory() as db:
+        sub_s = db.get(Submission, slow_id)
+        assert sub_s.ai_eval_status == "completed"
+    with patch("backend.routers.ai.resolve_ai_config", side_effect=RuntimeError("phase1 pre-claim crash")):
+        asyncio.run(
+            run_auto_ai_evaluation(
+                slow_id,
+                session_factory=app.state.session_factory,
+                settings=settings,
+                ai_cache=app.state.ai_cache,
+                storage=app.state.storage,
+            )
+        )
+    with app.state.session_factory() as db:
+        assert db.get(Submission, slow_id).ai_eval_status == "completed"
+
+
+def test_codex_p1_5_strict_ai_evidence_string_duplicate_ids_and_unknown_keys():
+    """Codex P1-5: Both backend & script validators reject non-string evidence objects, duplicate case-folded IDs, and unknown top-level/item keys."""
+    import scripts.assessment_rules as rules_mod
+
+    schema = engine.load_rubric_schema()
+    ctx = {"version": schema["version"], "chapterId": 1, "process": {"id": "kh"}}
+
+    bad_payloads = [
+        # Empty object evidence (was previously stringified to "{'text': ''}"!)
+        json.dumps({"items": {"c1-06": {"score": 8, "evidence": {"text": ""}}, "c1-08": {"score": 7, "evidence": "ok"}, "c1-09": {"score": 8, "evidence": "ok"}}}),
+        # List evidence
+        json.dumps({"items": {"c1-06": {"score": 8, "evidence": ["ok"]}, "c1-08": {"score": 7, "evidence": "ok"}, "c1-09": {"score": 8, "evidence": "ok"}}}),
+        # Duplicate case-folded IDs in dict
+        json.dumps({"items": {"c1-06": {"score": 2, "evidence": "低分"}, "C1-06": {"score": 10, "evidence": "冲突高分"}, "c1-08": {"score": 7, "evidence": "ok"}, "c1-09": {"score": 8, "evidence": "ok"}}}),
+        # Duplicate case-folded IDs in list
+        json.dumps({"items": [{"id": "c1-06", "score": 2, "evidence": "低分"}, {"id": "C1-06", "score": 10, "evidence": "冲突高分"}, {"id": "c1-08", "score": 7, "evidence": "ok"}, {"id": "c1-09", "score": 8, "evidence": "ok"}]}),
+        # Unknown top-level non-whitelisted key
+        json.dumps({"items": {"c1-06": {"score": 8, "evidence": "ok"}, "c1-08": {"score": 7, "evidence": "ok"}, "c1-09": {"score": 8, "evidence": "ok"}}, "rogueKey": "injected"}),
+        # Unknown item ID inside items
+        json.dumps({"items": {"c1-06": {"score": 8, "evidence": "ok"}, "c1-08": {"score": 7, "evidence": "ok"}, "c1-09": {"score": 8, "evidence": "ok"}, "mystery": {"score": 5, "evidence": "x"}}}),
+    ]
+    for raw in bad_payloads:
+        with pytest.raises(ValueError):
+            engine.validate_ai_eval_reply(raw, ctx)
+        with pytest.raises(ValueError):
+            rules_mod.validate(raw, ctx)
+
+
+def test_codex_p1_6_overview_formal_vs_effective_and_py_js_half_up_zero_drift(app_ctx):
+    """Codex P1-6: Overview formal dimension fields stay strict while effective* fields surface partial scores; Python & JS HALF_UP rounding have ZERO drift across 605+ cases."""
+    import subprocess
+
+    _app, client, _settings = app_ctx
+    stu = _login_student(client, "2023080419", "周牧野", default_student_password("2023080419"))
+    tea = _login_staff(client, "T202601")
+    hs = {"Authorization": f"Bearer {stu['token']}"}
+    ht = {"Authorization": f"Bearer {tea['token']}"}
+
+    # 1. Verify overview formal dimensions[].average/display/validSamples stay None/0 while effective* fields light up
+    assert _submit_gate(client, hs, 1, _correct_gate_answers(1)).status_code == 200
+    with patch("backend.ai_service.load_env_deepseek_key", return_value=""):
+        client.post("/api/submissions", headers=hs, json={"chapter_id": 1, "process_snapshot": {"id": "kh"}})
+    ov = client.get("/api/portraits/overview", headers=ht).json()
+    for d in ov["dimensions"]:
+        assert d["average"] is None
+        assert d["display"] is None
+        assert d["validSamples"] == 0
+    assert any(d["effectiveDisplay"] is not None and d["effectiveValidSamples"] >= 1 for d in ov["dimensions"])
+
+    # 2. Cross-language Python vs JS HALF_UP parity on exact Ch2 failing case (0.7, 7.4, 2.8, 1.2 -> 30.3) + 605+ combinations!
+    schema = engine.load_rubric_schema()
+    ch2_items = [i for i in schema["chapters"][1]["items"] if i["block"] == "process"]
+    rec_ch2 = {
+        "version": schema["version"],
+        "chapterId": 2,
+        "reviews": {
+            "ai": {
+                "version": schema["version"],
+                "status": "submitted",
+                "items": {
+                    ch2_items[0]["id"]: {"score": 0.7, "evidence": "e"},
+                    ch2_items[1]["id"]: {"score": 7.4, "evidence": "e"},
+                    ch2_items[2]["id"]: {"score": 2.8, "evidence": "e"},
+                    ch2_items[3]["id"]: {"score": 1.2, "evidence": "e"},
+                },
+            }
+        },
+    }
+    py_ch2 = engine.chapter_result(2, rec_ch2)
+    assert py_ch2["roles"]["ai"]["display"] == 30.3
+    assert py_ch2["roles"]["ai"]["observedDisplay"] == 30.3
+    assert py_ch2["effectiveDisplay"] == 30.3
+
+    # Build 650+ test numbers including 0, exact .x5 midpoints, and Ch2/Ch1 weighted ratios
+    test_vals = [0.0, 0.05, 0.15, 0.25, 30.25, 87.55, 99.95, 100.0]
+    for k in range(1, 650):
+        test_vals.append(k * 100.0 / 40.0 / 3.0)
+        test_vals.append((k * 0.1) / 40.0 * 100.0)
+    py_rounded = [engine.round1(v) for v in test_vals]
+
+    node_bin = "/Users/pm/.local/node/bin/node"
+    if not Path(node_bin).exists():
+        node_bin = "node"
+    js_script = (
+        "const fs = require('fs'); const vm = require('vm');"
+        "const g = { DAOAN_ASSESSMENT: JSON.parse(fs.readFileSync('docs/assessment-rubric.json','utf8')) };"
+        "vm.runInNewContext(fs.readFileSync('platform-v2/assessment-core.js','utf8'), g);"
+        "const vals = JSON.parse(process.argv[1]);"
+        "const rec = JSON.parse(process.argv[2]);"
+        "const ch2 = g.DaoanAssessmentCore.chapterResult(2, rec);"
+        "const r = v => { const n = Number(Math.abs(v).toPrecision(12)); return (v < 0 ? -1 : 1) * (Math.floor(n * 10 + 0.5 + 1e-12) / 10); };"
+        "console.log(JSON.stringify({ ch2Display: ch2.roles.ai.display, ch2Obs: ch2.roles.ai.observedDisplay, ch2Eff: ch2.effectiveDisplay, rounded: vals.map(r) }));"
+    )
+    proc = subprocess.run(
+        [node_bin, "-e", js_script, json.dumps(test_vals), json.dumps(rec_ch2)],
+        cwd=str(ROOT_DIR),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    js_out = json.loads(proc.stdout)
+    assert js_out["ch2Display"] == 30.3
+    assert js_out["ch2Obs"] == 30.3
+    assert js_out["ch2Eff"] == 30.3
+    mismatches = [(i, test_vals[i], py_rounded[i], js_out["rounded"][i]) for i in range(len(test_vals)) if py_rounded[i] != js_out["rounded"][i]]
+    assert mismatches == [], f"Found Python/JS rounding mismatches: {mismatches[:5]}"

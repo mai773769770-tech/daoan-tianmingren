@@ -136,6 +136,14 @@ def _epoch_ms_utc(dt: Optional[datetime]) -> Optional[int]:
     return int(u.timestamp() * 1000) if u is not None else None
 
 
+def _lock_user_row(db: Session, user_id: int) -> None:
+    """Acquire consistent User row lock (users -> chapter_progress) before mutating progress/meditation_data JSON."""
+    locked_uid = db.scalar(select(User.id).where(User.id == user_id).with_for_update())
+    if locked_uid is None:
+        db.rollback()
+        raise HTTPException(status_code=401, detail={"ok": False, "error": "UNAUTHORIZED", "message": "账号已失效。"})
+
+
 def _serialize_progress(row: ChapterProgress) -> Dict[str, Any]:
     authoritative_gate = is_authoritative_gate_record(row)
     med = row.meditation_data or {}
@@ -151,6 +159,9 @@ def _serialize_progress(row: ChapterProgress) -> Dict[str, Any]:
         "ch6NoAiActive": bool(med.get("ch6NoAiActive")) if row.chapter_id == 6 else False,
         "ch6NoAiMode": med.get("ch6NoAiMode") if row.chapter_id == 6 else None,
         "ch6SolemnCompleted": bool(med.get("ch6SolemnCompleted")) if row.chapter_id == 6 else False,
+        "ch6SolemnStartedAt": med.get("ch6SolemnStartedAt") if row.chapter_id == 6 else None,
+        "ch6SolemnCompletedAt": med.get("ch6SolemnCompletedAt") if row.chapter_id == 6 else None,
+        "ch6SolemnClientSeq": int(med.get("ch6SolemnClientSeq") or 0) if row.chapter_id == 6 else 0,
         "gateData": (row.gate_data or {}) if authoritative_gate else {},
         "meditationData": med,
         "snapshot": row.snapshot or {},
@@ -330,13 +341,15 @@ def upsert_chapter_progress(
 
     for attempt in range(2):
         try:
+            _lock_user_row(db, user.id)
             row = _get_or_create_progress(db, user.id, chapter_id)
+            db.refresh(row)
             # Intentionally ignore body.gate_data completely: gate state is strictly /gate-submit exclusive.
             if body.meditation_data is not None:
                 # Strip ALL authoritative meditation flags; preserve only non-authoritative draft notes if any
                 existing_med = dict(row.meditation_data or {})
                 for k, v in body.meditation_data.items():
-                    if k not in _AUTHORITATIVE_MEDITATION_KEYS and k not in ("sealedNotes", "startedAt", "sealedAt", "serverElapsedSeconds"):
+                    if k not in _AUTHORITATIVE_MEDITATION_KEYS and k not in ("sealedNotes", "startedAt", "sealedAt", "serverElapsedSeconds", "elapsedSeconds"):
                         existing_med[k] = v
                 existing_med["noAiActive"] = bool(row.meditation_active)
                 existing_med["started"] = _epoch_ms_utc(row.meditation_started_at)
@@ -391,7 +404,9 @@ def submit_chapter_gate(
             err_code = "INVALID_GATE_ANSWERS"
         raise HTTPException(status_code=400, detail={"ok": False, "error": err_code, "message": err_msg})
 
+    _lock_user_row(db, user.id)
     row = _get_or_create_progress(db, user.id, chapter_id)
+    db.refresh(row)
     now = utcnow()
     now_iso = now.isoformat()
     # Never inherit legacy unverified client gate_data or legacy forged flags
@@ -472,7 +487,9 @@ def start_chapter_meditation(
     """Enter server-enforced meditation (No-AI lock) with atomic state transition."""
     if chapter_id not in range(1, 7):
         raise HTTPException(status_code=400, detail={"ok": False, "error": "INVALID_CHAPTER", "message": "无效卷次。"})
+    _lock_user_row(db, user.id)
     row = _get_or_create_progress(db, user.id, chapter_id)
+    db.refresh(row)
     now = utcnow()
     if row.meditation_sealed_at is None:
         started_at = _as_utc(row.meditation_started_at) or now
@@ -519,9 +536,12 @@ def complete_chapter_meditation(
     """
     if chapter_id not in range(1, 7):
         raise HTTPException(status_code=400, detail={"ok": False, "error": "INVALID_CHAPTER", "message": "无效卷次。"})
+    _lock_user_row(db, user.id)
     row = _get_or_create_progress(db, user.id, chapter_id)
+    db.refresh(row)
     if not row.meditation_active:
         already_sealed = row.meditation_sealed_at is not None
+        db.rollback()
         raise HTTPException(
             status_code=409,
             detail={
@@ -546,13 +566,11 @@ def complete_chapter_meditation(
     med["sealed"] = _epoch_ms_utc(now)
     med["sealedAt"] = _iso_utc(now)
     med["serverElapsedSeconds"] = server_elapsed
+    # Authoritative elapsedSeconds strictly uses server clock (never client-claimed duration)
+    med["elapsedSeconds"] = server_elapsed
     if body and body.notes is not None:
         med["notes"] = body.notes
         med["sealedNotes"] = dict(body.notes)
-    if body and body.elapsed_seconds is not None:
-        med["elapsedSeconds"] = int(body.elapsed_seconds)
-    else:
-        med["elapsedSeconds"] = server_elapsed
 
     res = db.execute(
         update(ChapterProgress)
@@ -611,10 +629,7 @@ def update_ch6_solemn_lock(
     - enter_write: requires server ch6SolemnCompleted==True (NEVER sets it!), re-engages ch6_soul_write
     - pause_write: requires server ch6SolemnCompleted==True and not in ch6_solemn, releases AI seal for earlier steps
     """
-    locked_uid = db.scalar(select(User.id).where(User.id == user.id).with_for_update())
-    if locked_uid is None:
-        db.rollback()
-        raise HTTPException(status_code=401, detail={"ok": False, "error": "UNAUTHORIZED", "message": "账号已失效。"})
+    _lock_user_row(db, user.id)
 
     row = _get_or_create_progress(db, user.id, 6)
     db.refresh(row)

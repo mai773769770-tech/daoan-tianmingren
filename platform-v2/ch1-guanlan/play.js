@@ -291,6 +291,16 @@ function syncGateTopLevelFields() {
 }
 
 function openGateFromScene(fromScene = s.scene) {
+  if (s.done) {
+    // P1-3: Archived chapter read-only navigation NEVER mutates state or saves to cloud!
+    monkeyGatePopOpen = false;
+    if (s.scene === 'gate') {
+      redraw();
+      return true;
+    }
+    jump('gate', null);
+    return true;
+  }
   if (!REVIEW_MODE && quiet()) {
     toast('打坐即禁字诀 · 香未尽不可离席，请先独立完成三问。');
     return false;
@@ -510,6 +520,10 @@ function getScaleReading(c, metricKey, denKey) {
 }
 
 function save(event) {
+  if (s.done) {
+    if (window.GuanlanStage) publishChapter();
+    return true;
+  }
   syncGateTopLevelFields();
   if (event) s.log.push([new Date().toISOString(), event]);
   const stored = STAGE_HOST.persist(s);
@@ -5205,6 +5219,14 @@ document.addEventListener('click', e => {
     return;
   }
   if (a === 'gateReturnPrev') {
+    if (s.done) {
+      const target = getGateReturnScene() || 'end';
+      monkeyGatePopOpen = false;
+      if (target === 'proof' && (!countryId || countryId !== s.id)) resetProof(s.id);
+      SFX.play('scrollUnroll');
+      jump(target, null);
+      return;
+    }
     const g = ensureGateState();
     const target = getGateReturnScene() || (s.id ? 'proof' : 'draw');
     if (!gatePassed()) {
@@ -5347,6 +5369,11 @@ document.addEventListener('click', e => {
     return;
   }
   if (a === 'goGateFix') {
+    if (s.done) {
+      SFX.play('scrollUnroll');
+      jump('gate', null);
+      return;
+    }
     const g = ensureGateState();
     g.returnScene = s.scene;
     SFX.play('scrollUnroll');
@@ -5502,10 +5529,11 @@ document.addEventListener('click', e => {
               delete b.dataset.starting;
               s.started = res.startedAt || res.sealedAt || Date.now();
               s.sealed = res.sealedAt || Date.now();
+              if (Number.isFinite(Number(res.elapsedSeconds))) s.elapsedSeconds = Number(res.elapsedSeconds);
               if (res.notes && typeof res.notes === 'object') {
-                s.notes = Object.assign({}, res.notes, s.notes || {});
+                s.notes = structuredClone(res.notes);
               }
-              toast('云端已检测到本卷静思封签，已自动同步恢复。');
+              toast('云端已检测到本卷静思封签，已同步服务端封存原答。');
               paint();
               return;
             }
@@ -5515,12 +5543,14 @@ document.addEventListener('click', e => {
               const res = await parent.DaoanSubmissions.startMeditationSafe(1);
               if (res.alreadySealed) {
                 delete b.dataset.starting;
-                const srvNotes = res.progress?.meditationData?.sealedNotes || res.progress?.meditationData?.notes;
+                const srvMed = res.progress?.meditationData || {};
+                const srvNotes = srvMed.sealedNotes || srvMed.notes;
                 s.started = Date.parse(res.progress?.meditationStartedAt) || Date.parse(res.progress?.meditationSealedAt) || Date.now();
                 s.sealed = Date.parse(res.progress?.meditationSealedAt) || Date.now();
-                if (srvNotes && typeof srvNotes === 'object') s.notes = Object.assign({}, srvNotes, s.notes || {});
+                if (Number.isFinite(Number(srvMed.serverElapsedSeconds))) s.elapsedSeconds = Number(srvMed.serverElapsedSeconds);
+                if (srvNotes && typeof srvNotes === 'object') s.notes = structuredClone(srvNotes);
                 save('云端已同步既有打坐封签');
-                toast('云端已检测到本卷静思封签，已自动同步恢复。');
+                toast('云端已检测到本卷静思封签，已同步服务端封存原答。');
                 paint();
                 return;
               }
@@ -5596,9 +5626,16 @@ document.addEventListener('click', e => {
       save();
       const elapsedSeconds = Math.max(0, Math.floor(((packPausedAt ?? Date.now()) - s.started) / 1000));
       const sealedAt = Date.now();
-      const restoreBtn = (msg) => {
+      const restoreBtn = (msg, resetToStart = false) => {
         sealingSit = false;
         s.sealed = null;
+        if (resetToStart) {
+          s.started = null;
+          save();
+          paint();
+          toast(msg || '服务端尚未启动打坐，已保留作答，请点击开始打坐后再封签');
+          return;
+        }
         b.disabled = false;
         b.classList.remove('waxSealing');
         syncSitSealBtn();
@@ -5613,11 +5650,13 @@ document.addEventListener('click', e => {
             notes: structuredClone(s.notes)
           });
           if (!res || !res.ok) {
-            restoreBtn(res?.message || '云端封签未完成，已保留你的作答，请稍后重试');
+            restoreBtn(res?.message || '云端封签未完成，已保留你的作答，请稍后重试', !!res?.resetToStart);
             return;
           }
-          s.elapsedSeconds = elapsedSeconds;
-          s.sealed = sealedAt;
+          if (res.notes && typeof res.notes === 'object') s.notes = structuredClone(res.notes);
+          s.started = res.startedAt || s.started;
+          s.elapsedSeconds = Number.isFinite(Number(res.elapsedSeconds)) ? Number(res.elapsedSeconds) : elapsedSeconds;
+          s.sealed = res.sealedAt || sealedAt;
           sealingSit = false;
           SFX.play('cinnabarSeal');
           FX.cinnabarBurst(window.innerWidth * 0.7, window.innerHeight * 0.72, 26);
@@ -5626,20 +5665,35 @@ document.addEventListener('click', e => {
           }
           return;
         }
+        let finalElapsed = elapsedSeconds;
+        let finalSealed = sealedAt;
         if (isStudentBackend()) {
           try {
             const sealRes = await parent.DaoanSubmissions.completeMeditationSafe(1, { notes: s.notes, elapsed_seconds: elapsedSeconds });
-            if (sealRes?.progress?.meditationSealedAt) {
-              s.sealed = Date.parse(sealRes.progress.meditationSealedAt) || sealedAt;
+            const srvProg = sealRes?.progress || null;
+            const srvMed = srvProg?.meditationData || {};
+            if (srvProg?.meditationSealedAt) {
+              finalSealed = Date.parse(srvProg.meditationSealedAt) || finalSealed;
+            }
+            if (srvProg?.meditationStartedAt) {
+              s.started = Date.parse(srvProg.meditationStartedAt) || s.started;
+            }
+            if (Number.isFinite(Number(srvMed.serverElapsedSeconds))) {
+              finalElapsed = Number(srvMed.serverElapsedSeconds);
+            }
+            const srvSealedNotes = srvMed.sealedNotes || srvMed.notes;
+            if (sealRes?.alreadySealed && srvSealedNotes && typeof srvSealedNotes === 'object') {
+              s.notes = structuredClone(srvSealedNotes);
             }
           } catch (err) {
-            parent.toast?.('云端封签未完成', (err?.message || '服务端暂时不可用') + '，已保留你的作答，请稍后重试。');
-            restoreBtn('云端封签未完成，已保留你的作答，请稍后重试');
+            const needStart = !!(err?.status === 409 && err?.code === 'MEDITATION_NOT_ACTIVE' && err?.alreadySealed === false);
+            parent.toast?.('云端封签未完成', (err?.message || '服务端暂时不可用') + '，已保留你的作答。');
+            restoreBtn(err?.message || '云端封签未完成，已保留你的作答，请稍后重试', needStart);
             return;
           }
         }
-        s.elapsedSeconds = elapsedSeconds;
-        s.sealed = s.sealed || sealedAt;
+        s.elapsedSeconds = finalElapsed;
+        s.sealed = finalSealed;
         sealingSit = false;
         save('火漆封签出定 · 透雾镜解封');
         SFX.play('cinnabarSeal');

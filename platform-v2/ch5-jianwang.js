@@ -1,7 +1,7 @@
 /* Host-owned, account-isolated chapter five adapter (v14: unified gate scroll + ch1-aligned meditation). */
 (function (g) {
   const localStore=g.DaoanReview?.active?g.DaoanReview.storage:localStorage;
-  const BUILD = 'v=23&build=20261231-hotfix1';
+  const BUILD = 'v=23&build=20261231-hotfix2';
   let frame, latest, lastStored, conflict = false, demoId = '', demoStep = -1, demoEntryChecked = false, demoReturnLegacy = false, demoReturnArchive = false, pendingStep = null, prevGatePassed = null, prevNoAi = null;
   const subscribers = new Set();
   const safeUuid = () => g.DaoanApi?.uuid ? g.DaoanApi.uuid() : (Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10));
@@ -46,6 +46,7 @@
     try {
       if (conflict || localStore.getItem(key()) !== lastStored) { conflict = true; return false; }
       const old = read();
+      if (old.submission) return true;
       if (old.submission && JSON.stringify(saved) !== JSON.stringify(old)) return false;
       // A persisted seal/submission cannot be replaced by an older or edited draft.
       if (old.submission && JSON.stringify(saved.submission) !== JSON.stringify(old.submission)) return false;
@@ -53,7 +54,7 @@
       saved.owner ??= {account:auth()?.studentSession?.account,classId:auth()?.studentSession?.classId||'c1'};
       const raw = JSON.stringify(saved); localStore.setItem(key(), raw); lastStored = raw;
       syncProgress(saved); notify();
-      if (!isDemo()) g.DaoanSubmissions?.syncLegacyChapter?.(5, saved);
+      if (!isDemo() && !saved.submission) g.DaoanSubmissions?.syncLegacyChapter?.(5, saved);
       if (!isDemo() && !isLocked(saved) && !saved.submission) {
         g.DaoanChapterAccess?.enforceMounted?.({ reason: 'recovery_done' });
       }

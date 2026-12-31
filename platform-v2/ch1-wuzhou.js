@@ -84,6 +84,9 @@
   }
   // The host is the sole writer. A stale tab must never undo a seal or a submission.
   function persist(saved, closing = false) {
+    // P1-3: Archived Ch1 read-only review NEVER writes back to localStorage or cloud PUT /progress/1!
+    const current = read();
+    if (current?.done && saved?.done) return true;
     const raw = JSON.stringify(saved);
     try {
       if (lastStored !== localStore.getItem(key())) {
@@ -94,7 +97,7 @@
       localStore.setItem(key(), raw);
       lastStored = raw;
       memory = null;
-      global.DaoanSubmissions?.syncLegacyChapter?.(1, saved);
+      if (!saved?.done) global.DaoanSubmissions?.syncLegacyChapter?.(1, saved);
       return true;
     } catch (_) {
       memory = JSON.parse(raw);
@@ -153,7 +156,7 @@
     if (!frame) {
       frame = document.createElement('iframe');
       frame.id = 'guanlanStage'; frame.title = '卷一 · 五洲观澜 · 散云图鉴精修版';
-      frame.src = 'ch1-guanlan/index.html?v=20261231-hotfix1';
+      frame.src = 'ch1-guanlan/index.html?v=20261231-hotfix2';
       frame.addEventListener('load', () => {
         const pack = global.DaoanChapterPack.getState();
         pause(!pack.active || pack.curtainOpen || !!pack.activeTool);

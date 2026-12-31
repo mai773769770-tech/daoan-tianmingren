@@ -1,6 +1,6 @@
 /* The five-step playable stage v14 (unified gate scroll + ch1-aligned meditation). Host owns authentication, storage and common tools. */
 (async () => {
-  const BUILD = 'v=14&build=20261231-hotfix1';
+  const BUILD = 'v=14&build=20261231-hotfix2';
   const H = parent.DaoanCh5, C = window.JW5;
   const main = document.querySelector('main');
   const legacyFoot = document.querySelector('footer');
@@ -143,6 +143,7 @@
   function sound(type = 'playConfirm') { parent.DaoanSFX?.[type]?.(); }
 
   function save() {
+    if (s.submission) return true;
     if (failed) return false;
     if (H.storageKey() !== stageKey) return false;
     C.ensureGate(s);
@@ -1141,18 +1142,49 @@
       save();
       b.dataset.sealing = '1';
       b.disabled = true;
+      let sealedFromServer = null;
       if (isStudentBackend()) {
         try {
-          await parent.DaoanSubmissions.completeMeditationSafe(5, { notes: s.prediction });
+          sealedFromServer = await parent.DaoanSubmissions.completeMeditationSafe(5, { notes: s.prediction });
         } catch (err) {
           delete b.dataset.sealing;
           b.disabled = false;
+          if (err?.status === 409 && err?.code === 'MEDITATION_NOT_ACTIVE' && err?.alreadySealed === false) {
+            // Preserve draft prediction; restart server meditation cleanly on explicit retry rather than backfilling!
+            s.started = null;
+            save();
+            toast(err.message);
+            parent.toast?.('服务端尚未登记打坐会话', err.message);
+            render();
+            return;
+          }
           toast('云端封签未完成，已保留你的预判作答，请稍后重试。');
           parent.toast?.('云端封签未完成', (err?.message || '服务端暂时不可用') + '，已保留你的作答与恢复入口，请稍后重试。');
           return;
         }
       }
-      if (!C.seal(s)) {
+      if (sealedFromServer?.progress?.meditationSealedAt) {
+        // P1-1: Adopt authoritative server sealed notes, timestamp & serverElapsedSeconds (especially on alreadySealed!)
+        const srvProg = sealedFromServer.progress;
+        const srvMed = srvProg.meditationData || {};
+        const srvNotes = srvMed.sealedNotes || srvMed.notes;
+        const sealedMs = Date.parse(srvProg.meditationSealedAt) || Date.now();
+        const startedMs = Date.parse(srvProg.meditationStartedAt) || s.started || sealedMs;
+        const srvElapsed = Number.isFinite(Number(srvMed.serverElapsedSeconds)) ? Number(srvMed.serverElapsedSeconds) : 0;
+        const authPred = (sealedFromServer.alreadySealed && srvNotes && typeof srvNotes === 'object') ? srvNotes : s.prediction;
+        s.started = startedMs;
+        s.initialSeal = {
+          at: sealedMs,
+          serverVerified: true,
+          serverElapsedSeconds: srvElapsed,
+          answers: {
+            angle: authPred.angle || '事故频数',
+            causes: Array.isArray(authPred.causes) ? authPred.causes.slice() : [],
+            text: String(authPred.text || '')
+          }
+        };
+        s.step = 2;
+      } else if (!C.seal(s)) {
         delete b.dataset.sealing;
         b.disabled = false;
         return toast('先勾选案前直觉并写下判断依据。');

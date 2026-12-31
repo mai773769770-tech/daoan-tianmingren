@@ -101,7 +101,10 @@
       return store.list();
     }).then(records=>{
       const record=records.filter(r=>r.courseId===identity.courseId&&r.classId===identity.classId&&r.studentId===identity.studentId&&r.chapterId===4).sort((a,b)=>b.submittedAt.localeCompare(a.submittedAt))[0];
-      if(record){game.submittedId=record.id;game.submittedAt=record.submittedAt;game.submission=record;}
+      if(record){
+        const proc=record.process&&typeof record.process==='object'?structuredClone(record.process):{};
+        game={...defaults(),...proc,site:{...defaults().site,...(proc.site||{})},readStandard:{...defaults().readStandard,...(proc.readStandard||{}),activeSince:null},submittedId:record.id,submittedAt:record.submittedAt,submission:record,saving:false,step:'prescription'};
+      }
     }).catch(()=>{error='无法读取四诊卷宗；请检查本地浏览器存储后刷新。';}).then(()=>{
       game.variant=scenarioFor(identity.studentId);loaded=true;syncProgress();global.updateChrome();
       if(global.state.view==='project'&&global.state.activeChapterId===4)renderProject();else if(global.state.view==='home')global.renderHome();

@@ -13,6 +13,7 @@
   let serverChapters = {};
   let serverReadingCh4 = null;
   let serverSubmissions = [];
+  let serverHydratedSuccessfully = false;
   let hydratedAccount = '';
   let hydratePromise = null;
   const syncTimers = new Map();
@@ -220,12 +221,18 @@
   }
 
   function reconstructLegacySnapshot(chId, serverEntry, latestSub) {
-    const base = (serverEntry?.snapshot && typeof serverEntry.snapshot === 'object' && Object.keys(serverEntry.snapshot).length > 0)
-      ? structuredClone(serverEntry.snapshot)
-      : (latestSub?.process && typeof latestSub.process === 'object' ? structuredClone(latestSub.process) : {});
+    // P1-3: Archived chapters MUST source from the sealed submission snapshot first, never live draft!
+    const hasSealedSub = !!(latestSub && latestSub.process && typeof latestSub.process === 'object');
+    const base = hasSealedSub
+      ? structuredClone(latestSub.process)
+      : (serverEntry?.snapshot && typeof serverEntry.snapshot === 'object' && Object.keys(serverEntry.snapshot).length > 0
+        ? structuredClone(serverEntry.snapshot)
+        : {});
 
-    // Always apply server-authoritative gate state onto legacy gate object
-    if (serverEntry?.gateAuthoritySource === 'server_gate_submit_v2') {
+    // Apply live server-authoritative gate state ONLY when chapter is not yet archived,
+    // or when legacy archived snapshot lacks a frozen authoritative gate record.
+    const sealedGateAuth = !!(base.gate && base.gate.gateAuthoritySource === 'server_gate_submit_v2' && base.gate.gateGradedAt);
+    if (serverEntry?.gateAuthoritySource === 'server_gate_submit_v2' && (!hasSealedSub || !sealedGateAuth)) {
       const keepBypassed = !serverEntry.gatePassed && !!(base.gate?.bypassed || base.gateBypassed);
       base.gate = Object.assign({}, base.gate || {}, serverEntry.gateData || {}, {
         passed: !!serverEntry.gatePassed,
@@ -239,32 +246,36 @@
       base.gateBypassed = keepBypassed;
     }
 
-    // Always apply server-authoritative meditation state onto ch1 & ch5 snapshots
+    // Apply authoritative server meditation state onto ch1 & ch5 snapshots (server notes & server clock always win!)
     if (serverEntry && (chId === 1 || chId === 5)) {
       const srvMed = serverEntry.meditationData || {};
       const srvStartedMs = serverEntry.meditationStartedAt ? Date.parse(serverEntry.meditationStartedAt) : null;
       const srvSealedMs = serverEntry.meditationSealedAt ? Date.parse(serverEntry.meditationSealedAt) : null;
+      const srvElapsed = Number.isFinite(Number(srvMed.serverElapsedSeconds)) ? Number(srvMed.serverElapsedSeconds) : null;
       const srvNotes = srvMed.sealedNotes || srvMed.notes || null;
       if (chId === 1) {
         if (srvSealedMs) {
-          base.started = base.started || srvStartedMs || srvSealedMs;
-          base.sealed = base.sealed || srvSealedMs;
-          if (srvNotes && typeof srvNotes === 'object') {
-            base.notes = Object.assign({}, srvNotes, base.notes || {});
+          base.started = srvStartedMs || base.started || srvSealedMs;
+          base.sealed = srvSealedMs;
+          if (srvElapsed != null) base.elapsedSeconds = srvElapsed;
+          if (srvNotes && typeof srvNotes === 'object' && (!hasSealedSub || !base.serverMeditation)) {
+            base.notes = Object.assign({}, base.notes || {}, srvNotes);
           }
-        } else if (serverEntry.meditationActive) {
-          base.started = base.started || srvStartedMs || Date.now();
+        } else if (!hasSealedSub && serverEntry.meditationActive) {
+          base.started = srvStartedMs || base.started || Date.now();
           base.sealed = null;
-        } else if (!latestSub && base.started && !base.sealed) {
+        } else if (!hasSealedSub && base.started && !base.sealed) {
           base.started = null;
         }
       } else if (chId === 5) {
         if (srvSealedMs) {
-          base.started = base.started || srvStartedMs || srvSealedMs;
-          if (!base.initialSeal) {
-            const pred = (srvNotes && typeof srvNotes === 'object') ? srvNotes : (base.prediction || {});
+          base.started = srvStartedMs || base.started || srvSealedMs;
+          if (!hasSealedSub || !base.initialSeal?.serverVerified) {
+            const pred = (srvNotes && typeof srvNotes === 'object') ? srvNotes : (base.initialSeal?.answers || base.prediction || {});
             base.initialSeal = {
               at: srvSealedMs,
+              serverVerified: true,
+              serverElapsedSeconds: srvElapsed,
               answers: {
                 angle: pred.angle || '事故频数',
                 causes: Array.isArray(pred.causes) ? pred.causes.slice() : [],
@@ -273,10 +284,10 @@
             };
           }
           if (!base.step || base.step === 1) base.step = 2;
-        } else if (serverEntry.meditationActive) {
-          base.started = base.started || srvStartedMs || Date.now();
+        } else if (!hasSealedSub && serverEntry.meditationActive) {
+          base.started = srvStartedMs || base.started || Date.now();
           base.initialSeal = null;
-        } else if (!latestSub && !base.initialSeal && base.step === 1 && base.started) {
+        } else if (!hasSealedSub && !base.initialSeal && base.step === 1 && base.started) {
           base.started = null;
         }
       }
@@ -409,6 +420,7 @@
       serverChapters = progRes.chapters || {};
       serverReadingCh4 = progRes.readingCh4 || null;
       serverSubmissions = subRes.submissions || [];
+      serverHydratedSuccessfully = true;
 
       // Group latest submission per chapter
       const latestSubByCh = {};
@@ -455,19 +467,27 @@
                 localObj.gateBypassed = keepBypassed;
                 localStorage.setItem(k, JSON.stringify(localObj));
               }
-              // Reconcile authoritative server meditation state for Ch1 & Ch5 on existing local drafts
+              // P1-3: Archived chapter ALWAYS hydrates from sealed submission snapshot (never live draft!)
+              const serverHasSealed = (chId === 1 && !!hydrated.done) || ((chId === 3 || chId === 5) && !!hydrated.submission);
+              if (serverHasSealed) {
+                localStorage.setItem(k, JSON.stringify(hydrated));
+                continue;
+              }
+              // Reconcile authoritative server meditation state for Ch1 & Ch5 on existing unsubmitted local drafts
               if (entry && (chId === 1 || chId === 5)) {
                 let medChanged = false;
                 const srvMed = entry.meditationData || {};
                 const srvStartedMs = entry.meditationStartedAt ? Date.parse(entry.meditationStartedAt) : null;
                 const srvSealedMs = entry.meditationSealedAt ? Date.parse(entry.meditationSealedAt) : null;
+                const srvElapsed = Number.isFinite(Number(srvMed.serverElapsedSeconds)) ? Number(srvMed.serverElapsedSeconds) : null;
                 const srvNotes = srvMed.sealedNotes || srvMed.notes || null;
                 if (chId === 1) {
-                  if (srvSealedMs && !localObj.sealed) {
-                    localObj.started = localObj.started || srvStartedMs || srvSealedMs;
+                  if (srvSealedMs) {
+                    localObj.started = srvStartedMs || localObj.started || srvSealedMs;
                     localObj.sealed = srvSealedMs;
+                    if (srvElapsed != null) localObj.elapsedSeconds = srvElapsed;
                     if (srvNotes && typeof srvNotes === 'object') {
-                      localObj.notes = Object.assign({}, srvNotes, localObj.notes || {});
+                      localObj.notes = Object.assign({}, localObj.notes || {}, srvNotes);
                     }
                     medChanged = true;
                   } else if (!entry.meditationActive && !srvSealedMs && localObj.started && !localObj.sealed && !localObj.done) {
@@ -475,11 +495,13 @@
                     medChanged = true;
                   }
                 } else if (chId === 5) {
-                  if (srvSealedMs && !localObj.initialSeal) {
-                    localObj.started = localObj.started || srvStartedMs || srvSealedMs;
-                    const pred = (srvNotes && typeof srvNotes === 'object') ? srvNotes : (localObj.prediction || {});
+                  if (srvSealedMs) {
+                    localObj.started = srvStartedMs || localObj.started || srvSealedMs;
+                    const pred = (srvNotes && typeof srvNotes === 'object') ? srvNotes : (localObj.initialSeal?.answers || localObj.prediction || {});
                     localObj.initialSeal = {
                       at: srvSealedMs,
+                      serverVerified: true,
+                      serverElapsedSeconds: srvElapsed,
                       answers: {
                         angle: pred.angle || '事故频数',
                         causes: Array.isArray(pred.causes) ? pred.causes.slice() : [],
@@ -495,30 +517,6 @@
                   }
                 }
                 if (medChanged) localStorage.setItem(k, JSON.stringify(localObj));
-              }
-
-              const serverHasSealed = (chId === 1 && !!hydrated.done) || ((chId === 3 || chId === 5) && !!hydrated.submission);
-              const localHasSealed = (chId === 1 && !!localObj.done) || ((chId === 3 || chId === 5) && !!localObj.submission);
-              if (serverHasSealed && !localHasSealed) {
-                localStorage.setItem(k, JSON.stringify(hydrated));
-              } else if (serverHasSealed && localHasSealed) {
-                // Ensure server file metadata (downloadUrl / serverId) is always attached
-                if (chId === 1 && hydrated.file?.serverId && !localObj.file?.serverId) {
-                  localObj.file = Object.assign({}, localObj.file || {}, hydrated.file);
-                  localStorage.setItem(k, JSON.stringify(localObj));
-                } else if (chId === 3 && Array.isArray(hydrated.files) && hydrated.files.length > 0 && (!Array.isArray(localObj.files) || localObj.files.some(f => !f.serverId))) {
-                  localObj.files = hydrated.files;
-                  localObj.submission = Object.assign({}, localObj.submission || {}, hydrated.submission);
-                  localStorage.setItem(k, JSON.stringify(localObj));
-                } else if (chId === 5 && hydrated.charts) {
-                  localObj.charts = Object.assign({}, hydrated.charts, localObj.charts || {});
-                  for (const [tid, hc] of Object.entries(hydrated.charts)) {
-                    if (hc?.serverId && localObj.charts[tid] && !localObj.charts[tid].serverId) {
-                      localObj.charts[tid] = Object.assign({}, localObj.charts[tid], hc);
-                    }
-                  }
-                  localStorage.setItem(k, JSON.stringify(localObj));
-                }
               }
             }
           } catch (_) {}
@@ -590,20 +588,15 @@
         return { ok: true, alreadySealed: true, recovered: false, progress: srvProg };
       }
 
-      // Safe recovery for legacy/desynced clients where student legitimately entered meditation & wrote answers
-      // but the earlier /meditation/start call never reached the server: register server session then seal once.
-      const startRes = await startMeditationSafe(ch);
-      if (startRes.alreadySealed) {
-        return { ok: true, alreadySealed: true, recovered: false, progress: startRes.progress };
-      }
-      if (!startRes.meditationActive) {
-        throw err;
-      }
-      const retryRes = await global.DaoanApi.completeMeditation(ch, payload || {});
-      if (retryRes?.progress) {
-        serverChapters[String(ch)] = retryRes.progress;
-      }
-      return { ok: true, alreadySealed: false, recovered: true, progress: retryRes?.progress || null };
+      // P1-1 Strict anti-cheat invariant: NEVER auto-backfill start+complete for an unstarted meditation session!
+      // Preserve student draft text and instruct them to start a genuine server-tracked No-AI meditation session first.
+      const unstartedErr = new Error('服务端尚未登记本次打坐静思会话，已完整保留你当前写下的文字；请先点击「开始打坐」正常进入禁 AI 静思状态后再火漆封签。');
+      unstartedErr.status = 409;
+      unstartedErr.code = 'MEDITATION_NOT_ACTIVE';
+      unstartedErr.alreadySealed = false;
+      unstartedErr.preserveDraft = true;
+      unstartedErr.progress = srvProg;
+      throw unstartedErr;
     }
   }
 
@@ -751,14 +744,17 @@
         scheduleServerProgressSave(ch, { gate_data: cleanGate });
       } else if ([2, 4, 6].includes(Number(chapterKey))) {
         const ch = Number(chapterKey);
+        if (data?.submittedId) return;
         const cleanSnap = stripNonJson(data);
-        const medData = ch === 2
+        const existingMed = serverChapters[String(ch)]?.meditationData || {};
+        const medPatch = ch === 2
           ? { noAiActive: !!(data?.thinking && !data?.thoughtDone), started: data?.meditationStartedAt || null, sealed: data?.meditationSealedAt || null }
           : ch === 6
-            ? { noAiActive: !!(data?.accepted && !data?.meditation?.sealed), started: data?.meditation?.started || null, sealed: data?.meditation?.sealed || null }
+            ? { noAiActive: !!(data?.accepted && data?.meditation?.started && !data?.meditation?.sealed), started: data?.meditation?.started || null, sealed: data?.meditation?.sealed || null }
             : {};
-        serverChapters[String(ch)] = Object.assign({}, serverChapters[String(ch)], { snapshot: cleanSnap, meditationData: medData });
-        scheduleServerProgressSave(ch, { snapshot: cleanSnap, meditation_data: medData });
+        const mergedMed = Object.assign({}, existingMed, medPatch);
+        serverChapters[String(ch)] = Object.assign({}, serverChapters[String(ch)], { snapshot: cleanSnap, meditationData: mergedMed });
+        scheduleServerProgressSave(ch, { snapshot: cleanSnap, meditation_data: medPatch });
       }
     }
   }
@@ -766,6 +762,8 @@
   function syncLegacyChapter(chapterId, saved) {
     if (!isStudentAuthed() || ![1, 3, 5].includes(Number(chapterId)) || !saved || typeof saved !== 'object') return;
     const ch = Number(chapterId);
+    // P1-3: Archived chapters NEVER write back cloud progress PUT!
+    if ((ch === 1 && saved.done) || ((ch === 3 || ch === 5) && saved.submission)) return;
     const cleanSnap = stripNonJson(saved);
     const gateData = saved.gate && typeof saved.gate === 'object' ? stripNonJson(saved.gate) : {};
     let medData = {};
@@ -774,7 +772,8 @@
     } else if (ch === 5) {
       medData = { noAiActive: !!(saved.claimed && saved.step !== 0 && !saved.initialSeal), started: saved.started || null, sealed: saved.initialSeal || null };
     }
-    serverChapters[String(ch)] = Object.assign({}, serverChapters[String(ch)], { gateData, meditationData: medData, snapshot: cleanSnap });
+    const existingMed = serverChapters[String(ch)]?.meditationData || {};
+    serverChapters[String(ch)] = Object.assign({}, serverChapters[String(ch)], { gateData, meditationData: Object.assign({}, existingMed, medData), snapshot: cleanSnap });
     scheduleServerProgressSave(ch, { gate_data: gateData, meditation_data: medData, snapshot: cleanSnap });
   }
 
@@ -985,6 +984,7 @@
     identity,
     draftId,
     hydrateFromServer,
+    hasServerHydrated: () => serverHydratedSuccessfully,
     hasServerAuthoritativeGate,
     getServerChapterProgress,
     getAllServerChapters: () => ({ ...serverChapters }),

@@ -242,9 +242,9 @@
       if(lastSyncedSolemnAction!=='complete')syncServerSolemnLock('enter_write');
     }
     else if(global.state.noAiMode.startsWith('ch6_')){
-      const wasSoulWrite=global.state.noAiMode==='ch6_soul_write';
+      // P1-2: NEVER passively fire pause_write inside syncProgress()/renderProject()!
+      // pause_write is ONLY emitted when the student explicitly navigates out of 'soul' in go(step).
       global.state.noAiActive=false;global.state.noAiMode='jinzifa';
-      if(wasSoulWrite&&!game.submittedId)syncServerSolemnLock('pause_write');
     }
     global.DaoanChapterAccess?.sync?.();
   }
@@ -264,7 +264,7 @@
     const verdReady=verdictsReady()&&answersReady(['m1','m2','m3']);
     if(step==='hearing')return stdReady||visited.includes('hearing')||game.step==='hearing';
     if(step==='verdict')return hearReady||visited.includes('verdict')||game.step==='verdict';
-    if(step==='soul')return verdReady||visited.includes('soul')||game.step==='soul';
+    if(step==='soul')return verdReady||visited.includes('soul')||game.step==='soul'||!!game.solemn?.completed;
     return false;
   }
   function getHeader() {
@@ -281,7 +281,8 @@
     try{
       const saved=await store.getDraft(6);if(saved?.data)game={...fresh(),...saved.data};
       const records=(await store.list()).filter(r=>r.chapterId===6&&r.courseId===who.courseId&&r.classId===who.classId&&r.studentId===who.studentId).sort((a,b)=>b.submittedAt.localeCompare(a.submittedAt));
-      if(records[0]){pack=records[0].process?.materialSnapshot||(records[0].packageVersion===latestPack.version?latestPack:global.DAOAN_CH6_LEGACY_DATA);game={...game,...structuredClone(records[0].process),submittedId:records[0].id,submittedAt:records[0].submittedAt,submission:records[0],step:'soul'};}
+      // P1-2 XSS hardening: NEVER source archived material HTML from client-stored materialSnapshot; always use trusted versioned local pack!
+      if(records[0]){pack=(records[0].packageVersion===latestPack.version?latestPack:(global.DAOAN_CH6_LEGACY_DATA||latestPack));game={...game,...structuredClone(records[0].process),submittedId:records[0].id,submittedAt:records[0].submittedAt,submission:records[0],step:'soul'};}
       else{
         if(saved?.data&&saved.data.materialVersion!==latestPack.version){
           const old=structuredClone(saved.data),previous=old.previousDrafts||[];delete old.previousDrafts;
@@ -303,12 +304,20 @@
         if(srvCh6){
           const srvMedData=srvCh6.meditationData||{};
           const srvNotes=srvMedData.sealedNotes||srvMedData.notes||null;
+          const srvElapsed=Number.isFinite(Number(srvMedData.serverElapsedSeconds))?Number(srvMedData.serverElapsedSeconds):null;
+          const srvSeq=Number(srvCh6.ch6SolemnClientSeq??srvMedData.ch6SolemnClientSeq??0)||0;
+          if(srvSeq>solemnSeqCounter){
+            solemnSeqCounter=srvSeq;
+            try{localStore.setItem(solemnSeqKey(),String(srvSeq));}catch{}
+          }
           if(srvCh6.meditationSealedAt){
             game.accepted=true;
             game.meditation.sealed=Date.parse(srvCh6.meditationSealedAt)||game.meditation.sealed||Date.now();
             game.meditation.started=Date.parse(srvCh6.meditationStartedAt)||game.meditation.started||game.meditation.sealed;
+            if(srvElapsed!=null)game.meditation.elapsedSeconds=srvElapsed;
+            // P1-1: Server sealed notes ALWAYS win over local notes!
             if(srvNotes&&typeof srvNotes==='object'){
-              game.meditation.notes=Object.assign({},srvNotes,game.meditation.notes||{});
+              game.meditation.notes=structuredClone(srvNotes);
             }
             if(game.step==='meditate')game.step='evidence';
             migrated=true;
@@ -325,7 +334,24 @@
             }catch{}
             migrated=true;
           }
-          if(game.solemn?.completed&&!srvCh6.ch6SolemnCompleted){
+          // P1-2: Hydrate authoritative server solemn/soul-write stage & clock so refresh NEVER drops back to brief or auto-unlocks!
+          const srvSolemnStartedMs=srvCh6.ch6SolemnStartedAt?Date.parse(srvCh6.ch6SolemnStartedAt):(srvMedData.ch6SolemnStartedAt?Date.parse(srvMedData.ch6SolemnStartedAt):null);
+          if(srvCh6.ch6NoAiMode==='ch6_solemn'){
+            game.accepted=true;
+            game.solemn={started:srvSolemnStartedMs||Date.now(),pausedAt:null,completed:false};
+            lastSyncedSolemnAction='start';
+            game.step='soul';
+            migrated=true;
+          }else if(srvCh6.ch6NoAiMode==='ch6_soul_write'){
+            game.accepted=true;
+            game.solemn={started:srvSolemnStartedMs||game.solemn?.started||Date.now(),pausedAt:null,completed:true};
+            lastSyncedSolemnAction='enter_write';
+            game.step='soul';
+            migrated=true;
+          }else if(srvCh6.ch6SolemnCompleted){
+            game.solemn.completed=true;
+            if(srvSolemnStartedMs&&!game.solemn.started)game.solemn.started=srvSolemnStartedMs;
+          }else if(game.solemn?.completed&&!srvCh6.ch6SolemnCompleted){
             game.solemn={started:null,pausedAt:null,completed:false};
             lastSyncedSolemnAction='';
             legacySolemnPendingNotice=true;
@@ -343,19 +369,29 @@
     syncProgress();global.updateChrome();
     if(global.state.view==='home')global.renderHome();
   }
+  function closePlateZoom(){
+    if(closeActiveLightbox){closeActiveLightbox();closeActiveLightbox=null;}
+    document.getElementById('ch6PlateLightbox')?.remove();
+  }
   function go(step){
     if(step==='solemn')step='soul';
     if(step==='chains')step='evidence';
     if(!loaded||saving||!STEPS.some(s=>s[0]===step))return;
+    closePlateZoom();
     inspectReceipt=false;
+    const prevStep=game.step;
     const lock=lockedStep();if(lock&&lock!==step){global.toast('独立环节尚未封存','请先完成当前无 AI 环节。');step=lock;}
     if(!canOpen(step)&&!global.DaoanQualification.canEnter(6)&&!lock)step='qual';
     if(!canOpen(step)){global.toast('前置记录尚未完成','请按进度完成取证、条款查证和独立判断。');return;}
+    // P1-2: Explicit user navigation away from independent life verdict ('soul') is the ONLY place pause_write fires!
+    if(!game.submittedId&&!inspecting&&prevStep==='soul'&&step!=='soul'&&game.solemn.completed){
+      syncServerSolemnLock('pause_write');
+    }
     if(step==='brief'&&game.step!=='brief')missionScrollFresh=true;
     game.step=step;
     if(!Array.isArray(game.visitedSteps))game.visitedSteps=[];
-    if(!game.visitedSteps.includes(step))game.visitedSteps.push(step);
-    global.state.projTab=step;syncProgress();remember();global.playSfx('playScrollTurn');renderProject();
+    if(!game.submittedId&&!game.visitedSteps.includes(step))game.visitedSteps.push(step);
+    global.state.projTab=step;syncProgress();if(!game.submittedId)remember();global.playSfx('playScrollTurn');renderProject();
   }
   function sourceDetails(){
     if(!pack.source)return note('历史演示资料包：此记录使用旧任务内容，未用本次作业要求覆盖原答。');
@@ -432,7 +468,7 @@
             const sealed=!!(ev.savedAt&&ev.cards?.length);
             const cnt=(ev.cards||[]).length;
             const tot=p.cards.length;
-            return `<button type="button" class="ch6-ev-tab ${sealed?'is-sealed':''}" data-color="${p.id}" data-ch6-tab="${p.id}" role="tab" aria-selected="${p.id===packet.id}" aria-pressed="${p.id===packet.id}" onclick="DaoanCh6.selectPacket('${p.id}')"><i class="ch6-ev-dot" aria-hidden="true"></i><span class="ch6-ev-tab-name">${esc(p.name)}</span><small class="ch6-ev-tab-badge" data-ch6-tab-badge="${p.id}">${sealed?'✓ 已封存':`${cnt}/${tot}`}</small></button>`;
+            return `<button type="button" class="ch6-ev-tab ${sealed?'is-sealed':''}" data-color="${esc(p.id)}" data-ch6-tab="${esc(p.id)}" role="tab" aria-selected="${p.id===packet.id}" aria-pressed="${p.id===packet.id}" onclick="DaoanCh6.selectPacket('${esc(p.id)}')"><i class="ch6-ev-dot" aria-hidden="true"></i><span class="ch6-ev-tab-name">${esc(p.name)}</span><small class="ch6-ev-tab-badge" data-ch6-tab-badge="${esc(p.id)}">${sealed?'✓ 已封存':`${cnt}/${tot}`}</small></button>`;
           }).join('')}
         </div>
       </div>
@@ -539,7 +575,7 @@
         </aside>
       </div>`;
   }
-  function hearing(){const round=pack.rounds[game.hearingIndex]||pack.rounds[0],done=game.hearings.find(h=>h.id===round.id),sealedCount=pack.packets.filter(p=>game.evidence[p.id]?.savedAt&&game.evidence[p.id]?.cards?.length).length,evComplete=packetsReady()&&phenomenonReady();return `<div class="ch6-kicker">三方听证 · 你是唯一裁决者</div><h2>合规，真的等于安全吗？</h2><div class="ch6-role-strip"><span>审计方 · ${esc(global.D.student.name)}</span><span>设计方 · 老猴子</span><span>公众方 · 老猴子</span>${!evComplete?`<button type="button" class="ch6-back-chip is-warn" onclick="DaoanCh6.go('evidence')">四色卷宗 ${sealedCount}/${pack.packets.length} · 返回补查 ↩</button>`:''}</div>${note('离线角色脚本演示：下列发言代表论辩立场，不是核实结论，不接入真实 AI 服务。')}<div class="ch6-hearing-layout"><aside class="ch6-rounds">${pack.rounds.map((r,i)=>`<button type="button" aria-pressed="${i===game.hearingIndex}" onclick="DaoanCh6.selectRound(${i})"><b>0${i+1}</b>${r.role}<small>${game.hearings.some(h=>h.id===r.id)?'已留痕':'待质证'}</small></button>`).join('')}<div class="ch6-reference"><h3>我的查证卷</h3>${game.citations.map(c=>`<p>${esc(c.id)} · ${esc(c.title)}</p>`).join('')}<p>证据编号：${Object.values(game.evidence).flatMap(e=>e.cards).map(esc).join(' / ')}</p></div></aside><article class="ch6-hearing-floor"><div class="ch6-role-quote"><img src="ch1-guanlan/assets/old-monkey-avatar.jpg" alt="老猴子"><div><span>${round.role} · 老猴子</span><blockquote>${esc(round.opening)}</blockquote></div></div>${questionPrompt(({design:'e2',public:'m4'})[round.id])}${done?`<div class="ch6-answer"><h3>听证回应</h3><p>学生质证：${esc(done.claim)}</p><p>可引用证据：${esc(done.evidence)}</p><p>可查规范：${esc(done.clause)}</p><p class="ch6-script">${esc(done.reply)}</p></div>`:actions(button('提交质证','saveHearing()',true,!answerReady(({design:'e2',public:'m4'})[round.id])))}</article></div>${actions(button('← 上一步（查规核验）',"go('standards')",false)+button('前往裁决 →',"go('verdict')",true,!hearingsReady()||!answersReady(['e2','m4'])))}`;}
+  function hearing(){const round=pack.rounds[game.hearingIndex]||pack.rounds[0],done=game.hearings.find(h=>h.id===round.id),sealedCount=pack.packets.filter(p=>game.evidence[p.id]?.savedAt&&game.evidence[p.id]?.cards?.length).length,evComplete=packetsReady()&&phenomenonReady();return `<div class="ch6-kicker">三方听证 · 你是唯一裁决者</div><h2>合规，真的等于安全吗？</h2><div class="ch6-role-strip"><span>审计方 · ${esc(global.D.student.name)}</span><span>设计方 · 老猴子</span><span>公众方 · 老猴子</span>${!evComplete?`<button type="button" class="ch6-back-chip is-warn" onclick="DaoanCh6.go('evidence')">四色卷宗 ${sealedCount}/${pack.packets.length} · 返回补查 ↩</button>`:''}</div>${note('离线角色脚本演示：下列发言代表论辩立场，不是核实结论，不接入真实 AI 服务。')}<div class="ch6-hearing-layout"><aside class="ch6-rounds">${pack.rounds.map((r,i)=>`<button type="button" aria-pressed="${i===game.hearingIndex}" onclick="DaoanCh6.selectRound(${i})"><b>0${i+1}</b>${esc(r.role)}<small>${game.hearings.some(h=>h.id===r.id)?'已留痕':'待质证'}</small></button>`).join('')}<div class="ch6-reference"><h3>我的查证卷</h3>${game.citations.map(c=>`<p>${esc(c.id)} · ${esc(c.title)}</p>`).join('')}<p>证据编号：${Object.values(game.evidence).flatMap(e=>e.cards).map(esc).join(' / ')}</p></div></aside><article class="ch6-hearing-floor"><div class="ch6-role-quote"><img src="ch1-guanlan/assets/old-monkey-avatar.jpg" alt="老猴子"><div><span>${esc(round.role)} · 老猴子</span><blockquote>${esc(round.opening)}</blockquote></div></div>${questionPrompt(({design:'e2',public:'m4'})[round.id])}${done?`<div class="ch6-answer"><h3>听证回应</h3><p>学生质证：${esc(done.claim)}</p><p>可引用证据：${esc(done.evidence)}</p><p>可查规范：${esc(done.clause)}</p><p class="ch6-script">${esc(done.reply)}</p></div>`:actions(button('提交质证','saveHearing()',true,!answerReady(({design:'e2',public:'m4'})[round.id])))}</article></div>${actions(button('← 上一步（查规核验）',"go('standards')",false)+button('前往裁决 →',"go('verdict')",true,!hearingsReady()||!answersReady(['e2','m4'])))}`;}
   const SOLEMN_CIRC=2*Math.PI*58;
   const solemnRawElapsedSec=()=>game.solemn.started?Math.max(0,((game.solemn.pausedAt||Date.now())-game.solemn.started)/1000):0;
   const solemnElapsedSec=()=>Math.min(30,solemnRawElapsedSec());
@@ -636,7 +672,7 @@
     </div>`;
   }
   function certReady(){return global.D.chapters.every(c=>c.status==='completed'&&(Number(c.doneMeditations)||0)>=(Number(c.requiredMeditations)||0));}
-  function receipt(){const original=game.submission?.process||game;const selfReminder=global.DaoanAssessmentUI?.renderSelfEvalReminder?.(6,{theme:'dark',submissionId:game.submittedId})||'';return `<div class="ch6-receipt"><span class="ch6-seal">个人裁决已封存</span><div class="ch6-kicker">终局卷 · 审患护安</div><h2>听证落槌，守护仍在继续。</h2><p class="ch6-final-words">${esc(original.soul||'')}</p>${note('本关个人记录已保存，四方评价与四维数字画像已同步。')}${note(certReady()?'六卷与规定打坐均已完成，可进入摘箍仪式。':'卷六已完成；全部六卷与规定打坐齐备后，才可摘箍。')}${selfReminder}${actions(button('查看摘箍进度','openCertification()',true)+button('返回六境地图',"home()"))}<details class="ch6-dossier"><summary>回顾画卷 · 我的原答与参考思路</summary>${global.DaoanQualification.review(original.qualification)}<h3>独立首判原答</h3>${Object.values(original.meditation?.notes||{}).map(v=>`<p>${esc(v)}</p>`).join('')}<h3>随关问题原答</h3>${(pack.questionChains||[]).map(chain=>`<article><h3>${esc(chain.title)}</h3>${chain.questions.map(q=>`<p>${esc(q.text)}</p><p>${esc(original.chainAnswers?.[q.id]||'')}</p>`).join('')}</article>`).join('')}<h3>听证原答</h3>${(original.hearings||[]).map(h=>`<p>${esc(h.role)}：${esc(h.claim)}；证据：${esc(h.evidence)}；条款：${esc(h.clause)}</p>`).join('')}<h3>个人裁决</h3>${pack.measures.map(m=>`<p>${esc(m.title)} ${esc(categoryTitle(original.verdicts?.[m.id]))} · ${esc(original.verdicts?.[m.id]?.band||'')}：${esc(original.verdicts?.[m.id]?.reason||'')}</p>`).join('')}<h3>本次资料来源与缺项</h3>${sourceDetails()}<h3>参考思路与资料边界</h3>${pack.review.map(([title,text])=>`<article><h3>${title}</h3><p>${esc(text)}</p></article>`).join('')}</details></div>`;}
+  function receipt(){const original=game.submission?.process||game;const selfReminder=global.DaoanAssessmentUI?.renderSelfEvalReminder?.(6,{theme:'dark',submissionId:game.submittedId})||'';return `<div class="ch6-receipt"><span class="ch6-seal">个人裁决已封存</span><div class="ch6-kicker">终局卷 · 审患护安</div><h2>听证落槌，守护仍在继续。</h2><p class="ch6-final-words">${esc(original.soul||'')}</p>${note('本关个人记录已保存，四方评价与四维数字画像已同步。')}${note(certReady()?'六卷与规定打坐均已完成，可进入摘箍仪式。':'卷六已完成；全部六卷与规定打坐齐备后，才可摘箍。')}${selfReminder}${actions(button('查看摘箍进度','openCertification()',true)+button('返回六境地图',"home()"))}<details class="ch6-dossier"><summary>回顾画卷 · 我的原答与参考思路</summary>${global.DaoanQualification.review(original.qualification)}<h3>独立首判原答</h3>${Object.values(original.meditation?.notes||{}).map(v=>`<p>${esc(v)}</p>`).join('')}<h3>随关问题原答</h3>${(pack.questionChains||[]).map(chain=>`<article><h3>${esc(chain.title)}</h3>${chain.questions.map(q=>`<p>${esc(q.text)}</p><p>${esc(original.chainAnswers?.[q.id]||'')}</p>`).join('')}</article>`).join('')}<h3>听证原答</h3>${(original.hearings||[]).map(h=>`<p>${esc(h.role)}：${esc(h.claim)}；证据：${esc(h.evidence)}；条款：${esc(h.clause)}</p>`).join('')}<h3>个人裁决</h3>${pack.measures.map(m=>`<p>${esc(m.title)} ${esc(categoryTitle(original.verdicts?.[m.id]))} · ${esc(original.verdicts?.[m.id]?.band||'')}：${esc(original.verdicts?.[m.id]?.reason||'')}</p>`).join('')}<h3>本次资料来源与缺项</h3>${sourceDetails()}<h3>参考思路与资料边界</h3>${pack.review.map(([title,text])=>`<article><h3>${esc(title)}</h3><p>${esc(text)}</p></article>`).join('')}</details></div>`;}
   function readonlyMeditationView(){
     const original=game.submission?.process||game;
     const notes=original.meditation?.notes||{};
@@ -657,7 +693,8 @@
   function renderProject(){
     if(!loaded)return;
     const requested=global.state.projTab;
-    const step=inspectReceipt?'soul':game.submittedId?(canOpen(requested)?requested:'soul'):lockedStep()||(canOpen(requested)?requested:!global.DaoanQualification.canEnter(6)&&requested!=='brief'?'qual':canOpen(game.step)?game.step:'brief');
+    const keepActiveSoulWrite=!inspectReceipt&&!game.submittedId&&game.step==='soul'&&!!game.solemn?.completed&&global.state.noAiMode==='ch6_soul_write'&&(!requested||requested==='brief');
+    const step=inspectReceipt?'soul':game.submittedId?(canOpen(requested)?requested:'soul'):lockedStep()||(keepActiveSoulWrite?'soul':(canOpen(requested)?requested:!global.DaoanQualification.canEnter(6)&&requested!=='brief'?'qual':canOpen(game.step)?game.step:'brief'));
     game.step=step;global.state.projTab=step;syncProgress();
     if(legacySolemnPendingNotice&&step==='soul'&&!game.submittedId&&!game.solemn.completed&&!game.solemn.started)notifyLegacySolemnReset();
     document.getElementById('projMuralBg').style.backgroundImage=`url('assets/ch6-scene-bg.jpg')`;
@@ -1100,9 +1137,9 @@
   function startTicker(){
     clearInterval(timer);
     timer=null;
-    if(paused||game.step!=='soul'||!game.solemn.started||game.solemn.completed)return;
+    if(game.submittedId||paused||game.step!=='soul'||!game.solemn.started||game.solemn.completed)return;
     timer=setInterval(()=>{
-      if(global.state.view!=='project'||global.state.activeChapterId!==6||paused)return;
+      if(game.submittedId||global.state.view!=='project'||global.state.activeChapterId!==6||paused)return;
       const clock=document.querySelector('.ch6-solemn-time');if(!clock)return;
       const rawElapsed=solemnRawElapsedSec();
       const elapsed=Math.min(30,rawElapsed);
@@ -1117,6 +1154,7 @@
     if(paused===!!value)return;
     paused=!!value;
     if(paused){
+      closePlateZoom();
       stopVigilFx();
       clearInterval(timer);
       timer=null;
@@ -1127,16 +1165,16 @@
       }
     }
     if(frameReady&&frame?.isConnected){frame.inert=paused;frame.contentWindow.GuanlanStage?.pause(paused);}
-    if(game.solemn.started&&!game.solemn.completed){if(paused&&!game.solemn.pausedAt)game.solemn.pausedAt=Date.now();if(!paused&&game.solemn.pausedAt){game.solemn.started+=Date.now()-game.solemn.pausedAt;game.solemn.pausedAt=null;}remember();}
-    if(!paused)startTicker();
+    if(!game.submittedId&&game.solemn.started&&!game.solemn.completed){if(paused&&!game.solemn.pausedAt)game.solemn.pausedAt=Date.now();if(!paused&&game.solemn.pausedAt){game.solemn.started+=Date.now()-game.solemn.pausedAt;game.solemn.pausedAt=null;}remember();}
+    if(!paused&&!game.submittedId)startTicker();
   }
   let sealingMeditation=false;
   async function commitMeditationSeal(saved){
     if(!writable()||game.meditation.sealed)return {ok:true,evicted:false};
     if(sealingMeditation)return {ok:false,message:'正在封签提交中，请稍候…'};
-    const notes=structuredClone(saved?.notes||game.meditation.notes||{});
-    const started=saved?.started||game.meditation.started||Date.now();
-    const elapsed=Number.isFinite(Number(saved?.elapsedSeconds))
+    let notes=structuredClone(saved?.notes||game.meditation.notes||{});
+    let started=saved?.started||game.meditation.started||Date.now();
+    let elapsed=Number.isFinite(Number(saved?.elapsedSeconds))
       ? Math.max(0,Math.floor(Number(saved.elapsedSeconds)))
       : Math.max(0,Math.floor((Date.now()-started)/1000));
     if(['what','why','reason'].some(k=>!String(notes[k]||'').trim())){
@@ -1144,7 +1182,7 @@
       return {ok:false,message:'请完整填写三问后再封签。'};
     }
     const useCloud=!!(global.DaoanApi&&global.__DAOAN_AUTH__?.mode==='student'&&!global.DaoanReview?.active);
-    // Keep sealed=null and save draft first so answers and recovery access survive any server failure.
+    // Keep sealed=null and save draft first so answers survive any server failure.
     game.meditation={v:3,scene:'sit',started,sealed:null,elapsedSeconds:elapsed,notes,skip:false};
     remember();
     let finalSealedAt=saved?.sealed||Date.now();
@@ -1152,46 +1190,68 @@
       sealingMeditation=true;
       try{
         const sealRes=await store.completeMeditationSafe(6,{notes,elapsed_seconds:elapsed});
-        if(sealRes?.progress?.meditationSealedAt){
-          finalSealedAt=Date.parse(sealRes.progress.meditationSealedAt)||finalSealedAt;
+        const srvProg=sealRes?.progress||null;
+        const srvMed=srvProg?.meditationData||{};
+        if(srvProg?.meditationSealedAt){
+          finalSealedAt=Date.parse(srvProg.meditationSealedAt)||finalSealedAt;
+        }
+        if(srvProg?.meditationStartedAt){
+          started=Date.parse(srvProg.meditationStartedAt)||started;
+        }
+        if(Number.isFinite(Number(srvMed.serverElapsedSeconds))){
+          elapsed=Number(srvMed.serverElapsedSeconds);
+        }
+        // P1-1: On alreadySealed (or authoritative server seal), server sealedNotes ALWAYS win!
+        const srvSealedNotes=srvMed.sealedNotes||srvMed.notes;
+        if(sealRes?.alreadySealed&&srvSealedNotes&&typeof srvSealedNotes==='object'){
+          notes=structuredClone(srvSealedNotes);
         }
       }catch(err){
         sealingMeditation=false;
+        // If server never started meditation, preserve notes, clear stale started flag so user can legitimately start No-AI session!
+        if(err?.status===409&&err?.code==='MEDITATION_NOT_ACTIVE'&&err?.alreadySealed===false){
+          game.meditation={v:3,scene:'sit',started:null,sealed:null,elapsedSeconds:0,notes,skip:false};
+          remember();
+        }
         syncProgress();global.updateChrome();
-        global.toast('云端封签未完成',(err?.message||'服务端暂时不可用')+'，已保留你的作答与恢复入口，请稍后重试。');
-        return {ok:false,message:'云端封签未完成，已保留你的作答，请稍后重试。'};
+        global.toast('云端封签未完成',(err?.message||'服务端暂时不可用')+'，已保留你的作答，请先确认开始打坐后再重试。');
+        return {ok:false,resetToStart:!!(err?.status===409&&err?.code==='MEDITATION_NOT_ACTIVE'&&err?.alreadySealed===false),message:err?.message||'云端封签未完成，已保留你的作答，请稍后重试。'};
       }
       sealingMeditation=false;
     }
     game.meditation={v:3,scene:'sit',started,sealed:finalSealedAt,elapsedSeconds:elapsed,notes,skip:false};
     syncProgress();remember();global.updateChrome();
     const evicted=!lockedStep()&&!!global.DaoanChapterAccess?.enforceMounted?.({reason:'recovery_done'});
-    return {ok:true,evicted};
+    return {ok:true,evicted,startedAt:started,sealedAt:finalSealedAt,elapsedSeconds:elapsed,notes:structuredClone(notes)};
   }
   const meditationHost={
     loadForStage:()=>({...structuredClone(game.meditation),started:game.meditation.started||(game.meditation.sealed?game.meditation.sealed:null),v:3,scene:'sit',skip:false}),
     owner:()=>({name:global.D.student.name,className:global.D.course.className}),
     async startMeditation(){
-      if(game.meditation.sealed||game.submittedId)return {ok:true,alreadySealed:true,sealedAt:game.meditation.sealed||Date.now(),notes:structuredClone(game.meditation.notes||{})};
+      if(game.meditation.sealed||game.submittedId)return {ok:true,alreadySealed:true,sealedAt:game.meditation.sealed||Date.now(),startedAt:game.meditation.started||game.meditation.sealed||Date.now(),elapsedSeconds:game.meditation.elapsedSeconds??0,notes:structuredClone(game.meditation.notes||{})};
       const useCloud=!!(global.DaoanApi&&global.__DAOAN_AUTH__?.mode==='student'&&!global.DaoanReview?.active);
       let startedAt=game.meditation.started||Date.now();
       if(useCloud){
         try{
           const res=await store.startMeditationSafe(6);
           if(res.alreadySealed){
-            const srvNotes=res.progress?.meditationData?.sealedNotes||res.progress?.meditationData?.notes;
+            const srvMed=res.progress?.meditationData||{};
+            const srvNotes=srvMed.sealedNotes||srvMed.notes;
             const sealedMs=Date.parse(res.progress?.meditationSealedAt)||Date.now();
+            const srvStarted=Date.parse(res.progress?.meditationStartedAt)||sealedMs;
+            const srvElapsed=Number.isFinite(Number(srvMed.serverElapsedSeconds))?Number(srvMed.serverElapsedSeconds):0;
             game.accepted=true;
             game.meditation={
               v:3,scene:'sit',
-              started:Date.parse(res.progress?.meditationStartedAt)||sealedMs,
+              started:srvStarted,
               sealed:sealedMs,
-              elapsedSeconds:res.progress?.meditationData?.serverElapsedSeconds??res.progress?.meditationData?.elapsedSeconds??null,
-              notes:srvNotes&&typeof srvNotes==='object'?Object.assign({},srvNotes,game.meditation.notes||{}):structuredClone(game.meditation.notes||{}),
+              elapsedSeconds:srvElapsed,
+              // P1-1: Server sealedNotes strictly win on alreadySealed!
+              notes:srvNotes&&typeof srvNotes==='object'?structuredClone(srvNotes):structuredClone(game.meditation.notes||{}),
               skip:false
             };
             syncProgress();remember();global.updateChrome();
-            return {ok:true,alreadySealed:true,sealedAt:sealedMs,startedAt:game.meditation.started,notes:structuredClone(game.meditation.notes)};
+            return {ok:true,alreadySealed:true,sealedAt:sealedMs,startedAt:srvStarted,elapsedSeconds:srvElapsed,notes:structuredClone(game.meditation.notes)};
           }
           startedAt=Date.parse(res.progress?.meditationStartedAt)||startedAt;
         }catch(err){
@@ -1305,7 +1365,7 @@
       syncProgress();
     },
     accept(){if(!writable())return;if(!global.DaoanQualification.canEnter(6)&&!inspecting){go('qual');return;}if(global.state.noAiActive&&!global.state.noAiMode.startsWith('ch6_')){global.toast('另一独立环节尚未完成','请先完成当前打坐封签。');return;}game.accepted=true;event('accepted','个人审计令');remember();go(game.meditation.sealed?'evidence':'meditate');},
-    selectPacket(id){if((!writable()&&!game.submittedId)||!canOpen('evidence')||!pack.packets.some(p=>p.id===id))return;game.packet=id;remember();renderProject();},
+    selectPacket(id){if((!writable()&&!game.submittedId)||!canOpen('evidence')||!pack.packets.some(p=>p.id===id))return;game.packet=id;if(!game.submittedId)remember();renderProject();},
     selectEvidencePlate(idx){const plates=evidencePlates();if(!plates[idx])return;evidencePlateIdx=idx;renderProject();},
     openPlateZoom(){
       const plates=evidencePlates(),pl=plates[Math.max(0,Math.min(plates.length-1,evidencePlateIdx))];
@@ -1366,11 +1426,11 @@
       if(navigator.clipboard?.writeText){navigator.clipboard.writeText(STANDARDS_PROMPT).then(done).catch(()=>{const ta=document.createElement('textarea');ta.value=STANDARDS_PROMPT;ta.style.cssText='position:fixed;opacity:0';document.body.appendChild(ta);ta.select();try{document.execCommand('copy');}catch{}ta.remove();done();});}
       else{const ta=document.createElement('textarea');ta.value=STANDARDS_PROMPT;ta.style.cssText='position:fixed;opacity:0';document.body.appendChild(ta);ta.select();try{document.execCommand('copy');}catch{}ta.remove();done();}
     },
-    selectRound(i){if((!writable()&&!game.submittedId)||!canOpen('hearing')||!pack.rounds[i])return;if(!game.submittedId)game.hearingDrafts[game.hearingIndex]=structuredClone(game.hearingDraft);game.hearingIndex=i;game.hearingDraft=structuredClone(game.hearingDrafts[i]||{claim:'',evidence:'',clause:''});remember();renderProject();},
+    selectRound(i){if((!writable()&&!game.submittedId)||!canOpen('hearing')||!pack.rounds[i])return;if(!game.submittedId)game.hearingDrafts[game.hearingIndex]=structuredClone(game.hearingDraft);game.hearingIndex=i;game.hearingDraft=structuredClone(game.hearingDrafts[i]||{claim:'',evidence:'',clause:''});if(!game.submittedId)remember();renderProject();},
     setHearing(key,v){if(!writable()||!canOpen('hearing')||!['claim','evidence','clause'].includes(key))return;game.hearingDraft[key]=v;remember();},
     saveHearing(){if(!writable()||!canOpen('hearing'))return;const r=pack.rounds[game.hearingIndex],qid={design:'e2',public:'m4'}[r.id],answer=game.chainAnswers?.[qid]?.trim();if(!answer)return;if(game.hearings.some(h=>h.id===r.id))return;game.hearings.push({...r,claim:answer,evidence:Object.values(game.evidence).flatMap(e=>e.cards||[]).join(' / '),clause:game.citations.map(c=>c.id).join(' / '),savedAt:new Date().toISOString()});event('hearing-saved',r.id);remember();renderProject();},
-    startSolemn(){if(!writable()||game.step!=='soul'||!canOpen('soul')||game.solemn.started||game.solemn.completed)return;global.playSfx?.('playSeal');game.solemn.started=Date.now();event('solemn-started','铸安魂 · 30秒');syncServerSolemnLock('start');syncProgress();remember();renderProject();},
-    selectMeasure(id){if((!writable()&&!game.submittedId)||!canOpen('verdict')||!pack.measures.some(m=>m.id===id))return;game.selectedMeasure=id;remember();renderProject();},
+    startSolemn(){if(game.submittedId||!writable()||game.step!=='soul'||!canOpen('soul')||game.solemn.started||game.solemn.completed)return;global.playSfx?.('playSeal');game.solemn.started=Date.now();event('solemn-started','铸安魂 · 30秒');syncServerSolemnLock('start');syncProgress();remember();renderProject();},
+    selectMeasure(id){if((!writable()&&!game.submittedId)||!canOpen('verdict')||!pack.measures.some(m=>m.id===id))return;game.selectedMeasure=id;if(!game.submittedId)remember();renderProject();},
     setBand(id,band){if(!writable()||!canOpen('verdict')||!pack.measures.some(m=>m.id===id)||!pack.bands.some(b=>b[0]===band))return;game.verdicts[id]??={band:'',reason:''};game.verdicts[id].band=band;event('band-selected',{measure:id,band});remember();renderProject();},
     dropVerdict(e,band){const id=e.dataTransfer.getData('text/plain');this.setBand(id,band);},
     setVerdictReason(id,v){if(!writable()||!canOpen('verdict')||!pack.measures.some(m=>m.id===id))return;game.verdicts[id]??={band:'',reason:''};game.verdicts[id].reason=v;remember();updateButtons();},
@@ -1379,7 +1439,16 @@
     setSoul(v){if(!writable()||!canOpen('soul')||!game.solemn.completed)return;game.soul=v;remember();updateButtons();},complete,
     routeAi(){if(!global.DaoanQualification.guard(6))return;if(isAiSealed())return global.toast('独立环节进行中','当前独立首判、肃穆或《生命判决书》书写期间 AI 法器已封缄。');const step=canOpen('hearing')?'hearing':'standards';if(canOpen(step))global.openProject(6,step);else global.toast('个人取证尚未完成','先封存独立首判与四色取证，再查规入席。');},
     renderTool(id,host){if(id==='faqi'&&!global.DaoanQualification.passed(6)){host.innerHTML=global.DaoanQualification.render(6);return;}const title={faqi:'老猴子契约 · 卷六',cailiao:'个人四色材料匣',zhuangbei:'条款查证卷'}[id];const body=document.createElement('div');body.className='ch6-tool';body.innerHTML=`<h2>${title}</h2><p>${pack.source?'已载入华村立交教学PPT和四层Word工作单；审计报告、设计说明及现场原始数据尚缺。':'当前查看历史演示资料。'}听证角色使用离线教学脚本，个人结论由你作出。</p>${id==='cailiao'?pack.packets.map(p=>`<article><h3>${esc(p.symbol)} · ${esc(p.label)}</h3>${p.cards.map(c=>`<p><strong>${esc(c.id)} · ${esc(c.title)}</strong>：${esc(c.text)}</p>${c.missing?`<p class="ch6-material-gap">待补充：${esc(c.missing)}</p>`:''}`).join('')}</article>`).join(''):id==='zhuangbei'?pack.clauses.map(c=>`<p>${esc(c.source)} · ${esc(c.version)} · ${esc(c.number)}</p><p>${esc(c.text)}</p>`).join(''):'<p>由本人依次完成多专业审查，不分组。打坐首判与铸安魂（30秒肃穆及独立结语）期间封禁AI。</p>'}${sourceDetails()}<button class="brush-ink-btn" onclick="openProject(6,'${id==='cailiao'?'evidence':id==='zhuangbei'?'standards':canOpen('hearing')?'hearing':'standards'}')">返回关内${id==='cailiao'?'取证':'查证与听证'}</button>`;host.append(body);},
-    openCertification(){global.state.xiuyangTab='cert';global.openView('xiuyang');},home(){global.openView('home');},
+    openCertification(){closePlateZoom();global.state.xiuyangTab='cert';global.openView('xiuyang');},home(){closePlateZoom();global.openView('home');},
+    pauseSoulWriteAndOpen(targetStep='verdict'){
+      if(!loaded)return;
+      if(!game.submittedId&&!inspecting&&game.solemn?.completed){
+        syncServerSolemnLock('pause_write');
+      }
+      const next=canOpen(targetStep)?targetStep:(canOpen('evidence')?'evidence':'brief');
+      game.step=next;
+      global.openProject(6,next);
+    },
     syncSound(){frame?.contentWindow.GuanlanStage?.sound();},resumeStep:()=>lockedStep()||game.step,canFinalSubmit,
     getVigilFxState:()=>({active:vigilFx.active,frames:vigilFx.frames,mode:vigilFx.mode,intensity:Number(vigilFx.intensity.toFixed(2)),reducedMotion:vigilFx.reducedMotion,smokeCount:vigilFx.smokeCount,emberCount:vigilFx.emberCount,candleCount:VIGIL_CANDLES.length})
   };

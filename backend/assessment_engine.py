@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import math
 import re
+from decimal import Decimal, ROUND_HALF_UP
 from functools import lru_cache
 from typing import Any, Dict, List, Optional
 
@@ -216,10 +217,16 @@ def is_valid_score(value: Any, max_score: float = 100.0) -> bool:
 
 
 def round1(value: Optional[float]) -> Optional[float]:
-    if value is None:
+    if value is None or isinstance(value, bool):
         return None
-    # Match JS Math.round((n + Number.EPSILON) * 10) / 10
-    return math.floor((value + 1e-12) * 10.0 + 0.5) / 10.0
+    fval = float(value)
+    if not math.isfinite(fval):
+        return None
+    # Normalize IEEE-754 noise to 12 significant digits, then apply exact decimal HALF_UP (matches JS round1 100%)
+    d = Decimal(f"{fval:.12g}")
+    q = d.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+    res = float(q)
+    return 0.0 if res == 0.0 else res
 
 
 def score_level(score: Optional[float]) -> str:
@@ -923,6 +930,27 @@ def _coerce_eval_score(raw_score: Any) -> Any:
     return raw_score
 
 
+_ALLOWED_AI_EVAL_WRAPPER_KEYS = frozenset(
+    {"items", "criteria", "scores", "evaluations", "summary", "notes", "comment", "overall", "version"}
+)
+
+
+def _extract_strict_evidence_str(item: Dict[str, Any]) -> str:
+    """Strictly require evidence (or reason/rationale alias) to be a real non-empty string, never dict/list/bool/num."""
+    raw_val: Any = None
+    found_key = False
+    for key in ("evidence", "reason", "rationale"):
+        if key in item and item[key] is not None:
+            raw_val = item[key]
+            found_key = True
+            break
+    if not found_key:
+        return ""
+    if not isinstance(raw_val, str):
+        raise ValueError("AI证据字段必须为纯文本字符串，不接受对象、数组或非文本类型。")
+    return sanitize_eval_evidence_text(raw_val)
+
+
 def validate_ai_eval_reply(
     reply: str,
     payload: Dict[str, Any],
@@ -937,41 +965,60 @@ def validate_ai_eval_reply(
     llm_ids = {i["id"] for i in llm_expected}
     all_ids = {i["id"] for i in all_expected}
 
+    if not isinstance(obj, dict):
+        raise ValueError("AI返回的顶层结构必须为JSON对象，未保存评分。")
+
     raw_items: Any = None
-    if isinstance(obj, dict):
-        if "items" in obj:
-            raw_items = obj.get("items")
-        elif any(str(k).strip().lower() in llm_ids for k in obj.keys()):
-            # Model returned flat {"c1-06": {...}, ...} directly at top level
-            raw_items = obj
+    container_key_used: Optional[str] = None
+    for alias in ("items", "criteria", "scores", "evaluations"):
+        if alias in obj:
+            if container_key_used is not None:
+                raise ValueError("AI返回了多个重复的指标集合字段，未保存评分。")
+            raw_items = obj.get(alias)
+            container_key_used = alias
+
+    if container_key_used is not None:
+        unexpected_top = [
+            str(k) for k in obj.keys() if str(k).strip().lower() not in _ALLOWED_AI_EVAL_WRAPPER_KEYS
+        ]
+        if unexpected_top:
+            raise ValueError(f"AI返回了未允许的顶层未知字段（{','.join(sorted(unexpected_top)[:5])}），未保存评分。")
+    elif any(str(k).strip().lower() in llm_ids for k in obj.keys()):
+        raw_items = {
+            k: v for k, v in obj.items() if str(k).strip().lower() not in _ALLOWED_AI_EVAL_WRAPPER_KEYS
+        }
+    else:
+        raise ValueError("AI返回的指标结构无效，未保存评分。")
 
     normalized_items: Dict[str, Any] = {}
     if isinstance(raw_items, dict):
         for k, v in raw_items.items():
-            normalized_items[str(k).strip().lower()] = v
+            norm_k = str(k).strip().lower()
+            if not norm_k:
+                raise ValueError("AI返回了空指标ID，未保存评分。")
+            if norm_k in normalized_items:
+                raise ValueError(f"AI返回了重复的指标ID（{norm_k}），未保存评分。")
+            normalized_items[norm_k] = v
     elif isinstance(raw_items, list):
         for entry in raw_items:
-            if isinstance(entry, dict):
-                eid = str(entry.get("id") or entry.get("itemId") or entry.get("item_id") or "").strip().lower()
-                if eid:
-                    normalized_items[eid] = entry
+            if not isinstance(entry, dict):
+                raise ValueError("AI返回的指标列表项必须为对象，未保存评分。")
+            eid = str(entry.get("id") or entry.get("itemId") or entry.get("item_id") or "").strip().lower()
+            if not eid:
+                raise ValueError("AI返回的指标列表项缺少有效ID，未保存评分。")
+            if eid in normalized_items:
+                raise ValueError(f"AI返回了重复的指标ID（{eid}），未保存评分。")
+            normalized_items[eid] = entry
     else:
         raise ValueError("AI返回的指标结构无效，未保存评分。")
 
     returned_keys = set(normalized_items.keys())
-    # Reject unknown arbitrary item IDs outside this chapter's process items,
-    # while requiring ALL subjective items (llm_ids) and tolerating optional deterministic items.
     unknown_keys = returned_keys - all_ids
+    if unknown_keys:
+        raise ValueError(f"AI返回了非本席位或未知指标（{','.join(sorted(unknown_keys)[:5])}），未保存评分。")
     missing_keys = llm_ids - returned_keys
     if missing_keys:
         raise ValueError(f"AI返回的指标不完整（缺少 {','.join(sorted(missing_keys))}），未保存评分。")
-    if unknown_keys and len(returned_keys - unknown_keys) < len(llm_ids):
-        raise ValueError("AI返回的指标不完整，未保存评分。")
-    if unknown_keys:
-        # Strict check: reject fabricated unknown item IDs (e.g. c1-99 or work items c1-01)
-        work_or_item_like = [k for k in unknown_keys if re.fullmatch(r"c\d+-\d+", k)]
-        if work_or_item_like:
-            raise ValueError(f"AI返回了非本席位指标（{','.join(sorted(work_or_item_like))}），未保存评分。")
 
     # 1. Independently compute deterministic items (gate + Ch4 reading) by ID
     det_results = compute_deterministic_items(
@@ -995,14 +1042,14 @@ def validate_ai_eval_reply(
         if "score" not in item:
             raise ValueError(f"AI返回指标 {iid} 缺少 score 字段，未保存。")
         score = _coerce_eval_score(item["score"])
-        evidence = sanitize_eval_evidence_text(str(item.get("evidence") or item.get("reason") or item.get("rationale") or ""))
+        evidence = _extract_strict_evidence_str(item)
         if score is not None and not is_valid_score(score, item_spec["max"]):
             raise ValueError(f"AI评分超出该指标范围（{iid}: {score} / {item_spec['max']}），未保存。")
         if not evidence:
             raise ValueError(f"AI未提供逐项证据与理由（{iid}），未保存。")
 
         result[iid] = {
-            "score": round(float(score), 1) if score is not None else None,
+            "score": round1(float(score)) if score is not None else None,
             "evidence": evidence[:2000],
         }
     return result

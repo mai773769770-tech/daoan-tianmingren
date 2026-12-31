@@ -104,7 +104,13 @@
       const records=(await store.list()).filter(s=>s.studentId===who.studentId&&s.classId===who.classId&&s.courseId===who.courseId&&s.chapterId===2).sort((a,b)=>b.submittedAt.localeCompare(a.submittedAt));
       if(records[0]) {
         const proc=records[0].process||{};
-        game={...game,...structuredClone(proc),submittedId:records[0].id,submittedAt:records[0].submittedAt,submission:records[0],saving:false,thinking:false,thoughtDone:true,step:'submit'};
+        const srvNotes=proc.meditation?.notes||proc.serverMeditation?.notes||null;
+        game={...defaults(),...structuredClone(proc),submittedId:records[0].id,submittedAt:records[0].submittedAt,submission:records[0],saving:false,thinking:false,thoughtDone:true,step:'submit'};
+        if(srvNotes&&typeof srvNotes==='object'){
+          if(srvNotes.what!=null)game.judgment=String(srvNotes.what);
+          if(srvNotes.why!=null)game.rationale=String(srvNotes.why);
+        }
+        if(Number.isFinite(Number(proc.meditation?.serverElapsedSeconds)))game.meditationElapsedSeconds=Number(proc.meditation.serverElapsedSeconds);
         try { localStore.removeItem(lockKey()); } catch {}
       } else {
         try { if(localStore.getItem(lockKey())==='locked') { game.thinking=true; game.thoughtDone=false; } } catch { lockMirrorFailed=true; }
@@ -112,12 +118,18 @@
         if(global.__DAOAN_AUTH__?.mode==='student'&&!global.DaoanReview?.active){
           const srvCh2=store.getServerChapterProgress?.(2);
           if(srvCh2){
-            const srvNotes=srvCh2.meditationData?.sealedNotes||srvCh2.meditationData?.notes||null;
+            const srvMed=srvCh2.meditationData||{};
+            const srvNotes=srvMed.sealedNotes||srvMed.notes||null;
             if(srvCh2.meditationSealedAt){
               game.thoughtDone=true; game.thinking=false;
               game.meditationSealedAt=Date.parse(srvCh2.meditationSealedAt)||game.meditationSealedAt||Date.now();
               if(srvCh2.meditationStartedAt) game.meditationStartedAt=Date.parse(srvCh2.meditationStartedAt)||game.meditationStartedAt;
-              if(srvNotes){ if(!game.judgment&&srvNotes.what)game.judgment=String(srvNotes.what); if(!game.rationale&&srvNotes.why)game.rationale=String(srvNotes.why); }
+              if(Number.isFinite(Number(srvMed.serverElapsedSeconds))) game.meditationElapsedSeconds=Number(srvMed.serverElapsedSeconds);
+              // P1-1: Server sealedNotes strictly win on refresh!
+              if(srvNotes&&typeof srvNotes==='object'){
+                if(srvNotes.what!=null)game.judgment=String(srvNotes.what);
+                if(srvNotes.why!=null)game.rationale=String(srvNotes.why);
+              }
               try { localStore.removeItem(lockKey()); } catch {}
             } else if(srvCh2.meditationActive){
               game.thinking=true; game.thoughtDone=false;
@@ -512,9 +524,11 @@
       say('请留下完整的独立判断','填写初步判断与判断依据；不要求特定责任答案。');
       return {ok:false,message:'请完整填写初步判断与判断依据后再封签。'};
     }
-    const elapsed=Number.isFinite(Number(elapsedSeconds))
+    let finalJudgment=j,finalRationale=r;
+    let finalStartedAt=game.meditationStartedAt||Date.now();
+    let finalElapsed=Number.isFinite(Number(elapsedSeconds))
       ? Math.max(0,Math.floor(Number(elapsedSeconds)))
-      : Math.max(0,Math.floor((Date.now()-(game.meditationStartedAt||Date.now()))/1000));
+      : Math.max(0,Math.floor((Date.now()-finalStartedAt)/1000));
     const useCloud=!!(global.DaoanApi&&global.__DAOAN_AUTH__?.mode==='student'&&!global.DaoanReview?.active);
     // Persist user draft before calling server so answers are never lost on network/503 error.
     game.thinking=true;game.thoughtDone=false;
@@ -523,43 +537,72 @@
     if(useCloud){
       sealingMeditation=true;
       try{
-        const sealRes = await store.completeMeditationSafe(2,{notes:{what:j,why:r},elapsed_seconds:elapsed});
-        if(sealRes?.progress?.meditationSealedAt){
-          sealedAt = Date.parse(sealRes.progress.meditationSealedAt) || sealedAt;
+        const sealRes = await store.completeMeditationSafe(2,{notes:{what:j,why:r},elapsed_seconds:finalElapsed});
+        const srvProg=sealRes?.progress||null;
+        const srvMed=srvProg?.meditationData||{};
+        if(srvProg?.meditationSealedAt){
+          sealedAt = Date.parse(srvProg.meditationSealedAt) || sealedAt;
+        }
+        if(srvProg?.meditationStartedAt){
+          finalStartedAt = Date.parse(srvProg.meditationStartedAt) || finalStartedAt;
+        }
+        if(Number.isFinite(Number(srvMed.serverElapsedSeconds))){
+          finalElapsed = Number(srvMed.serverElapsedSeconds);
+        }
+        // P1-1: On alreadySealed, server sealedNotes ALWAYS win!
+        const srvSealedNotes=srvMed.sealedNotes||srvMed.notes;
+        if(sealRes?.alreadySealed&&srvSealedNotes&&typeof srvSealedNotes==='object'){
+          if(srvSealedNotes.what!=null)finalJudgment=String(srvSealedNotes.what);
+          if(srvSealedNotes.why!=null)finalRationale=String(srvSealedNotes.why);
         }
       }catch(err){
         sealingMeditation=false;
+        const needStart=!!(err?.status===409&&err?.code==='MEDITATION_NOT_ACTIVE'&&err?.alreadySealed===false);
+        if(needStart){
+          game.thinking=false;game.meditationStartedAt=null;
+          try{localStore.removeItem(lockKey());}catch{}
+          remember();
+        }
         syncLock();progress();global.updateChrome();
-        say('云端封签未完成',(err?.message||'服务端暂时不可用')+'，已保留你的作答与恢复入口，请稍后重试。');
-        return {ok:false,message:'云端封签未完成，已保留你的作答，请稍后重试。'};
+        say('云端封签未完成',(err?.message||'服务端暂时不可用')+'，已保留你的作答。');
+        return {ok:false,resetToStart:needStart,message:err?.message||'云端封签未完成，已保留你的作答，请稍后重试。'};
       }
       sealingMeditation=false;
     }
+    game.judgment=finalJudgment;game.rationale=finalRationale;
+    game.meditationStartedAt=finalStartedAt;
     game.thoughtDone=true;game.thinking=false;
     game.meditationSealedAt=sealedAt||Date.now();
-    game.meditationElapsedSeconds=elapsed;
+    game.meditationElapsedSeconds=finalElapsed;
     try{localStore.removeItem(lockKey());}catch{lockMirrorFailed=true;}
     syncLock();progress();remember();global.updateChrome();
     const evicted=!!global.DaoanChapterAccess?.enforceMounted?.({reason:'recovery_done'});
-    return {ok:true,evicted};
+    return {ok:true,evicted,startedAt:finalStartedAt,sealedAt:game.meditationSealedAt,elapsedSeconds:finalElapsed,notes:{what:finalJudgment,why:finalRationale}};
   }
   const meditationHost={
     loadForStage:()=>({v:3,scene:'sit',started:game.meditationStartedAt||(game.thoughtDone?game.meditationSealedAt:null),sealed:game.thoughtDone?game.meditationSealedAt:null,elapsedSeconds:game.meditationElapsedSeconds,notes:{what:game.judgment,why:game.rationale},skip:false}),
     owner:()=>({name:global.D.student.name,className:global.D.course.className}),
     async startMeditation(){
-      if(game.thoughtDone||game.submittedId)return {ok:true,alreadySealed:true,sealedAt:game.meditationSealedAt||Date.now()};
+      if(game.thoughtDone||game.submittedId)return {ok:true,alreadySealed:true,sealedAt:game.meditationSealedAt||Date.now(),startedAt:game.meditationStartedAt||game.meditationSealedAt||Date.now(),elapsedSeconds:game.meditationElapsedSeconds??0,notes:{what:game.judgment,why:game.rationale}};
       const useCloud=!!(global.DaoanApi&&global.__DAOAN_AUTH__?.mode==='student'&&!global.DaoanReview?.active);
       if(useCloud){
         try{
           const res=await store.startMeditationSafe(2);
           if(res.alreadySealed){
-            const srvNotes=res.progress?.meditationData?.sealedNotes||res.progress?.meditationData?.notes;
+            const srvMed=res.progress?.meditationData||{};
+            const srvNotes=srvMed.sealedNotes||srvMed.notes;
             game.thoughtDone=true;game.thinking=false;
             game.meditationSealedAt=Date.parse(res.progress?.meditationSealedAt)||Date.now();
-            if(srvNotes){if(!game.judgment&&srvNotes.what)game.judgment=String(srvNotes.what);if(!game.rationale&&srvNotes.why)game.rationale=String(srvNotes.why);}
+            game.meditationStartedAt=Date.parse(res.progress?.meditationStartedAt)||game.meditationSealedAt;
+            game.meditationElapsedSeconds=Number.isFinite(Number(srvMed.serverElapsedSeconds))?Number(srvMed.serverElapsedSeconds):0;
+            // P1-1: Server sealedNotes strictly win on alreadySealed!
+            if(srvNotes&&typeof srvNotes==='object'){
+              if(srvNotes.what!=null)game.judgment=String(srvNotes.what);
+              if(srvNotes.why!=null)game.rationale=String(srvNotes.why);
+            }
             try{localStore.removeItem(lockKey());}catch{}
             syncLock();progress();remember();global.updateChrome();
-            return {ok:true,alreadySealed:true,sealedAt:game.meditationSealedAt,notes:{what:game.judgment,why:game.rationale}};
+            return {ok:true,alreadySealed:true,sealedAt:game.meditationSealedAt,startedAt:game.meditationStartedAt,elapsedSeconds:game.meditationElapsedSeconds,notes:{what:game.judgment,why:game.rationale}};
           }
           game.meditationStartedAt=Date.parse(res.progress?.meditationStartedAt)||Date.now();
         }catch(err){

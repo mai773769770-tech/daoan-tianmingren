@@ -2,9 +2,24 @@
 import json
 import math
 import re
+from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def _round1(value):
+    if value is None or isinstance(value, bool):
+        return None
+    fval = float(value)
+    if not math.isfinite(fval):
+        return None
+    q = Decimal(f"{fval:.12g}").quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+    res = float(q)
+    return 0.0 if res == 0.0 else res
+
+
+_ALLOWED_WRAPPER_KEYS = frozenset({'items', 'criteria', 'scores', 'evaluations', 'summary', 'notes', 'comment', 'overall', 'version'})
 
 GATE_ITEM_ID_BY_CHAPTER = {
     1: 'c1-07',
@@ -200,29 +215,46 @@ def validate(reply, payload):
     all_ids = {i['id'] for i in expected}
     llm_ids = all_ids - det_ids
 
+    if not isinstance(obj, dict):
+        raise ValueError('AI返回的指标结构无效，未保存评分。')
+
     raw_items = None
-    if isinstance(obj, dict):
-        if 'items' in obj:
-            raw_items = obj.get('items')
-        elif any(str(k).strip().lower() in llm_ids for k in obj.keys()):
-            raw_items = obj
+    container_key = None
+    for alias in ('items', 'criteria', 'scores', 'evaluations'):
+        if alias in obj:
+            if container_key is not None:
+                raise ValueError('AI返回了多个重复的指标集合字段，未保存评分。')
+            raw_items = obj.get(alias)
+            container_key = alias
+    if container_key is not None:
+        if any(str(k).strip().lower() not in _ALLOWED_WRAPPER_KEYS for k in obj.keys()):
+            raise ValueError('AI返回了未允许的顶层未知字段，未保存评分。')
+    elif any(str(k).strip().lower() in llm_ids for k in obj.keys()):
+        raw_items = {k: v for k, v in obj.items() if str(k).strip().lower() not in _ALLOWED_WRAPPER_KEYS}
+    else:
+        raise ValueError('AI返回的指标不完整，未保存评分。')
 
     items = {}
     if isinstance(raw_items, dict):
         for k, v in raw_items.items():
-            items[str(k).strip().lower()] = v
+            nk = str(k).strip().lower()
+            if not nk or nk in items:
+                raise ValueError('AI返回了重复或空的指标ID，未保存评分。')
+            items[nk] = v
     elif isinstance(raw_items, list):
         for entry in raw_items:
-            if isinstance(entry, dict):
-                eid = str(entry.get('id') or entry.get('itemId') or entry.get('item_id') or '').strip().lower()
-                if eid:
-                    items[eid] = entry
+            if not isinstance(entry, dict):
+                raise ValueError('AI返回的指标列表项无效，未保存评分。')
+            eid = str(entry.get('id') or entry.get('itemId') or entry.get('item_id') or '').strip().lower()
+            if not eid or eid in items:
+                raise ValueError('AI返回了重复或缺少ID的指标项，未保存评分。')
+            items[eid] = entry
     else:
         raise ValueError('AI返回的指标不完整，未保存评分。')
 
     unknown_keys = set(items) - all_ids
-    if (llm_ids - set(items)) or any(re.fullmatch(r'c\d+-\d+', k) for k in unknown_keys):
-        raise ValueError('AI返回的指标不完整，未保存评分。')
+    if (llm_ids - set(items)) or unknown_keys:
+        raise ValueError('AI返回的指标不完整或包含未知指标，未保存评分。')
 
     result = {}
     for i in expected:
@@ -230,7 +262,7 @@ def validate(reply, payload):
         if iid == gate_id:
             score = gate_points(chapter_id, payload['process'])
             evidence = '正式完整原答按每题2分核算。' if score is not None else '缺少本题库版本的完整正式原答，保持待评；通过标记不能代替评分。'
-            result[iid] = {'score': round(float(score), 1) if score is not None else None, 'evidence': evidence}
+            result[iid] = {'score': _round1(score) if score is not None else None, 'evidence': evidence}
             continue
         if chapter_id == 4 and iid == READING_ITEM_ID:
             score = standard_reading_points(chapter_id, payload['process'])
@@ -240,7 +272,7 @@ def validate(reply, payload):
                 evidence = '未完成阅读确认或累计有效阅读不足5分钟，本项扣2分。'
             else:
                 evidence = '缺少规范阅读记录证据，保持待评（未扣分）。'
-            result[iid] = {'score': round(float(score), 1) if score is not None else None, 'evidence': evidence}
+            result[iid] = {'score': _round1(score) if score is not None else None, 'evidence': evidence}
             continue
 
         item = items[iid]
@@ -256,10 +288,17 @@ def validate(reply, payload):
                     raw_score = float(cs)
                 except ValueError:
                     pass
-        score, evidence = raw_score, str(item.get('evidence') or item.get('reason') or '').strip()
+        raw_ev = None
+        for ek in ('evidence', 'reason', 'rationale'):
+            if ek in item and item[ek] is not None:
+                raw_ev = item[ek]
+                break
+        if raw_ev is not None and not isinstance(raw_ev, str):
+            raise ValueError('AI证据字段必须为纯文本字符串，未保存。')
+        score, evidence = raw_score, (raw_ev.strip() if isinstance(raw_ev, str) else '')
         if score is not None and (type(score) not in (int, float) or not math.isfinite(score) or not 0 <= score <= i['max']):
             raise ValueError('AI评分超出该指标范围，未保存。')
         if not evidence:
             raise ValueError('AI未提供逐项证据与理由，未保存。')
-        result[iid] = {'score': round(float(score), 1) if score is not None else None, 'evidence': evidence[:2000]}
+        result[iid] = {'score': _round1(score) if score is not None else None, 'evidence': evidence[:2000]}
     return result

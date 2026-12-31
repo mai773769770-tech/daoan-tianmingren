@@ -110,7 +110,8 @@
     if(!loaded)return '<p class="ch2-note">正在读取门槛测试…</p>';
     const isSealed=isChapterSubmitted(id);
     const sealedQ=sealedQualificationFor(id);
-    const r=(isSealed&&sealedQ&&(!records[id]?.attempts?.length))?{...fresh(),...sealedQ}:records[id];
+    // P1-3: Archived chapter MUST render from its frozen submission qualification snapshot, never live draft!
+    const r=(isSealed&&sealedQ)?{...fresh(),...sealedQ}:records[id];
     const ok=isSealed?(!!r.passed||passed(id)):passed(id);
     const submitted=isSealed?(!!(r.attempts?.length)||hasSubmitted(id)):hasSubmitted(id);
     const last=r.attempts?.at(-1)||lastAttempt(id);

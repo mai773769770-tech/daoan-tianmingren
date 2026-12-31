@@ -1139,7 +1139,15 @@
           </div>
           ${student ? `<div class="as-toolbar-actions"><button type="button" class="as-btn-primary" data-as="open-student-eval">查看/评分该生成果 →</button></div>` : ''}
         </div>
-        ${courseDims.length ? `<div class="as-course-dims">${courseDims.map(d => `<div class="as-course-dim"><span>全体${esc(d.label)}</span><strong class="tabular">${d.display == null ? '待评' : d.display.toFixed(1)}</strong><small>${d.validSamples}/${d.totalStudents} 有效样本</small></div>`).join('')}</div>` : ''}
+        ${courseDims.length ? `<div class="as-course-dims">${courseDims.map(d => {
+          const hasFormal = d.display != null;
+          const hasEff = d.effectiveDisplay != null;
+          const shown = hasFormal ? d.display.toFixed(1) : (hasEff ? d.effectiveDisplay.toFixed(1) : '待评');
+          const sub = hasFormal
+            ? `${d.validSamples}/${d.totalStudents} 有效样本`
+            : (hasEff ? `阶段参考 · ${d.effectiveValidSamples}/${d.totalStudents} 已有分` : `${d.validSamples}/${d.totalStudents} 有效样本`);
+          return `<div class="as-course-dim"><span>全体${esc(d.label)}</span><strong class="tabular">${shown}</strong><small>${sub}</small></div>`;
+        }).join('')}</div>` : ''}
       </div>
       ${student ? `<section class="as-student-profile">
         <div class="as-student-profile-head">

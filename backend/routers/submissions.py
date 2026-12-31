@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import uuid
+from datetime import timezone
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
@@ -268,7 +269,55 @@ def create_submission(
                     },
                 )
 
+            # Overlay authoritative server-side meditation seal data (notes + server clock) onto formal submission archive
+            if body.chapter_id in (1, 2, 5, 6) and prog is not None and prog.meditation_sealed_at is not None:
+                srv_med = dict(prog.meditation_data or {})
+                srv_started_iso = _iso_utc(prog.meditation_started_at)
+                srv_sealed_iso = _iso_utc(prog.meditation_sealed_at)
+                srv_started_ms = int(prog.meditation_started_at.replace(tzinfo=timezone.utc).timestamp() * 1000) if prog.meditation_started_at and prog.meditation_started_at.tzinfo is None else (int(prog.meditation_started_at.timestamp() * 1000) if prog.meditation_started_at else None)
+                srv_sealed_ms = int(prog.meditation_sealed_at.replace(tzinfo=timezone.utc).timestamp() * 1000) if prog.meditation_sealed_at and prog.meditation_sealed_at.tzinfo is None else (int(prog.meditation_sealed_at.timestamp() * 1000) if prog.meditation_sealed_at else None)
+                srv_elapsed = srv_med.get("serverElapsedSeconds")
+                if srv_elapsed is None and srv_started_ms is not None and srv_sealed_ms is not None:
+                    srv_elapsed = max(0, int((srv_sealed_ms - srv_started_ms) // 1000))
+                srv_notes = srv_med.get("sealedNotes") if isinstance(srv_med.get("sealedNotes"), dict) else (srv_med.get("notes") if isinstance(srv_med.get("notes"), dict) else None)
+                auth_med_record = {
+                    "serverVerified": True,
+                    "started": srv_started_ms,
+                    "sealed": srv_sealed_ms,
+                    "startedAt": srv_started_iso,
+                    "sealedAt": srv_sealed_iso,
+                    "serverElapsedSeconds": int(srv_elapsed) if srv_elapsed is not None else 0,
+                    "elapsedSeconds": int(srv_elapsed) if srv_elapsed is not None else 0,
+                }
+                if srv_notes is not None:
+                    auth_med_record["notes"] = dict(srv_notes)
+                process_data["serverMeditation"] = auth_med_record
+                if body.chapter_id == 1:
+                    process_data["started"] = srv_started_ms
+                    process_data["sealed"] = srv_sealed_ms
+                    process_data["serverElapsedSeconds"] = auth_med_record["serverElapsedSeconds"]
+                    if srv_notes is not None:
+                        process_data["notes"] = dict(srv_notes)
+                elif body.chapter_id in (2, 6):
+                    existing_m = dict(process_data.get("meditation") or {}) if isinstance(process_data.get("meditation"), dict) else {}
+                    existing_m.update(auth_med_record)
+                    if srv_notes is not None:
+                        existing_m["notes"] = dict(srv_notes)
+                    existing_m["elapsed"] = auth_med_record["serverElapsedSeconds"]
+                    process_data["meditation"] = existing_m
+                elif body.chapter_id == 5:
+                    process_data["started"] = srv_started_ms
+                    existing_seal = dict(process_data.get("initialSeal") or {}) if isinstance(process_data.get("initialSeal"), dict) else {}
+                    existing_seal["at"] = srv_sealed_ms
+                    existing_seal["serverVerified"] = True
+                    existing_seal["serverElapsedSeconds"] = auth_med_record["serverElapsedSeconds"]
+                    if srv_notes is not None:
+                        existing_seal["answers"] = dict(srv_notes)
+                    process_data["initialSeal"] = existing_seal
+
             if body.chapter_id == 6:
+                # Never persist untrusted client-supplied materialSnapshot HTML/metadata in formal archive
+                process_data.pop("materialSnapshot", None)
                 server_med6 = dict(prog.meditation_data or {}) if prog is not None else {}
                 ch6_missing = _validate_ch6_process_snapshot(process_data, server_med=server_med6)
                 if ch6_missing:

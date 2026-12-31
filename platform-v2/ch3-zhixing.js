@@ -56,6 +56,9 @@
   }
 
   function persist(saved, closing = false) {
+    // P1-3: Archived Ch3 read-only review NEVER writes back localStorage or cloud PUT /progress/3!
+    const current = read();
+    if (current?.submission && saved?.submission) return true;
     const raw = JSON.stringify(saved);
     try {
       if (lastStored !== localStore.getItem(key())) {
@@ -67,7 +70,7 @@
       lastStored = raw;
       memory = null;
       syncProgress(saved);
-      global.DaoanSubmissions?.syncLegacyChapter?.(3, saved);
+      if (!saved?.submission) global.DaoanSubmissions?.syncLegacyChapter?.(3, saved);
       return true;
     } catch (_) {
       memory = JSON.parse(raw);
@@ -234,7 +237,7 @@
       frame = document.createElement('iframe');
       frame.id = 'zhixingStage';
       frame.title = '卷三 · 智行合一 · 电动汽车 ADAS 思维导图呈卷';
-      frame.src = 'ch3-zhixing/index.html?v=20261231-hotfix1';
+      frame.src = 'ch3-zhixing/index.html?v=20261231-hotfix2';
       frame.addEventListener('load', () => {
         const p = global.DaoanChapterPack.getState();
         pause(!p.active || p.curtainOpen || !!p.activeTool);

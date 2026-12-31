@@ -45,6 +45,17 @@ const pTwo=C.profile(singleAiAndTeacher);
 assert.equal(pTwo.chapters[0].effectiveDisplay,84.3);
 assert.equal(pTwo.dimensions.find(d=>d.id==='values').effectiveDisplay,90);
 assert(pTwo.dimensions.every(d=>d.effectiveValue!=null));
+// Exact HALF_UP rounding contract (Ch2 AI 0.7+7.4+2.8+1.2 = 12.1/40 = 30.25 -> 30.3, zero Py/JS drift)
+const ch2AiItems=C.itemsFor(2,'ai');
+const ch2HalfUp=C.chapterResult(2,{version:S.version,chapterId:2,reviews:{ai:{version:S.version,status:'submitted',items:{
+  [ch2AiItems[0].id]:{score:0.7,evidence:'e1'},
+  [ch2AiItems[1].id]:{score:7.4,evidence:'e2'},
+  [ch2AiItems[2].id]:{score:2.8,evidence:'e3'},
+  [ch2AiItems[3].id]:{score:1.2,evidence:'e4'}
+}}}});
+assert.equal(ch2HalfUp.roles.ai.display,30.3);
+assert.equal(ch2HalfUp.roles.ai.observedDisplay,30.3);
+assert.equal(ch2HalfUp.effectiveDisplay,30.3);
 const invalid=review(1,'self',1);invalid.items['c1-01'].score=13;assert.throws(()=>C.validateReview(1,'self',invalid));
 assert.throws(()=>C.validateReview(1,'peer',{}));
 const self=review(1,'self',1);self.items['c1-01'].score=null;assert.throws(()=>C.validateReview(1,'self',self));
