@@ -712,9 +712,8 @@
         return;
       }
       const isScrollStep = step === 'brief' || step === 'qual' || (step === 'soul' && !game.solemn.completed && !game.submittedId && !inspectReceipt);
-      const readonlyBanner = loaded && !loadError && game.submittedId && step !== 'soul'
-        ? (global.DaoanChapterPack?.renderReadonlyBanner?.({ buttonAttr: `onclick="DaoanCh6.go('soul')"` }) || '')
-        : '';
+      const showReadonlyBar = !!(loaded && !loadError && game.submittedId && step !== 'soul');
+      global.DaoanChapterPack?.setReadonlyBar?.(showReadonlyBar, { onReturn: () => global.DaoanCh6.go('soul') });
       const stepStrip=loaded&&!loadError&&!isScrollStep&&!game.submittedId&&!(step==='soul'&&!game.solemn.completed)
         ? global.DaoanClarity?.renderStepLeadHtml(STEP_LEADS[step]) || '' : '';
       const curGaps=!game.submittedId&&!inspectReceipt?stepMissingItems(step):[];
@@ -725,7 +724,7 @@
       stopVigilFx();
       const showVigilFx = !loadError && step === 'soul' && !game.submittedId && !inspectReceipt;
       const vigilCanvasHtml = showVigilFx ? '<canvas class="ch6-vigil-fx" aria-hidden="true"></canvas>' : '';
-      body.innerHTML=`<div class="ch6-stage ch6-stage--${step}${(game.submittedId||inspectReceipt)&&step==='soul'?' ch6-stage--completed':step==='soul'&&!game.solemn.completed?' ch6-stage--solemn':''}">${vigilCanvasHtml}${isScrollStep ? `${readonlyBanner}${contentHtml}` : `<div class="ch-stage-inner">${readonlyBanner}${stepStrip}${contentHtml}</div>`}</div>`;
+      body.innerHTML=`<div class="ch6-stage ch6-stage--${step}${(game.submittedId||inspectReceipt)&&step==='soul'?' ch6-stage--completed':step==='soul'&&!game.solemn.completed?' ch6-stage--solemn':''}">${vigilCanvasHtml}${isScrollStep ? contentHtml : `<div class="ch-stage-inner">${stepStrip}${contentHtml}</div>`}</div>`;
       if (gapPanel) {
         const actionRow = Array.from(body.querySelectorAll('.ch6-actions')).at(-1);
         actionRow?.classList.add('chapter-submit-actions');

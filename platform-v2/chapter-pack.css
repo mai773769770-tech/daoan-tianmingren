@@ -216,6 +216,94 @@ body.has-chapter-pack #noaiRibbon { top: 64px; }
 @media(max-width:600px) { .dcp-topbar { grid-template-columns: 1fr auto; } .dcp-jade-rail { grid-column: 1 / -1; grid-row: 2; margin-top: -12px; } .dcp-top-right { grid-column: 2; grid-row: 1; } .dcp-topbar { height: 76px; } .dcp-sound { padding-inline: 4px; } .dcp-chapter-title { max-width: 130px; font-size: 12px; } body.has-chapter-pack #view-project { padding-top: 96px; } body.has-chapter-pack #noaiRibbon { top: 76px; } .dcp-drawer-head { padding: 12px; } .dcp-return { padding: 6px; font-size: 12px; } }
 @media(prefers-reduced-motion:reduce) { .daoan-chapter-pack *, .topbar { transition-duration: .01ms !important; } }
 
+/* 全六卷统一只读回溯细带（位于 dcp-topbar 正下方、#projBody 舞台容器之外，绝不挤占任何一卷内部 flex/grid！） */
+.dcp-readonly-bar {
+  position: fixed;
+  top: 64px;
+  left: 0;
+  right: 0;
+  height: 36px;
+  z-index: 71;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 24px;
+  background: rgba(18, 28, 24, 0.96);
+  border-bottom: 1px solid rgba(121, 210, 160, 0.34);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.28);
+}
+.dcp-readonly-bar-inner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  max-width: 1280px;
+  width: 100%;
+  min-width: 0;
+  font-family: var(--sans, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif);
+  font-size: 12.5px;
+  line-height: 1;
+  color: #f3ead8;
+}
+.dcp-readonly-bar-inner .ui-badge {
+  height: 20px !important;
+  padding: 0 8px !important;
+  font-size: 11px !important;
+  flex-shrink: 0;
+}
+.dcp-readonly-label {
+  font-weight: 600;
+  color: #fff8ea;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.dcp-readonly-sub {
+  color: #c8bca4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dcp-readonly-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  padding: 0 12px;
+  border-radius: 6px;
+  border: 1px solid rgba(121, 210, 160, 0.52);
+  background: rgba(79, 168, 130, 0.16);
+  color: #d7faea;
+  font-family: var(--sans, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.dcp-readonly-btn:hover {
+  background: rgba(79, 168, 130, 0.28);
+  border-color: #8ee2b4;
+  color: #ffffff;
+}
+body.has-chapter-pack.has-readonly-bar:is(.has-guanlan-stage,.has-zhixing-stage,.has-jianwang-stage,.has-common-chapter-stage) {
+  --chapter-header-height: 100px !important;
+}
+body.has-chapter-pack.has-readonly-bar:not(:is(.has-common-chapter-stage,.has-guanlan-stage,.has-zhixing-stage,.has-jianwang-stage)) #view-project {
+  padding-top: 120px;
+}
+@media(max-width:860px) {
+  .dcp-readonly-sub { display: none; }
+}
+@media(max-width:600px) {
+  .dcp-readonly-bar { top: 56px; padding: 0 12px; }
+  .dcp-readonly-bar-inner { gap: 8px; font-size: 12px; }
+  body.has-chapter-pack.has-readonly-bar:is(.has-guanlan-stage,.has-zhixing-stage,.has-jianwang-stage,.has-common-chapter-stage) {
+    --chapter-header-height: 92px !important;
+  }
+}
+
 /* Immersive chapters consume the single host header, including at 340px. */
 body:is(.has-guanlan-stage,.has-zhixing-stage,.has-jianwang-stage) { --chapter-header-height: 64px; }
 body:is(.has-guanlan-stage,.has-zhixing-stage,.has-jianwang-stage) #view-project,

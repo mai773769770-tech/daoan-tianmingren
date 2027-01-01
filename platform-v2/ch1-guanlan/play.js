@@ -735,14 +735,16 @@ function syncMonkeyContextToHost() {
   });
 }
 
-function readonlyBannerHtml() {
-  if (!s.done || MEDITATION_PROFILE || s.scene === 'end') return '';
-  if (parent.DaoanChapterPack?.renderReadonlyBanner) {
-    return parent.DaoanChapterPack.renderReadonlyBanner({
-      buttonAttr: 'data-a="toEnd"'
+function syncHostReadonlyBar() {
+  const show = !!(s.done && !MEDITATION_PROFILE && s.scene !== 'end');
+  if (parent?.DaoanChapterPack?.setReadonlyBar) {
+    parent.DaoanChapterPack.setReadonlyBar(show, {
+      onReturn: () => {
+        SFX.play('scrollUnroll');
+        jump('end', null);
+      }
     });
   }
-  return `<aside class="ui-readonly-banner" role="status" data-readonly-banner="1"><div class="ui-readonly-banner-copy"><span class="ui-badge ui-badge-jade">已封存</span><strong>本卷已封存 · 当前为只读回看</strong><span class="ui-readonly-sub">原答与呈卷记录已封存锁定，不会修改或重新触发计时。</span></div><button type="button" class="ui-btn-secondary ui-btn-sm ui-readonly-banner-btn" data-a="toEnd">返回呈卷页 →</button></aside>`;
 }
 
 function applyReadonlyReviewDom() {
@@ -758,7 +760,8 @@ function paint() {
   document.body.className = `${s.scene}${s.scene === 'draw' && s.id ? ' hasSlip' : ''}${s.low ? ' low' : ''}${quiet() ? ' silent' : ''}${s.done ? ' is-readonly-review' : ''}`;
   $('#scene').style.backgroundImage = `url(${art[artKey]})`;
   if (window.GuanlanStage) publishChapter();
-  main.innerHTML = readonlyBannerHtml() + fn();
+  syncHostReadonlyBar();
+  main.innerHTML = fn();
   applyReadonlyReviewDom();
   afterMount();
   syncMonkeyContextToHost();
@@ -790,7 +793,8 @@ function redraw(focusAction) {
     syncFloatingMonkey();
     return;
   }
-  main.innerHTML = readonlyBannerHtml() + fn();
+  syncHostReadonlyBar();
+  main.innerHTML = fn();
   applyReadonlyReviewDom();
   if (preservedPdfFrame && s.scene === 'proof') {
     const placeholder = $('#fullPdfFrame');
@@ -3733,10 +3737,8 @@ function reportView() {
 
             ${!locked && gateIsStaleLocal() ? `<div role="alert" style="margin-top:16px;padding:12px 16px;border:1px solid rgba(168,50,38,.4);background:rgba(168,50,38,.08);color:#7c2017;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:13px;"><span>检测到旧版门槛记录尚未在服务端核验计分，请重新完成 5 题门槛以补全 AI 评分。</span><button type="button" class="reportHeroBtn isPrimary" data-a="goGateFix">补测门槛</button></div>` : ''}
 
-            ${locked ? ch1SelfEvalReminderHtml() : ''}
-
             <div class="reportSubmitFooter">
-              <p id="reportInlineTip" class="reportInlineTip isPaperTip ${reportInlineTip ? 'isWarn' : ''}" role="status" aria-live="polite">${clean(reportInlineTip || (locked ? '本卷已正式呈卷，可在上方完成 15% 自评或展开回顾长卷。' : (canSubmit ? '报告材料已就绪，点击右侧按钮正式呈卷。' : (!allReady ? `前置环节尚缺（${readyCount}/5），补齐后可呈卷。` : '请上传专题报告或填写核心摘要后呈卷。'))))}</p>
+              <p id="reportInlineTip" class="reportInlineTip isPaperTip ${reportInlineTip ? 'isWarn' : ''}" role="status" aria-live="polite">${clean(reportInlineTip || (locked ? '本卷已正式呈卷，可在下方完成 15% 自评或展开回顾长卷。' : (canSubmit ? '报告材料已就绪，点击右侧按钮正式呈卷。' : (!allReady ? `前置环节尚缺（${readyCount}/5），补齐后可呈卷。` : '请上传专题报告或填写核心摘要后呈卷。'))))}</p>
               <div class="reportActionRow">
                 ${locked
                   ? act('toEnd', '<span>回顾长卷</span><span class="inkArrow" aria-hidden="true">→</span>', 'btnInkD reportSubmitBtn isCinnabar armed')
@@ -3792,7 +3794,7 @@ function endStageDetailHtml(stageKey) {
 
 function ch1SelfEvalReminderHtml() {
   const st = (typeof parent !== 'undefined' && parent?.DaoanAssessmentUI?.getSelfEvalStatus)
-    ? parent.DaoanAssessmentUI.getSelfEvalStatus(1)
+    ? parent.DaoanAssessmentUI.getSelfEvalStatus(1, s.submissionId || '')
     : { submitted: false, submissionId: s.submissionId || '', score: null };
   const done = !!st.submitted;
   const scoreTxt = done && st.score != null ? ` · ${Number(st.score).toFixed(1)} 分` : '';
@@ -3817,7 +3819,7 @@ function endSummaryTabHtml(c, items, activeKey) {
   const ownFilled = s.id ? proofNoteFilledCount(s.id) : 0;
   const low1 = GLOBAL_43_STATS.lowestRates[0];
   const selfSt = (typeof parent !== 'undefined' && parent?.DaoanAssessmentUI?.getSelfEvalStatus)
-    ? parent.DaoanAssessmentUI.getSelfEvalStatus(1)
+    ? parent.DaoanAssessmentUI.getSelfEvalStatus(1, s.submissionId || '')
     : { submitted: false };
   return `<div class="endSummaryPane" id="endSummaryPane">
     ${ch1SelfEvalReminderHtml()}
@@ -3856,7 +3858,7 @@ function endSummaryTabHtml(c, items, activeKey) {
       <div class="endInscItem">
         <span class="endInscLabel">四方评价与正式自评</span>
         <div class="endInscMain"><strong>呈卷反思已封存</strong><em>${selfSt.submitted ? '15% 自评已完成并锁定' : '待完成 15% 量表自评'}</em></div>
-        <p class="endInscSub">${selfSt.submitted ? '本卷 15% 自评已锁定，可随时点击上方按钮查看四方总评与画像。' : '请点击上方「立即前往完成本卷自评」进入「修养 → 四方评价与画像」提交 15% 量表自评。'}</p>
+        <p class="endInscSub">${selfSt.submitted ? '本卷 15% 自评已锁定，可随时点击上方按钮查看四方总评与画像。' : '请点击上方「完成本卷自评」当场提交 15% 官方量表自评，并与「修养」实时同步。'}</p>
       </div>
     </div>
   </div>`;
@@ -5139,11 +5141,14 @@ document.addEventListener('click', e => {
     return;
   }
   if (a === 'gatePick') {
-    if (gatePassed() && !gateRetaking) return;
+    if (s.done || (gatePassed() && !gateRetaking)) return;
     const [qStr, optKey] = key.split('_');
     const qIndex = Number(qStr);
     if (Number.isInteger(qIndex) && ['A', 'B', 'C', 'D'].includes(optKey)) {
       s.gate = s.gate || { answers: {}, wrongIndices: [], attempts: 0, passed: false, passedAt: null, demoBypass: false };
+      if (!Object.keys(s.gate.answers || {}).length && s.gate.lastSubmittedAnswers) {
+        s.gate.answers = { ...s.gate.lastSubmittedAnswers };
+      }
       s.gate.answers[qIndex] = optKey;
       SFX.play('tap', { freq: 432 });
       save();

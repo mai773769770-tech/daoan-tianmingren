@@ -299,12 +299,12 @@ table .btn-outline,
 }
 
 /* ==================== 4. 输入框与文本域（40px 单行 / 12px 16px 多行 / 8px 圆角） ==================== */
-body input[type="text"],
-body input[type="search"],
-body input[type="number"],
-body input[type="email"],
-body input[type="password"],
-body input:not([type]),
+body input[type="text"]:not(.as-score-input),
+body input[type="search"]:not(.as-score-input),
+body input[type="number"]:not(.as-score-input),
+body input[type="email"]:not(.as-score-input),
+body input[type="password"]:not(.as-score-input),
+body input:not([type]):not(.as-score-input),
 .proofSide .inkInput,
 .ch1r-search {
   box-sizing: border-box;
@@ -318,6 +318,28 @@ body input:not([type]),
   font-size: 14px;
   line-height: 1.4;
 }
+/* 组合输入框保留右侧后缀/清空按钮预留空间，避免文字与后缀重叠或裁切 */
+body .scaleInputLine input[type="text"] {
+  padding: 0 118px 0 14px !important;
+}
+body .stu-search-wrap .stu-search-input {
+  padding: 0 34px 0 14px !important;
+}
+/* 评分组合框内层输入绝对去边框、去圆角、透明底、居中数字，杜绝双层套框 */
+body .as-score-box input,
+body.ui-paper-portal .as-score-box input,
+[data-ui-surface="paper"] .as-score-box input,
+.as-light .as-score-box input {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
+  min-height: 0 !important;
+  padding: 0 10px !important;
+  text-align: center !important;
+  font-variant-numeric: tabular-nums !important;
+}
 body textarea,
 .proofSide .inkTextarea {
   box-sizing: border-box;
@@ -330,12 +352,12 @@ body textarea,
   font-size: 14px;
   line-height: 1.65;
 }
-input[type="text"]:focus,
-input[type="search"]:focus,
-input[type="number"]:focus,
-input[type="email"]:focus,
-input[type="password"]:focus,
-input:not([type]):focus,
+input[type="text"]:not(.as-score-input):focus,
+input[type="search"]:not(.as-score-input):focus,
+input[type="number"]:not(.as-score-input):focus,
+input[type="email"]:not(.as-score-input):focus,
+input[type="password"]:not(.as-score-input):focus,
+input:not([type]):not(.as-score-input):focus,
 textarea:focus {
   outline: 2px solid var(--ui-focus) !important;
   outline-offset: 1px;
@@ -343,21 +365,21 @@ textarea:focus {
 }
 
 /* 宣纸表面输入框统一规则（墨黑正文 + 干净褐灰占位符 + 零黑晕） */
-body.ui-paper-portal input[type="text"],
-body.ui-paper-portal input[type="search"],
-body.ui-paper-portal input[type="number"],
-body.ui-paper-portal input[type="email"],
-body.ui-paper-portal input[type="password"],
+body.ui-paper-portal input[type="text"]:not(.as-score-input),
+body.ui-paper-portal input[type="search"]:not(.as-score-input),
+body.ui-paper-portal input[type="number"]:not(.as-score-input),
+body.ui-paper-portal input[type="email"]:not(.as-score-input),
+body.ui-paper-portal input[type="password"]:not(.as-score-input),
 body.ui-paper-portal textarea,
-[data-ui-surface="paper"] input[type="text"],
-[data-ui-surface="paper"] input[type="search"],
-[data-ui-surface="paper"] input[type="number"],
+[data-ui-surface="paper"] input[type="text"]:not(.as-score-input),
+[data-ui-surface="paper"] input[type="search"]:not(.as-score-input),
+[data-ui-surface="paper"] input[type="number"]:not(.as-score-input),
 [data-ui-surface="paper"] textarea,
-.reportPaper input,
+.reportPaper input:not(.as-score-input),
 .reportPaper textarea,
-.data-scroll input,
+.data-scroll input:not(.as-score-input),
 .data-scroll textarea,
-.as-light input,
+.as-light input:not(.as-score-input),
 .as-light textarea {
   background: var(--ui-paper-card) !important;
   color: var(--ui-paper-ink) !important;

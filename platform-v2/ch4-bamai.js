@@ -400,13 +400,12 @@
       global.updateChrome();
       return;
     }
-    const readonlyBanner = loaded && !error && game.submittedId && game.step !== 'prescription'
-      ? (global.DaoanChapterPack?.renderReadonlyBanner?.({ buttonAttr: `onclick="DaoanCh4.go('prescription')"` }) || '')
-      : '';
+    const showReadonlyBar = !!(loaded && !error && game.submittedId && game.step !== 'prescription');
+    global.DaoanChapterPack?.setReadonlyBar?.(showReadonlyBar, { onReturn: () => global.DaoanCh4.go('prescription') });
     const lead = loaded && !error && !isBrief && !isStandard && game.step !== 'qualify'
       ? global.DaoanClarity?.renderStepLeadHtml(STEP_LEADS[game.step]) || '' : '';
     const contentHtml = !loaded ? note('正在展开卷四图纸…') : error ? note(esc(error)) : renderer[game.step]();
-    body.innerHTML = `<div class="ch4-stage ch4-stage--${game.step}">${(isBrief || isStandard) ? `${readonlyBanner}${contentHtml}` : `<div class="ch-stage-inner">${readonlyBanner}${lead}${contentHtml}</div>`}</div>`;
+    body.innerHTML = `<div class="ch4-stage ch4-stage--${game.step}">${(isBrief || isStandard) ? contentHtml : `<div class="ch-stage-inner">${lead}${contentHtml}</div>`}</div>`;
     body.querySelectorAll('[data-ux-locate-step]').forEach(el => el.addEventListener('click', () => {
       locateMissing(el.dataset.uxLocateStep, el.dataset.uxLocateSel);
     }));

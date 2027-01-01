@@ -557,25 +557,65 @@
 .as-score-input-row label { font-size: 12.5px; color: var(--as-ink-2); font-weight: 500; }
 .as-score-box {
   display: inline-flex;
-  align-items: center;
+  align-items: stretch;
+  height: 40px;
+  min-height: 40px;
+  width: 152px;
+  border-radius: 8px;
   border: 1px solid var(--as-border-strong);
   background: var(--as-field);
+  overflow: hidden;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
 }
-.as-score-box input {
-  width: 88px;
-  border: 0;
-  background: transparent;
-  padding: 7px 8px;
+.as-score-box:focus-within {
+  border-color: var(--as-accent);
+  box-shadow: 0 0 0 2px rgba(230, 198, 132, 0.22);
+}
+.as-light .as-score-box:focus-within {
+  border-color: #2d5c4e;
+  box-shadow: 0 0 0 2px rgba(45, 92, 78, 0.18);
+}
+.as-score-box input,
+.as-score-box input.as-score-input,
+.as-workbench .as-score-box input[type="number"],
+.as-light .as-score-box input[type="number"] {
+  flex: 1 1 auto;
+  width: 0;
+  min-width: 0;
+  height: 100%;
+  min-height: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
+  padding: 0 10px !important;
   font-size: 16px;
   font-weight: 700;
-  text-align: right;
+  text-align: center;
   font-variant-numeric: tabular-nums;
+  color: var(--as-ink);
+  -moz-appearance: textfield;
+}
+.as-score-box input::-webkit-outer-spin-button,
+.as-score-box input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 .as-score-max {
-  padding: 0 10px 0 4px;
-  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 0 12px 0 8px;
+  border-left: 1px solid var(--as-border);
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 13px;
   color: var(--as-muted);
   white-space: nowrap;
+}
+.as-light .as-score-max {
+  background: rgba(31, 26, 22, 0.035);
 }
 .as-evidence-input {
   width: 100%;
@@ -935,7 +975,7 @@
 .as-se-criterion { margin: 0; font-size: 13px; color: #c7bba6; line-height: 1.6; }
 .as-se-controls {
   display: grid;
-  grid-template-columns: 180px minmax(0, 1fr);
+  grid-template-columns: 164px minmax(0, 1fr);
   gap: 12px;
   align-items: start;
   margin-top: 4px;
@@ -943,26 +983,62 @@
 .as-se-score-wrap {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
 }
 .as-se-score-wrap label { font-size: 12px; color: #c7bba6; }
 .as-se-score-wrap .as-score-box {
   display: inline-flex;
-  align-items: center;
-  border: 1px solid rgba(232, 206, 156, 0.34);
-  border-radius: 6px;
+  align-items: stretch;
+  width: 100%;
+  height: 40px;
+  min-height: 40px;
+  border: 1px solid rgba(232, 206, 156, 0.36);
+  border-radius: 8px;
   background: #2c2620;
-  padding-right: 8px;
+  padding: 0;
+  overflow: hidden;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
 }
-.as-se-score-wrap .as-score-box input {
-  width: 96px;
+.as-se-score-wrap .as-score-box:focus-within {
+  border-color: #ecc87d;
+  box-shadow: 0 0 0 2px rgba(236, 200, 125, 0.22);
+}
+.as-se-score-wrap .as-score-box input,
+.as-se-score-wrap .as-score-box input.as-score-input {
+  flex: 1 1 auto;
+  width: 0;
+  min-width: 0;
+  height: 100%;
+  min-height: 0 !important;
   border: 0 !important;
+  border-radius: 0 !important;
   background: transparent !important;
-  color: #f6f0e4;
-  padding: 8px 12px;
-  font-size: 15px;
+  box-shadow: none !important;
+  outline: none !important;
+  color: #f6f0e4 !important;
+  padding: 0 10px !important;
+  font-size: 16px;
   font-weight: 700;
-  text-align: right;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  -moz-appearance: textfield;
+}
+.as-se-score-wrap .as-score-box input::-webkit-outer-spin-button,
+.as-se-score-wrap .as-score-box input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.as-se-score-wrap .as-score-max {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 0 12px 0 8px;
+  border-left: 1px solid rgba(222, 194, 140, 0.22);
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 13px;
+  color: #b8ad99;
+  white-space: nowrap;
 }
 .as-se-evidence,
 .as-se-refl textarea {

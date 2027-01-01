@@ -27,6 +27,14 @@
         <nav class="dcp-jade-rail" aria-label="章节进度玉珠"></nav>
         <div class="dcp-top-right"><button type="button" class="dcp-pouch" aria-expanded="false" aria-controls="daoan-pack-curtain" data-ux-tip="点击打开随身行囊（查资料 · 问AI · 看进度 · 按 Tab 也可开关）" title="点击打开随身行囊（按 Tab 也可开关）">${svg('<path d="M8 3h8l-2 4c6 4 7 12 1 14H9C3 19 4 11 10 7zM8 7h8M9 11l3 2 3-2"/>')}<span>行囊</span><kbd>Tab</kbd></button><button type="button" class="dcp-sound" aria-label="切换玄石音" data-ux-tip="开关界面交互提示音"></button></div>
       </header>
+      <div class="dcp-readonly-bar" role="status" aria-live="polite" data-readonly-banner="1" hidden>
+        <div class="dcp-readonly-bar-inner">
+          <span class="ui-badge ui-badge-jade">已封存</span>
+          <strong class="dcp-readonly-label">本卷已封存 · 当前为只读回看</strong>
+          <span class="dcp-readonly-sub">原答与呈卷记录已封存锁定，不会修改或重新触发计时。</span>
+          <button type="button" class="dcp-readonly-btn">返回呈卷页 →</button>
+        </div>
+      </div>
       <section class="dcp-curtain" id="daoan-pack-curtain" aria-label="随身行囊松烟墨帘" inert>
         <div class="dcp-curtain-inner"><div class="dcp-curtain-head"><span class="dcp-vertical-seal">行囊</span><div><div class="dcp-curtain-title">随身行囊 · 工具箱</div><div class="dcp-curtain-sub">查资料 · 问AI · 看成绩 · 不离本关</div></div></div>
         <nav class="dcp-tools" aria-label="随身工具">${tools.map(([id, name, sub, path, tip]) => `<button type="button" class="dcp-tool" data-tool="${id}" data-ux-tip="${escape(tip || (name + ' · ' + sub))}" title="${escape(tip || (name + ' · ' + sub))}" aria-label="${name} · ${sub}">${svg(path)}<span class="dcp-tool-name">${name}</span><span class="dcp-tool-sub">${sub}</span>${id === 'faqi' ? '<span class="dcp-seal-strip" hidden><span>禁</span></span>' : ''}</button>`).join('')}</nav>
@@ -39,7 +47,7 @@
       </section><div class="dcp-notice" role="status" aria-live="polite"></div>`;
     (config.host || document.body).append(root);
     const find = selector => root.querySelector(selector);
-    const curtain = find('.dcp-curtain'), drawer = find('.dcp-drawer');
+    const curtain = find('.dcp-curtain'), drawer = find('.dcp-drawer'), readonlyBar = find('.dcp-readonly-bar'), readonlyBtn = find('.dcp-readonly-btn');
     const homeButton = document.createElement('button');
     homeButton.type = 'button'; homeButton.className = 'dcp-home'; homeButton.textContent = '← 首页';
     homeButton.addEventListener('click', () => config.onMap?.());
@@ -49,6 +57,7 @@
     demoButton.addEventListener('click', () => config.onDemo?.());
     find('.dcp-top-right').prepend(demoButton);
     let active = false, open = false, pinned = false, locked = false, gateLocked = false, gateMessage = '须通过 ADAS 门槛资质后启封', gateTagText = '门槛未启 · 法器锁定', gateActionLabel = '', gateOnAction = null, activeTool = null;
+    let readonlyVisible = false, readonlyReturnFn = null;
     let leaveTimer, noticeTimer, restoreContent, lastFocus, background = [];
     const listeners = new AbortController();
     const listen = (target, event, fn, opts = {}) => target.addEventListener(event, fn, { ...opts, signal: listeners.signal });
@@ -240,19 +249,53 @@
       if (Object.hasOwn(next, 'gateLocked')) setGateLock(next.gateLocked, { message: next.gateLockMessage, tag: next.gateTag });
       syncSound();
     }
+    function setReadonlyBar(visible, options = {}) {
+      readonlyVisible = !!visible;
+      const show = active && readonlyVisible;
+      if (readonlyBar) {
+        readonlyBar.hidden = !show;
+        const lbl = readonlyBar.querySelector('.dcp-readonly-label');
+        const sub = readonlyBar.querySelector('.dcp-readonly-sub');
+        if (lbl) lbl.textContent = options.label || '本卷已封存 · 当前为只读回看';
+        if (sub) sub.textContent = options.sub || '原答与呈卷记录已封存锁定，不会修改或重新触发计时。';
+        if (readonlyBtn) {
+          readonlyBtn.textContent = options.buttonLabel || '返回呈卷页 →';
+          readonlyBtn.hidden = typeof options.onReturn !== 'function';
+        }
+      }
+      readonlyReturnFn = typeof options.onReturn === 'function' ? options.onReturn : null;
+      document.body.classList.toggle('has-readonly-bar', show);
+    }
     function setActive(value) {
       const next = !!value; if (next === active) return;
-      if (!next) { closeTool({ focus: false, audible: false }); setCurtain(false, false, false); }
+      if (!next) {
+        closeTool({ focus: false, audible: false });
+        setCurtain(false, false, false);
+        readonlyVisible = false;
+        readonlyReturnFn = null;
+        if (readonlyBar) readonlyBar.hidden = true;
+        document.body.classList.remove('has-readonly-bar');
+      }
       active = next; root.hidden = !active;
       document.body.classList.toggle('has-chapter-pack', active);
+      if (active && readonlyVisible) {
+        if (readonlyBar) readonlyBar.hidden = false;
+        document.body.classList.add('has-readonly-bar');
+      }
       if (config.platformHeader) config.platformHeader.inert = active;
       if (active) syncSound();
       if (!active) config.onPause?.(true);
     }
-    const api = { root, update, setActive, setNoAiLock, setGateLock, syncSound, openTool, closeTool, setCurtain,
-      getState: () => ({ active, curtainOpen: open, noAiLock: locked, gateLocked, activeTool }),
+    const api = { root, update, setActive, setNoAiLock, setGateLock, setReadonlyBar, syncSound, openTool, closeTool, setCurtain,
+      getState: () => ({ active, curtainOpen: open, noAiLock: locked, gateLocked, readonlyVisible, activeTool }),
       destroy() { setActive(false); listeners.abort(); clearTimeout(leaveTimer); clearTimeout(noticeTimer); root.remove(); if (current === api) current = null; }
     };
+    listen(readonlyBtn, 'click', () => {
+      if (typeof readonlyReturnFn === 'function') {
+        sound('playScrollTurn');
+        readonlyReturnFn();
+      }
+    });
     listen(find('.dcp-pouch'), 'click', () => setCurtain(!open));
     listen(find('.dcp-collapse'), 'click', () => setCurtain(false));
     listen(find('.dcp-map'), 'click', () => { setCurtain(false); config.onMap?.(); });
@@ -313,6 +356,7 @@
     setActive: value => current?.setActive(value),
     setNoAiLock: value => current?.setNoAiLock(value),
     setGateLock: (value, opts) => current?.setGateLock(value, opts),
+    setReadonlyBar: (value, opts) => current?.setReadonlyBar(value, opts),
     setCurtain: value => current?.setCurtain(value),
     openTool: id => current?.openTool(id),
     closeTool: () => current?.closeTool(),

@@ -467,14 +467,13 @@
         global.updateChrome();
         return;
       }
-      const readonlyBanner = loaded && !loadError && game.submittedId && game.step !== 'submit'
-        ? (global.DaoanChapterPack?.renderReadonlyBanner?.({ buttonAttr: `onclick="DaoanCh2.go('submit')"` }) || '')
-        : '';
+      const showReadonlyBar = !!(loaded && !loadError && game.submittedId && game.step !== 'submit');
+      global.DaoanChapterPack?.setReadonlyBar?.(showReadonlyBar, { onReturn: () => global.DaoanCh2.go('submit') });
       const isScrollStep = game.step === 'brief' || game.step === 'qual';
       const stepStrip = loaded && !loadError && !isScrollStep && !game.submittedId
         ? global.DaoanClarity?.renderStepLeadHtml(STEP_LEADS[game.step]) || '' : '';
       const contentHtml = !loaded ? note('正在展开守护案卷…') : loadError ? note(esc(loadError)) : ({brief,qual:()=>global.DaoanQualification.render(2),evidence,puzzle,meditate:readonlyMeditationView,matrix,submit:submitView})[game.step]();
-      body.innerHTML=`<div class="ch2-stage ch2-stage--${game.step}">${isScrollStep ? `${readonlyBanner}${contentHtml}` : `<div class="ch-stage-inner">${readonlyBanner}${stepStrip}${contentHtml}</div>`}</div>`;
+      body.innerHTML=`<div class="ch2-stage ch2-stage--${game.step}">${isScrollStep ? contentHtml : `<div class="ch-stage-inner">${stepStrip}${contentHtml}</div>`}</div>`;
       applyCh2Readonly(body);
       body.querySelectorAll('[data-ux-locate-step]').forEach(el => {
         el.addEventListener('click', () => locateMissing(el.getAttribute('data-ux-locate-step'), el.getAttribute('data-ux-locate-sel'), el.getAttribute('data-ux-locate-extra')));

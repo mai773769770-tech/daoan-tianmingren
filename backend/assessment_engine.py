@@ -243,6 +243,16 @@ def score_level(score: Optional[float]) -> str:
     return "E"
 
 
+def _requires_evidence(role: str) -> bool:
+    return role == "ai"
+
+
+def _has_required_evidence(role: str, entry: Dict[str, Any]) -> bool:
+    if not _requires_evidence(role):
+        return True
+    return bool(str(entry.get("evidence") or "").strip())
+
+
 def validate_review(chapter_id: int, role: str, review: Dict[str, Any]) -> bool:
     schema = load_rubric_schema()
     expected = items_for(chapter_id, role)
@@ -263,15 +273,13 @@ def validate_review(chapter_id: int, role: str, review: Dict[str, Any]) -> bool:
         evidence = str(entry.get("evidence") or "").strip()
         if score is not None and not is_valid_score(score, item["max"]):
             raise ValueError(f"{item['title']}分数超出范围")
-        if score is not None and not evidence:
+        if _requires_evidence(role) and score is not None and not evidence:
             raise ValueError(f"{item['title']}缺少评分证据")
     if role == "self" and status == "submitted":
-        if not str(review.get("reflection") or "").strip():
-            raise ValueError("请填写自评反思")
         for item in expected:
             entry = items.get(item["id"]) or {}
-            if not is_valid_score(entry.get("score"), item["max"]) or not str(entry.get("evidence") or "").strip():
-                raise ValueError("请完成全部自评指标和依据后再锁定；也可先保存草稿。")
+            if not is_valid_score(entry.get("score"), item["max"]):
+                raise ValueError("请完成全部自评指标评分后再锁定；也可先保存草稿。")
     return True
 
 
@@ -285,7 +293,7 @@ def role_result(chapter_id: int, role: str, review: Optional[Dict[str, Any]]) ->
         rev_items = review.get("items") or {}
         for item in items:
             entry = rev_items.get(item["id"]) or {}
-            if is_valid_score(entry.get("score"), item["max"]) and str(entry.get("evidence") or "").strip():
+            if is_valid_score(entry.get("score"), item["max"]) and _has_required_evidence(role, entry):
                 done.append(item)
     done_points = sum(i["max"] for i in done)
     value = (
@@ -387,7 +395,7 @@ def compute_profile(records: List[Dict[str, Any]]) -> Dict[str, Any]:
                     rev.get("version") == schema["version"]
                     and rev.get("status") == "submitted"
                     and is_valid_score(v.get("score"), a["item"]["max"])
-                    and bool(str(v.get("evidence") or "").strip())
+                    and _has_required_evidence(role, v)
                 ):
                     ready.append(a)
             ready_weight = sum(a["weight"] for a in ready)
@@ -486,7 +494,7 @@ def compute_profile(records: List[Dict[str, Any]]) -> Dict[str, Any]:
                 rev.get("version") == schema["version"]
                 and rev.get("status") == "submitted"
                 and is_valid_score(entry.get("score"), item["max"])
-                and bool(str(entry.get("evidence") or "").strip())
+                and _has_required_evidence(role, entry)
             ):
                 return None
         w_sum = sum(schema["weights"][r] for r in item_actors)

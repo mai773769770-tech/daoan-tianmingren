@@ -242,8 +242,16 @@ def test_assessment_engine_matches_js_contract():
     record["reviews"]["industry"]["items"]["c1-01"]["score"] = 0
     assert abs(engine.chapter_result(1, record)["roles"]["industry"]["value"] - 56.0) < 1e-9
 
+    # Manual seats (self/teacher/industry) treat evidence as optional; AI seat strictly requires non-empty evidence
     record["reviews"]["industry"]["items"]["c1-01"]["evidence"] = ""
-    assert engine.chapter_result(1, record)["total"] is None
+    assert abs(engine.chapter_result(1, record)["roles"]["industry"]["value"] - 56.0) < 1e-9
+    assert engine.chapter_result(1, record)["total"] is not None
+
+    ai_no_ev = json.loads(json.dumps(record))
+    ai_no_ev["reviews"]["ai"]["items"]["c1-06"]["evidence"] = ""
+    assert engine.chapter_result(1, ai_no_ev)["total"] is None
+    with pytest.raises(ValueError, match="缺少评分证据"):
+        engine.validate_review(1, "ai", ai_no_ev["reviews"]["ai"])
 
     assert engine.role_result(1, "teacher", {**_make_review(1, "teacher", 1.0), "version": "old"})["value"] is None
     assert engine.role_result(1, "teacher", _make_review(1, "teacher", 1.0, status="draft"))["value"] is None
@@ -7257,3 +7265,116 @@ def test_codex_r2_p1_5_exact_duplicate_json_key_rogue_item_field_and_backtick_ev
             engine.validate_ai_eval_reply(raw, ctx)
         with pytest.raises(ValueError):
             rules_mod.validate(raw, ctx)
+
+
+def test_ux25_optional_manual_evidence_and_strict_ai_evidence(app_ctx):
+    """ux25: Self/teacher/industry seats accept empty evidence in draft & submit and score accurately; AI eval still strictly rejects empty evidence."""
+    _app, client, _settings = app_ctx
+    stu = _login_student(client, "2023080412", "陆青川", default_student_password("2023080412"))
+    hs = {"Authorization": f"Bearer {stu['token']}"}
+    t_login = _login_staff(client, "T202601")
+    ht = {"Authorization": f"Bearer {t_login['token']}"}
+    i_login = _login_staff(client, "E202608")
+    hi = {"Authorization": f"Bearer {i_login['token']}"}
+
+    # Student submits Ch1 work
+    assert _submit_gate(client, hs, 1).status_code == 200
+    sub_resp = client.post(
+        "/api/submissions",
+        headers=hs,
+        json={"chapter_id": 1, "submission_kind": "chapter-process", "process_snapshot": {"id": "kh", "notes": {"reflection": "测试提交"}}},
+    )
+    assert sub_resp.status_code == 200, sub_resp.text
+    sub_id = sub_resp.json()["submission"]["id"]
+
+    # 1. Self draft with partial scores (6 and 5.7) and EMPTY evidence succeeds (200)
+    r_draft = client.put(
+        f"/api/assessments/{sub_id}/seat/self",
+        headers=hs,
+        json={
+            "status": "draft",
+            "items": {
+                "c1-01": {"score": 6, "evidence": ""},
+                "c1-02": {"score": 5.7, "evidence": ""},
+            },
+            "reflection": "",
+        },
+    )
+    assert r_draft.status_code == 200, r_draft.text
+    rec_draft = r_draft.json()["record"]
+    assert rec_draft["reviews"]["self"]["status"] == "draft"
+    assert rec_draft["reviews"]["self"]["items"]["c1-01"]["score"] == 6
+    assert rec_draft["reviews"]["self"]["items"]["c1-01"]["evidence"] == ""
+
+    # 2. Self submit with ALL work scores filled and ALL evidence + reflection empty succeeds and locks!
+    work_items = engine.items_for(1, "self")
+    full_empty_ev_items = {it["id"]: {"score": round(it["max"] * 0.8, 1), "evidence": ""} for it in work_items}
+    r_sub = client.put(
+        f"/api/assessments/{sub_id}/seat/self",
+        headers=hs,
+        json={
+            "status": "submitted",
+            "items": full_empty_ev_items,
+            "reflection": "",
+        },
+    )
+    assert r_sub.status_code == 200, r_sub.text
+    rec_sub = r_sub.json()["record"]
+    assert rec_sub["reviews"]["self"]["status"] == "submitted"
+    assert rec_sub["computed"]["roles"]["self"]["display"] == 80.0
+    # Deterministic AI gate item (100%, weight 40) + Self seat (80%, weight 15) -> (4000+1200)/55 = 94.5
+    assert rec_sub["computed"]["effectiveDisplay"] == 94.5
+
+    # Portrait reflects self seat immediately even with empty evidence
+    portrait = client.get("/api/portraits/me", headers=hs).json()["profile"]
+    assert portrait["effectiveCourseDisplay"] == 94.5
+
+    # Self seat remains locked after submit
+    r_relock = client.put(
+        f"/api/assessments/{sub_id}/seat/self",
+        headers=hs,
+        json={"status": "submitted", "items": full_empty_ev_items, "reflection": "改写"},
+    )
+    assert r_relock.status_code == 409
+
+    # 3. Teacher & industry seats also accept empty evidence and compute accurate scores
+    r_t = client.put(
+        f"/api/assessments/{sub_id}/seat/teacher",
+        headers=ht,
+        json={
+            "status": "submitted",
+            "items": {it["id"]: {"score": round(it["max"] * 0.9, 1), "evidence": ""} for it in work_items},
+            "reflection": "",
+        },
+    )
+    assert r_t.status_code == 200, r_t.text
+    assert r_t.json()["record"]["computed"]["roles"]["teacher"]["display"] == 90.0
+
+    r_i = client.put(
+        f"/api/assessments/{sub_id}/seat/industry",
+        headers=hi,
+        json={
+            "status": "submitted",
+            "items": {it["id"]: {"score": round(it["max"] * 0.7, 1), "evidence": ""} for it in work_items},
+            "reflection": "",
+        },
+    )
+    assert r_i.status_code == 200, r_i.text
+    assert r_i.json()["record"]["computed"]["roles"]["industry"]["display"] == 70.0
+
+    # 4. Out-of-range score still rejected (400)
+    bad_items = dict(full_empty_ev_items)
+    bad_items["c1-01"] = {"score": 99, "evidence": ""}
+    r_bad = client.put(
+        f"/api/assessments/{sub_id}/seat/teacher",
+        headers=ht,
+        json={"status": "submitted", "items": bad_items, "reflection": ""},
+    )
+    assert r_bad.status_code == 400
+
+    # 5. AI validator STILL strictly rejects empty evidence!
+    schema = engine.load_rubric_schema()
+    ai_ctx = {"version": schema["version"], "chapterId": 1, "process": {"id": "kh"}}
+    empty_ai_ev = json.dumps({"items": {"c1-06": {"score": 8, "evidence": ""}, "c1-08": {"score": 7, "evidence": "ok"}, "c1-09": {"score": 8, "evidence": "ok"}}})
+    with pytest.raises(ValueError, match="证据"):
+        engine.validate_ai_eval_reply(empty_ai_ev, ai_ctx)

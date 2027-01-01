@@ -971,7 +971,7 @@
         <div class="gsOptions gate-options" role="radiogroup" aria-labelledby="gateStem">
           ${q.options.map((opt, optIdx) => {
             const isPicked = picked === opt.key;
-            return `<button type="button" class="gsOption gate-option ${isPicked ? 'is-picked' : ''}" data-action="gatePick" data-idx="${gateIdx}" data-key="${esc(opt.key)}" id="gateOpt-${optIdx}" role="radio" aria-checked="${isPicked}">
+            return `<button type="button" class="gsOption gate-option ${isPicked ? 'is-picked isPicked' : ''}" data-action="gatePick" data-idx="${gateIdx}" data-key="${esc(opt.key)}" id="gateOpt-${optIdx}" role="radio" aria-checked="${isPicked}" ${s.submission ? 'disabled' : ''}>
               <span class="gsOptKey gate-opt-key">${esc(opt.key)}</span>
               <span class="gsOptText gate-opt-text">${esc(opt.text)}</span>
             </button>`;
@@ -1139,7 +1139,32 @@
                   <span>正式呈卷 →</span>
                 </button>`}
           </div>
-          ${!locked ? `<p class="refl-self-eval-note">章末自评（占 15%）：正式呈卷后将自动弹出本卷自评窗口，并与「修养 → 四方评价与画像」实时同步。</p>` : ''}
+          ${(() => {
+            const selfStUp = locked && typeof parent !== 'undefined' && parent?.DaoanAssessmentUI?.getSelfEvalStatus
+              ? parent.DaoanAssessmentUI.getSelfEvalStatus(3, s.submission?.id || '')
+              : { submitted: false, submissionId: s.submission?.id || '', score: null };
+            const selfDoneUp = !!selfStUp.submitted;
+            const selfScoreUp = selfDoneUp && selfStUp.score != null ? ` · ${Number(selfStUp.score).toFixed(1)} 分` : '';
+            return locked
+              ? `<aside class="daoan-self-eval-reminder is-dark ${selfDoneUp ? 'is-done' : 'is-pending'}" data-self-eval-chapter="3" role="region" aria-label="卷三本卷自评">
+                  <div class="dser-copy">
+                    <span class="dser-tag">${selfDoneUp ? `已完成本卷自评${selfScoreUp}` : '待完成本卷自评 · 占总评 15%'}</span>
+                    <strong>${selfDoneUp ? `本卷 15% 自评已归档锁定${selfScoreUp}` : '本卷已呈卷 · 请当场完成本卷自评（占总评 15%）'}</strong>
+                    <p>${selfDoneUp ? '已同步至「修养 → 四方评价与画像」，可随时查看明细。' : '点击下方按钮弹出官方 15% 自评窗，提交后与「修养」实时同步。'}</p>
+                  </div>
+                  <div class="dser-ops">
+                    <button type="button" class="dser-btn ${selfDoneUp ? 'is-secondary' : 'is-primary'}" data-action="openSelfEval">${selfDoneUp ? '查看本卷自评' : '完成本卷自评'}</button>
+                    <button type="button" class="dser-link" data-action="gotoXiuyangEval">去修养看四方评价 →</button>
+                  </div>
+                </aside>`
+              : `<aside class="daoan-self-eval-reminder is-dark is-presubmit" data-self-eval-chapter="3" role="region" aria-label="卷三本卷自评提示">
+                  <div class="dser-copy">
+                    <span class="dser-tag">章末自评 · 占总评 15%</span>
+                    <strong>正式呈卷后将自动弹出本卷自评窗口</strong>
+                    <p>呈卷后可当场按官方 15% 量表完成本卷自评，并与「修养 → 四方评价与画像」实时双向同步。</p>
+                  </div>
+                </aside>`;
+          })()}
         </aside>
       </div>
     </section>`;
@@ -1150,7 +1175,7 @@
     const owner = host.owner();
     const sub = s.submission || {};
     const selfSt = (typeof parent !== 'undefined' && parent?.DaoanAssessmentUI?.getSelfEvalStatus)
-      ? parent.DaoanAssessmentUI.getSelfEvalStatus(3)
+      ? parent.DaoanAssessmentUI.getSelfEvalStatus(3, sub.id || '')
       : { submitted: false, submissionId: sub.id || '', score: null };
     const selfDone = !!selfSt.submitted;
     const selfScoreTxt = selfDone && selfSt.score != null ? ` · ${Number(selfSt.score).toFixed(1)} 分` : '';
@@ -1419,33 +1444,34 @@
     toast('已导出卷三思维导图卷宗 JSON');
   }
 
-  function readonlyBannerHtml() {
-    if (!s.submission || s.scene === 'end') return '';
-    if (parent.DaoanChapterPack?.renderReadonlyBanner) {
-      return parent.DaoanChapterPack.renderReadonlyBanner({
-        buttonAttr: 'data-action="goEnd"'
-      });
-    }
-    return `<aside class="ui-readonly-banner" role="status" data-readonly-banner="1"><div class="ui-readonly-banner-copy"><span class="ui-badge ui-badge-jade">已封存</span><strong>本卷已封存 · 当前为只读回看</strong><span class="ui-readonly-sub">原答与呈卷记录已封存锁定，不会修改或覆盖提交。</span></div><button type="button" class="ui-btn-secondary ui-btn-sm ui-readonly-banner-btn" data-action="goEnd">返回呈卷页 →</button></aside>`;
+  function syncHostReadonlyBar() {
+    const show = !!(s.submission && s.scene !== 'end');
+    parent?.DaoanChapterPack?.setReadonlyBar?.(show, {
+      sub: '原答与呈卷记录已封存锁定，不会修改或覆盖提交。',
+      onReturn: () => {
+        sound('playScrollTurn');
+        go('end');
+      }
+    });
   }
 
   function render() {
     document.body.className = `scene-${s.scene}${paused ? ' is-paused' : ''}${s.submission ? ' is-readonly-review' : ''}`;
-    const bannerHtml = readonlyBannerHtml();
+    syncHostReadonlyBar();
     if (s.scene === 'intro') {
       if (window.DaoanRitual?.isMissionUnfurling?.(main)) {
         window.DaoanRitual.patchMissionCta(main, introCtaText());
       } else {
-        main.innerHTML = bannerHtml + renderIntro();
+        main.innerHTML = renderIntro();
       }
     }
     else if (s.scene === 'gate') {
-      main.innerHTML = bannerHtml + renderGate();
+      main.innerHTML = renderGate();
       if (s.submission) {
         main.querySelectorAll('[data-action="gatePick"], [data-action="gateSubmit"], [data-action="gateRetryOrSubmit"], [data-action="gateBypassEnter"], [data-action="gateRetakeForScore"]').forEach(el => { el.disabled = true; });
       }
     }
-    else if (s.scene === 'upload') main.innerHTML = bannerHtml + renderUpload();
+    else if (s.scene === 'upload') main.innerHTML = renderUpload();
     else main.innerHTML = renderEnd();
 
     if (s.scene === 'upload') bindUploadInputs();
@@ -1486,6 +1512,9 @@
       const idx = Number(btn.dataset.idx);
       const key = btn.dataset.key;
       if (!Number.isNaN(idx) && key) {
+        if (!Object.keys(s.gate.answers || {}).length && s.gate.lastSubmittedAnswers) {
+          s.gate.answers = { ...s.gate.lastSubmittedAnswers };
+        }
         s.gate.answers[idx] = key;
         sound('playNavClick');
         save();

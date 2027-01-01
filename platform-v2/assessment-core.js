@@ -9,6 +9,8 @@
     return chapter(id).items.filter(i => i.block === (role === 'ai' ? 'process' : 'work'));
   };
   const valid = (value, max = 100) => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= max;
+  const requiresEvidence = role => role === 'ai';
+  const hasRequiredEvidence = (role, entry) => !requiresEvidence(role) || !!String(entry?.evidence || '').trim();
   const round = n => {
     if (n === null || n === undefined || typeof n === 'boolean') return null;
     const f = Number(n);
@@ -24,7 +26,7 @@
     const items = itemsFor(id, role);
     const points = items.reduce((n, i) => n + i.max, 0);
     const applicable = review?.version === S.version && review?.status === 'submitted';
-    const done = items.filter(i => applicable && valid(review.items?.[i.id]?.score, i.max) && String(review.items[i.id].evidence || '').trim());
+    const done = items.filter(i => applicable && valid(review.items?.[i.id]?.score, i.max) && hasRequiredEvidence(role, review.items?.[i.id]));
     const donePoints = done.reduce((n, i) => n + i.max, 0);
     const value = done.length === items.length && points > 0 ? done.reduce((n, i) => n + review.items[i.id].score, 0) / points * 100 : null;
     const observedValue = done.length > 0 && donePoints > 0 ? done.reduce((n, i) => n + review.items[i.id].score, 0) / donePoints * 100 : null;
@@ -63,7 +65,7 @@
         const ready = applicable.filter(a => {
           const r = byChapter.get(a.chapterId)?.reviews?.[role];
           const v = r?.items?.[a.item.id];
-          return r?.version === S.version && r.status === 'submitted' && valid(v?.score, a.item.max) && !!v.evidence?.trim();
+          return r?.version === S.version && r.status === 'submitted' && valid(v?.score, a.item.max) && hasRequiredEvidence(role, v);
         });
         const readyWeight = ready.reduce((n, a) => n + a.weight, 0);
         const coverage = denominator ? readyWeight / denominator : null;
@@ -96,7 +98,7 @@
       const actors = item.block === 'process' ? ['ai'] : ['teacher','industry','self'];
       const ready = actors.every(role => {
         const review = byChapter.get(id)?.reviews?.[role];
-        return review?.version === S.version && review.status === 'submitted' && valid(review.items?.[itemId]?.score,item.max) && review.items[itemId].evidence?.trim();
+        return review?.version === S.version && review.status === 'submitted' && valid(review.items?.[itemId]?.score,item.max) && hasRequiredEvidence(role, review.items?.[itemId]);
       });
       return ready ? actors.reduce((n, role) => n + byChapter.get(id).reviews[role].items[itemId].score / item.max * 100 * S.weights[role],0) / actors.reduce((n,role)=>n+S.weights[role],0) : null;
     }
@@ -129,11 +131,10 @@
     for (const i of expected) {
       const score = review.items?.[i.id]?.score;
       if (score != null && !valid(score, i.max)) throw Error(i.title + '分数超出范围');
-      if (score != null && !String(review.items[i.id].evidence || '').trim()) throw Error(i.title + '缺少评分证据');
+      if (requiresEvidence(role) && score != null && !String(review.items[i.id].evidence || '').trim()) throw Error(i.title + '缺少评分证据');
     }
     if (role === 'self' && review.status === 'submitted') {
-      if (!String(review.reflection || '').trim()) throw Error('请填写自评反思');
-      if (expected.some(i => !valid(review.items?.[i.id]?.score, i.max) || !review.items[i.id].evidence?.trim())) throw Error('请完成全部自评指标和依据后再锁定；也可先保存草稿。');
+      if (expected.some(i => !valid(review.items?.[i.id]?.score, i.max))) throw Error('请完成全部自评指标评分后再锁定；也可先保存草稿。');
     }
     return true;
   }

@@ -486,6 +486,10 @@ window.JW5Views = ({ state, data, C, esc, btn, field, header, monkey, advance, c
     const D = data();
     const qual = C.qualified(s, '13');
     const all = C.yoyReady(s);
+    const totalCount = D.yoy.length;
+    const okCount = D.yoy.filter(y => qual && s.yoy[y.metric]?.ok && C.correctYoy(y.metric, s.yoy[y.metric].value)).length;
+    const remainCount = Math.max(0, totalCount - okCount);
+    const isNextPrimary = all || !!s.submission;
 
     return `<div class="stage-shell">
       ${header('表13 · 2025 同期残卷')}
@@ -508,7 +512,7 @@ window.JW5Views = ({ state, data, C, esc, btn, field, header, monkey, advance, c
                   <td>${y.current}${btn('↗', 'wcNumber', 'number-ref', `data-value="${y.current}" aria-label="带入${y.current}到算盘"`)}</td>
                   <td>${y.rate > 0 ? '+' : ''}${y.rate}%${btn('↗', 'wcNumber', 'number-ref', `data-value="${y.rate}" aria-label="带入同比${y.rate}到算盘"`)}</td>
                   <td class="base-cell ${ok ? 'clear' : 'ink-mist'}" data-mist="${y.metric}">
-                    <input aria-label="2024${m.label}" data-yoy="${y.metric}" inputmode="decimal" value="${esc(a?.value || '')}" ${qual ? '' : 'disabled'} placeholder="反算基数">
+                    <input class="mist-base-input tabular" aria-label="2024${m.label}" data-yoy="${y.metric}" inputmode="decimal" value="${esc(a?.value || '')}" ${qual ? '' : 'disabled'} placeholder="反算基数">
                     <div class="ink-cloud-layer" aria-hidden="true"><i></i><i></i><i></i></div>
                   </td>
                   <td>
@@ -519,6 +523,14 @@ window.JW5Views = ({ state, data, C, esc, btn, field, header, monkey, advance, c
               }).join('')}
             </tbody>
           </table>
+        </div>
+        <p class="quiet-hint">容差 ±0.5% · 点数字旁「↗」可送入右上角勘数算盘。</p>
+        <div class="mist-action-bar" role="region" aria-label="表13拨雾推进操作栏">
+          <div class="mist-action-status">
+            <span class="ui-badge ${isNextPrimary ? 'ui-badge-jade' : 'ui-badge-gold'} tabular">${all ? `${totalCount} 项已验算拨雾` : `已验算 ${okCount} / ${totalCount} 项`}</span>
+            <span class="mist-action-note">${s.submission ? '本卷已封存 · 可直接前往定案复盘卷回看。' : all ? '四指标已验算拨雾，背离图已展开，可直接进入撕封定案。' : `尚有 ${remainCount} 项未通过验算，可继续定案或随时返回复算`}</span>
+          </div>
+          ${btn('下一步 · 撕封定案 →', 'mistNext', isNextPrimary ? 'ui-btn-primary mist-next-btn is-ready' : 'ui-btn-secondary mist-next-btn')}
         </div>
         ${all ? xChart(false) + `<section class="unlocked13">
           <div class="unlocked13-head">
@@ -532,8 +544,8 @@ window.JW5Views = ({ state, data, C, esc, btn, field, header, monkey, advance, c
         </section>` : ''}
       </section>
       ${all
-        ? `<div class="mist-scroll mist-writing-panel">${field('我对背离趋势与机理的解读', 'interpretation', s.interpretation, '写下你对四指标背离走势的解读与尚需核查的证据……')}${advance('携残卷 · 前往定案复盘 →')}</div>`
-        : '<p class="quiet-hint">容差 ±0.5% · 点数字旁「↗」可送入右上角勘数算盘。</p>'}
+        ? `<div class="mist-scroll mist-writing-panel">${field('我对背离趋势与机理的解读', 'interpretation', s.interpretation, '写下你对四指标背离走势的解读与尚需核查的证据……')}<div class="next-action">${btn('下一步 · 撕封定案 →', 'mistNext', 'ui-btn-primary mist-next-btn is-ready')}</div></div>`
+        : ''}
     </div>`;
   }
 
@@ -566,7 +578,7 @@ window.JW5Views = ({ state, data, C, esc, btn, field, header, monkey, advance, c
     const serial = String(s.seed || '0000').slice(-4);
     const stampDate = new Date((submitted ? a?.at : s.initialSeal?.at) || Date.now()).toLocaleDateString('zh-CN');
     const selfSt = submitted && typeof parent !== 'undefined' && parent?.DaoanAssessmentUI?.getSelfEvalStatus
-      ? parent.DaoanAssessmentUI.getSelfEvalStatus(5)
+      ? parent.DaoanAssessmentUI.getSelfEvalStatus(5, a?.id || '')
       : { submitted: false, submissionId: a?.id || '', score: null };
     const selfDone = !!selfSt.submitted;
     const selfScoreTxt = selfDone && selfSt.score != null ? ` · ${Number(selfSt.score).toFixed(1)} 分` : '';

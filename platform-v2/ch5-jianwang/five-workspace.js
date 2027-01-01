@@ -415,6 +415,15 @@ window.JW5Workspace = ({ state, data, C, esc, btn, field, header, chartSVG, save
   }
 
   function nextCase(toMist = false) {
+    if (s().submission) {
+      if (toMist || D().clues.at(-1).id === s().clue) s().step = 4;
+      else s().clue = D().clues[D().clues.findIndex(c => c.id === s().clue) + 1].id;
+      chosen = null;
+      compare = null;
+      render();
+      document.querySelector('main')?.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      return;
+    }
     const b = board();
     syncReason();
     save();

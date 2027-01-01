@@ -2445,19 +2445,23 @@ body[data-step="3"] main {
   margin-left: 4px;
 }
 .mist-scroll .base-cell input {
-  font: 600 18.5px var(--sans);
+  font: 600 16px var(--sans);
   font-variant-numeric: tabular-nums;
   color: #ffe49c;
-  width: 152px;
+  width: 196px;
+  min-width: 184px;
+  max-width: 100%;
   min-height: 40px;
   background: rgba(40, 32, 24, 0.92);
   border: 1px solid rgba(226, 192, 128, 0.42);
   border-bottom: 2px solid var(--gold-bright);
-  padding: 6px 10px;
+  border-radius: 8px;
+  padding: 0 12px !important;
   text-align: right;
+  box-sizing: border-box;
 }
 .mist-scroll .base-cell input::placeholder { color: #c7b698; font-size: 13.5px; }
-.base-cell { position: relative; overflow: hidden; }
+.base-cell { position: relative; min-width: 210px; overflow: visible; }
 .base-cell input { position: relative; z-index: 2; }
 .ink-mist {
   background:
@@ -2488,12 +2492,40 @@ body[data-step="3"] main {
 .mist-scroll button.passed { color: var(--jade-bright); border-color: rgba(149, 210, 183, 0.48); }
 .quiet-hint {
   max-width: 1180px;
-  margin: 10px auto 0;
-  padding: 9px 14px;
+  margin: 12px auto 0;
+  padding: 8px 14px;
   background: rgba(34, 27, 20, 0.78);
   border-left: 3px solid var(--gold);
+  border-radius: 0 8px 8px 0;
   color: var(--ink-2);
-  font: 13.5px/1.6 var(--sans);
+  font: 13px/1.6 var(--sans);
+}
+.mist-action-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(226, 192, 128, 0.22);
+}
+.mist-action-status {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.mist-action-note {
+  font: 400 13.5px/1.55 var(--sans);
+  color: #ddd2be;
+}
+.mist-next-btn {
+  min-height: 40px !important;
+  border-radius: 8px !important;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 .mist-writing-panel {
   background: linear-gradient(180deg, #f3ead7, #e8dac0);
@@ -3627,7 +3659,9 @@ body.has-excel-coach main { padding-bottom: 96px; }
   .mist-scroll > .data-table-wrap > table tbody td:nth-child(2)::before { content: "2025现期"; display: block; font: 11px var(--sans); color: var(--ink-3); }
   .mist-scroll > .data-table-wrap > table tbody td:nth-child(3)::before { content: "同比增减"; display: block; font: 11px var(--sans); color: var(--ink-3); }
   .mist-scroll > .data-table-wrap > table tbody td:nth-child(4)::before { content: "2024基数 · 待反算"; display: block; font: 11px var(--sans); color: var(--ink-3); margin-bottom: 4px; }
-  .mist-scroll .base-cell input { width: 100%; max-width: 100%; text-align: left; font-size: 16px; }
+  .mist-scroll .base-cell input { width: 100%; min-width: 0; max-width: 100%; text-align: left; font-size: 16px; }
+  .mist-action-bar { flex-direction: column; align-items: stretch; }
+  .mist-next-btn { width: 100%; }
   .mist-scroll > .data-table-wrap > table tbody td:last-child { padding-top: 18px; }
   .mist-scroll > .data-table-wrap > table tbody td:last-child > button { width: 100%; }
   .calc-hint { margin: 4px 0 0; max-width: none; }

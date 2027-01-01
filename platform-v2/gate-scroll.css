@@ -549,16 +549,17 @@ main > section.gsStage,
 .gsOption.gate-option.is-picked {
   background: linear-gradient(
     94deg,
-    rgba(255, 250, 237, 0.96) 0%,
-    rgba(248, 236, 208, 0.94) 68%,
-    rgba(241, 224, 188, 0.9) 100%
+    rgba(255, 250, 237, 0.98) 0%,
+    rgba(248, 234, 202, 0.96) 68%,
+    rgba(240, 221, 182, 0.94) 100%
   ) !important;
-  border-color: rgba(158, 46, 30, 0.58) !important;
-  border-left: 3.5px solid #a82c1d !important;
+  border: 1.5px solid #a82c1d !important;
+  border-left: 4px solid #a82c1d !important;
   color: #160f08 !important;
   box-shadow:
+    0 0 0 2px rgba(168, 44, 29, 0.16),
     inset 4px 0 14px rgba(168, 44, 29, 0.08),
-    0 4px 12px rgba(72, 42, 14, 0.13) !important;
+    0 4px 12px rgba(72, 42, 14, 0.14) !important;
 }
 
 /* 左侧方正古铜/朱墨印章字母标 */

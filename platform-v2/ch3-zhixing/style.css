@@ -1259,13 +1259,31 @@ body.scene-upload main {
   justify-content: space-between;
   gap: 14px 18px;
   flex-wrap: wrap;
-  padding: 14px 18px;
+  padding: 16px 20px;
   margin: 0 0 18px;
+  border-radius: 10px;
   text-align: left;
   background: linear-gradient(100deg, rgba(247, 236, 214, 0.96), rgba(252, 247, 236, 0.96));
   border: 1px solid rgba(168, 50, 38, 0.36);
   border-left: 3px solid #a83226;
   color: #1f1a16;
+}
+.daoan-self-eval-reminder.is-dark {
+  margin: 14px 0 0;
+  background: linear-gradient(100deg, rgba(44, 32, 18, 0.92), rgba(24, 18, 13, 0.94));
+  border: 1px solid rgba(230, 198, 132, 0.42);
+  border-left: 3px solid #e6c684;
+  color: #f4ece0;
+}
+.daoan-self-eval-reminder.is-dark.is-presubmit {
+  background: rgba(34, 30, 25, 0.55);
+  border: 1px dashed rgba(212, 184, 134, 0.34);
+  border-left: 1px dashed rgba(212, 184, 134, 0.34);
+}
+.daoan-self-eval-reminder.is-dark.is-done {
+  background: rgba(20, 30, 26, 0.88);
+  border-color: rgba(99, 150, 127, 0.45);
+  border-left-color: #6eb394;
 }
 .refl-self-eval-note {
   margin: 12px 0 0;
@@ -1281,24 +1299,32 @@ body.scene-upload main {
   border-color: rgba(45, 92, 78, 0.36);
   border-left-color: #2d5c4e;
 }
-.daoan-self-eval-reminder .dser-copy { flex: 1 1 280px; min-width: 0; }
+.daoan-self-eval-reminder .dser-copy { flex: 1 1 240px; min-width: 0; }
 .daoan-self-eval-reminder .dser-tag {
   display: inline-block;
   font-size: 11px;
   font-weight: 700;
   padding: 1px 7px;
   margin-bottom: 4px;
+  border-radius: 999px;
   background: rgba(168, 50, 38, 0.12);
   color: #a83226;
 }
+.daoan-self-eval-reminder.is-dark .dser-tag { background: rgba(230, 198, 132, 0.16); color: #f2d593; }
+.daoan-self-eval-reminder.is-dark.is-done .dser-tag { background: rgba(99, 150, 127, 0.22); color: #8fd1b4; }
 .daoan-self-eval-reminder.is-done .dser-tag { background: rgba(45, 92, 78, 0.12); color: #2d5c4e; }
 .daoan-self-eval-reminder strong { display: block; font-size: 15px; line-height: 1.45; margin-bottom: 2px; color: #1f1a16; }
+.daoan-self-eval-reminder.is-dark strong { color: #f6f0e4; }
 .daoan-self-eval-reminder p { margin: 0; font-size: 12.5px; color: #554c42; line-height: 1.55; }
+.daoan-self-eval-reminder.is-dark p { color: #c7bba6; }
+.daoan-self-eval-reminder .dser-ops { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex-shrink: 0; }
 .daoan-self-eval-reminder .dser-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 9px 18px;
+  min-height: 36px;
+  padding: 8px 16px;
+  border-radius: 8px;
   font-size: 13.5px;
   font-weight: 600;
   cursor: pointer;
@@ -1307,5 +1333,19 @@ body.scene-upload main {
   background: #a83226;
   color: #fbf6ed;
 }
+.daoan-self-eval-reminder.is-dark .dser-btn.is-primary { background: #c44132; border-color: #df5a4b; color: #ffffff; }
+.daoan-self-eval-reminder.is-dark .dser-btn.is-secondary { background: transparent; color: #8fd1b4; border-color: rgba(143, 209, 180, 0.5); }
 .daoan-self-eval-reminder .dser-btn.is-secondary { background: transparent; color: #2d5c4e; border-color: #2d5c4e; }
 .daoan-self-eval-reminder .dser-btn:hover { filter: brightness(1.08); }
+.daoan-self-eval-reminder .dser-link {
+  background: none;
+  border: 0;
+  padding: 6px 4px;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  color: #7c4d1e;
+}
+.daoan-self-eval-reminder.is-dark .dser-link { color: #e6c684; }

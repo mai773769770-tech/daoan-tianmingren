@@ -1,6 +1,6 @@
 /* The five-step playable stage v14 (unified gate scroll + ch1-aligned meditation). Host owns authentication, storage and common tools. */
 (async () => {
-  const BUILD = 'v=14&build=20261231-hotfix4';
+  const BUILD = 'v=14&build=20270101-ux25';
   const H = parent.DaoanCh5, C = window.JW5;
   const main = document.querySelector('main');
   const legacyFoot = document.querySelector('footer');
@@ -590,14 +590,11 @@
   const mist = () => V.mist();
   const finale = () => V.finale();
 
-  function readonlyBannerHtml() {
-    if (!s.submission || s.step === 5) return '';
-    if (parent.DaoanChapterPack?.renderReadonlyBanner) {
-      return parent.DaoanChapterPack.renderReadonlyBanner({
-        buttonAttr: 'data-act="returnFinalSubmitted"'
-      });
-    }
-    return `<aside class="ui-readonly-banner" role="status" data-readonly-banner="1"><div class="ui-readonly-banner-copy"><span class="ui-badge ui-badge-jade">已封存</span><strong>本卷已封存 · 当前为只读回看</strong><span class="ui-readonly-sub">原答与呈卷记录已封存锁定，不会修改或重新触发计时。</span></div><button type="button" class="ui-btn-secondary ui-btn-sm ui-readonly-banner-btn" data-act="returnFinalSubmitted">返回呈卷页 →</button></aside>`;
+  function syncHostReadonlyBar() {
+    const show = !!(s.submission && s.step !== 5);
+    parent?.DaoanChapterPack?.setReadonlyBar?.(show, {
+      onReturn: () => window.JianwangStage?.go?.(5)
+    });
   }
 
   function applyCh5ReadonlyDom() {
@@ -620,14 +617,13 @@
     document.querySelector('.teacher-float-wrap')?.remove();
 
     const showLocalHud = s.step >= 2;
-    const roBanner = readonlyBannerHtml();
+    syncHostReadonlyBar();
     if (s.step === -1 && window.DaoanRitual?.isMissionUnfurling?.(main)) {
       const ctaLabel = s.submission ? '查看定案复盘卷' : (C.canEnterChapter(s) ? '继续进入案前预判' : '启卷入关 · 进入资质门槛');
       window.DaoanRitual.patchMissionCta(main, ctaLabel);
     } else {
       const bodyHtml = s.step === -1 ? missionView() : [gateView, initial, gallery, board, mist, finale][s.step]();
       main.innerHTML = (showLocalHud ? progress() : '')
-        + roBanner
         + (!s.submission && s.repairReturn && s.step !== 5 && s.step >= 2 ? `<div class="repair-return">${btn('返回定案', 'returnFinal')}</div>` : '')
         + bodyHtml;
       applyCh5ReadonlyDom();
@@ -969,10 +965,13 @@
       return;
     }
     if (a === 'gatePick') {
-      if (C.isGatePassed(s) && !gateRetaking) return;
+      if (s.submission || (C.isGatePassed(s) && !gateRetaking)) return;
       const idx = Number(b.dataset.idx);
       const key = b.dataset.key;
       const g = C.ensureGate(s);
+      if (!Object.keys(g.answers || {}).length && g.lastSubmittedAnswers) {
+        g.answers = { ...g.lastSubmittedAnswers };
+      }
       g.answers[idx] = key;
       sound('playConfirm');
       save();
@@ -1129,6 +1128,38 @@
         ? (C.unchecked(s).find(x => Number(x) > Number(opened)) || C.unchecked(s)[0] || String(Number(opened) % 21 + 1).padStart(2, '0'))
         : String((Number(opened) + 19) % 21 + 1).padStart(2, '0');
       openTable(id);
+      return;
+    }
+    if (a === 'mistNext') {
+      sound('playScrollTurn');
+      if (s.submission) {
+        s.step = 5;
+        await loadData();
+        if (!window.JW5Full13) await script('table13-full');
+        render();
+        scrollTo(0, 0);
+        return;
+      }
+      const qual = C.qualified(s, '13');
+      const okCount = (D?.yoy || []).filter(y => qual && s.yoy[y.metric]?.ok && C.correctYoy(y.metric, s.yoy[y.metric].value)).length;
+      const remain = Math.max(0, (D?.yoy?.length || 4) - okCount);
+      s.step = 5;
+      s.reached = Math.max(s.reached || 1, 5);
+      save();
+      render();
+      scrollTo(0, 0);
+      if (remain > 0) {
+        toast(`尚有 ${remain} 项未通过验算，可继续定案或随时返回表 13 复算。`);
+      }
+      return;
+    }
+    if (a === 'next' && s.submission) {
+      sound('playScrollTurn');
+      s.step = Math.min(5, (Number(s.step) || 2) + 1);
+      await loadData();
+      if (s.step >= 4 && !window.JW5Full13) await script('table13-full');
+      render();
+      scrollTo(0, 0);
       return;
     }
     if (s.submission) return;

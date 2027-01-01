@@ -373,7 +373,7 @@
     const doneSeats = SEAT_ORDER.filter(r => values.roles[r].value != null).length;
     const filledCount = rubricItems.filter(i => {
       const v = (canEdit ? draft.items?.[i.id] : review?.items?.[i.id]) || {};
-      return v.score != null && String(v.evidence || '').trim();
+      return C.valid(v.score, i.max);
     }).length;
 
     // Workspace header copy
@@ -387,7 +387,7 @@
     const wsDesc = role === 'ai'
       ? '仅评价过程板块（40 分）；门槛测试与卷四规范阅读由服务端权威核算，缺证保持待评。'
       : canEdit
-        ? (role === 'self' ? '逐项评分并填写依据；保存草稿可随时续写，正式提交后即锁定。' : '教师与行业导师独立评阅、互不覆盖；留空表示待评，支持提交后修订并留痕。')
+        ? (role === 'self' ? '逐项输入分值（评分证据为选填）；保存草稿可随时续写，正式提交后即锁定。' : '教师与行业导师独立评阅、互不覆盖（评分证据为选填）；留空表示待评，支持提交后修订并留痕。')
         : locked
           ? '本卷 15% 自评已正式提交并锁定，仅可查看。'
           : '当前席位为只读视图，与本人评阅席位互不覆盖。';
@@ -539,18 +539,18 @@
                   <div class="as-score-input-row">
                     <label for="asScore_${esc(i.id)}">评分</label>
                     <div class="as-score-box">
-                      <input id="asScore_${esc(i.id)}" aria-label="${esc(i.title)}评分" data-score="${i.id}" type="number" min="0" max="${i.max}" step="0.1" placeholder="待评" value="${hasScore ? C.round(v.score) : ''}">
+                      <input id="asScore_${esc(i.id)}" class="as-score-input tabular" aria-label="${esc(i.title)}评分" data-score="${i.id}" type="number" min="0" max="${i.max}" step="0.1" placeholder="待评" value="${hasScore ? C.round(v.score) : ''}">
                       <span class="as-score-max tabular">/ ${i.max} 分</span>
                     </div>
                   </div>
-                  <textarea class="as-evidence-input" aria-label="${esc(i.title)}证据与理由" data-evidence="${i.id}" rows="2" placeholder="引用作品页码、图表或过程记录作为依据；留空表示待评">${esc(v.evidence || '')}</textarea>
+                  <textarea class="as-evidence-input" aria-label="${esc(i.title)}评分证据（选填）" data-evidence="${i.id}" rows="2" placeholder="评分证据（选填）：可简述作品页码、图表或过程依据…">${esc(v.evidence || '')}</textarea>
                 ` : `
                   <div class="as-readonly-card">
                     <div class="as-readonly-score ${hasScore ? 'is-scored' : 'is-pending'}">
                       <strong class="tabular">${hasScore ? C.round(v.score).toFixed(1) : '待评'}</strong>
                       ${hasScore ? `<span class="tabular">/ ${i.max} 分</span>` : ''}
                     </div>
-                    <p class="as-readonly-evidence ${v.evidence ? '' : 'is-empty'}">${esc(v.evidence || '尚未填写评分依据')}</p>
+                    <p class="as-readonly-evidence ${v.evidence ? '' : 'is-empty'}">${esc(v.evidence || '未填写评分证据（选填）')}</p>
                   </div>
                 `}
               </div>
@@ -560,12 +560,12 @@
 
         ${canEdit ? `
           <label class="as-reflection-box">
-            <span>${role === 'self' ? '本人反思与 AI 使用说明（提交锁定必填）' : '本席位总评语（选填）'}</span>
-            <textarea data-as="reflection" rows="3" placeholder="说明本卷收获、关键依据、仍待核实的问题及改进计划">${esc(draft.reflection || '')}</textarea>
+            <span>${role === 'self' ? '本人反思与 AI 使用说明（选填）' : '本席位总评语（选填）'}</span>
+            <textarea data-as="reflection" rows="3" placeholder="选填：说明本卷收获、关键依据、仍待核实的问题及改进计划">${esc(draft.reflection || '')}</textarea>
           </label>
           <div class="as-action-bar">
             <div class="as-action-bar-left">
-              <span class="as-progress-hint tabular" data-as="progress-hint">已完成 ${filledCount} / ${rubricItems.length} 项${role === 'self' ? ' · 提交后将锁定自评' : ''}</span>
+              <span class="as-progress-hint tabular" data-as="progress-hint">已填 ${filledCount} / ${rubricItems.length} 项${role === 'self' ? ' · 提交后将锁定自评' : ''}</span>
               <span class="as-feedback" data-as="feedback" role="status"></span>
             </div>
             <div class="as-action-btns">
@@ -601,9 +601,9 @@
       if (!hint) return;
       const doneNow = rubricItems.filter(i => {
         const it = draft.items?.[i.id];
-        return it && it.score != null && Number.isFinite(it.score) && String(it.evidence || '').trim();
+        return it && C.valid(it.score, i.max);
       }).length;
-      hint.textContent = `已完成 ${doneNow} / ${rubricItems.length} 项${role === 'self' ? ' · 提交后将锁定自评' : ''}`;
+      hint.textContent = `已填 ${doneNow} / ${rubricItems.length} 项${role === 'self' ? ' · 提交后将锁定自评' : ''}`;
     };
 
     host.querySelector('[data-as=refresh]')?.addEventListener('click', redraw);
@@ -919,7 +919,7 @@
       const canEdit = !isSubmitted;
       const filledCount = rubricItems.filter(it => {
         const v = (canEdit ? draft.items?.[it.id] : curReview?.items?.[it.id]) || {};
-        return v.score != null && Number.isFinite(v.score) && String(v.evidence || '').trim();
+        return C.valid(v.score, it.max);
       }).length;
 
       root.innerHTML = `<article class="as-se-modal-sheet">
@@ -927,7 +927,7 @@
           <div class="as-se-head-copy">
             <span class="as-se-kicker">卷${VOL_CHARS[cid - 1]} · ${esc(ch.title)} · 官方自评量表（占总评 ${S.weights.self}%）</span>
             <h2 id="asSeModalTitle">${isSubmitted ? `本卷自评已完成（${show(selfScore)} 分）` : '完成本卷自评'}</h2>
-            <p>${isSubmitted ? '你的本卷 15% 自评已归档锁定，并与「修养 → 四方评价与画像」实时同步。' : '逐项打分并写明简要依据，提交后立刻同步至「修养 → 四方评价与画像」。'}</p>
+            <p>${isSubmitted ? '你的本卷 15% 自评已归档锁定，并与「修养 → 四方评价与画像」实时同步。' : '逐项填写分值（评分证据为选填），提交后立刻同步至「修养 → 四方评价与画像」。'}</p>
           </div>
           <button type="button" class="as-se-close" data-se="close" aria-label="关闭自评窗口">×</button>
         </header>
@@ -950,16 +950,16 @@
                     <div class="as-se-score-wrap">
                       <label for="seScore_${esc(it.id)}">自评分</label>
                       <div class="as-score-box">
-                        <input id="seScore_${esc(it.id)}" type="number" min="0" max="${it.max}" step="0.1" data-se-score="${esc(it.id)}" placeholder="0-${it.max}" value="${hasScore ? C.round(v.score) : ''}">
+                        <input id="seScore_${esc(it.id)}" class="as-score-input tabular" type="number" min="0" max="${it.max}" step="0.1" data-se-score="${esc(it.id)}" placeholder="0-${it.max}" value="${hasScore ? C.round(v.score) : ''}">
                         <span class="as-score-max tabular">/ ${it.max}</span>
                       </div>
                     </div>
-                    <textarea class="as-se-evidence" data-se-evidence="${esc(it.id)}" rows="2" placeholder="简述你的作品页码、图表或过程依据…">${esc(v.evidence || '')}</textarea>
+                    <textarea class="as-se-evidence" data-se-evidence="${esc(it.id)}" rows="2" placeholder="评分证据（选填）：可简述作品页码、图表或过程依据…">${esc(v.evidence || '')}</textarea>
                   </div>
                 ` : `
                   <div class="as-se-readonly">
                     <span class="as-se-readonly-score tabular">${hasScore ? `${C.round(v.score).toFixed(1)} / ${it.max} 分` : '待评'}</span>
-                    <p>${esc(v.evidence || '未填写依据')}</p>
+                    <p>${esc(v.evidence || '未填写评分证据（选填）')}</p>
                   </div>
                 `}
               </div>`;
@@ -968,8 +968,8 @@
 
           ${canEdit ? `
             <label class="as-se-refl">
-              <span>本人反思与 AI 使用说明（提交必填）</span>
-              <textarea data-se="reflection" rows="3" placeholder="简述本卷收获、核心依据、仍待改进之处及是否使用 AI 辅助…">${esc(draft.reflection || '')}</textarea>
+              <span>本人反思与 AI 使用说明（选填）</span>
+              <textarea data-se="reflection" rows="3" placeholder="选填：简述本卷收获、核心依据、仍待改进之处及是否使用 AI 辅助…">${esc(draft.reflection || '')}</textarea>
             </label>
           ` : (curReview?.reflection ? `<div class="as-se-readonly-refl"><span>本人自评反思</span><p>${esc(curReview.reflection)}</p></div>` : '')}
         </div>
@@ -1002,7 +1002,7 @@
         if (!el) return;
         const n = rubricItems.filter(it => {
           const v = draft.items?.[it.id];
-          return v && v.score != null && Number.isFinite(v.score) && String(v.evidence || '').trim();
+          return v && C.valid(v.score, it.max);
         }).length;
         el.textContent = `已填 ${n} / ${rubricItems.length} 项`;
       };
@@ -1085,7 +1085,7 @@
             renderModal(latestRec || currentRecord, conflictMsg);
             return;
           }
-          setFeedback(err?.message || '提交失败，请检查每项评分与反思是否完整填写。');
+          setFeedback(err?.message || '提交失败，请检查每项评分是否完整且在有效分值范围内。');
           if (subBtn) subBtn.disabled = false;
           if (drBtn) drBtn.disabled = false;
         }

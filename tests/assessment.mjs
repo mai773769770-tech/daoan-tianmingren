@@ -18,7 +18,16 @@ const record={version:S.version,chapterId:1,reviews:{ai:review(1,'ai',.8),teache
 assert.equal(C.chapterResult(1,record).display,84.5);
 record.reviews.industry.items['c1-01'].score=null;assert.equal(C.chapterResult(1,record).total,null);
 record.reviews.industry.items['c1-01'].score=0;assert(Math.abs(C.chapterResult(1,record).roles.industry.value-56)<1e-9);
-delete record.reviews.industry.items['c1-01'].evidence;assert.equal(C.chapterResult(1,record).total,null);
+// Manual seats (self/teacher/industry) allow empty evidence; AI seat STILL requires non-empty evidence!
+delete record.reviews.industry.items['c1-01'].evidence;assert(Math.abs(C.chapterResult(1,record).roles.industry.value-56)<1e-9);
+assert(C.chapterResult(1,record).total!=null);
+const aiNoEv=structuredClone(record);aiNoEv.reviews.ai.items['c1-06'].evidence='';assert.equal(C.chapterResult(1,aiNoEv).total,null);
+assert.throws(()=>C.validateReview(1,'ai',aiNoEv.reviews.ai));
+const selfNoEv={version:S.version,status:'submitted',reflection:'',items:Object.fromEntries(C.itemsFor(1,'self').map(i=>[i.id,{score:i.max*0.75,evidence:''}]))};
+assert.equal(C.validateReview(1,'self',selfNoEv),true);
+assert.equal(C.roleResult(1,'self',selfNoEv).display,75);
+const teacherNoEv={version:S.version,status:'draft',reflection:'',items:{'c1-01':{score:6,evidence:''},'c1-02':{score:5.7,evidence:''}}};
+assert.equal(C.validateReview(1,'teacher',teacherNoEv),true);
 assert.equal(C.roleResult(1,'teacher',{...review(1,'teacher',1),version:'old'}).value,null);
 assert.equal(C.roleResult(1,'teacher',{...review(1,'teacher',1),status:'draft'}).value,null);
 const full=S.chapters.map(c=>({version:S.version,chapterId:c.id,reviews:Object.fromEntries(C.roles.map(r=>[r,review(c.id,r,.8)]))}));

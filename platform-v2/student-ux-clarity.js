@@ -114,8 +114,8 @@
     }
   }
 
-  /* ==================== 3. 首页「当前主线」暗漆古风待办清单（Checklist） ==================== */
-  let checklistCollapsed = false;
+  /* ==================== 3. 首页「当前主线」紧凑暗漆玻璃进度条卡片 ==================== */
+  let progressCardCollapsed = false;
 
   function isSelfEvalSubmitted(chId) {
     const st = global.DaoanAssessmentUI?.getSelfEvalStatus?.(chId);
@@ -124,73 +124,87 @@
     return records.some(r => Number(r.chapterId) === Number(chId) && r?.reviews?.self?.status === 'submitted');
   }
 
-  function computeChapterChecklist(chId) {
+  function computeChapterProgress(chId) {
     const ch = global.getChapter?.(chId);
-    if (!ch) return { items: [], doneCount: 0, totalCount: 0, nextItem: null };
+    if (!ch) return { items: [], doneCount: 0, totalCount: 0, percent: 0, nextItem: null };
     const selfDone = isSelfEvalSubmitted(chId);
 
     let items;
     if (chId === 1) {
       const s = global.DaoanCh1?.getState?.() || {};
+      const submitted = ch.status === 'completed' || !!s.done;
       items = [
-        { label: '资质门槛（5 题）', done: !!(s.gate?.attempted || s.gatePassed || s.gateBypassed || ch.qualPassed), step: 'qual' },
-        { label: '摇签读原件与归一换算', done: !!(s.id && Array.isArray(s.weighings) && s.weighings.length > 0), step: s.id ? 'translate' : 'draw' },
-        { label: '听雪打坐无 AI 封签', done: !!s.sealed, step: 'meditate' },
-        { label: '上传专题报告正式呈卷', done: !!s.done, step: 'submit' },
-        { label: '本卷自评（15%）', done: selfDone, action: 'selfeval', requiresSubmit: !s.done }
+        { label: '资质门槛（5 题）', done: submitted || !!(s.gate?.attempted || s.gatePassed || s.gateBypassed || ch.qualPassed), step: 'qual' },
+        { label: '摇签读原件与归一换算', done: submitted || !!(s.id && Array.isArray(s.weighings) && s.weighings.length > 0), step: s.id ? 'translate' : 'draw' },
+        { label: '听雪打坐无 AI 封签', done: submitted || !!s.sealed, step: 'meditate' },
+        { label: '上传专题报告正式呈卷', done: submitted, step: 'submit' },
+        { label: '完成本卷自评（15%）', done: selfDone, action: 'selfeval', requiresSubmit: !submitted }
       ];
     } else if (chId === 2) {
       const s = global.DaoanCh2?.getState?.() || {};
+      const submitted = ch.status === 'completed' || !!s.submittedId;
       items = [
-        { label: '资质门槛（5 题）', done: !!global.DaoanQualification?.hasSubmitted?.(2), step: 'qual' },
-        { label: '四类取证与五方拼图', done: Object.keys(s.decisions || {}).length >= 7 && [0, 1, 2, 3, 4].every(i => (s.assignments?.[i] || []).length > 0), step: Object.keys(s.decisions || {}).length >= 7 ? 'puzzle' : 'evidence' },
-        { label: '独立首判与三维析因', done: !!s.thoughtDone && [0, 1, 2].every(i => !!(s.personAnalysis?.[i] || '').trim()), step: s.thoughtDone ? 'matrix' : 'meditate' },
-        { label: '上传 PPT 与音频呈卷', done: !!s.submittedId, step: 'submit' },
-        { label: '本卷自评（15%）', done: selfDone, action: 'selfeval', requiresSubmit: !s.submittedId }
+        { label: '资质门槛（5 题）', done: submitted || !!global.DaoanQualification?.hasSubmitted?.(2), step: 'qual' },
+        { label: '四类取证与五方拼图', done: submitted || (Object.keys(s.decisions || {}).length >= 7 && [0, 1, 2, 3, 4].every(i => (s.assignments?.[i] || []).length > 0)), step: Object.keys(s.decisions || {}).length >= 7 ? 'puzzle' : 'evidence' },
+        { label: '独立首判与三维析因', done: submitted || (!!s.thoughtDone && [0, 1, 2].every(i => !!(s.personAnalysis?.[i] || '').trim())), step: s.thoughtDone ? 'matrix' : 'meditate' },
+        { label: '上传 PPT 与音频呈卷', done: submitted, step: 'submit' },
+        { label: '完成本卷自评（15%）', done: selfDone, action: 'selfeval', requiresSubmit: !submitted }
       ];
     } else if (chId === 3) {
       const s = global.DaoanCh3?.getState?.() || {};
+      const submitted = ch.status === 'completed' || !!(s.schemaVersion === 6 && s.submission);
       items = [
-        { label: '资质门槛（5 题）', done: !!(s.schemaVersion === 6 && (s.gate?.attempted || s.gatePassed || s.gateBypassed)), step: 'gate' },
-        { label: '上传 ADAS 思维导图', done: !!(s.schemaVersion === 6 && Array.isArray(s.files) && s.files.length > 0), step: 'upload' },
-        { label: '填写心得并正式呈卷', done: !!(s.schemaVersion === 6 && s.submission), step: 'upload' },
-        { label: '本卷自评（15%）', done: selfDone, action: 'selfeval', requiresSubmit: !(s.schemaVersion === 6 && s.submission) }
+        { label: '资质门槛（5 题）', done: submitted || !!(s.schemaVersion === 6 && (s.gate?.attempted || s.gatePassed || s.gateBypassed)), step: 'gate' },
+        { label: '上传 ADAS 思维导图', done: submitted || !!(s.schemaVersion === 6 && Array.isArray(s.files) && s.files.length > 0), step: 'upload' },
+        { label: '填写心得并正式呈卷', done: submitted, step: 'upload' },
+        { label: '完成本卷自评（15%）', done: selfDone, action: 'selfeval', requiresSubmit: !submitted }
       ];
     } else if (chId === 4) {
       const s = global.DaoanCh4?.getState?.() || {};
+      const submitted = ch.status === 'completed' || !!s.submittedId;
       items = [
-        { label: '资质门槛（5 题）', done: !!global.DaoanQualification?.hasSubmitted?.(4), step: 'qualify' },
-        { label: '规范研读（5 分钟 · 2 分）', done: !!s.readStandard?.completed, step: 'standard' },
-        { label: '选点建档与隐患诊断', done: !!(s.site?.location?.trim() && s.site?.standards?.trim() && s.site?.survey?.trim()), step: 'diagnosis' },
-        { label: '整改处方与报告呈卷', done: !!s.submittedId, step: 'prescription' },
-        { label: '本卷自评（15%）', done: selfDone, action: 'selfeval', requiresSubmit: !s.submittedId }
+        { label: '资质门槛（5 题）', done: submitted || !!global.DaoanQualification?.hasSubmitted?.(4), step: 'qualify' },
+        { label: '规范研读（5 分钟 · 2 分）', done: submitted || !!s.readStandard?.completed, step: 'standard' },
+        { label: '选点建档与隐患诊断', done: submitted || !!(s.site?.location?.trim() && s.site?.standards?.trim() && s.site?.survey?.trim()), step: 'diagnosis' },
+        { label: '整改处方与报告呈卷', done: submitted, step: 'prescription' },
+        { label: '完成本卷自评（15%）', done: selfDone, action: 'selfeval', requiresSubmit: !submitted }
       ];
     } else if (chId === 5) {
       const s = global.DaoanCh5?.getState?.() || {};
+      const submitted = ch.status === 'completed' || !!s.submission;
+      const qualCount = Object.values(s.audits || {}).filter(a => a?.checked && a?.status === '入链').length;
+      const hasChart = Object.keys(s.charts || {}).length > 0;
+      const stepNum = Number(s.step ?? -1);
+      const reachedNum = Number(s.reached ?? stepNum);
+      const galleryDone = submitted || (qualCount >= 21 && hasChart) || reachedNum >= 3;
+      const boardDone = submitted || ((Array.isArray(s.links) && s.links.length > 0 && !!String(s.reasoning || '').trim()) || reachedNum >= 4);
+      const yoyDoneCount = Object.values(s.yoy || {}).filter(v => v && v.ok).length;
+      const mistDone = submitted || (yoyDoneCount >= 4 && !!String(s.interpretation || '').trim()) || reachedNum >= 5;
       items = [
-        { label: '资质门槛（5 题）', done: !!(s.gate?.attempted || s.gatePassed || s.gateBypassed || ch.qualPassed), step: 'gate' },
-        { label: '案前静思独立封存', done: !!s.initialSeal, step: 'meditate' },
-        { label: '21 表验印与表 13 反算', done: Object.keys(s.audits || {}).length >= 21 || !!s.submission, step: '2' },
-        { label: '撕封定案正式呈卷', done: !!s.submission, step: '5' },
-        { label: '本卷自评（15%）', done: selfDone, action: 'selfeval', requiresSubmit: !s.submission }
+        { label: '资质门槛（5 题）', done: submitted || !!(s.gate?.attempted || s.gatePassed || s.gateBypassed || ch.qualPassed), step: 'gate' },
+        { label: '案前静思独立封存', done: submitted || !!s.initialSeal, step: 'meditate' },
+        { label: '21 图逐验与 Excel 绘卷', done: galleryDone, step: '2' },
+        { label: '线索串联', done: boardDone, step: '3' },
+        { label: '表 13 拨雾', done: mistDone, step: '4' },
+        { label: '撕封定案呈卷', done: submitted, step: '5' },
+        { label: '完成本卷自评（15%）', done: selfDone, action: 'selfeval', requiresSubmit: !submitted }
       ];
     } else {
       const s = global.DaoanCh6?.getState?.() || {};
+      const submitted = ch.status === 'completed' || !!s.submittedId;
       items = [
-        { label: '门槛与无 AI 独立首判', done: !!global.DaoanQualification?.hasSubmitted?.(6) && !!s.meditation?.sealed, step: global.DaoanQualification?.hasSubmitted?.(6) ? 'meditate' : 'qual' },
-        { label: '四色取证与国标查规', done: ['red', 'blue', 'green', 'yellow'].every(k => s.evidence?.[k]?.savedAt) && (s.citations || []).length > 0, step: 'evidence' },
-        { label: '三方听证与四档裁决', done: ['M1', 'M2', 'M3'].every(m => s.verdicts?.[m]?.band && s.verdicts?.[m]?.reason?.trim()), step: (s.hearings || []).length >= 2 ? 'verdict' : 'hearing' },
-        { label: '铸安魂正式呈卷', done: !!s.submittedId, step: 'soul' },
-        { label: '本卷自评（15%）', done: selfDone, action: 'selfeval', requiresSubmit: !s.submittedId }
+        { label: '资质门槛与无 AI 首判', done: submitted || (!!global.DaoanQualification?.hasSubmitted?.(6) && !!s.meditation?.sealed), step: global.DaoanQualification?.hasSubmitted?.(6) ? 'meditate' : 'qual' },
+        { label: '四色取证与国标查规', done: submitted || (['red', 'blue', 'green', 'yellow'].every(k => s.evidence?.[k]?.savedAt) && (s.citations || []).length > 0), step: 'evidence' },
+        { label: '三方听证与四档裁决', done: submitted || ['M1', 'M2', 'M3'].every(m => s.verdicts?.[m]?.band && s.verdicts?.[m]?.reason?.trim()), step: (s.hearings || []).length >= 2 ? 'verdict' : 'hearing' },
+        { label: '铸安魂正式呈卷', done: submitted, step: 'soul' },
+        { label: '完成本卷自评（15%）', done: selfDone, action: 'selfeval', requiresSubmit: !submitted }
       ];
     }
+    const doneCount = items.filter(i => i.done).length;
+    const totalCount = items.length;
+    const percent = totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
     const nextItem = items.find(i => !i.done) || null;
-    return {
-      items,
-      doneCount: items.filter(i => i.done).length,
-      totalCount: items.length,
-      nextItem
-    };
+    return { items, doneCount, totalCount, percent, nextItem };
   }
 
   function findChaptersMissingSelfEval() {
@@ -215,87 +229,97 @@
     if (!bar) {
       bar = document.createElement('aside');
       bar.id = 'homeMainlineCard';
-      bar.className = 'ux-mainline-strip ux-checklist-card';
-      bar.setAttribute('aria-label', '当前主线待办清单');
+      bar.className = 'ux-mainline-strip ux-progress-card';
+      bar.setAttribute('aria-label', '主线进度条卡片');
       document.getElementById('homeHero').before(bar);
     }
-    bar.classList.toggle('is-collapsed', !!checklistCollapsed);
+    bar.classList.remove('ux-checklist-card');
+    bar.classList.add('ux-progress-card');
+    bar.classList.toggle('is-collapsed', !!progressCardCollapsed);
 
+    const chapters = global.D.chapters || [];
+    const submittedTotal = chapters.filter(c => c.status === 'completed').length;
     const recoveryId = global.DaoanChapterAccess?.getRecoveryChapterId?.();
     const pendingSelf = findChaptersMissingSelfEval();
-    const targetCh = getCurrentMainlineChapter() || pendingSelf[0] || null;
+    const selectedPendingSelf = pendingSelf.find(c => Number(c.id) === Number(global.state?.selectedChapterId)) || null;
+    const nextUnfinished = getCurrentMainlineChapter();
+    const targetCh = recoveryId
+      ? (global.getChapter?.(recoveryId) || nextUnfinished)
+      : (selectedPendingSelf || (pendingSelf.length ? pendingSelf[pendingSelf.length - 1] : null) || nextUnfinished || null);
 
     if (!targetCh) {
       bar.innerHTML = `
-        <header class="ux-cl-head">
-          <div class="ux-cl-head-left">
-            <strong class="ux-cl-title">六卷修习圆满</strong>
+        <header class="ux-pg-head">
+          <div class="ux-pg-head-left">
+            <strong class="ux-pg-title">六卷修习圆满</strong>
           </div>
-          <div class="ux-cl-head-right">
-            <span class="ux-cl-ratio is-done tabular">已完成 6 / 6</span>
-            <button type="button" class="ux-cl-toggle" data-mc-toggle aria-expanded="${!checklistCollapsed}" title="${checklistCollapsed ? '展开清单' : '收起清单'}">${checklistCollapsed ? '展开 ▾' : '收起 ▴'}</button>
+          <div class="ux-pg-head-right">
+            <span class="ux-pg-ratio is-done tabular">100%</span>
+            <button type="button" class="ux-pg-toggle" data-mc-toggle aria-expanded="${!progressCardCollapsed}" title="${progressCardCollapsed ? '展开进度卡' : '收起进度卡'}">${progressCardCollapsed ? '展开 ▾' : '收起 ▴'}</button>
           </div>
         </header>
-        <div class="ux-cl-body">
-          <p class="ux-cl-all-done">全部六卷呈卷与 15% 自评已完成，可随时查看四方总评与摘箍进度。</p>
-          <div class="ux-cl-foot">
-            <button type="button" class="ux-cl-cta" data-mc-view="xiuyang">查看成绩</button>
+        <div class="ux-pg-body">
+          <div class="ux-pg-track" role="progressbar" aria-valuenow="100" aria-valuemin="0" aria-valuemax="100" aria-label="全课程已完成">
+            <div class="ux-pg-fill is-done" style="width:100%"></div>
+          </div>
+          <div class="ux-pg-meta">
+            <span class="ux-pg-course tabular">全课程总进度：已呈卷 ${submittedTotal} / 6 卷</span>
+          </div>
+          <div class="ux-pg-task is-done">
+            <span class="ux-pg-task-label">当前状态：</span>
+            <strong class="ux-pg-task-name">全部六卷呈卷与 15% 自评已完成</strong>
+          </div>
+          <div class="ux-pg-foot">
+            <button type="button" class="ux-pg-cta" data-mc-view="xiuyang">查看四方成绩 →</button>
           </div>
         </div>`;
       return;
     }
 
-    const checklist = computeChapterChecklist(targetCh.id);
-    const todoCount = checklist.totalCount - checklist.doneCount;
+    const prog = computeChapterProgress(targetCh.id);
     const viewingOther = Number(global.state?.selectedChapterId) !== Number(targetCh.id);
-    const nextItem = checklist.nextItem;
-    const onlySelfEvalLeft = !!(nextItem && nextItem.action === 'selfeval' && !nextItem.requiresSubmit);
-    const ctaText = onlySelfEvalLeft
-      ? '去自评'
-      : (checklist.doneCount === 0 ? `进入${targetCh.vol}` : '继续推进');
-
-    let markedFirstTodo = false;
-    const listHtml = checklist.items.map(item => {
-      const isNext = !item.done && !markedFirstTodo;
-      if (isNext) markedFirstTodo = true;
-      const isSelfAction = item.action === 'selfeval';
-      const dataAttrs = isSelfAction
-        ? (item.requiresSubmit
-            ? `data-mc-chapter="${targetCh.id}" data-mc-step="submit"`
-            : `data-mc-selfeval-modal="${targetCh.id}"`)
-        : `data-mc-chapter="${targetCh.id}" data-mc-step="${esc(item.step || 'brief')}"`;
-      const rightTag = item.done
-        ? '<span class="ux-cl-state is-done">已完成</span>'
-        : isNext
-          ? '<span class="ux-cl-state is-next">下一步 →</span>'
-          : '<span class="ux-cl-state is-todo">待办 →</span>';
-      return `<button type="button" class="ux-cl-item ${item.done ? 'is-done' : 'is-todo'} ${isNext ? 'is-next' : ''}" ${dataAttrs}>
-        <span class="ux-cl-check" aria-hidden="true">${item.done ? '✓' : ''}</span>
-        <span class="ux-cl-text">${esc(item.label)}</span>
-        ${rightTag}
-      </button>`;
-    }).join('');
-
-    const ctaAttrs = onlySelfEvalLeft
+    const nextItem = prog.nextItem;
+    const isSelfEvalTask = !!(nextItem && nextItem.action === 'selfeval' && !nextItem.requiresSubmit);
+    const isChapterDone = prog.doneCount >= prog.totalCount;
+    const curStepNum = Math.min(prog.totalCount, prog.doneCount + 1);
+    const ratioText = isChapterDone ? '100%' : `步骤 ${curStepNum} / ${prog.totalCount}`;
+    const taskName = nextItem ? nextItem.label : '本卷全部任务已完成';
+    const ctaText = isSelfEvalTask
+      ? '去完成本卷自评 →'
+      : (prog.doneCount === 0 ? `进入${targetCh.vol} →` : '继续当前任务 →');
+    const ctaAttrs = isSelfEvalTask
       ? `data-mc-selfeval-modal="${targetCh.id}"`
-      : `data-mc-chapter="${targetCh.id}" data-mc-step="${esc(checklist.doneCount === 0 ? 'brief' : (nextItem?.step || 'brief'))}"`;
+      : `data-mc-chapter="${targetCh.id}" data-mc-step="${esc(prog.doneCount === 0 ? 'brief' : (nextItem?.step || 'brief'))}"`;
 
     bar.innerHTML = `
-      <header class="ux-cl-head">
-        <div class="ux-cl-head-left">
-          <strong class="ux-cl-title">${esc(targetCh.vol)} · ${esc(targetCh.title)}</strong>
-          ${recoveryId ? '<span class="ux-cl-lock-pill">待封签</span>' : ''}
+      <header class="ux-pg-head">
+        <div class="ux-pg-head-left">
+          <strong class="ux-pg-title">${esc(targetCh.vol)} · ${esc(targetCh.title)}</strong>
+          ${recoveryId ? '<span class="ux-pg-lock-pill">待封签</span>' : ''}
         </div>
-        <div class="ux-cl-head-right">
-          <span class="ux-cl-ratio tabular">${todoCount > 0 ? `待办 ${todoCount} / ${checklist.totalCount}` : `已完成 ${checklist.totalCount} / ${checklist.totalCount}`}</span>
-          <button type="button" class="ux-cl-toggle" data-mc-toggle aria-expanded="${!checklistCollapsed}" title="${checklistCollapsed ? '展开待办清单' : '收起待办清单'}">${checklistCollapsed ? '展开 ▾' : '收起 ▴'}</button>
+        <div class="ux-pg-head-right">
+          <span class="ux-pg-ratio ${isChapterDone ? 'is-done' : ''} tabular">${esc(ratioText)}</span>
+          <button type="button" class="ux-pg-toggle" data-mc-toggle aria-expanded="${!progressCardCollapsed}" title="${progressCardCollapsed ? '展开进度卡' : '收起进度卡'}">${progressCardCollapsed ? '展开 ▾' : '收起 ▴'}</button>
         </div>
       </header>
-      <div class="ux-cl-body">
-        <div class="ux-cl-list" role="list" aria-label="本卷待办清单">${listHtml}</div>
-        <div class="ux-cl-foot">
-          <button type="button" class="ux-cl-cta" ${ctaAttrs}>${esc(ctaText)}</button>
-          ${viewingOther ? `<button type="button" class="ux-cl-back" data-mc-focus="${targetCh.id}">回到主线</button>` : ''}
+      <div class="ux-pg-body">
+        <div class="ux-pg-bar-wrap">
+          <div class="ux-pg-track" role="progressbar" aria-valuenow="${prog.percent}" aria-valuemin="0" aria-valuemax="100" aria-label="${esc(targetCh.vol)}当前进度 ${prog.percent}%">
+            <div class="ux-pg-fill ${isChapterDone ? 'is-done' : ''}" style="width:${Math.max(prog.percent, prog.doneCount > 0 ? 12 : 4)}%"></div>
+          </div>
+          <div class="ux-pg-meta">
+            <span class="ux-pg-course tabular">全课程总进度：已呈卷 ${submittedTotal} / 6 卷</span>
+            <span class="ux-pg-pct tabular">${prog.percent}%</span>
+          </div>
+        </div>
+        <div class="ux-pg-task ${isSelfEvalTask ? 'is-selfeval' : ''}">
+          <span class="ux-pg-task-dot" aria-hidden="true"></span>
+          <span class="ux-pg-task-label">当前任务：</span>
+          <strong class="ux-pg-task-name">${esc(taskName)}</strong>
+        </div>
+        <div class="ux-pg-foot">
+          <button type="button" class="ux-pg-cta" ${ctaAttrs}>${esc(ctaText)}</button>
+          ${viewingOther ? `<button type="button" class="ux-pg-back" data-mc-focus="${targetCh.id}">回到主线</button>` : ''}
         </div>
       </div>`;
   }
@@ -305,7 +329,7 @@
       const btn = e.target?.closest?.('[data-mc-toggle], [data-mc-chapter], [data-mc-selfeval], [data-mc-selfeval-modal], [data-mc-view], [data-mc-focus]');
       if (!btn) return;
       if (btn.hasAttribute('data-mc-toggle')) {
-        checklistCollapsed = !checklistCollapsed;
+        progressCardCollapsed = !progressCardCollapsed;
         renderHomeMainline();
         global.playSfx?.('playNavClick');
         return;
@@ -410,9 +434,9 @@
   const ONBOARD_STEPS = [
     {
       view: 'home',
-      selectors: ['#homeMainlineCard', '.ux-checklist-card'],
-      title: '① 当前主线待办清单',
-      desc: '看这里一眼掌握当前章节还差哪些未完成步骤，点击任意待办行即可直接跳转对应环节；点右上角可随时收起欣赏山水全图。',
+      selectors: ['#homeMainlineCard', '.ux-progress-card'],
+      title: '① 主线进度条卡片',
+      desc: '看这里一眼掌握当前主线章节的推进进度与所在任务，点击底部主按钮即可直接续做当前任务或一键进入本卷 15% 自评；点右上角可随时收起欣赏山水全图。',
       nextLabel: '下一步'
     },
     {

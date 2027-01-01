@@ -41,7 +41,8 @@
   const answersDirtySinceSubmit=id=>{
     const last=lastAttempt(id);
     if(!last||!last.answers)return true;
-    return questions(id).some(q=>records[id]?.answers?.[q.id]!==last.answers[q.id]);
+    const merged={...last.answers,...(records[id]?.answers||{})};
+    return questions(id).some(q=>merged[q.id]!==last.answers[q.id]);
   };
   const computeWrongIndices=(id,ansObj)=>questions(id).flatMap((q,i)=>ansObj?.[q.id]!==q.answer?[i]:[]);
   const sync=id=>{if(!ids.includes(id))return;const ch=global.getChapter?.(id);if(ch){ch.noQualRequired=false;ch.qualPassed=!!passed(id);ch.gateBypassed=!!bypassed(id);}};
@@ -54,6 +55,9 @@
         if(saved?.data?.version===data.version){
           records[id]={...fresh(),...saved.data,busy:false};
           const last=records[id].attempts?.at(-1);
+          if(last?.answers&&(!records[id].answers||!Object.keys(records[id].answers).length)){
+            records[id].answers=structuredClone(last.answers);
+          }
           if(last&&!Number.isFinite(Number(records[id].lastScore)))records[id].lastScore=last.score;
           if(last&&!records[id].passed&&(!Array.isArray(records[id].wrongIndices)||!records[id].wrongIndices.length)){
             records[id].wrongIndices=computeWrongIndices(id,last.answers||{});
@@ -119,7 +123,9 @@
     const last=isSealed?(Array.isArray(r.attempts)?r.attempts.at(-1)||null:null):(r.attempts?.at(-1)||lastAttempt(id));
     const isBypassed=isSealed?!!(sealedQ&&!ok):bypassed(id);
     const ui=view(id);
-    const rawAns=(last?.answers&&Object.keys(last.answers).length)?last.answers:(r.answers||{});
+    const rawAns=isSealed
+      ? ((last?.answers&&Object.keys(last.answers).length)?last.answers:(r.answers||{}))
+      : ((r.answers&&Object.keys(r.answers).length)?{...(last?.answers||{}),...r.answers}:(last?.answers||{}));
     const answers=Object.fromEntries(questions(id).flatMap((q,i)=>Number.isInteger(rawAns[q.id])?[[i,'ABCD'[rawAns[q.id]]]]:[]));
     const bankHints=global.DAOAN_GATE_QUIZ_BANK?.getChapter?.(id)?.questions||[];
     const bank=questions(id).map((q,i)=>({
@@ -174,6 +180,10 @@
     const r=records[id],ui=view(id);
     const wasPassed=passed(id);
     if(!loaded||r.busy||r.error||isChapterSubmitted(id)||(wasPassed&&!ui.retaking))return;
+    const prevAttemptAns=lastAttempt(id)?.answers;
+    if(prevAttemptAns&&typeof prevAttemptAns==='object'){
+      r.answers={...prevAttemptAns,...(r.answers||{})};
+    }
     if(!complete(id,r.answers)){
       const missIdx=questions(id).findIndex(q=>!Number.isInteger(r.answers[q.id]));
       if(missIdx>=0){ui.index=missIdx;refresh(id);}
@@ -244,7 +254,13 @@
     choose(id,key,value){
       const r=records[id],ui=view(id);
       if(!loaded||r.error||r.busy||isChapterSubmitted(id)||(passed(id)&&!ui.retaking)||!questions(id).some(q=>q.id===key&&Number.isInteger(value)&&value>=0&&value<q.options.length))return;
+      const prevAttemptAns=lastAttempt(id)?.answers;
+      if(prevAttemptAns&&typeof prevAttemptAns==='object'&&(!r.answers||!Object.keys(r.answers).length)){
+        r.answers=structuredClone(prevAttemptAns);
+      }
+      r.answers=r.answers&&typeof r.answers==='object'?r.answers:{};
       r.answers[key]=value;
+      global.playSfx?.('playConfirm');
       remember(id).catch(()=>global.toast('答案草稿未保存','请检查浏览器存储后重试。'));
       refresh(id);
     },
