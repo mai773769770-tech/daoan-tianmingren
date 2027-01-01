@@ -82,11 +82,14 @@ for (const seat of ['self', 'teacher', 'industry']) {
   assert.equal(C.roleResult(1, seat, { version: S.version, status: 'submitted', items: fullWithZero }).evaluated, workItems.length);
 }
 for (const badEv of [123, true, { a: 1 }, ['x'], '', '   ', '```', ' ` `` ` ']) {
+  assert.equal(C.hasRequiredEvidence('ai', { score: 8, evidence: badEv }), false);
   const aiBad = { version: S.version, status: 'submitted', items: Object.fromEntries(C.itemsFor(1, 'ai').map(i => [i.id, { score: i.max, evidence: badEv }])) };
   assert.throws(() => C.validateReview(1, 'ai', aiBad));
   assert.equal(C.roleResult(1, 'ai', aiBad).evaluated, 0);
   assert.equal(C.roleResult(1, 'ai', aiBad).value, null);
 }
+assert.equal(C.hasRequiredEvidence('ai', { score: 8, evidence: '引用作品第2页图表' }), true);
+assert.equal(C.hasRequiredEvidence('teacher', { score: 8, evidence: '' }), true);
 assert.equal(C.level(89.999),'B');assert.equal(C.level(null),'待评');
 console.log('PASS customer weights, six 60/40 rubrics, missing vs zero, versions, four-dimension formulas, six-chapter coverage, self lock prerequisites.');
 

@@ -208,16 +208,14 @@ def items_for(chapter_id: int, role: str) -> List[Dict[str, Any]]:
 
 
 def is_valid_score(value: Any, max_score: float = 100.0) -> bool:
-    return (
-        isinstance(value, (int, float))
-        and not isinstance(value, bool)
-        and math.isfinite(value)
-        and 0 <= value <= max_score
-    )
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    fval = float(value)
+    return math.isfinite(fval) and 0.0 <= fval <= max_score
 
 
 def round1(value: Optional[float]) -> Optional[float]:
-    if value is None or isinstance(value, bool):
+    if value is None or isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
     fval = float(value)
     if not math.isfinite(fval):
@@ -257,6 +255,9 @@ def _has_required_evidence(role: str, entry: Dict[str, Any]) -> bool:
         return False
     stripped = ev.strip()
     return bool(stripped) and bool(stripped.replace("`", "").strip())
+
+
+has_required_evidence = _has_required_evidence
 
 
 def validate_review(chapter_id: int, role: str, review: Dict[str, Any]) -> bool:

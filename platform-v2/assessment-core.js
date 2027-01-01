@@ -150,5 +150,5 @@
     }
     return true;
   }
-  g.DaoanAssessmentCore = { schema: S, roles, chapter, itemsFor, valid, round, level, roleResult, chapterResult, profile, validateReview };
+  g.DaoanAssessmentCore = { schema: S, roles, chapter, itemsFor, valid, requiresEvidence, hasRequiredEvidence, round, level, roleResult, chapterResult, profile, validateReview };
 })(typeof window === 'undefined' ? globalThis : window);

@@ -11,6 +11,7 @@
 
   let selectedChapter = 1,
     explicitSubmission = '',
+    conflictPinnedSubmission = '',
     lastRenderedKey = '',
     lastRenderedSubmission = '',
     openRole = '',
@@ -33,6 +34,7 @@
 
   function clearExplicitSubmission() {
     explicitSubmission = '';
+    conflictPinnedSubmission = '';
   }
 
   function reviewTimestamp(record, role) {
@@ -174,6 +176,10 @@
         subTag = '未配置 Key';
       } else if (record?.aiEvalStatus === 'failed') {
         subTag = '待重评';
+      } else if (review?.status === 'submitted' && roleVal.evaluated === 0) {
+        scoreText = '待评';
+        subTag = '证据缺失';
+        stateCls = 'is-pending';
       }
     }
     return { isDone, isDraft, scoreText, subTag, stateCls, evaluated: roleVal.evaluated, count: roleVal.count };
@@ -348,15 +354,26 @@
       if (!stillExists) {
         selectedEvaluationStudent = roster[0]?.no || '';
         explicitSubmission = '';
+        conflictPinnedSubmission = '';
       }
     }
     const ch = C.chapter(selectedChapter);
     const candidates = rows.filter(r => r.chapterId === ch.id && (context.mode !== 'teacher' || matchesStudentFilter(r, selectedEvaluationStudent)));
     const hasExplicit = !!explicitSubmission;
-    const row = hasExplicit
-      ? (candidates.find(r => r.submissionId === explicitSubmission) || null)
-      : (candidates[0] || null);
+    let row = null;
+    if (hasExplicit) {
+      row = candidates.find(r => r.submissionId === explicitSubmission) || null;
+    } else if (conflictPinnedSubmission) {
+      row = candidates.find(r => r.submissionId === conflictPinnedSubmission) || null;
+      if (!row) {
+        conflictPinnedSubmission = '';
+        row = candidates[0] || null;
+      }
+    } else {
+      row = candidates[0] || null;
+    }
     const missingExplicit = hasExplicit && !row;
+    const hasNewerSubmission = !!(row && candidates[0] && candidates[0].submissionId !== row.submissionId);
     const viewKey = `${context.mode}:${context.mode === 'teacher' ? (selectedEvaluationStudent || '') : (context.account || '')}:${ch.id}`;
     const prevSubId = lastRenderedKey === viewKey ? lastRenderedSubmission : '';
     lastRenderedKey = viewKey;
@@ -415,21 +432,24 @@
           : '当前席位为只读视图，与本人评阅席位互不覆盖。';
 
     const roleVal = values.roles[role];
+    const isAiZeroValid = role === 'ai' && review?.status === 'submitted' && roleVal.evaluated === 0;
     const isAiPartial = role === 'ai' && review?.status === 'submitted' && roleVal.evaluated > 0 && roleVal.evaluated < roleVal.count;
     const aiPartialSuffix = (aiStatus && !aiStatus.enabled)
       ? '（AI 已暂停）'
       : (aiStatus && !aiStatus.configured)
         ? '（未配置 AI）'
         : (review?.model && review.model !== 'server-deterministic' ? ' · ' + esc(review.model) : '');
-    const wsStatusBadge = isAiPartial
-      ? `<span class="as-status-pill is-draft">已评 ${roleVal.evaluated}/${roleVal.count} 项 · ${roleVal.count - roleVal.evaluated} 项待补${aiPartialSuffix}</span>`
-      : review?.status === 'submitted'
-        ? `<span class="as-status-pill is-done">已提交${review.at ? ' · ' + esc(new Date(review.at).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })) : ''}${review.model ? ' · ' + esc(review.model) : ''}</span>`
-        : review?.status === 'draft'
-          ? `<span class="as-status-pill is-draft">草稿已存 · ${filledCount}/${rubricItems.length} 项</span>`
-          : canEdit
-            ? `<span class="as-status-pill is-mine">当前可评 · ${filledCount}/${rubricItems.length} 项</span>`
-            : `<span class="as-status-pill is-pending">待评 · 0/${rubricItems.length} 项</span>`;
+    const wsStatusBadge = isAiZeroValid
+      ? `<span class="as-status-pill is-pending">证据缺失 · 0/${roleVal.count} 项未计入${aiPartialSuffix}</span>`
+      : isAiPartial
+        ? `<span class="as-status-pill is-draft">已评 ${roleVal.evaluated}/${roleVal.count} 项 · ${roleVal.count - roleVal.evaluated} 项待补${aiPartialSuffix}</span>`
+        : review?.status === 'submitted'
+          ? `<span class="as-status-pill is-done">已提交${review.at ? ' · ' + esc(new Date(review.at).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })) : ''}${review.model ? ' · ' + esc(review.model) : ''}</span>`
+          : review?.status === 'draft'
+            ? `<span class="as-status-pill is-draft">草稿已存 · ${filledCount}/${rubricItems.length} 项</span>`
+            : canEdit
+              ? `<span class="as-status-pill is-mine">当前可评 · ${filledCount}/${rubricItems.length} 项</span>`
+              : `<span class="as-status-pill is-pending">待评 · 0/${rubricItems.length} 项</span>`;
 
     const aiCalloutHtml = buildAiCallout(role, row, record, context, actor, aiStatus);
     const dimMap = Object.fromEntries(S.dimensions.map(d => [d.id, d.label]));
@@ -448,7 +468,7 @@
               </select>
             </label>` : ''}
             ${row
-              ? `<div class="as-sub-meta-pill">${context.mode === 'teacher' ? `${esc(row.studentName)}（${esc(row.studentAccount || '')}）· ` : '本卷'}已呈卷 · ${esc(new Date(row.submittedAt).toLocaleString('zh-CN'))}</div>`
+              ? `<div class="as-sub-meta-pill">${context.mode === 'teacher' ? `${esc(row.studentName)}（${esc(row.studentAccount || '')}）· ` : '本卷'}已呈卷 · ${esc(new Date(row.submittedAt).toLocaleString('zh-CN'))}${(!hasExplicit && conflictPinnedSubmission && hasNewerSubmission) ? ' · 有更新呈卷（点「刷新」切换）' : ''}</div>`
               : missingExplicit
                 ? `<div class="as-no-sub-pill">未找到指定呈卷记录</div>`
                 : `<div class="as-no-sub-pill">${selectedStudent ? `${esc(selectedStudent.name)} 本卷尚未呈卷` : `卷${VOL_CHARS[ch.id - 1]}暂无已呈卷成果`}</div>`}
@@ -552,7 +572,12 @@
         <div class="as-rubric-list">
           ${rubricItems.map((i, idx) => {
             const v = (canEdit ? draft.items?.[i.id] : review?.items?.[i.id]) || {};
-            const hasScore = v.score != null;
+            const rawScoreValid = C.valid(v.score, i.max);
+            const hasValidEv = C.hasRequiredEvidence ? C.hasRequiredEvidence(role, v) : true;
+            const isEffectiveScored = rawScoreValid && hasValidEv;
+            const safeEvStr = typeof v.evidence === 'string' ? v.evidence.trim() : '';
+            const showEvidenceText = role === 'ai' ? (hasValidEv ? safeEvStr : '') : safeEvStr;
+            const hasScore = rawScoreValid;
             return `<article class="as-rubric-row ${canEdit ? 'is-editable' : 'is-readonly'}">
               <div class="as-rubric-info">
                 <div class="as-rubric-head">
@@ -573,14 +598,14 @@
                       <span class="as-score-max tabular">/ ${i.max} 分</span>
                     </div>
                   </div>
-                  <textarea class="as-evidence-input" aria-label="${esc(i.title)}评分证据（选填）" data-evidence="${i.id}" rows="2" placeholder="评分证据（选填）：可简述作品页码、图表或过程依据…">${esc(v.evidence || '')}</textarea>
+                  <textarea class="as-evidence-input" aria-label="${esc(i.title)}评分证据（选填）" data-evidence="${i.id}" rows="2" placeholder="评分证据（选填）：可简述作品页码、图表或过程依据…">${esc(safeEvStr)}</textarea>
                 ` : `
                   <div class="as-readonly-card">
-                    <div class="as-readonly-score ${hasScore ? 'is-scored' : 'is-pending'}">
-                      <strong class="tabular">${hasScore ? C.round(v.score).toFixed(1) : '待评'}</strong>
-                      ${hasScore ? `<span class="tabular">/ ${i.max} 分</span>` : ''}
+                    <div class="as-readonly-score ${isEffectiveScored ? 'is-scored' : 'is-pending'}">
+                      <strong class="tabular">${isEffectiveScored ? C.round(v.score).toFixed(1) : (role === 'ai' && !hasValidEv ? '未计入' : '待评')}</strong>
+                      ${isEffectiveScored ? `<span class="tabular">/ ${i.max} 分</span>` : ''}
                     </div>
-                    <p class="as-readonly-evidence ${v.evidence ? '' : 'is-empty'}">${esc(v.evidence || '未填写评分证据（选填）')}</p>
+                    <p class="as-readonly-evidence ${showEvidenceText ? '' : 'is-empty'}">${esc(showEvidenceText || (role === 'ai' ? '证据缺失 / 未计入有效评分' : '未填写评分证据（选填）'))}</p>
                   </div>
                 `}
               </div>
@@ -636,10 +661,17 @@
       hint.textContent = `已填 ${doneNow} / ${rubricItems.length} 项${role === 'self' ? ' · 提交后将锁定自评' : ''}`;
     };
 
-    host.querySelector('[data-as=refresh]')?.addEventListener('click', () => redraw({ isRefresh: true }));
-    host.querySelector('[data-as=refresh-inline]')?.addEventListener('click', () => redraw({ isRefresh: true }));
+    host.querySelector('[data-as=refresh]')?.addEventListener('click', () => {
+      if (!explicitSubmission) conflictPinnedSubmission = '';
+      redraw({ isRefresh: true });
+    });
+    host.querySelector('[data-as=refresh-inline]')?.addEventListener('click', () => {
+      if (!explicitSubmission) conflictPinnedSubmission = '';
+      redraw({ isRefresh: true });
+    });
     host.querySelector('[data-as="show-latest"]')?.addEventListener('click', () => {
       explicitSubmission = '';
+      conflictPinnedSubmission = '';
       redraw();
     });
     host.querySelector('[data-as="goto-chapter"]')?.addEventListener('click', e => {
@@ -660,10 +692,10 @@
     host.querySelector('[data-as=goto-ai-settings]')?.addEventListener('click', () => {
       if (typeof g.openSec === 'function') g.openSec('ai-settings');
     });
-    host.querySelector('[data-as=student]')?.addEventListener('change', e => { selectedEvaluationStudent = e.target.value; explicitSubmission = ''; lastRenderedSubmission = ''; redraw(); });
-    host.querySelectorAll('[data-as-chapter]').forEach(b => b.onclick = () => { selectedChapter = Number(b.dataset.asChapter); explicitSubmission = ''; lastRenderedSubmission = ''; redraw(); });
+    host.querySelector('[data-as=student]')?.addEventListener('change', e => { selectedEvaluationStudent = e.target.value; explicitSubmission = ''; conflictPinnedSubmission = ''; lastRenderedSubmission = ''; redraw(); });
+    host.querySelectorAll('[data-as-chapter]').forEach(b => b.onclick = () => { selectedChapter = Number(b.dataset.asChapter); explicitSubmission = ''; conflictPinnedSubmission = ''; lastRenderedSubmission = ''; redraw(); });
     host.querySelectorAll('[data-as-role]').forEach(b => b.onclick = () => { openRole = b.dataset.asRole; redraw(); });
-    host.querySelector('[data-as=submission]')?.addEventListener('change', e => { explicitSubmission = e.target.value || ''; redraw(); });
+    host.querySelector('[data-as=submission]')?.addEventListener('change', e => { explicitSubmission = e.target.value || ''; conflictPinnedSubmission = ''; redraw(); });
     host.querySelector('[data-as=create]')?.addEventListener('click', () => { try { Store.create(scope); redraw(); } catch (e) { notice(e.message); } });
     host.querySelectorAll('[data-score]').forEach(input => input.oninput = () => {
       const id = input.dataset.score;
@@ -711,20 +743,27 @@
         if (e?.status === 409 && (e.code === 'DRAFT_CONFLICT' || e.code === 'SELF_LOCKED')) {
           drafts.delete(dKey);
           draftBaselines.delete(dKey);
+          if (!explicitSubmission) {
+            conflictPinnedSubmission = scope.submissionId;
+          }
           if (e.data?.record) {
             Store.cacheRecord?.(e.data.record);
           } else {
             try { await Store.syncServerRecords({ submissionId: scope.submissionId }); } catch (_) {}
           }
           const seatLabel = role === 'self' ? '本卷自评' : (role === 'teacher' ? '教师评分' : '行业评分');
-          const msg = e.code === 'SELF_LOCKED'
+          const baseMsg = e.code === 'SELF_LOCKED'
             ? '本卷自评已在另一页面正式提交并锁定，已为你切换为只读展示。'
-            : `检测到另一页面已更新${seatLabel}，已为你刷新最新内容，请核对后再保存。`;
+            : `检测到另一页面已更新${seatLabel}，已为你刷新当前呈卷的最新草稿，请核对后再保存。`;
+          let finalMsg = baseMsg;
           try {
-            await redraw();
-            notice(msg);
+            const meta = await redraw();
+            if (meta?.hasNewerSubmission) {
+              finalMsg = `${baseMsg}另检测到学生已提交更新版本，如需评阅最新呈卷请点击顶部「刷新」切换。`;
+            }
+            notice(finalMsg);
           } finally {
-            safeNotify(`${seatLabel}已同步最新内容`, msg);
+            safeNotify(`${seatLabel}已同步最新内容`, finalMsg);
           }
           return;
         }
@@ -767,6 +806,7 @@
         target.scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
     }
+    return { submissionId: row?.submissionId || '', hasNewerSubmission };
   }
 
   function mountStudent(host, id) {
@@ -778,6 +818,7 @@
   function openSelfEvalTarget(chapterId, submissionId) {
     selectedChapter = Number(chapterId) || 1;
     explicitSubmission = submissionId ? String(submissionId) : '';
+    conflictPinnedSubmission = '';
     openRole = 'self';
     pendingScrollToWorkspace = true;
   }
@@ -1219,8 +1260,8 @@
   }
 
   function selectProfile(id) { selectedProfileStudent = id; if (profileContext) g.openSec('analytics'); }
-  function openStudentEvaluation() { if (!profileContext) return; selectedChapter = 1; explicitSubmission = ''; lastRenderedSubmission = ''; openRole = profileContext.role === 'dual' ? 'industry' : 'teacher'; g.openSec('eval', selectedProfileStudent.replace(/^stu_/, '')); }
-  function setEvaluationStudent(id = '') { selectedEvaluationStudent = id; explicitSubmission = ''; lastRenderedSubmission = ''; }
+  function openStudentEvaluation() { if (!profileContext) return; selectedChapter = 1; explicitSubmission = ''; conflictPinnedSubmission = ''; lastRenderedSubmission = ''; openRole = profileContext.role === 'dual' ? 'industry' : 'teacher'; g.openSec('eval', selectedProfileStudent.replace(/^stu_/, '')); }
+  function setEvaluationStudent(id = '') { selectedEvaluationStudent = id; explicitSubmission = ''; conflictPinnedSubmission = ''; lastRenderedSubmission = ''; }
   function getEvaluationStudent() { return selectedEvaluationStudent; }
   function extractDraftStudentId(draftKey) {
     const prefix = 'daoan.assessment.v1:';
@@ -1241,6 +1282,7 @@
       if (!validNos.has(curEval) || deletedExact.has(curEval)) {
         selectedEvaluationStudent = list[0]?.no || '';
         explicitSubmission = '';
+        conflictPinnedSubmission = '';
         lastRenderedSubmission = '';
       }
     }

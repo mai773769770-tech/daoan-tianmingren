@@ -1,6 +1,6 @@
 /* The five-step playable stage v14 (unified gate scroll + ch1-aligned meditation). Host owns authentication, storage and common tools. */
 (async () => {
-  const BUILD = 'v=14&build=20270101-ux27';
+  const BUILD = 'v=14&build=20270101-ux28';
   const H = parent.DaoanCh5, C = window.JW5;
   const main = document.querySelector('main');
   const legacyFoot = document.querySelector('footer');

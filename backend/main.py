@@ -11,6 +11,7 @@ Features:
 from __future__ import annotations
 
 import asyncio
+import math
 import mimetypes
 import os
 import re
@@ -175,6 +176,22 @@ class ApiBodySizeLimitMiddleware:
         await resp({"type": "http"}, None, send)
 
 
+def _json_safe_value(val: Any, depth: int = 0) -> Any:
+    if depth > 6:
+        return str(val)[:120]
+    if val is None or isinstance(val, bool) or isinstance(val, int):
+        return val
+    if isinstance(val, float):
+        return val if math.isfinite(val) else str(val)
+    if isinstance(val, str):
+        return val[:120]
+    if isinstance(val, (list, tuple)):
+        return [_json_safe_value(x, depth + 1) for x in val[:20]]
+    if isinstance(val, dict):
+        return {str(k)[:64]: _json_safe_value(v, depth + 1) for k, v in list(val.items())[:20]}
+    return str(val)[:120]
+
+
 def _sanitize_validation_errors(errors: Any) -> list:
     cleaned = []
     for err in errors or []:
@@ -184,14 +201,14 @@ def _sanitize_validation_errors(errors: Any) -> list:
         loc_strs = [str(x).lower() for x in loc]
         is_sensitive = any(any(s in part for s in SENSITIVE_FIELDS) for part in loc_strs)
         entry = {
-            "loc": list(loc),
+            "loc": [_json_safe_value(part) for part in loc],
             "msg": str(err.get("msg") or "参数校验失败"),
             "type": str(err.get("type") or "value_error"),
         }
         if not is_sensitive and "input" in err:
             raw_in = err.get("input")
             if isinstance(raw_in, (str, int, float, bool)) or raw_in is None:
-                entry["input"] = str(raw_in)[:120] if isinstance(raw_in, str) else raw_in
+                entry["input"] = _json_safe_value(raw_in)
         cleaned.append(entry)
     return cleaned
 

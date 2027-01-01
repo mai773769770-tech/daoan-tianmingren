@@ -7465,3 +7465,128 @@ def test_ux27_all_manual_seats_require_full_scores_and_strict_ai_read_evidence(a
             engine.validate_review(1, "ai", bad_ai_review)
         res = engine.role_result(1, "ai", bad_ai_review)
         assert res["value"] is None and res["evaluated"] == 0, f"AI bad evidence {bad_ev!r} should not count: {res}"
+
+
+def test_ux28_strict_manual_score_types_unified_400_nan_safe_and_corrupt_ai_read(app_ctx):
+    """Codex R2 P1-1 & P2: reject bool/non-numeric scores, unify out-of-range to 400, zero 500 on bare NaN, and sanitize corrupt AI rows on read."""
+    _app, client, _settings = app_ctx
+    stu = _login_student(client, "2023080412", "陆青川", default_student_password("2023080412"))
+    hs = {"Authorization": f"Bearer {stu['token']}"}
+    t_login = _login_staff(client, "T202601")
+    ht = {"Authorization": f"Bearer {t_login['token']}"}
+    i_login = _login_staff(client, "E202608")
+    hi = {"Authorization": f"Bearer {i_login['token']}"}
+
+    assert _submit_gate(client, hs, 1).status_code == 200
+    sub_resp = client.post(
+        "/api/submissions",
+        headers=hs,
+        json={"chapter_id": 1, "submission_kind": "chapter-process", "process_snapshot": {"id": "kh", "notes": {"reflection": "ux28 边界测试"}}},
+    )
+    assert sub_resp.status_code == 200, sub_resp.text
+    sub_id = sub_resp.json()["submission"]["id"]
+
+    work_items = engine.items_for(1, "teacher")
+    first_id = work_items[0]["id"]
+    first_max = work_items[0]["max"]
+
+    for seat, hdr in (("self", hs), ("teacher", ht), ("industry", hi)):
+        # 1) JSON booleans true & false MUST be rejected (not coerced to 1.0/0.0)
+        for bool_val in (True, False):
+            bool_items = {it["id"]: {"score": bool_val if idx == 0 else it["max"], "evidence": ""} for idx, it in enumerate(work_items)}
+            r_bool = client.put(
+                f"/api/assessments/{sub_id}/seat/{seat}",
+                headers=hdr,
+                json={"status": "submitted", "items": bool_items, "reflection": ""},
+            )
+            assert r_bool.status_code in (400, 422), f"{seat} bool {bool_val} must be rejected: {r_bool.status_code} {r_bool.text}"
+            # Verify nothing persisted
+            recs = client.get(f"/api/assessments?submission_id={sub_id}", headers=ht).json()["records"]
+            assert seat not in (recs[0]["reviews"] if recs else {}), f"{seat} bool must not persist!"
+
+        # 2) Quoted non-numeric strings "abc" & "NaN" -> 422/400
+        for str_val in ("abc", "NaN", "Infinity"):
+            r_str = client.put(
+                f"/api/assessments/{sub_id}/seat/{seat}",
+                headers=hdr,
+                json={"status": "draft", "items": {first_id: {"score": str_val, "evidence": ""}}, "reflection": ""},
+            )
+            assert r_str.status_code in (400, 422), f"{seat} string {str_val} must be rejected: {r_str.status_code}"
+
+        # 3) Raw non-standard JSON bare NaN & Infinity -> clean 4xx JSON, NEVER 500!
+        for raw_lit in ("NaN", "Infinity", "-Infinity"):
+            raw_body = ('{"status":"draft","items":{"' + first_id + '":{"score":' + raw_lit + ',"evidence":""}},"reflection":""}').encode("utf-8")
+            r_raw = client.put(
+                f"/api/assessments/{sub_id}/seat/{seat}",
+                headers={**hdr, "Content-Type": "application/json"},
+                content=raw_body,
+            )
+            assert r_raw.status_code in (400, 422), f"{seat} bare {raw_lit} must be 4xx, got {r_raw.status_code}: {r_raw.text}"
+            parsed = r_raw.json()
+            assert parsed.get("ok") is False
+
+        # 4) All out-of-range finite scores (max+0.1, -0.1, 101) UNIFORMLY return 400!
+        for bad_num in (first_max + 0.1, -0.1, 101):
+            bad_items = {it["id"]: {"score": bad_num if idx == 0 else it["max"], "evidence": ""} for idx, it in enumerate(work_items)}
+            r_oob = client.put(
+                f"/api/assessments/{sub_id}/seat/{seat}",
+                headers=hdr,
+                json={"status": "submitted", "items": bad_items, "reflection": ""},
+            )
+            assert r_oob.status_code == 400, f"{seat} out-of-range {bad_num} must return 400, got {r_oob.status_code}: {r_oob.text}"
+
+        # 5) Valid 0 score + empty evidence full submit -> 200
+        ok_items = {it["id"]: {"score": 0 if idx == 0 else it["max"], "evidence": ""} for idx, it in enumerate(work_items)}
+        r_ok = client.put(
+            f"/api/assessments/{sub_id}/seat/{seat}",
+            headers=hdr,
+            json={"status": "submitted", "items": ok_items, "reflection": ""},
+        )
+        assert r_ok.status_code == 200, f"{seat} valid 0 submit failed: {r_ok.text}"
+
+    # 6) Direct engine guards reject bool/non-finite
+    assert engine.is_valid_score(True, 10) is False
+    assert engine.is_valid_score(False, 10) is False
+    assert engine.is_valid_score(float("nan"), 10) is False
+    assert engine.is_valid_score(float("inf"), 10) is False
+    assert engine.round1(True) is None
+    assert engine.round1("abc") is None
+
+    # 7) P2: Corrupt historical AI row in DB (object/bool/number/backtick evidence) is sanitized on read & has 0 evaluated
+    from sqlalchemy import select
+    from backend.models import Assessment, Submission
+
+    with _app.state.session_factory() as db:
+        ai_row = db.scalar(select(Assessment).where(Assessment.submission_id == sub_id, Assessment.seat == "ai"))
+        corrupt_items = {
+            "c1-06": {"score": 8, "evidence": {"note": "bad-obj"}},
+            "c1-07": {"score": 10, "evidence": True},
+            "c1-08": {"score": 9, "evidence": "```"},
+            "c1-09": {"score": 10, "evidence": 123},
+        }
+        if ai_row:
+            ai_row.status = "submitted"
+            ai_row.items = corrupt_items
+        else:
+            sub_obj = db.scalar(select(Submission).where(Submission.id == sub_id))
+            db.add(Assessment(
+                user_id=sub_obj.user_id,
+                chapter_id=1,
+                submission_id=sub_id,
+                rubric_version=engine.load_rubric_schema()["version"],
+                seat="ai",
+                status="submitted",
+                items=corrupt_items,
+            ))
+        db.commit()
+
+    recs = client.get(f"/api/assessments?submission_id={sub_id}", headers=ht).json()["records"]
+    assert len(recs) == 1
+    ai_rev = recs[0]["reviews"]["ai"]
+    ai_comp = recs[0]["computed"]["roles"]["ai"]
+    assert ai_comp["evaluated"] == 0
+    assert ai_comp["value"] is None
+    assert ai_comp["coverage"] == 0.0
+    for item_id in ("c1-06", "c1-07", "c1-08", "c1-09"):
+        assert ai_rev["items"][item_id]["score"] is None
+        assert ai_rev["items"][item_id]["evidence"] == ""

@@ -9,9 +9,10 @@ Strict RBAC (no class filtering):
 from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
+import math
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
@@ -20,6 +21,7 @@ from backend.assessment_engine import (
     ROLES,
     chapter_result,
     compute_profile,
+    has_required_evidence,
     load_rubric_schema,
     round1,
     validate_review,
@@ -34,8 +36,20 @@ router = APIRouter(tags=["assessments"])
 class SeatItemEntry(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    score: Optional[float] = Field(None, ge=0, le=100)
+    score: Optional[float] = None
     evidence: str = Field("", max_length=2000)
+
+    @field_validator("score", mode="before")
+    @classmethod
+    def _validate_strict_score(cls, v: Any) -> Optional[float]:
+        if v is None:
+            return None
+        if isinstance(v, bool) or not isinstance(v, (int, float)):
+            raise ValueError("分值必须为有效数值，不能为布尔或字符串")
+        fval = float(v)
+        if not math.isfinite(fval):
+            raise ValueError("分值必须为有限数值")
+        return fval
 
 
 class SeatReviewPayload(BaseModel):
@@ -50,10 +64,21 @@ class SeatReviewPayload(BaseModel):
 
 def _seat_to_review_dict(row: Assessment) -> Dict[str, Any]:
     updated_iso = iso_utc(row.updated_at or row.created_at)
+    raw_items = row.items if isinstance(row.items, dict) else {}
+    if row.seat == "ai":
+        safe_items: Dict[str, Any] = {}
+        for k, v in raw_items.items():
+            if isinstance(v, dict) and has_required_evidence("ai", v):
+                safe_items[k] = v
+            else:
+                safe_items[k] = {"score": None, "evidence": ""}
+        items_out = safe_items
+    else:
+        items_out = raw_items
     return {
         "version": row.rubric_version,
         "status": row.status,
-        "items": row.items or {},
+        "items": items_out,
         "reflection": row.reflection or "",
         "account": row.evaluator_account or ("deepseek" if row.seat == "ai" else ""),
         "evaluatorName": row.evaluator_name or ("DeepSeek" if row.seat == "ai" else ""),
