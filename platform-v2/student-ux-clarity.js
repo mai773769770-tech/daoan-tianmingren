@@ -163,8 +163,8 @@
       const s = global.DaoanCh4?.getState?.() || {};
       const submitted = ch.status === 'completed' || !!s.submittedId;
       items = [
-        { label: '资质门槛（5 题）', done: submitted || !!global.DaoanQualification?.hasSubmitted?.(4), step: 'qualify' },
         { label: '规范研读（5 分钟 · 2 分）', done: submitted || !!s.readStandard?.completed, step: 'standard' },
+        { label: '资质门槛（5 题）', done: submitted || !!global.DaoanQualification?.hasSubmitted?.(4), step: 'qualify' },
         { label: '选点建档与隐患诊断', done: submitted || !!(s.site?.location?.trim() && s.site?.standards?.trim() && s.site?.survey?.trim()), step: 'diagnosis' },
         { label: '整改处方与报告呈卷', done: submitted, step: 'prescription' },
         { label: '完成本卷自评（15%）', done: selfDone, action: 'selfeval', requiresSubmit: !submitted }

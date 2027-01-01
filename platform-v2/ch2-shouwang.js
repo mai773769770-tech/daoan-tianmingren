@@ -4,7 +4,7 @@
   const localStore=global.DaoanReview?.active?global.DaoanReview.storage:localStorage;
   const store = global.DaoanSubmissions;
   const esc = store.escape;
-  const STEPS = [['brief','序 · 任务书'],['qual','一 · 资质门槛'],['evidence','二 · 四类取证'],['puzzle','三 · 兼听拼图'],['meditate','四 · 独立首判'],['matrix','五 · 三维析因'],['submit','终 · 对策呈卷']];
+  const STEPS = [['brief','序 · 任务书'],['qual','一 · 资质门槛'],['evidence','二 · 四类取证'],['puzzle','三 · 五方线索拼图'],['meditate','四 · 独立首判'],['matrix','五 · 三维析因'],['submit','终 · 对策呈卷']];
   const sources = ['警方通报','目击者','当事人陈述','环境资料'];
   const roles = ['机动车驾驶员','电动车骑乘者','行人','道路环境','调查者'];
   const dimensions = ['生理','心理','行为'];
@@ -272,20 +272,36 @@
           return `<div class="ch2-clue-chip ${linked?'is-linked':''}" data-clue="${c.id}" draggable="true" role="button" tabindex="0" aria-pressed="${linked}" onclick="DaoanCh2.bindEvidence(${idx},'${c.id}',${!linked})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();DaoanCh2.bindEvidence(${idx},'${c.id}',${!linked})}"><span class="ch2-clue-handle" data-clue="${c.id}" title="拖入左侧任意拼片" onclick="event.stopPropagation()">⠿</span><span class="ch2-clue-chip-body"><strong>${c.id} · ${esc(c.title)}</strong><small>${esc(choiceLabel(game.decisions[c.id]))}</small></span><span class="ch2-clue-chip-action">${linked?'✓ 已关联':'＋ 关联'}</span></div>`;
         }).join('')}</div>`
       : `<div class="ch2-clue-empty"><p>请先在「二 · 四类取证」辨认线索卡，再回来拼入五方舆图。</p>${btn('前往四类取证 →',"go('evidence')",false)}</div>`;
-    return `<div class="ch2-puzzle-header"><div class="ch2-puzzle-header-left"><span class="ch2-kicker">五方兼听 · 证据拼图</span><h2>左选拼片，右拼线索</h2></div><span class="ch2-puzzle-progress-pill ${joined===5?'is-done':''}">已拼亮 ${joined} / 5 方</span></div>
+    return `<div class="ch2-puzzle-header">
+        <div class="ch2-puzzle-header-left">
+          <div class="ch2-puzzle-title-row">
+            <span class="ch2-kicker">五方线索拼图 · 还原同一事故</span>
+            <h2>拼齐五方描述，还原经过并初判主责主因</h2>
+          </div>
+          <p class="ch2-puzzle-goal">同一场扬州南通西路早高峰交通事故，从 5 类交通参与者视角收集还原各方描述，拼齐后完整还原事故经过，并初步判定主要责任方与主要原因。</p>
+        </div>
+        <span class="ch2-puzzle-progress-pill ${joined===5?'is-done':''}">已拼亮 ${joined} / 5 方</span>
+      </div>
       <div class="ch2-puzzle-workbench">
         <section class="ch2-panel ch2-puzzle-board-col">${puzzleBoard()}</section>
         <section class="ch2-panel ch2-puzzle-side-col">
+          <div class="ch2-puzzle-steps-bar" aria-label="本步三步操作指引">
+            <span><strong>①</strong> 点选左侧拼片</span>
+            <i aria-hidden="true">→</i>
+            <span><strong>②</strong> 拖入或点击下方线索关联（5 方拼齐）</span>
+            <i aria-hidden="true">→</i>
+            <span><strong>③</strong> 写清完整经过、主责方与主因</span>
+          </div>
           <div class="ch2-puzzle-focus-head">
             <div class="ch2-puzzle-focus-row">
               <h3>当前拼片：${['壹','贰','叁','肆','伍'][idx]} · ${roles[idx]}</h3>
               <span class="ch2-puzzle-focus-badge ${ids.length?'is-lit':''}">${ids.length?`已拼 ${ids.length} 条`:'待拼入'}</span>
             </div>
-            <p class="ch2-puzzle-focus-tip">拖拽下方线索到左侧拼图，或直接点击线索按钮关联到当前拼片。</p>
+            <p class="ch2-puzzle-focus-tip">把下方属于「${roles[idx]}」视角的线索拖入左侧拼片，或直接点选线索卡片完成关联。</p>
           </div>
           <div class="ch2-evidence-row">${deckHtml}</div>
-          <div class="ch2-puzzle-chains">${field('chain','event','经过链：已知发生了什么？','注明线索编号，按碰撞时序描述，勿补写未见事实。')}${field('chain','gap','待核链：还缺哪些信息？','监控轨迹、操作记录、参与者位置、头盔情况……')}</div>
-          <div class="ch2-actions ch2-puzzle-actions">${btn('独立首判 →',"go('meditate')",true)}</div>
+          <div class="ch2-puzzle-chains">${field('chain','event','事故完整经过还原（含主要责任方与主要原因初判）','按碰撞时序写清完整经过（注明线索编号，勿补写未见事实），并写出你初步判定的主要责任方及主要诱发原因。')}${field('chain','gap','待核查疑点与缺失证据（待核链）','列出还需核实的监控轨迹、车速与操作记录、视野遮挡、头盔佩戴等缺失证据。')}</div>
+          <div class="ch2-actions ch2-puzzle-actions">${btn('下一步 · 独立首判 →',"go('meditate')",true)}</div>
         </section>
       </div>`;
   }
@@ -321,7 +337,7 @@
     if (firstUnclassified) items.push({ label: '辨认全部七张线索卡（尚缺：' + firstUnclassified.title + '）', step: 'evidence', selector: '.ch2-clue', extra: 'source:' + firstUnclassified.source });
     const firstMissingRole = roles.findIndex((_, i) => !(game.assignments[i] || []).length);
     if (firstMissingRole >= 0) items.push({ label: '为五方视角分别关联线索（尚缺：' + roles[firstMissingRole] + '）', step: 'puzzle', selector: '.ch2-evidence-row', extra: 'role:' + firstMissingRole });
-    if (!game.chain.event?.trim() || !game.chain.gap?.trim()) items.push({ label: '填写经过链与待核链', step: 'puzzle', selector: '.ch2-split textarea' });
+    if (!game.chain.event?.trim() || !game.chain.gap?.trim()) items.push({ label: '填写事故完整经过（含主责主因初判）与待核查疑点', step: 'puzzle', selector: '.ch2-puzzle-chains textarea' });
     if (!game.thoughtDone) items.push({ label: '完成无 AI 独立首判并封签', step: 'meditate', selector: '#ch2MeditationStage' });
     const firstMissingPerson = [0, 1, 2].find(i => !analysisForPerson(i).trim());
     if (firstMissingPerson !== undefined) items.push({ label: '完成三类参与者综合分析（尚缺：' + roles[firstMissingPerson] + '）', step: 'matrix', selector: '.ch2-field textarea', extra: 'person:' + firstMissingPerson });
@@ -398,7 +414,7 @@
       stepsTitle: '本卷你要做什么',
       steps: [
         { num: '一', title: '资质门槛', desc: '完成 5 题门槛测试（答对 ≥ 3 题解锁老猴子 AI），未过也可暂不解锁继续入关。' },
-        { num: '二', title: '四类取证与五方拼图', desc: '逐卡辨认 7 张线索真伪，将证据关联至驾驶员、骑乘者、行人、环境与调查者五方视角。' },
+        { num: '二', title: '四类取证与五方线索拼图', desc: '先辨认 7 张线索真伪，再针对同一事故从五类参与者视角拼齐各方描述，完整还原经过并初判主责方与主因。' },
         { num: '三', title: '无 AI 独立首判与三维析因', desc: '在静思室独立写下初步判断并封签，再分三类参与者完成生理、心理与行为综合分析。' },
         { num: '四', title: '上传 PPT 与音频并自评', desc: '上传改善方案 PPT 与配套音频正式呈卷，并当场完成本卷 15% 自评。' }
       ],

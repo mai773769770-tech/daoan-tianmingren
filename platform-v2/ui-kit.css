@@ -568,9 +568,9 @@ select[data-ui-size="compact"] {
 }
 
 /* ==================== 10. 虚线空态卡 & 全局 Toast 统一规范 ==================== */
-.ui-empty-card,
-.as-empty-card,
-.ch2-clue-empty {
+body:not(.ui-paper-portal) .ui-empty-card,
+body:not(.ui-paper-portal) .as-empty-card,
+body:not(.ui-paper-portal) .ch2-clue-empty {
   border-radius: var(--ui-r-card) !important;
   border: 1px dashed rgba(212, 184, 134, 0.36) !important;
   border-left: 1px dashed rgba(212, 184, 134, 0.36) !important;
@@ -588,9 +588,17 @@ select[data-ui-size="compact"] {
   color: #f6f0e4 !important;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.48) !important;
 }
-body.ui-paper-portal .toast {
-  background: rgba(31, 25, 18, 0.95) !important;
-  color: #fbf7ee !important;
+body:not(.ui-paper-portal) .toast {
+  right: 96px !important;
+  bottom: 28px !important;
+}
+@media (max-width: 640px) {
+  body:not(.ui-paper-portal) .toast {
+    right: 16px !important;
+    left: 16px !important;
+    bottom: 16px !important;
+    max-width: none !important;
+  }
 }
 
 /* ==================== 11. 已呈卷章节 · 统一只读回看顶条 ==================== */

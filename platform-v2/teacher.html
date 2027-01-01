@@ -850,29 +850,49 @@ textarea:focus-visible {
 .btn-primary,
 .btn-outline,
 .btn-cinnabar {
-  padding: 8px 16px;
+  padding: 7px 15px;
   min-height: 36px;
-  font-size: 14px;
-  border-radius: 0;
-  line-height: 1.45;
+  font-size: 13.5px;
+  border-radius: 2px;
+  line-height: 1.4;
 }
 
 .btn-primary {
-  border: 1px solid var(--celadon);
+  background: #2f5246;
+  color: #fffdf8;
+  border: 1px solid #2f5246;
+  font-weight: 500;
+}
+
+.btn-primary:hover {
+  background: #244238;
+  border-color: #244238;
+  color: #ffffff;
+  filter: none;
 }
 
 .btn-outline {
-  background: transparent;
+  background: #fffdf8;
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+}
+
+.btn-outline:hover {
+  border-color: #2f5246;
+  color: #2f5246;
+  background: #f8f3e8;
 }
 
 .btn-cinnabar {
-  color: var(--bronze);
-  border-color: rgba(142, 108, 58, .4);
-  background: var(--bronze-soft);
+  color: var(--cinnabar);
+  border: 1px solid rgba(168, 50, 38, 0.36);
+  background: rgba(168, 50, 38, 0.06);
 }
 
 .btn-cinnabar:hover {
-  background: var(--bronze);
+  background: var(--cinnabar);
+  border-color: var(--cinnabar);
+  color: #fffdf8;
 }
 
 button:disabled {
@@ -1996,10 +2016,9 @@ table .btn-primary {
 .teacher-only-nav[hidden] { display: none !important; }
 @media(max-width:1050px){.volumes {grid-template-columns:repeat(3,1fr)}.dim-grid,.form-grid-2{grid-template-columns:1fr}}
 </style>
-<link rel="stylesheet" href="assessment.css?v=20270101-ux25" />
-<link rel="stylesheet" href="ui-select.css?v=20270101-ux25">
-<link rel="stylesheet" href="ui-kit.css?v=20270101-ux25" />
-<script src="ui-select.js?v=20270101-ux25" defer></script>
+<link rel="stylesheet" href="assessment.css?v=20270101-ux26" />
+<link rel="stylesheet" href="ui-select.css?v=20270101-ux26">
+<script src="ui-select.js?v=20270101-ux26" defer></script>
 </head>
 <body class="ui-paper-portal">
 <div class="layout" id="teacherAppShell">
@@ -2067,9 +2086,9 @@ table .btn-primary {
 <script src="data.js?v=cf03cad929ca"></script>
 <script src="submission-store.js?v=20261222-ai2"></script>
 <script src="assessment-data.js?v=20261221-rubric-v3"></script>
-<script src="assessment-core.js?v=20270101-ux25"></script>
-<script src="assessment-store.js?v=20270101-ux25"></script>
-<script src="assessment-ui.js?v=20270101-ux25"></script>
+<script src="assessment-core.js?v=20270101-ux26"></script>
+<script src="assessment-store.js?v=20270101-ux26"></script>
+<script src="assessment-ui.js?v=20270101-ux26"></script>
 <script src="qualification-data.js?v=08354ab8a853"></script>
 <script src="qualification.js?v=20261222-ai2"></script>
 <script src="ch4-requirements.js?v=62fa937ffb1a"></script>

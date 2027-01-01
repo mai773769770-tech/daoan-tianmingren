@@ -340,6 +340,38 @@
   padding-top: 12px;
   border-top: 1px solid rgba(222, 194, 140, 0.16);
 }
+.ch2-puzzle-title-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.ch2-puzzle-goal {
+  margin: 4px 0 0;
+  font: 500 13px/1.55 var(--sans);
+  color: #d8ccb4;
+  max-width: 960px;
+}
+.ch2-puzzle-steps-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgba(236, 200, 125, 0.08);
+  border: 1px solid rgba(236, 200, 125, 0.24);
+  font: 500 12.5px/1.45 var(--sans);
+  color: #efe2c4;
+}
+.ch2-puzzle-steps-bar strong {
+  color: #f3d28c;
+  font-weight: 700;
+}
+.ch2-puzzle-steps-bar i {
+  font-style: normal;
+  color: rgba(236, 200, 125, 0.56);
+}
 .ch2-puzzle-chains .ch2-field {
   margin: 0 !important;
   font-size: 13px;

@@ -11,15 +11,17 @@
   --ui-select-scheme: dark;
 }
 [data-ui-surface="paper"], .as-light {
-  --ui-select-field: #fffaf0;
-  --ui-select-menu: #fffaf0;
-  --ui-select-ink: #231d17;
-  --ui-select-muted: #675747;
-  --ui-select-border: #a8987e;
-  --ui-select-accent: #2d5c4e;
-  --ui-select-highlight: #e2ece3;
-  --ui-select-shadow: 0 12px 32px #36261433;
-  --ui-select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%232d5c4e' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5'/%3E%3C/svg%3E");
+  --ui-r-ctrl: 2px;
+  --ui-select-height: 36px;
+  --ui-select-field: #fffdf8;
+  --ui-select-menu: #fffdf8;
+  --ui-select-ink: #1f1a16;
+  --ui-select-muted: #5c5246;
+  --ui-select-border: rgba(31, 26, 22, 0.24);
+  --ui-select-accent: #2f5246;
+  --ui-select-highlight: rgba(47, 82, 70, 0.11);
+  --ui-select-shadow: 0 10px 28px rgba(31, 26, 22, 0.16);
+  --ui-select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%232f5246' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5'/%3E%3C/svg%3E");
   --ui-select-scheme: light;
 }
 select:not([multiple],[size]):not([hidden]),
@@ -63,7 +65,7 @@ select[data-ui-select]:disabled {
   margin: 0;
   padding: 4px;
   border: 1px solid var(--ui-select-border);
-  border-radius: 8px;
+  border-radius: var(--ui-r-ctrl, 8px);
   background: var(--ui-select-menu);
   color: var(--ui-select-ink);
   box-shadow: var(--ui-select-shadow);

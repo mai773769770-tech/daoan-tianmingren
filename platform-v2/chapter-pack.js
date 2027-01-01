@@ -23,17 +23,16 @@
     root.hidden = true;
     root.innerHTML = `
       <header class="dcp-topbar">
-        <div class="dcp-brand"><span class="dcp-brand-seal">道安<br>天命</span><span class="dcp-chapter-title"></span><span class="dcp-noai-tag" hidden>打坐 · 禁字诀</span><span class="dcp-gate-tag" hidden>门槛未启 · 法器锁定</span></div>
+        <div class="dcp-brand"><span class="dcp-brand-seal">道安<br>天命</span><span class="dcp-chapter-title"></span><span class="dcp-noai-tag" hidden>独立思考 · 严禁使用 AI</span><span class="dcp-gate-tag" hidden>门槛未启 · 法器锁定</span></div>
         <nav class="dcp-jade-rail" aria-label="章节进度玉珠"></nav>
         <div class="dcp-top-right"><button type="button" class="dcp-pouch" aria-expanded="false" aria-controls="daoan-pack-curtain" data-ux-tip="点击打开随身行囊（查资料 · 问AI · 看进度 · 按 Tab 也可开关）" title="点击打开随身行囊（按 Tab 也可开关）">${svg('<path d="M8 3h8l-2 4c6 4 7 12 1 14H9C3 19 4 11 10 7zM8 7h8M9 11l3 2 3-2"/>')}<span>行囊</span><kbd>Tab</kbd></button><button type="button" class="dcp-sound" aria-label="切换玄石音" data-ux-tip="开关界面交互提示音"></button></div>
       </header>
       <div class="dcp-readonly-bar" role="status" aria-live="polite" data-readonly-banner="1" hidden>
-        <div class="dcp-readonly-bar-inner">
-          <span class="ui-badge ui-badge-jade">已封存</span>
-          <strong class="dcp-readonly-label">本卷已封存 · 当前为只读回看</strong>
-          <span class="dcp-readonly-sub">原答与呈卷记录已封存锁定，不会修改或重新触发计时。</span>
-          <button type="button" class="dcp-readonly-btn">返回呈卷页 →</button>
-        </div>
+        <span class="dcp-readonly-dot" aria-hidden="true"></span>
+        <span class="dcp-readonly-label">只读回看</span>
+        <span class="dcp-readonly-sep" aria-hidden="true">·</span>
+        <button type="button" class="dcp-readonly-btn">返回呈卷页 →</button>
+        <button type="button" class="dcp-readonly-close" aria-label="收起只读提示" title="收起只读提示">×</button>
       </div>
       <section class="dcp-curtain" id="daoan-pack-curtain" aria-label="随身行囊松烟墨帘" inert>
         <div class="dcp-curtain-inner"><div class="dcp-curtain-head"><span class="dcp-vertical-seal">行囊</span><div><div class="dcp-curtain-title">随身行囊 · 工具箱</div><div class="dcp-curtain-sub">查资料 · 问AI · 看成绩 · 不离本关</div></div></div>
@@ -47,7 +46,7 @@
       </section><div class="dcp-notice" role="status" aria-live="polite"></div>`;
     (config.host || document.body).append(root);
     const find = selector => root.querySelector(selector);
-    const curtain = find('.dcp-curtain'), drawer = find('.dcp-drawer'), readonlyBar = find('.dcp-readonly-bar'), readonlyBtn = find('.dcp-readonly-btn');
+    const curtain = find('.dcp-curtain'), drawer = find('.dcp-drawer'), readonlyBar = find('.dcp-readonly-bar'), readonlyBtn = find('.dcp-readonly-btn'), readonlyClose = find('.dcp-readonly-close');
     const homeButton = document.createElement('button');
     homeButton.type = 'button'; homeButton.className = 'dcp-home'; homeButton.textContent = '← 首页';
     homeButton.addEventListener('click', () => config.onMap?.());
@@ -57,7 +56,7 @@
     demoButton.addEventListener('click', () => config.onDemo?.());
     find('.dcp-top-right').prepend(demoButton);
     let active = false, open = false, pinned = false, locked = false, gateLocked = false, gateMessage = '须通过 ADAS 门槛资质后启封', gateTagText = '门槛未启 · 法器锁定', gateActionLabel = '', gateOnAction = null, activeTool = null;
-    let readonlyVisible = false, readonlyReturnFn = null;
+    let readonlyVisible = false, readonlyDismissed = false, readonlyReturnFn = null, lastReadonlyStepKey = '';
     let leaveTimer, noticeTimer, restoreContent, lastFocus, background = [];
     const listeners = new AbortController();
     const listen = (target, event, fn, opts = {}) => target.addEventListener(event, fn, { ...opts, signal: listeners.signal });
@@ -127,7 +126,7 @@
     function openTool(id) {
       if (!active) return false;
       const tool = tools.find(t => t[0] === id); if (!tool) return false;
-      if (id === 'faqi' && locked) { sound('playSeal'); notice('打坐静思中 · AI 暂退'); return false; }
+      if (id === 'faqi' && locked) { sound('playSeal'); notice('本环节为独立思考环节，严禁使用 AI 工具辅助思考（老猴子已自动封缄）'); return false; }
       if (id === 'faqi' && gateLocked) {
         sound('playSeal');
         notice(
@@ -180,10 +179,10 @@
     function setNoAiLock(value) {
       locked = !global.DaoanReview?.active && !!value;
       syncFaqiLockUi();
-      if (locked && activeTool === 'faqi') { closeTool(); notice('打坐静思中 · AI 暂退'); }
+      if (locked && activeTool === 'faqi') { closeTool(); notice('本环节为独立思考环节，严禁使用 AI 工具辅助思考（老猴子已自动封缄）'); }
       if (!locked) {
         const el = find('.dcp-notice');
-        if (el && el.textContent.includes('AI 暂退')) { clearTimeout(noticeTimer); el.classList.remove('is-visible'); }
+        if (el && (el.textContent.includes('AI 暂退') || el.textContent.includes('严禁使用 AI'))) { clearTimeout(noticeTimer); el.classList.remove('is-visible'); }
       }
     }
     function setGateLock(value, options = {}) {
@@ -251,16 +250,23 @@
     }
     function setReadonlyBar(visible, options = {}) {
       readonlyVisible = !!visible;
-      const show = active && readonlyVisible;
+      const stepKey = `${config.chapterTitle || ''}|${config.currentStep || ''}`;
+      if (stepKey !== lastReadonlyStepKey) {
+        lastReadonlyStepKey = stepKey;
+        readonlyDismissed = false;
+      }
+      if (!readonlyVisible) readonlyDismissed = false;
+      const show = active && readonlyVisible && !readonlyDismissed;
       if (readonlyBar) {
         readonlyBar.hidden = !show;
         const lbl = readonlyBar.querySelector('.dcp-readonly-label');
-        const sub = readonlyBar.querySelector('.dcp-readonly-sub');
-        if (lbl) lbl.textContent = options.label || '本卷已封存 · 当前为只读回看';
-        if (sub) sub.textContent = options.sub || '原答与呈卷记录已封存锁定，不会修改或重新触发计时。';
+        const sep = readonlyBar.querySelector('.dcp-readonly-sep');
+        if (lbl) lbl.textContent = options.shortLabel || '只读回看';
+        const hasReturn = typeof options.onReturn === 'function';
+        if (sep) sep.hidden = !hasReturn;
         if (readonlyBtn) {
           readonlyBtn.textContent = options.buttonLabel || '返回呈卷页 →';
-          readonlyBtn.hidden = typeof options.onReturn !== 'function';
+          readonlyBtn.hidden = !hasReturn;
         }
       }
       readonlyReturnFn = typeof options.onReturn === 'function' ? options.onReturn : null;
@@ -272,13 +278,15 @@
         closeTool({ focus: false, audible: false });
         setCurtain(false, false, false);
         readonlyVisible = false;
+        readonlyDismissed = false;
+        lastReadonlyStepKey = '';
         readonlyReturnFn = null;
         if (readonlyBar) readonlyBar.hidden = true;
         document.body.classList.remove('has-readonly-bar');
       }
       active = next; root.hidden = !active;
       document.body.classList.toggle('has-chapter-pack', active);
-      if (active && readonlyVisible) {
+      if (active && readonlyVisible && !readonlyDismissed) {
         if (readonlyBar) readonlyBar.hidden = false;
         document.body.classList.add('has-readonly-bar');
       }
@@ -296,6 +304,13 @@
         readonlyReturnFn();
       }
     });
+    if (readonlyClose) {
+      listen(readonlyClose, 'click', () => {
+        readonlyDismissed = true;
+        if (readonlyBar) readonlyBar.hidden = true;
+        document.body.classList.remove('has-readonly-bar');
+      });
+    }
     listen(find('.dcp-pouch'), 'click', () => setCurtain(!open));
     listen(find('.dcp-collapse'), 'click', () => setCurtain(false));
     listen(find('.dcp-map'), 'click', () => { setCurtain(false); config.onMap?.(); });

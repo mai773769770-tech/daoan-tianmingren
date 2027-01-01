@@ -414,7 +414,7 @@
 
     host.innerHTML = `<section class="as-workbench ${context.mode === 'student' ? '' : 'as-light'}" aria-label="六关四方评价工作台">
 
-      <!-- 第一层 · 顶部聚焦导航栏（选人/版本 + 六卷切换） -->
+      <!-- 第一层 · 顶部聚焦导航栏（选人 + 六卷切换） -->
       <div class="as-layer as-nav-layer">
         <div class="as-toolbar">
           <div class="as-toolbar-filters">
@@ -425,12 +425,9 @@
                 ${roster.map(s => `<option value="${esc(s.no)}" ${selectedStudent?.no === s.no ? 'selected' : ''}>${esc(s.name)} · ${esc(s.no)}</option>`).join('')}
               </select>
             </label>` : ''}
-            ${row ? `<label class="as-select-field as-select-wide">
-              <span>成果版本</span>
-              <select data-as="submission">
-                ${candidates.map(r => `<option value="${esc(r.submissionId)}" ${r.submissionId === row.submissionId ? 'selected' : ''}>${context.mode === 'teacher' ? `${esc(r.studentName)}（${esc(r.studentAccount || '')}）· ` : ''}v${r.version || 1} · ${esc(new Date(r.submittedAt).toLocaleString('zh-CN'))}</option>`).join('')}
-              </select>
-            </label>` : `<div class="as-no-sub-pill">${selectedStudent ? `${esc(selectedStudent.name)} 本卷尚未呈卷` : `卷${VOL_CHARS[ch.id - 1]}暂无已呈卷成果`}</div>`}
+            ${row
+              ? `<div class="as-sub-meta-pill">${context.mode === 'teacher' ? `${esc(row.studentName)}（${esc(row.studentAccount || '')}）· ` : '本卷'}已呈卷 · ${esc(new Date(row.submittedAt).toLocaleString('zh-CN'))}</div>`
+              : `<div class="as-no-sub-pill">${selectedStudent ? `${esc(selectedStudent.name)} 本卷尚未呈卷` : `卷${VOL_CHARS[ch.id - 1]}暂无已呈卷成果`}</div>`}
           </div>
           <div class="as-toolbar-actions">
             <button type="button" class="as-btn-ghost" data-as="refresh">刷新</button>
@@ -864,7 +861,7 @@
     })) : null;
     if (explicitId && !existingExplicit) {
       if (!opts.auto) {
-        g.toast?.('未找到对应呈卷记录', '该呈卷版本不存在或尚未同步，请刷新页面后重试。');
+        g.toast?.('未找到对应呈卷记录', '该呈卷记录不存在或尚未同步，请刷新页面后重试。');
       }
       return false;
     }

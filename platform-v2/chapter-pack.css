@@ -216,92 +216,97 @@ body.has-chapter-pack #noaiRibbon { top: 64px; }
 @media(max-width:600px) { .dcp-topbar { grid-template-columns: 1fr auto; } .dcp-jade-rail { grid-column: 1 / -1; grid-row: 2; margin-top: -12px; } .dcp-top-right { grid-column: 2; grid-row: 1; } .dcp-topbar { height: 76px; } .dcp-sound { padding-inline: 4px; } .dcp-chapter-title { max-width: 130px; font-size: 12px; } body.has-chapter-pack #view-project { padding-top: 96px; } body.has-chapter-pack #noaiRibbon { top: 76px; } .dcp-drawer-head { padding: 12px; } .dcp-return { padding: 6px; font-size: 12px; } }
 @media(prefers-reduced-motion:reduce) { .daoan-chapter-pack *, .topbar { transition-duration: .01ms !important; } }
 
-/* 全六卷统一只读回溯细带（位于 dcp-topbar 正下方、#projBody 舞台容器之外，绝不挤占任何一卷内部 flex/grid！） */
+/* 全六卷统一克制悬浮只读微胶囊（不占顶栏高度、轻盈居中悬浮、外围零遮挡、可轻点关闭） */
 .dcp-readonly-bar {
   position: fixed;
-  top: 64px;
-  left: 0;
-  right: 0;
-  height: 36px;
+  top: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  height: 30px;
+  padding: 0 10px 0 12px;
+  border-radius: 999px;
   z-index: 71;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 0 24px;
-  background: rgba(18, 28, 24, 0.96);
-  border-bottom: 1px solid rgba(121, 210, 160, 0.34);
+  gap: 8px;
+  max-width: calc(100vw - 24px);
+  background: rgba(18, 16, 13, 0.78);
+  border: 1px solid rgba(114, 182, 148, 0.28);
   backdrop-filter: blur(10px);
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.28);
-}
-.dcp-readonly-bar-inner {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  max-width: 1280px;
-  width: 100%;
-  min-width: 0;
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
   font-family: var(--sans, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif);
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 1;
-  color: #f3ead8;
+  color: rgba(243, 234, 216, 0.88);
+  pointer-events: auto;
+  transition: opacity 0.18s ease, border-color 0.18s ease, background-color 0.18s ease;
 }
-.dcp-readonly-bar-inner .ui-badge {
-  height: 20px !important;
-  padding: 0 8px !important;
-  font-size: 11px !important;
+.dcp-readonly-bar[hidden] {
+  display: none !important;
+}
+.dcp-readonly-bar:hover {
+  background: rgba(18, 16, 13, 0.90);
+  border-color: rgba(114, 182, 148, 0.48);
+}
+.dcp-readonly-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #6cc497;
+  box-shadow: 0 0 6px rgba(108, 196, 151, 0.65);
   flex-shrink: 0;
 }
 .dcp-readonly-label {
-  font-weight: 600;
-  color: #fff8ea;
+  font-weight: 500;
+  color: rgba(235, 228, 214, 0.9);
   white-space: nowrap;
-  flex-shrink: 0;
 }
-.dcp-readonly-sub {
-  color: #c8bca4;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.dcp-readonly-sep {
+  color: rgba(200, 188, 164, 0.45);
+  user-select: none;
 }
 .dcp-readonly-btn {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  height: 26px;
-  padding: 0 12px;
-  border-radius: 6px;
-  border: 1px solid rgba(121, 210, 160, 0.52);
-  background: rgba(79, 168, 130, 0.16);
-  color: #d7faea;
-  font-family: var(--sans, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1;
+  background: transparent;
+  border: 0;
+  padding: 2px 2px;
+  color: #9be0bc;
+  font: 600 12px/1 var(--sans, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif);
   white-space: nowrap;
-  flex-shrink: 0;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  cursor: pointer;
+  transition: color 0.15s ease;
 }
 .dcp-readonly-btn:hover {
-  background: rgba(79, 168, 130, 0.28);
-  border-color: #8ee2b4;
-  color: #ffffff;
+  color: #d6faea;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
-body.has-chapter-pack.has-readonly-bar:is(.has-guanlan-stage,.has-zhixing-stage,.has-jianwang-stage,.has-common-chapter-stage) {
-  --chapter-header-height: 100px !important;
+.dcp-readonly-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-left: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: rgba(200, 188, 164, 0.68);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 0.15s ease, background-color 0.15s ease;
 }
-body.has-chapter-pack.has-readonly-bar:not(:is(.has-common-chapter-stage,.has-guanlan-stage,.has-zhixing-stage,.has-jianwang-stage)) #view-project {
-  padding-top: 120px;
-}
-@media(max-width:860px) {
-  .dcp-readonly-sub { display: none; }
+.dcp-readonly-close:hover {
+  color: #fff8ea;
+  background: rgba(255, 255, 255, 0.12);
 }
 @media(max-width:600px) {
-  .dcp-readonly-bar { top: 56px; padding: 0 12px; }
-  .dcp-readonly-bar-inner { gap: 8px; font-size: 12px; }
-  body.has-chapter-pack.has-readonly-bar:is(.has-guanlan-stage,.has-zhixing-stage,.has-jianwang-stage,.has-common-chapter-stage) {
-    --chapter-header-height: 92px !important;
-  }
+  .dcp-readonly-bar { top: 62px; height: 28px; padding: 0 8px 0 10px; font-size: 11.5px; }
 }
 
 /* Immersive chapters consume the single host header, including at 340px. */

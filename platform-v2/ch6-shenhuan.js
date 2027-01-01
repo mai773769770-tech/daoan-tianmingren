@@ -8,11 +8,11 @@
   const STEP_LEADS={
     brief:'',
     qual:'完成 5 题门槛资质小测（答对 ≥ 3 题解锁老猴子 AI），再步入独立首判。',
-    meditate:'无 AI 独立完成首判三问并火漆封签。',
+    meditate:'本环节为独立思考环节，严禁使用 AI 工具辅助思考（老猴子已自动封缄）。',
     evidence:'',
     standards:'',
-    hearing:'依次完成「设计方」与「公众方」两轮听证质证并提交留痕。',
-    verdict:'为 M1/M2/M3 三项措施分别选择问题类别、裁决档位（A/B/C/D）并填写依据与随关问题。',
+    hearing:'本步任务：分别听取设计方与公众代表观点，结合已查证据与规范写下你的质证意见；两轮均提交后进入「六 · 四档裁决」。',
+    verdict:'本步任务：对 M1 / M2 / M3 三项改善方案分别选择问题类别、给出 A/B/C/D 推荐等级与理由，完成后进入「终 · 铸安魂呈卷」。',
     soul:''
   };
   function isStepDone(id){
@@ -415,25 +415,25 @@
     return global.DaoanRitual.missionScroll({
       unfurl,
       label: '卷六任务书：审患护安',
-      eyebrow: '第六回 · 终局任务书',
+      eyebrow: '第六回 · 终局任务书 · 重庆华村立交运营期安全审计',
       seal: '审计令',
       title: '卷六 · 审患护安',
-      lead: '华村立交运营期综合道路安全审计：一人一卷全程独立，与设计方无关，与每一条生命有关。',
-      deliverableTitle: '最终交付要求',
-      deliverableTag: '四层问题链 + 四档裁决 + 生命判决书',
-      deliverableText: '依次完成独立首判、四色取证与查规核验、三方听证质证、M1–M3 四档整改裁决及生命判决书正式呈卷。',
+      lead: '【项目背景】重庆华村立交（运营期互通立交）自 2009 年至今记录 3 起坠车、3 起翻车、2 死 4 伤，被判定为三类事故多发段；重大货车事故集中于 I 匝道，核心隐患聚焦主线 60 km/h 与匝道 30 km/h 大速度差、平纵线形组合及现有护栏对超载重载货车防护不足。',
+      deliverableTitle: '审计范围与最终交付物',
+      deliverableTag: '四色取证 + 查规 + 听证 + 四档裁决 + 生命判决书',
+      deliverableText: '审计对象为华村立交全部匝道（重点 K/F/G/L/I 匝道，侧重交通工程设施，不含桥梁主体结构）。你将以独立道路安全审计师身份全程独立完成 4 项核心任务，最终落印提交四层问题链、M1–M3 方案裁决与《生命判决书》。',
       deliverableNote: '正式呈卷后将自动弹出官方 15% 自评窗口，也可随时在「修养 → 四方评价与画像」查看与同步。',
-      stepsTitle: '本卷你要做什么',
+      stepsTitle: '本卷 4 项核心任务（怎么玩）',
       steps: [
-        { num: '一', title: '资质门槛与独立首判', desc: '通过 5 题门槛测试解锁老猴子 AI，再在无 AI 静思中完成排查优先级首判封签。' },
-        { num: '二', title: '四色取证与国标查规', desc: '逐卷核对红/蓝/绿/黄四色材料并记录问题链，结合国标规范核明适用边界。' },
-        { num: '三', title: '三方听证与四档裁决', desc: '完成设计方与公众方两轮听证质证，对三项改善方案落判 A/B/C/D 档位与依据。' },
-        { num: '四', title: '铸安魂呈卷与自评', desc: '经历 30 秒肃穆后亲笔写下生命判决书正式呈卷，并当场完成本卷 15% 自评。' }
+        { num: '一', title: '资质门槛 + 无 AI 独立首判', desc: '先过 5 题门槛解锁老猴子 AI，再进入独立静思写下你的初步排查优先级并封签（独立思考环节严禁 AI）。' },
+        { num: '二', title: '四色取证 + 国标查规核验', desc: '依次翻阅红/蓝/绿/黄四份工程与事故卷宗、勾选关键依据并答随关题，再对照国标核明条款适用边界。' },
+        { num: '三', title: '三方听证 + M1–M3 四档裁决', desc: '分别听取设计方与公众代表观点并写下质证意见，再对 M1/M2/M3 三项改善方案落判 A/B/C/D 等级与理由。' },
+        { num: '四', title: '三十秒肃穆 + 生命判决书与自评', desc: '独立静默 30 秒后亲笔写下《生命判决书》正式呈卷，并当场完成本卷 15% 自评。' }
       ],
       ctaLabel,
       ctaId: 'acceptOrderBtn',
       ctaAttr: 'onclick="DaoanCh6.startFromMission()"',
-      extraHtml: extraLinks.length ? `<span>附件：华村立交审计材料</span><span>${extraLinks.join(' · ')}</span>` : ''
+      extraHtml: extraLinks.length ? `<span>附件：重庆华村立交审计材料</span><span>${extraLinks.join(' · ')}</span>` : ''
     });
   }
   function evidencePlates(){
@@ -461,6 +461,7 @@
         <div class="ch6-ev-topbar-left">
           <h2 class="ch6-ev-title">四色取证</h2>
           <span class="ch6-ev-overall ${sealedCount===pack.packets.length?'is-done':''}">已封存 ${sealedCount} / ${pack.packets.length}</span>
+          <span class="ch6-ev-guide">依次核对红/蓝/绿/黄四份工程与事故卷宗，勾选关键依据并回答每卷问题，封齐后前往查规</span>
         </div>
         <div class="ch6-ev-tabs" role="tablist" aria-label="四色卷宗切换">
           ${pack.packets.map(p=>{
@@ -536,6 +537,7 @@
         <div class="ch6-ev-topbar-left">
           <h2 class="ch6-ev-title">国标查规核验</h2>
           <span class="ch6-ev-overall ${recorded?'is-done':''}">${recorded?'✓ 已记录':'待记录'}</span>
+          <span class="ch6-ev-guide">查证国标条款与适用边界，填完 2 道问题并保存后进入三方听证</span>
           ${!evComplete?`<button type="button" class="ch6-back-chip is-warn" onclick="DaoanCh6.go('evidence')">四色卷宗 ${sealedCount}/${pack.packets.length} · 返回补查 ↩</button>`:`<button type="button" class="ch6-back-chip" onclick="DaoanCh6.go('evidence')">← 四色取证</button>`}
         </div>
         <div class="ch6-std-flow" aria-label="本步三步操作流程">
@@ -599,6 +601,7 @@
       <div class="ch6-solemn-eyebrow">第六回终局 · 铸安魂</div>
       <h2 class="ch6-solemn-title">请留三十秒，给数字背后的人。</h2>
       <p class="ch6-solemn-sub">设计图纸上的每一条线，都关乎道路使用者的生命安全。</p>
+      <div class="ch6-noai-notice" role="status"><span class="ch6-noai-seal" aria-hidden="true">禁</span><span>本环节为独立思考环节，严禁使用 AI 工具辅助思考（老猴子已自动封缄）</span></div>
       <div class="ch6-solemn-dial ${active?'is-active':''}" aria-label="三十秒青铜肃穆倒计时仪">
         <svg class="ch6-solemn-svg" viewBox="0 0 144 144" aria-hidden="true">
           <defs>
@@ -621,7 +624,7 @@
       <div class="ch6-actions ch6-solemn-actions">
         ${!game.solemn.started
           ? button('← 上一步',"go('verdict')",false)+button('开始三十秒肃穆','startSolemn()',true)
-          : '<span class="ch6-solemn-live-pill">静默守安中 · AI 已封缄</span>'}
+          : '<span class="ch6-solemn-live-pill">独立静默守安中 · 严禁使用 AI</span>'}
       </div>
       <p class="ch6-solemn-foot" id="ch6SolemnStatus">${game.solemn.started?'静默结束后将自动步入《生命判决书》呈卷。':'点击开始后静默三十秒，随后亲笔写下《生命判决书》 · 本段不计入打坐次数。'}</p>
     </div>`;
@@ -654,7 +657,8 @@
         <header class="ch6-soul-lead">
           <div class="ch6-kicker">铸安魂 · 最后一句，由你亲笔</div>
           <h3>安全审计，是对生命的守护</h3>
-          <p class="ch6-note">老猴子收令退场。请结合安全空间、零死亡愿景与道路安全审计目标，独立完成终局反思并亲笔写下《生命判决书》。</p>
+          <div class="ch6-noai-notice is-inline" role="status"><span class="ch6-noai-seal" aria-hidden="true">禁</span><span>本环节为独立思考环节，严禁使用 AI 工具辅助思考（老猴子已自动封缄）</span></div>
+          <p class="ch6-note">请结合安全空间、零死亡愿景与道路安全审计目标，独立完成终局反思并亲笔写下《生命判决书》。</p>
         </header>
         <div class="ch6-soul-qs">${['v1','v2','v3'].map((qid,i)=>{
           const q=questionById(qid);if(!q)return '';const ok=answerReady(qid);

@@ -317,7 +317,7 @@ window.JW5Views = ({ state, data, C, esc, btn, field, header, monkey, advance, c
     });
   }
 
-  function initial(meta = { phase: 'active', timeText: '05:00', seal: '禁', badgeText: '禁字诀 · AI 暂退', tip: '封存案前预判后老猴子法器自动解封；写妥可随时提前封签' }) {
+  function initial(meta = { phase: 'active', timeText: '05:00', seal: '禁', badgeText: '独立思考 · 严禁使用 AI', tip: '本环节为独立思考环节，严禁使用 AI 工具辅助思考（老猴子已自动封缄）' }) {
     const s = state();
     const locked = !!(s.submission || s.initialSeal);
     const pred = (s.submission ? s.submission.prediction?.answers : null) || s.initialSeal?.answers || s.prediction || { angle: '事故频数', causes: [], text: '' };
@@ -338,12 +338,14 @@ window.JW5Views = ({ state, data, C, esc, btn, field, header, monkey, advance, c
           <span class="jinQuietText">${locked ? (s.submission ? '本卷已封存 · 只读回看' : '封签出定 · 禁字已解') : meta.badgeText}</span>
           <span class="jinQuietTip" id="jinQuietTip" role="tooltip">${locked ? '已完成案前预判封存，当前为只读展示' : meta.tip}</span>
         </span>
+        ${locked ? '' : '<div class="sitNoAiNotice" role="note">独立思考环节，严禁使用 AI 工具辅助思考</div>'}
       </div>
 
       <section class="quiet sit-ch5-quiet" aria-label="听雪静思案前预判区">
         <header class="sitHeader">
           <div class="sitCountryTag">卷五 · 鉴往知来（打坐点 · 真实交警 21 表）</div>
           <h2 class="sitTitle">${locked ? '案前预判 · 已封存' : '听雪静思'}</h2>
+          ${locked ? '' : '<div class="sitNoAiBanner" role="status"><span class="sitNoAiDot" aria-hidden="true">禁</span><span>本环节为独立思考环节，严禁使用 AI 工具辅助思考（老猴子已自动封缄）</span></div>'}
         </header>
         <div class="sitForm">
           <div class="sitQ">
@@ -387,7 +389,7 @@ window.JW5Views = ({ state, data, C, esc, btn, field, header, monkey, advance, c
         </div>
       </section>
 
-      ${locked ? '' : '<div class="sit-jinzi-pill" role="status">打坐静思中 · AI 暂退</div>'}
+      ${locked ? '' : '<div class="sit-jinzi-pill" role="status">独立思考环节 · 严禁使用 AI</div>'}
       <div class="sit-footbar" aria-hidden="true">
         <span class="sit-foot-badge">真实交警报表 · 21 份原卷（2025）</span>
         <span class="sit-foot-save">${s.submission ? '本卷已封存' : '本机已存档'}</span>

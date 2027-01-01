@@ -2399,8 +2399,8 @@ function sitTimerMeta() {
       phase: 'idle',
       timeText: '05:00',
       seal: '禁',
-      badgeText: '禁字诀 · 待入定',
-      tip: '五分钟为建议时长，完成必答内容即可提前封签'
+      badgeText: '独立思考 · 严禁使用 AI',
+      tip: '本环节为独立思考环节，严禁使用 AI 工具辅助思考（老猴子已自动封缄）'
     };
   }
   const t = waiting();
@@ -2409,16 +2409,16 @@ function sitTimerMeta() {
       phase: 'ready',
       timeText: '00:00',
       seal: '禁',
-      badgeText: '香尽待封签 · 禁字仍封',
-      tip: '建议时长已到，完成三问并封签后恢复AI'
+      badgeText: '独立思考 · 待封签解禁',
+      tip: '本环节为独立思考环节，严禁使用 AI 工具辅助思考；写完必答并封签后恢复 AI'
     };
   }
   return {
     phase: 'active',
     timeText: fmtTimer(t),
     seal: '禁',
-    badgeText: '禁字诀 · AI 暂退',
-    tip: '写完必答内容即可提前封签，封签后恢复AI'
+    badgeText: '独立思考 · 严禁使用 AI',
+    tip: '本环节为独立思考环节，严禁使用 AI 工具辅助思考（老猴子已自动封缄）'
   };
 }
 
@@ -2456,6 +2456,7 @@ function sitView() {
       <span class="jinQuietText">${meta.badgeText}</span>
       <span class="jinQuietTip" id="jinQuietTip" role="tooltip">${meta.tip}</span>
     </span>
+    ${locked ? '' : '<div class="sitNoAiNotice" role="note">独立思考环节，严禁使用 AI 工具辅助思考</div>'}
   </div>
   ${active && !locked && jinSealFresh && !s.low ? jinSealOverlayHtml() : ''}
 
@@ -2463,6 +2464,7 @@ function sitView() {
     <header class="sitHeader">
       <div class="sitCountryTag">${MEDITATION_PROFILE ? clean(MEDITATION_PROFILE.tag) : `本人领国 · ${own().name}（${own().regionLabel} · ${own().latestYear}）`}</div>
       <h2 class="sitTitle">${locked ? '封签出定' : '听雪静思'}</h2>
+      ${locked ? '' : '<div class="sitNoAiBanner" role="status"><span class="sitNoAiDot" aria-hidden="true">禁</span><span>本环节为独立思考环节，严禁使用 AI 工具辅助思考（老猴子已自动封缄）</span></div>'}
     </header>
     ${active ? `
       <div class="sitForm">

@@ -15,7 +15,7 @@ window.DAOAN_DATA = {
     accountId: "stu_2023080412",
     accountMode: "独立课程账号（后台配置发放）",
     studentNo: "2023080412",
-    rank: "猴子猴孙（审计师）",
+    rank: "吗喽（见习审计员）",
     ranks: [
       {
         id: "malou",
@@ -41,7 +41,7 @@ window.DAOAN_DATA = {
         watermark: "巡",
         motto: "披挂巡行路网，佩鉴辨伪，渐明零亡之责。",
         relicNote: "玄铁披挂 · 青铜罗盘照妖鉴",
-        unlocked: true
+        unlocked: false
       },
       {
         id: "tianming",
@@ -70,14 +70,14 @@ window.DAOAN_DATA = {
         unlocked: false
       }
     ],
-    growthPoints: 486,
-    sparks: 6,
+    growthPoints: 0,
+    sparks: 0,
     resources: {
-      yanxue: { label: "研学值", meaning: "知识积累与规范掌握（具体增长公式待定）", value: 82 },
-      sibian: { label: "思辨值", meaning: "批判性思维与真伪判别（具体增长公式待定）", value: 71 },
-      xinli: { label: "心力值", meaning: "工程伦理与零死亡职业使命（具体增长公式待定）", value: 78 }
+      yanxue: { label: "研学值", meaning: "资质门槛、原件研读与规范查证完成度", value: 0 },
+      sibian: { label: "思辨值", meaning: "实证分析、拼图推演、听证裁决与呈卷达成度", value: 0 },
+      xinli: { label: "心力值", meaning: "独立静思封签、自评反思与职业使命坚守度", value: 0 }
     },
-    safetyContribution: 96.42, // 展示概念，无限接近100%、永不封顶，不作为当前通关条件
+    safetyContribution: 0, // 随六卷真实进度、门槛、打坐、呈卷与自评实时动态计算（0% ~ 100%）
     // 客户四维画像与游戏修为分别计算，不继承旧分。
     // 客户正式量表映射未配置前全部诚实保持待配置/待评状态（score: null，严禁计 0 分或平移旧分）
     radar: [
@@ -262,7 +262,7 @@ window.DAOAN_DATA = {
       },
       {
         id: "EV-302", student: "温书瑶", chapter: "卷三 · 智行合一",
-        submittedAt: "2026-12-09 15:18", version: "提交快照 v1",
+        submittedAt: "2026-12-09 15:18", version: "已呈卷",
         selfScore: 89, selfLocked: true, aiScore: null, dualTeacherA: 90, dualTeacherB: 88,
         status: "AI评分超时重试中（保持待评价，绝不按零分结算）",
         summary: "对比了三款车型智驾用户手册免责条款，证据链扎实，表格清晰。",
@@ -270,7 +270,7 @@ window.DAOAN_DATA = {
       },
       {
         id: "EV-303", student: "周牧野", chapter: "卷三 · 智行合一",
-        submittedAt: "2026-12-09 14:05", version: "提交快照 v1",
+        submittedAt: "2026-12-09 14:05", version: "已呈卷",
         selfScore: 92, selfLocked: true, aiScore: 66, dualTeacherA: 68, dualTeacherB: 65,
         status: "已发布（记录问题，不退回锁关）",
         summary: "分析依据偏泛化，缺少样本 #C04 专属参数核算；教师已记录薄弱问题，不阻塞后续进度。",
@@ -278,7 +278,7 @@ window.DAOAN_DATA = {
       }
     ],
     asyncJobs: [
-      { id: "JOB-8921", type: "AI 评分异步重试", target: "温书瑶 · 卷三快照 v1", time: "15:19:02", status: "失败（上游超时，重试队列中）", retryable: true },
+      { id: "JOB-8921", type: "AI 评分异步重试", target: "温书瑶 · 卷三呈卷记录", time: "15:19:02", status: "失败（上游超时，重试队列中）", retryable: true },
       { id: "JOB-8920", type: "班级共性盲区聚合", target: "交通工程 01 班", time: "15:00:00", status: "已完成", retryable: false },
       { id: "JOB-8918", type: "教学包版本完整性校验", target: "交通工程 01 班 · 卷一 v2.1", time: "14:22:14", status: "已完成", retryable: false },
       { id: "JOB-8915", type: "国标规范库索引重建", target: "JTG B05-2015 v2", time: "11:05:33", status: "已完成", retryable: false }

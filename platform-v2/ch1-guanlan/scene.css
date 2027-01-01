@@ -2046,6 +2046,43 @@ body:is(.proof,.report,.atlas,.rank,.end) #scene { opacity: .08; }
 .sit .time[data-phase="done"] .jinQuietText{
   color:rgba(202,238,224,.94);
 }
+.sitNoAiNotice{
+  margin-top:8px;
+  max-width:min(340px,88vw);
+  padding:5px 12px;
+  border-radius:8px;
+  border:1px solid rgba(228,122,102,.52);
+  background:rgba(130,34,25,.42);
+  color:#ffe6dd;
+  font:600 12px/1.45 var(--sans,"PingFang SC",sans-serif);
+  letter-spacing:.03em;
+  white-space:nowrap;
+  text-shadow:0 1px 4px rgba(0,0,0,.72);
+  backdrop-filter:blur(4px);
+}
+.sitNoAiBanner{
+  margin-top:10px;
+  display:flex;
+  align-items:center;
+  gap:8px;
+  padding:8px 12px;
+  border-radius:8px;
+  border:1px solid rgba(228,122,102,.52);
+  background:rgba(150,42,30,.24);
+  color:#ffe5dc;
+  font:600 13px/1.5 var(--sans,"PingFang SC",sans-serif);
+}
+.sitNoAiDot{
+  width:20px;
+  height:20px;
+  flex-shrink:0;
+  display:inline-grid;
+  place-items:center;
+  border-radius:4px;
+  background:#b84434;
+  color:#fff7ec;
+  font:700 11px/1 var(--display-zh,serif);
+}
 .jinQuietTip{
   position:absolute;top:calc(100% + 7px);left:50%;
   transform:translate(-50%,4px);

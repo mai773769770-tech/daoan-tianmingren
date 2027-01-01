@@ -1,6 +1,6 @@
 /* The five-step playable stage v14 (unified gate scroll + ch1-aligned meditation). Host owns authentication, storage and common tools. */
 (async () => {
-  const BUILD = 'v=14&build=20270101-ux25';
+  const BUILD = 'v=14&build=20270101-ux26';
   const H = parent.DaoanCh5, C = window.JW5;
   const main = document.querySelector('main');
   const legacyFoot = document.querySelector('footer');
@@ -206,10 +206,9 @@
 
   function header(kicker, sub = '') {
     return `<header class="scene-heading">
-      <div>
-        <p class="eyebrow">${kicker}</p>
-        <h1>${s.submission ? '鉴往知来，规律已现' : titles[Math.max(0, s.step - 1)]}</h1>
-        ${sub ? `<p class="lead">${sub}</p>` : ''}
+      <div class="scene-heading-row">
+        <h1>${kicker}</h1>
+        ${sub ? `<span class="lead">${sub}</span>` : ''}
       </div>
     </header>`;
   }
@@ -251,8 +250,8 @@
       sec,
       timeText,
       seal: '禁',
-      badgeText: '禁字诀 · AI 暂退',
-      tip: '案前打坐期间 AI 暂退；写妥预判可随时提前朱砂封存入卷'
+      badgeText: '独立思考 · 严禁使用 AI',
+      tip: '本环节为独立思考环节，严禁使用 AI 工具辅助思考（老猴子已自动封缄）'
     };
   }
 
@@ -512,12 +511,10 @@
     dialog.innerHTML = `<article class="data-scroll" data-id="${id}">
       <header class="scroll-top">
         <div class="scroll-top-title">
-          <span class="scroll-top-index">影神原卷 ${id} / 21 · 已验 ${C.counts(s).qualified}/21</span>
+          <span class="scroll-top-index">${id} / 21</span>
           <h2>${t.title}</h2>
-          <div class="scroll-top-meta">
-            <p class="paper-meta ${isReview ? 'clue-highlight' : ''}">${t.period} · ${t.release}</p>
-            <p class="scope-facts ${isReview ? 'clue-highlight' : ''}">四指标合计：${t.total.join(' / ')}</p>
-          </div>
+          <span class="scroll-top-sub paper-meta ${isReview ? 'clue-highlight' : ''}">${t.category} · ${t.filename} · ${t.release}</span>
+          <span class="scroll-top-badge ${isQual ? 'is-done' : ''}">${isQual ? '已核验 · 入链' : isLegacyDoubt ? '待复核' : '待核验'}</span>
         </div>
         <div class="scroll-top-nav">
           ${btn('← 上一卷', 'previous')}

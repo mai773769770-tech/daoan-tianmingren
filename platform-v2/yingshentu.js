@@ -92,15 +92,21 @@
           list.querySelector(`[data-table="${selected}"]`).focus({ preventScroll: true });
         });
         const audit = saved.audits[t.id];
-        const status = inspection ? '演示查阅' : global.JW5.qualified(saved, t.id) ? '已核验 · 入链' : audit?.checked ? '已验 · 待复核' : '待核验';
-        detail.innerHTML = `<div class="yst-detail-head"><div><p class="yst-kicker">影神原卷 ${t.id} / 21 · ${esc(t.category)}</p><h2>${esc(t.title)}</h2></div><span class="yst-status">${status}</span></div>
-          ${accessible ? `<div class="yst-tags"><span>${esc(t.coverage)}</span><span>${esc(t.scope)}</span><span>${esc(t.period)}</span></div>
-            <p class="yst-source">来源原表：${esc(t.filename)}</p><p class="yst-range">${esc(t.range)}</p>
-            ${t.id === '13' && !full13 ? '<p class="yst-notice">跨年残卷：现期数量与同比已展读；完整明细、同比增减与原表下载在第四步「残卷拨雾」验算通过后开放。</p>' : ''}
+        const isQual = !inspection && global.JW5.qualified(saved, t.id);
+        const status = inspection ? '演示查阅' : isQual ? '已核验 · 入链' : audit?.checked ? '已验 · 待复核' : '待核验';
+        detail.innerHTML = `<div class="yst-detail-head">
+            <div class="yst-head-left">
+              <h2><span class="yst-head-num">${t.id} / 21</span> · ${esc(t.title)}</h2>
+              <span class="yst-head-meta">${esc(t.category)} · ${esc(t.filename)}</span>
+            </div>
+            <div class="yst-head-right">
+              <span class="yst-status ${isQual ? 'is-done' : ''}">${status}</span>
+              ${accessible && (t.id !== '13' || full13) ? `<a class="yst-download-inline" href="ch5-jianwang/assets/xls/${encodeURIComponent(t.filename)}" download="${esc(t.filename)}">下载原表 ↓</a>` : ''}
+            </div>
+          </div>
+          ${accessible ? `${t.id === '13' && !full13 ? '<p class="yst-notice">跨年残卷：现期数量与同比已展读；完整明细、同比增减与原表下载在「表13拨雾」验算通过后开放。</p>' : ''}
             ${ledger(t, t.id === '13' && full13)}
-            <p class="yst-footnote">${t.id === '13' ? '同比为原表增减百分比，正负号按原表保留。' : '构成比按原表小数 × 100 展示。'} 保留原表合计、全量明细及分层小计；小计与子项请勿重复累加。</p>
-            <p class="yst-footnote">${esc(t.footnote)}</p>
-            ${t.id !== '13' || full13 ? `<a class="yst-download" href="ch5-jianwang/assets/xls/${encodeURIComponent(t.filename)}" download="${esc(t.filename)}">下载原始 Excel 表 ↓</a>` : ''}`
+            <p class="yst-footnote">${t.id === '13' ? '同比为原表增减百分比，正负号按原表保留。' : '构成比按原表小数 × 100 展示。'} ${esc(t.footnote)}</p>`
             : '<div class="yst-sealed"><span class="yst-seal-mark" aria-hidden="true">封</span><h3>案前静思 · 原卷待启</h3><p>先在卷五独立写下你预判的事故主因并封存，再来展读这二十一张表。</p><button type="button" class="yst-enter">前往卷五 · 案前预判 →</button></div>'}
           <nav class="yst-pager" aria-label="翻阅原表"><button type="button" data-direction="-1" ${index === 0 ? 'disabled' : ''}>← 上一表</button><span>${index + 1} / ${filtered.length}</span><button type="button" data-direction="1" ${index === filtered.length - 1 ? 'disabled' : ''}>下一表 →</button></nav>`;
         detail.querySelector('.yst-enter')?.addEventListener('click', enterChapter);

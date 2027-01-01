@@ -4,18 +4,18 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>道安天命人 · 交通安全审计师成长计划</title>
-<link rel="stylesheet" href="ritual-scroll.css?v=20270101-ux25" />
-<link rel="stylesheet" href="ch2-shouwang.css?v=20270101-ux25" />
-<link rel="stylesheet" href="gate-scroll.css?v=20270101-ux25" />
-<link rel="stylesheet" href="chapter-common.css?v=20270101-ux25" />
-<link rel="stylesheet" href="qualification.css?v=20270101-ux25" />
-<link rel="stylesheet" href="ch4-bamai.css?v=20270101-ux25" />
-<link rel="stylesheet" href="ch6-shenhuan.css?v=20270101-ux25" />
-<link rel="stylesheet" href="ch1-reports.css?v=20270101-ux25" />
-<link rel="stylesheet" href="yingshentu.css?v=20270101-ux25" />
+<link rel="stylesheet" href="ritual-scroll.css?v=20270101-ux26" />
+<link rel="stylesheet" href="ch2-shouwang.css?v=20270101-ux26" />
+<link rel="stylesheet" href="gate-scroll.css?v=20270101-ux26" />
+<link rel="stylesheet" href="chapter-common.css?v=20270101-ux26" />
+<link rel="stylesheet" href="qualification.css?v=20270101-ux26" />
+<link rel="stylesheet" href="ch4-bamai.css?v=20270101-ux26" />
+<link rel="stylesheet" href="ch6-shenhuan.css?v=20270101-ux26" />
+<link rel="stylesheet" href="ch1-reports.css?v=20270101-ux26" />
+<link rel="stylesheet" href="yingshentu.css?v=20270101-ux26" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%23a83226'/%3E%3Ctext x='16' y='22' text-anchor='middle' fill='%23f8efe4' font-family='serif' font-size='18'%3E道%3C/text%3E%3C/svg%3E" />
-<link rel="stylesheet" href="monkey-dialog.css?v=20270101-ux25" />
-<link rel="stylesheet" href="review-mode.css?v=20270101-ux25" />
+<link rel="stylesheet" href="monkey-dialog.css?v=20270101-ux26" />
+<link rel="stylesheet" href="review-mode.css?v=20270101-ux26" />
 <script src="review-mode.js?v=b719b39f91ff"></script>
 <script>
 (function () {
@@ -2374,7 +2374,7 @@
     width: 440px; display: flex; flex-direction: column; align-items: center; gap: 5px;
   }
   .boss-track { flex: 1; height: 5px; background: rgba(255,255,255,0.14); }
-  .boss-fill { width: 78%; height: 100%; background: linear-gradient(90deg, #8e754a, #ecd093); }
+  .boss-fill { width: 0%; height: 100%; background: linear-gradient(90deg, #8e754a, #ecd093); transition: width 0.36s ease; }
 
   .hud-br { position: absolute; right: 56px; bottom: 26px; z-index: 9; }
   .spark-entry { display: flex; align-items: center; gap: 12px; background: none; border: none; color: var(--ink); cursor: pointer; }
@@ -2835,10 +2835,13 @@
   }
 
   .toast {
-    position: fixed; right: 32px; bottom: 32px; z-index: 96; max-width: 400px;
+    position: fixed; right: 96px; bottom: 28px; z-index: 96; max-width: 400px;
     padding: 14px 20px; background: rgba(14,11,9,0.96);
     border-left: 3px solid var(--vermilion); border-top: 1px solid rgba(207,169,104,0.3);
     box-shadow: 0 18px 44px rgba(0,0,0,0.82); display: none;
+  }
+  @media (max-width: 640px) {
+    .toast { right: 16px; left: 16px; bottom: 16px; max-width: none; }
   }
   .toast.show { display: block; }
 
@@ -2879,12 +2882,12 @@
     .cert-stage { gap: 16px; }
   }
 </style>
-<link rel="stylesheet" href="chapter-pack.css?v=20270101-ux25" />
-<link rel="stylesheet" href="assessment.css?v=20270101-ux25" />
-<link rel="stylesheet" href="student-ux-clarity.css?v=20270101-ux25" />
-<link rel="stylesheet" href="ui-select.css?v=20270101-ux25">
-<link rel="stylesheet" href="ui-kit.css?v=20270101-ux25" />
-<script src="ui-select.js?v=20270101-ux25" defer></script>
+<link rel="stylesheet" href="chapter-pack.css?v=20270101-ux26" />
+<link rel="stylesheet" href="assessment.css?v=20270101-ux26" />
+<link rel="stylesheet" href="student-ux-clarity.css?v=20270101-ux26" />
+<link rel="stylesheet" href="ui-select.css?v=20270101-ux26">
+<link rel="stylesheet" href="ui-kit.css?v=20270101-ux26" />
+<script src="ui-select.js?v=20270101-ux26" defer></script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute;">
@@ -2924,10 +2927,10 @@
 </header>
 
 <div id="noaiRibbon" class="noai-ribbon">
-  <span class="seal-h">打坐 · 禁字诀</span>
-  <span>打坐（禁字诀）无 AI 环节进行中 · DeepSeek 法器已跨页封禁</span>
-  <span class="tabular" style="color:var(--gold-bright);font-weight:700;">静思封缄</span>
-  <button class="brush-ink-btn" style="padding:2px 14px;font-size:13px;" onclick="openProject(state.noAiMode==='ch5_meditate' ? 5 : state.noAiMode==='ch1_meditate' ? 1 : state.activeChapterId,'meditate')">回到打坐静思</button>
+  <span class="seal-h">独立思考 · 禁 AI</span>
+  <span>本环节为独立思考环节，严禁使用 AI 工具辅助思考（老猴子已自动封缄）</span>
+  <span class="tabular" style="color:var(--gold-bright);font-weight:700;">严禁 AI</span>
+  <button class="brush-ink-btn" style="padding:2px 14px;font-size:13px;" onclick="openProject(state.noAiMode==='ch5_meditate' ? 5 : state.noAiMode==='ch1_meditate' ? 1 : state.activeChapterId,'meditate')">回到独立静思</button>
 </div>
 
 <!-- ========== 1. 默认主页（全幅定制水墨青绿六庙长卷） ========== -->
@@ -2952,11 +2955,11 @@
     <div class="hud-bc">
       <div style="width:100%;display:flex;justify-content:space-between;font-size:12px;text-shadow:0 2px 8px #000;">
         <span class="kaiti" style="color:var(--ink-3);letter-spacing:0.12em;">安全贡献 · 零亡愿景</span>
-        <span class="tabular" style="color:var(--gold-soft);">96.42%</span>
+        <span id="homeZeroVisionPct" class="tabular" style="color:var(--gold-soft);">0%</span>
       </div>
       <div style="width:100%;display:flex;align-items:center;gap:8px;">
         <img src="../wukong-ui-refs/08_ui_ornaments_icons/ui_divider_left.png" alt="" style="height:11px;opacity:.68;" />
-        <div class="boss-track"><div class="boss-fill"></div></div>
+        <div class="boss-track"><div id="homeZeroVisionFill" class="boss-fill" style="width:0%"></div></div>
         <img src="../wukong-ui-refs/08_ui_ornaments_icons/ui_divider_right.png" alt="" style="height:11px;opacity:.68;" />
       </div>
     </div>
@@ -2966,8 +2969,8 @@
       <button class="spark-entry" onclick="openView('xiuyang')">
         <img src="../wukong-ui-refs/03_six_roots_sparks/icon_spark_lingguangdian.png" alt="灵光点" />
         <div style="text-align:left;">
-          <div id="homeRankLabel" class="kaiti" style="font-size:14.5px;color:var(--gold-soft);">猴子猴孙 · 审计师</div>
-          <div class="tabular" style="font-size:11px;color:var(--muted);">灵光 <strong id="homeSparkNum" style="color:var(--ink-2);font-weight:600;">6</strong></div>
+          <div id="homeRankLabel" class="kaiti" style="font-size:14.5px;color:var(--gold-soft);">吗喽 · 见习审计员</div>
+          <div class="tabular" style="font-size:11px;color:var(--muted);">灵光 <strong id="homeSparkNum" style="color:var(--ink-2);font-weight:600;">0</strong></div>
         </div>
       </button>
     </div>
@@ -3067,37 +3070,37 @@
 
 <div class="toast" id="toastBox"></div>
 
-<script src="api-client.js?v=20270101-ux25"></script>
-<script src="data.js?v=20270101-ux25"></script>
+<script src="api-client.js?v=20270101-ux26"></script>
+<script src="data.js?v=20270101-ux26"></script>
 <script src="ch1-reports-data.js?v=01331ee73d2e"></script>
 <script src="ch1-country-archives-data.js?v=2de340618359"></script>
-<script src="ch1-reports.js?v=20270101-ux25"></script>
-<script src="sfx.js?v=20270101-ux25"></script>
+<script src="ch1-reports.js?v=20270101-ux26"></script>
+<script src="sfx.js?v=20270101-ux26"></script>
 <script src="gate-quiz-bank.js?v=57dc8b275719"></script>
-<script src="monkey-agent.js?v=20270101-ux25"></script>
-<script src="monkey-dialog.js?v=20270101-ux25"></script>
-<script src="student-ux-clarity.js?v=20270101-ux25"></script>
-<script src="ch1-wuzhou.js?v=20270101-ux25"></script>
-<script src="ch3-zhixing.js?v=20270101-ux25"></script>
-<script src="ch5-jianwang.js?v=20270101-ux25"></script>
-<script src="yingshentu.js?v=20270101-ux25"></script>
-<script src="chapter-pack.js?v=20270101-ux25"></script>
-<script src="submission-store.js?v=20270101-ux25"></script>
+<script src="monkey-agent.js?v=20270101-ux26"></script>
+<script src="monkey-dialog.js?v=20270101-ux26"></script>
+<script src="student-ux-clarity.js?v=20270101-ux26"></script>
+<script src="ch1-wuzhou.js?v=20270101-ux26"></script>
+<script src="ch3-zhixing.js?v=20270101-ux26"></script>
+<script src="ch5-jianwang.js?v=20270101-ux26"></script>
+<script src="yingshentu.js?v=20270101-ux26"></script>
+<script src="chapter-pack.js?v=20270101-ux26"></script>
+<script src="submission-store.js?v=20270101-ux26"></script>
 <script src="assessment-data.js?v=20261221-rubric-v3"></script>
-<script src="assessment-core.js?v=20270101-ux25"></script>
-<script src="assessment-store.js?v=20270101-ux25"></script>
-<script src="assessment-ui.js?v=20270101-ux25"></script>
-<script src="ritual-scroll.js?v=20270101-ux25"></script>
-<script src="gate-scroll-view.js?v=20270101-ux25"></script>
+<script src="assessment-core.js?v=20270101-ux26"></script>
+<script src="assessment-store.js?v=20270101-ux26"></script>
+<script src="assessment-ui.js?v=20270101-ux26"></script>
+<script src="ritual-scroll.js?v=20270101-ux26"></script>
+<script src="gate-scroll-view.js?v=20270101-ux26"></script>
 <script src="qualification-data.js?v=08354ab8a853"></script>
-<script src="qualification.js?v=20270101-ux25"></script>
-<script src="chapter-meditation.js?v=20270101-ux25"></script>
-<script src="ch2-shouwang.js?v=20270101-ux25"></script>
+<script src="qualification.js?v=20270101-ux26"></script>
+<script src="chapter-meditation.js?v=20270101-ux26"></script>
+<script src="ch2-shouwang.js?v=20270101-ux26"></script>
 <script src="ch4-requirements.js?v=62fa937ffb1a"></script>
-<script src="ch4-bamai.js?v=20270101-ux25"></script>
+<script src="ch4-bamai.js?v=20270101-ux26"></script>
 <script src="ch6-shenhuan-legacy-data.js?v=cf0f78153e98"></script>
 <script src="ch6-shenhuan-data.js?v=6b737b16c164"></script>
-<script src="ch6-shenhuan.js?v=20270101-ux25"></script>
+<script src="ch6-shenhuan.js?v=20270101-ux26"></script>
 <script>
 const D = window.DAOAN_DATA;
 const SFX = window.DaoanSFX;
@@ -3170,7 +3173,7 @@ const state = {
     value: '审计师须守住人命底线，明确人机共驾权责边界，拒绝以模糊宣传误导公众。'
   },
   submittedSnapshots: [
-    { ver: '快照 v1', time: '2026-12-09 16:40', chapter: '卷三', status: '待评价（等待双师评阅与 AI 自动评分）' }
+    { ver: '呈卷记录', time: '2026-12-09 16:40', chapter: '卷三', status: '待评价（等待双师评阅与 AI 自动评分）' }
   ],
   evalChapterId: 3,
   selectedStdCode: 'JTG B05-2015',
@@ -3730,6 +3733,7 @@ function renderHome() {
       : sel.id === 5 ? `截止 <span class="tabular">${sel.deadline}</span> · 门槛资质${sel.qualPassed?'已通 · 老猴子已启':'5 题待核验'} · 雪夜独立静思${sel.noAiPassed?'已封存':'待封存'} · 21份真实交警报表`
       : `截止 <span class="tabular">${sel.deadline}</span> · 资质${sel.qualPassed?'已通':'待测'} · 打坐（禁字诀）${(sel.requiredMeditations || 0) === 0 ? '本卷配 0 点' : (sel.noAiPassed?'已完成':'待静思')}`}</div>`;
 
+  syncStudentGrowthMetrics();
   const r = D.student.resources;
   document.getElementById('homeBars').innerHTML = [
     [r.yanxue,'hud-f1'], [r.sibian,'hud-f2'], [r.xinli,'hud-f3']
@@ -3739,6 +3743,15 @@ function renderHome() {
       <div class="hud-track"><div class="${cls}" style="width:${it.value}%"></div></div>
       <span class="tabular" style="font-size:11px;color:var(--muted);width:24px;text-align:right;">${it.value}</span>
     </div>`).join('');
+  const contribVal = Number(D.student.safetyContribution) || 0;
+  const contribText = contribVal === 0 ? '0%' : (contribVal >= 100 ? '100%' : `${contribVal.toFixed(1)}%`);
+  const zvPctEl = document.getElementById('homeZeroVisionPct');
+  if (zvPctEl) zvPctEl.textContent = contribText;
+  const zvFillEl = document.getElementById('homeZeroVisionFill');
+  if (zvFillEl) zvFillEl.style.width = `${Math.max(0, Math.min(100, contribVal)).toFixed(1)}%`;
+  const curRank = D.student.ranks[getCurrentRankIdx()] || D.student.ranks[0];
+  const rankLabelEl = document.getElementById('homeRankLabel');
+  if (rankLabelEl && curRank) rankLabelEl.textContent = `${curRank.name} · ${curRank.title}`;
   document.getElementById('homeSparkNum').textContent = D.student.sparks;
   window.DaoanClarity?.renderHomeMainline?.();
 }
@@ -3976,7 +3989,7 @@ function renderProject() {
           <div class="ink-line"></div>
           <div style="display:flex;justify-content:space-between;"><span>打坐（禁字诀）无 AI 环节</span><span style="color:${chReqMed===0?'var(--ink-3)':(ch.noAiPassed?'#9ad2b8':(state.noAiActive?'#f4a299':'var(--gold-bright)'))};">${chReqMed===0?'本卷配置 0 处必做打坐':(ch.noAiPassed?'已完成':'待静思')}</span></div>
           <div class="ink-line"></div>
-          <div style="display:flex;justify-content:space-between;"><span>个人成果与附件提交</span><span style="color:var(--gold-bright);">快照 v1 · 异步待评</span></div>
+          <div style="display:flex;justify-content:space-between;"><span>个人成果与附件提交</span><span style="color:var(--gold-bright);">已呈卷 · 异步待评</span></div>
         </div>
       </div>`;
   } else if (state.projTab === 'game') {
@@ -4185,7 +4198,7 @@ function submitSnapshot() {
   }
   playSfx('playConfirm');
   const ch = getChapter(state.activeChapterId);
-  const v = `快照 v${state.submittedSnapshots.length + 1}`;
+  const v = '呈卷记录';
   state.submittedSnapshots.unshift({ ver: v, time: '刚刚', chapter: ch.vol, status: '待评价' });
   toast(`已提交${v}`, '已放行下一章，异步进入四方评价（AI40% + 教师30% + 行业15% + 自评15%）。');
 }
@@ -4527,6 +4540,166 @@ function renderRadarSVG(items) {
     </div>`;
 }
 
+function computeStudentGrowthMetrics() {
+  const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
+  const chapters = Array.isArray(D.chapters) ? D.chapters : [];
+  const ch1 = window.DaoanCh1?.getState?.() || {};
+  const ch2 = window.DaoanCh2?.getState?.() || {};
+  const ch3 = window.DaoanCh3?.getState?.() || {};
+  const ch4 = window.DaoanCh4?.getState?.() || {};
+  const ch5 = window.DaoanCh5?.getState?.() || {};
+  const ch6 = window.DaoanCh6?.getState?.() || {};
+
+  const getGateScoreRatio = (id, ch) => {
+    const submitted = ch?.status === 'completed';
+    if ([2, 4, 6].includes(id)) {
+      const snap = window.DaoanQualification?.snapshot?.(id);
+      const last = snap?.attempts?.[snap.attempts.length - 1];
+      if (last && typeof last.score === 'number') return clamp(last.score / 5, 0, 1);
+      if (window.DaoanQualification?.passed?.(id)) return 0.8;
+      if (window.DaoanQualification?.hasSubmitted?.(id)) return 0.4;
+    } else if (id === 1 && ch1.gate) {
+      if (typeof ch1.gate.lastScore === 'number') return clamp(ch1.gate.lastScore / 5, 0, 1);
+      if (ch1.gate.passed) return 0.8;
+      if (ch1.gate.attempted) return 0.4;
+    } else if (id === 3 && ch3.gate) {
+      if (typeof ch3.gate.lastScore === 'number') return clamp(ch3.gate.lastScore / 5, 0, 1);
+      if (ch3.gate.passed) return 0.8;
+      if (ch3.gate.attempted) return 0.4;
+    } else if (id === 5 && ch5.gate) {
+      if (typeof ch5.gate.lastScore === 'number') return clamp(ch5.gate.lastScore / 5, 0, 1);
+      if (ch5.gate.passed) return 0.8;
+      if (ch5.gate.attempted) return 0.4;
+    }
+    if (ch?.qualPassed) return 0.8;
+    return submitted ? 0.6 : 0;
+  };
+
+  const getStudyRatio = (id, ch) => {
+    if (ch?.status === 'completed') return 1;
+    if (id === 1) return (ch1.cleared?.length || Object.keys(ch1.proofNotes || {}).length || ch1.id) ? 0.6 : 0;
+    if (id === 2) return Object.keys(ch2.decisions || {}).length > 0 ? clamp(Object.keys(ch2.decisions).length / 7, 0.25, 1) : 0;
+    if (id === 3) return (ch3.files?.length || (ch3.reflection || '').trim()) ? 0.7 : 0;
+    if (id === 4) {
+      if (ch4.readStandard?.completed) return 1;
+      const ms = Number(ch4.readStandard?.accumulatedMs) || 0;
+      return ms > 0 ? clamp(ms / (5 * 60 * 1000), 0.15, 0.85) : 0;
+    }
+    if (id === 5) {
+      const checked = Object.values(ch5.audits || {}).filter(a => a && a.checked).length;
+      return checked > 0 ? clamp(checked / 21, 0.2, 1) : 0;
+    }
+    if (id === 6) {
+      const sealedPkts = Object.values(ch6.evidence || {}).filter(e => e && e.savedAt && e.cards?.length).length;
+      const cites = (ch6.citations || []).length > 0 ? 1 : 0;
+      return clamp((sealedPkts + cites) / 5, 0, 1);
+    }
+    return 0;
+  };
+
+  const getAnalysisRatio = (id, ch) => {
+    if (ch?.status === 'completed') return 1;
+    if (id === 1) {
+      const hasScale = Object.keys(ch1.weighings || {}).length > 0;
+      const hasAtlas = (ch1.cleared || []).length > 0;
+      return (hasScale ? 0.3 : 0) + (hasAtlas ? 0.35 : 0);
+    }
+    if (id === 2) {
+      const rolesLit = Object.values(ch2.assignments || {}).filter(a => Array.isArray(a) && a.length > 0).length;
+      const hasChain = !!(ch2.chain?.event?.trim() || ch2.chain?.gap?.trim());
+      return clamp((rolesLit / 5) * 0.4 + (hasChain ? 0.25 : 0), 0, 0.65);
+    }
+    if (id === 3) return (ch3.files?.length ? 0.35 : 0) + ((ch3.reflection || '').trim().length >= 10 ? 0.25 : 0);
+    if (id === 4) {
+      const s = ch4.site || {};
+      const parts = [s.location, s.standards, s.survey, ch4.prescription?.measures].filter(v => (v || '').trim()).length;
+      return clamp((parts / 4) * 0.6, 0, 0.6);
+    }
+    if (id === 5) {
+      const mistOk = Object.values(ch5.yoy || {}).filter(v => v && v.passed).length;
+      return clamp((mistOk / 4) * 0.55, 0, 0.55);
+    }
+    if (id === 6) {
+      const hr = (ch6.hearings || []).length;
+      const vd = Object.values(ch6.verdicts || {}).filter(v => v && v.band && v.reason?.trim()).length;
+      return clamp((hr / 2) * 0.25 + (vd / 3) * 0.35, 0, 0.6);
+    }
+    return 0;
+  };
+
+  let gateTotal = 0;
+  let studyTotal = 0;
+  let analysisTotal = 0;
+  let submittedCount = 0;
+  let sealedMedCount = 0;
+  let requiredMedChapters = 0;
+  let selfEvalDoneCount = 0;
+  let selfEvalPartialPts = 0;
+
+  chapters.forEach(ch => {
+    const id = ch.id;
+    const isSubmitted = ch.status === 'completed';
+    if (isSubmitted) submittedCount += 1;
+    gateTotal += getGateScoreRatio(id, ch);
+    studyTotal += getStudyRatio(id, ch);
+    analysisTotal += getAnalysisRatio(id, ch);
+
+    const reqMed = Number(ch.requiredMeditations) || 0;
+    if (reqMed > 0) {
+      requiredMedChapters += 1;
+      const medDone = !!(ch.noAiPassed || (typeof ch.doneMeditations === 'number' && ch.doneMeditations >= reqMed));
+      if (medDone) sealedMedCount += 1;
+    }
+
+    const subId = id === 1 ? (ch1.submissionId || '')
+      : id === 2 ? (ch2.submittedId || '')
+      : id === 3 ? (ch3.submission?.id || '')
+      : id === 4 ? (ch4.submittedId || '')
+      : id === 5 ? (ch5.submission?.id || '')
+      : (ch6.submittedId || '');
+    const se = window.DaoanAssessmentUI?.getSelfEvalStatus?.(id, subId);
+    if (se && se.submitted) {
+      selfEvalDoneCount += 1;
+      selfEvalPartialPts += 1;
+    } else if (isSubmitted) {
+      selfEvalPartialPts += 0.3;
+    }
+  });
+
+  const chCount = Math.max(1, chapters.length);
+  const yanxue = Math.round(clamp((gateTotal / chCount) * 60 + (studyTotal / chCount) * 40, 0, 100));
+  const sibian = Math.round(clamp((analysisTotal / chCount) * 100, 0, 100));
+  const medShare = requiredMedChapters > 0 ? (sealedMedCount / requiredMedChapters) * 50 : 0;
+  const selfShare = (selfEvalPartialPts / chCount) * 50;
+  const xinli = Math.round(clamp(medShare + selfShare, 0, 100));
+  const safetyContribution = Math.round(clamp((submittedCount / chCount) * 60 + yanxue * 0.14 + sibian * 0.14 + xinli * 0.12, 0, 100) * 10) / 10;
+  const growthPoints = Math.round(safetyContribution * 10);
+  const sparks = submittedCount + sealedMedCount + selfEvalDoneCount;
+
+  return { yanxue, sibian, xinli, safetyContribution, growthPoints, sparks, submittedCount, sealedMedCount, selfEvalDoneCount };
+}
+
+function syncStudentGrowthMetrics() {
+  const m = computeStudentGrowthMetrics();
+  if (D.student?.resources) {
+    D.student.resources.yanxue.value = m.yanxue;
+    D.student.resources.sibian.value = m.sibian;
+    D.student.resources.xinli.value = m.xinli;
+  }
+  D.student.safetyContribution = m.safetyContribution;
+  D.student.growthPoints = m.growthPoints;
+  D.student.sparks = m.sparks;
+  const curIdx = getCurrentRankIdx();
+  D.student.ranks.forEach((rk, i) => { rk.unlocked = m.growthPoints >= rk.min; });
+  const curRank = D.student.ranks[curIdx] || D.student.ranks[0];
+  if (curRank) {
+    D.student.rank = `${curRank.name}（${curRank.title}）`;
+  }
+  return m;
+}
+window.DaoanComputeGrowthMetrics = computeStudentGrowthMetrics;
+window.DaoanSyncGrowthMetrics = syncStudentGrowthMetrics;
+
 function getCurrentRankIdx() {
   let cur = 0;
   D.student.ranks.forEach((rk, i) => {
@@ -4546,6 +4719,7 @@ function preloadRankPortraits() {
 }
 
 function renderGrowthEngine() {
+  syncStudentGrowthMetrics();
   preloadRankPortraits();
   const ranks = D.student.ranks;
   const curIdx = getCurrentRankIdx();
@@ -4911,10 +5085,12 @@ function renderShrineStage() {
 
 function renderXiuyang() {
   syncChapterAccessRules();
+  syncStudentGrowthMetrics();
   const completedRootsCount = D.chapters.filter(c => c.status === 'completed').length;
+  const curRankObj = D.student.ranks[getCurrentRankIdx()] || D.student.ranks[0];
   const tabs = [
     { id: 'roots', label: '六根进度环', sub: '六境根器曼陀罗', meta: `${completedRootsCount} / ${D.chapters.length}` },
-    { id: 'growth', label: '天命人成长引擎', sub: '职级与三项修为', meta: '猴子猴孙' },
+    { id: 'growth', label: '天命人成长引擎', sub: '职级与三项修为', meta: curRankObj ? curRankObj.name : '吗喽' },
     { id: 'eval', label: '四方评价与画像', sub: '六关量表与四维画像', meta: '40/30/15/15' },
     { id: 'shrine', label: '土地庙上香复盘', sub: '阶段检查点记录', meta: `${state.shrineSaves.length} 存档` },
     { id: 'cert', label: '摘箍仪式', sub: '自动达标结课认证', meta: '结课认证' }
@@ -5632,6 +5808,11 @@ if (window.__DAOAN_AUTH__) {
     } else if (document.visibilityState === 'visible') {
       refreshStudentAuthAccess({ force: false, reason: 'visibility' });
     }
+  });
+  window.addEventListener('daoan:assessment', () => {
+    syncStudentGrowthMetrics();
+    if (state.view === 'home') renderHome();
+    if (isPlatformModuleVisible('xiuyang') && state.xiuyangTab === 'growth') renderXiuyang();
   });
   window.addEventListener('focus', () => {
     refreshStudentAuthAccess({ force: false, reason: 'focus' });
