@@ -68,6 +68,25 @@ assert.equal(ch2HalfUp.effectiveDisplay,30.3);
 const invalid=review(1,'self',1);invalid.items['c1-01'].score=13;assert.throws(()=>C.validateReview(1,'self',invalid));
 assert.throws(()=>C.validateReview(1,'peer',{}));
 const self=review(1,'self',1);self.items['c1-01'].score=null;assert.throws(()=>C.validateReview(1,'self',self));
+// Codex R1 P1-1 & P2-4: ALL manual seats (self/teacher/industry) require complete valid scores on submitted (0 allowed, evidence optional); partial draft allowed; AI strictly rejects non-string/backtick-only evidence.
+for (const seat of ['self', 'teacher', 'industry']) {
+  const workItems = C.itemsFor(1, seat);
+  assert.throws(() => C.validateReview(1, seat, { version: S.version, status: 'submitted', items: {}, reflection: '' }));
+  const missingOne = Object.fromEntries(workItems.slice(0, -1).map(i => [i.id, { score: i.max * 0.5, evidence: '' }]));
+  assert.throws(() => C.validateReview(1, seat, { version: S.version, status: 'submitted', items: missingOne, reflection: '' }));
+  const overMax = Object.fromEntries(workItems.map((i, idx) => [i.id, { score: idx === 0 ? i.max + 0.1 : i.max, evidence: '' }]));
+  assert.throws(() => C.validateReview(1, seat, { version: S.version, status: 'submitted', items: overMax, reflection: '' }));
+  assert.equal(C.validateReview(1, seat, { version: S.version, status: 'draft', items: { [workItems[0].id]: { score: 2, evidence: '' } }, reflection: '' }), true);
+  const fullWithZero = Object.fromEntries(workItems.map((i, idx) => [i.id, { score: idx === 0 ? 0 : i.max, evidence: '' }]));
+  assert.equal(C.validateReview(1, seat, { version: S.version, status: 'submitted', items: fullWithZero, reflection: '' }), true);
+  assert.equal(C.roleResult(1, seat, { version: S.version, status: 'submitted', items: fullWithZero }).evaluated, workItems.length);
+}
+for (const badEv of [123, true, { a: 1 }, ['x'], '', '   ', '```', ' ` `` ` ']) {
+  const aiBad = { version: S.version, status: 'submitted', items: Object.fromEntries(C.itemsFor(1, 'ai').map(i => [i.id, { score: i.max, evidence: badEv }])) };
+  assert.throws(() => C.validateReview(1, 'ai', aiBad));
+  assert.equal(C.roleResult(1, 'ai', aiBad).evaluated, 0);
+  assert.equal(C.roleResult(1, 'ai', aiBad).value, null);
+}
 assert.equal(C.level(89.999),'B');assert.equal(C.level(null),'待评');
 console.log('PASS customer weights, six 60/40 rubrics, missing vs zero, versions, four-dimension formulas, six-chapter coverage, self lock prerequisites.');
 

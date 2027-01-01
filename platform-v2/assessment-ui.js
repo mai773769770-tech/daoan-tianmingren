@@ -10,7 +10,9 @@
   const pct = n => Math.round((n || 0) * 100) + '%';
 
   let selectedChapter = 1,
-    selectedSubmission = '',
+    explicitSubmission = '',
+    lastRenderedKey = '',
+    lastRenderedSubmission = '',
     openRole = '',
     mounted = null,
     profileContext = null,
@@ -19,6 +21,19 @@
     pendingScrollToWorkspace = false;
   const drafts = new Map();
   const draftBaselines = new Map();
+
+  function safeNotify(title, desc) {
+    const text = desc ? `${title}：${desc}` : String(title || '');
+    try {
+      if (typeof g.notify === 'function') { g.notify(text); return; }
+      if (typeof g.showToast === 'function') { g.showToast(text); return; }
+      if (typeof g.toast === 'function') { g.toast(title, desc || ''); return; }
+    } catch (_) {}
+  }
+
+  function clearExplicitSubmission() {
+    explicitSubmission = '';
+  }
 
   function reviewTimestamp(record, role) {
     const rev = record?.reviews?.[role];
@@ -302,7 +317,7 @@
     return '';
   }
 
-  async function mount(host, context = studentContext()) {
+  async function mount(host, context = studentContext(), opts = {}) {
     const token = {};
     host.assessmentToken = token;
     mounted = { host, context };
@@ -326,19 +341,26 @@
     }
     if (!host.isConnected || host.assessmentToken !== token) return;
 
-    const redraw = () => mount(host, context);
+    const redraw = (redrawOpts) => mount(host, context, redrawOpts);
     const roster = context.roster || [];
     if (context.mode === 'teacher' && selectedEvaluationStudent) {
       const stillExists = roster.some(s => [s.no, 'stu_' + s.no].includes(selectedEvaluationStudent));
       if (!stillExists) {
         selectedEvaluationStudent = roster[0]?.no || '';
-        selectedSubmission = '';
+        explicitSubmission = '';
       }
     }
     const ch = C.chapter(selectedChapter);
     const candidates = rows.filter(r => r.chapterId === ch.id && (context.mode !== 'teacher' || matchesStudentFilter(r, selectedEvaluationStudent)));
-    const row = candidates.find(r => r.submissionId === selectedSubmission) || candidates[0];
-    selectedSubmission = row?.submissionId || '';
+    const hasExplicit = !!explicitSubmission;
+    const row = hasExplicit
+      ? (candidates.find(r => r.submissionId === explicitSubmission) || null)
+      : (candidates[0] || null);
+    const missingExplicit = hasExplicit && !row;
+    const viewKey = `${context.mode}:${context.mode === 'teacher' ? (selectedEvaluationStudent || '') : (context.account || '')}:${ch.id}`;
+    const prevSubId = lastRenderedKey === viewKey ? lastRenderedSubmission : '';
+    lastRenderedKey = viewKey;
+    lastRenderedSubmission = row?.submissionId || '';
     const scope = row ? scopeOf(row) : null;
     const record = scope ? (Store.read(scope) || (backendMode ? { ...scope, version: S.version, reviews: {}, history: [], aiEvalStatus: row.aiEvalStatus, aiEvalMessage: row.aiEvalMessage } : null)) : null;
     const actor = Store.actor();
@@ -427,7 +449,9 @@
             </label>` : ''}
             ${row
               ? `<div class="as-sub-meta-pill">${context.mode === 'teacher' ? `${esc(row.studentName)}（${esc(row.studentAccount || '')}）· ` : '本卷'}已呈卷 · ${esc(new Date(row.submittedAt).toLocaleString('zh-CN'))}</div>`
-              : `<div class="as-no-sub-pill">${selectedStudent ? `${esc(selectedStudent.name)} 本卷尚未呈卷` : `卷${VOL_CHARS[ch.id - 1]}暂无已呈卷成果`}</div>`}
+              : missingExplicit
+                ? `<div class="as-no-sub-pill">未找到指定呈卷记录</div>`
+                : `<div class="as-no-sub-pill">${selectedStudent ? `${esc(selectedStudent.name)} 本卷尚未呈卷` : `卷${VOL_CHARS[ch.id - 1]}暂无已呈卷成果`}</div>`}
           </div>
           <div class="as-toolbar-actions">
             <button type="button" class="as-btn-ghost" data-as="refresh">刷新</button>
@@ -449,6 +473,15 @@
       </div>
 
       ${!row ? (() => {
+        if (missingExplicit) {
+          return `<div class="as-empty-card" data-as="missing-explicit-submission">
+            <div class="as-empty-copy">
+              <h3>未找到指定呈卷记录</h3>
+              <p>指定的呈卷编号（${esc(explicitSubmission)}）不存在、不属于卷${VOL_CHARS[ch.id - 1]}或尚未同步。为避免误评其他版本，已禁用评分输入与提交操作。</p>
+            </div>
+            ${candidates.length ? `<div class="as-empty-actions"><button type="button" class="as-empty-cta" data-as="show-latest">查看本卷最新呈卷</button></div>` : ''}
+          </div>`;
+        }
         const isStu = context.mode === 'student';
         const unlocked = isStu ? (g.DaoanChapterAccess?.canOpen ? g.DaoanChapterAccess.canOpen(ch.id) : (g.getChapter?.(ch.id)?.status !== 'locked')) : false;
         const activeFallback = isStu ? (g.DaoanClarity?.getCurrentMainlineChapter?.() || 1) : ch.id;
@@ -603,8 +636,12 @@
       hint.textContent = `已填 ${doneNow} / ${rubricItems.length} 项${role === 'self' ? ' · 提交后将锁定自评' : ''}`;
     };
 
-    host.querySelector('[data-as=refresh]')?.addEventListener('click', redraw);
-    host.querySelector('[data-as=refresh-inline]')?.addEventListener('click', redraw);
+    host.querySelector('[data-as=refresh]')?.addEventListener('click', () => redraw({ isRefresh: true }));
+    host.querySelector('[data-as=refresh-inline]')?.addEventListener('click', () => redraw({ isRefresh: true }));
+    host.querySelector('[data-as="show-latest"]')?.addEventListener('click', () => {
+      explicitSubmission = '';
+      redraw();
+    });
     host.querySelector('[data-as="goto-chapter"]')?.addEventListener('click', e => {
       const targetId = Number(e.currentTarget?.dataset?.chapter) || ch.id;
       const canOpen = g.DaoanChapterAccess?.canOpen ? g.DaoanChapterAccess.canOpen(targetId) : (g.getChapter?.(targetId)?.status !== 'locked');
@@ -614,7 +651,7 @@
         return;
       }
       const nextId = g.DaoanClarity?.getCurrentMainlineChapter?.() || 1;
-      g.toast?.(`卷${VOL_CHARS[targetId - 1]}尚未解锁`, `请先完成卷${VOL_CHARS[nextId - 1]}并呈卷，已为你跳转至当前可推进章节。`);
+      safeNotify(`卷${VOL_CHARS[targetId - 1]}尚未解锁`, `请先完成卷${VOL_CHARS[nextId - 1]}并呈卷，已为你跳转至当前可推进章节。`);
       if (typeof g.openProject === 'function') {
         g.DaoanChapterPack?.closeTool?.();
         g.openProject(nextId);
@@ -623,10 +660,10 @@
     host.querySelector('[data-as=goto-ai-settings]')?.addEventListener('click', () => {
       if (typeof g.openSec === 'function') g.openSec('ai-settings');
     });
-    host.querySelector('[data-as=student]')?.addEventListener('change', e => { selectedEvaluationStudent = e.target.value; selectedSubmission = ''; redraw(); });
-    host.querySelectorAll('[data-as-chapter]').forEach(b => b.onclick = () => { selectedChapter = Number(b.dataset.asChapter); selectedSubmission = ''; redraw(); });
+    host.querySelector('[data-as=student]')?.addEventListener('change', e => { selectedEvaluationStudent = e.target.value; explicitSubmission = ''; lastRenderedSubmission = ''; redraw(); });
+    host.querySelectorAll('[data-as-chapter]').forEach(b => b.onclick = () => { selectedChapter = Number(b.dataset.asChapter); explicitSubmission = ''; lastRenderedSubmission = ''; redraw(); });
     host.querySelectorAll('[data-as-role]').forEach(b => b.onclick = () => { openRole = b.dataset.asRole; redraw(); });
-    host.querySelector('[data-as=submission]')?.addEventListener('change', e => { selectedSubmission = e.target.value; redraw(); });
+    host.querySelector('[data-as=submission]')?.addEventListener('change', e => { explicitSubmission = e.target.value || ''; redraw(); });
     host.querySelector('[data-as=create]')?.addEventListener('click', () => { try { Store.create(scope); redraw(); } catch (e) { notice(e.message); } });
     host.querySelectorAll('[data-score]').forEach(input => input.oninput = () => {
       const id = input.dataset.score;
@@ -653,17 +690,23 @@
     async function saveSeat(status) {
       const draftBtn = host.querySelector('[data-as=draft]');
       const submitBtn = host.querySelector('[data-as=submit]');
+      const dKey = Store.key(scope) + ':' + role;
+      const baseTs = draftBaselines.has(dKey) ? draftBaselines.get(dKey) : reviewTimestamp(record, role);
+      const payload = { ...structuredClone(draft), version: S.version, status, expectedUpdatedAt: baseTs };
+      try {
+        C.validateReview(ch.id, role, payload);
+      } catch (valErr) {
+        notice(valErr?.message || '请检查评分输入后再提交。');
+        return;
+      }
       if (draftBtn) draftBtn.disabled = true;
       if (submitBtn) submitBtn.disabled = true;
       notice(status === 'submitted' ? '正在提交并核算……' : '正在保存草稿……');
-      const dKey = Store.key(scope) + ':' + role;
-      const baseTs = draftBaselines.has(dKey) ? draftBaselines.get(dKey) : reviewTimestamp(record, role);
       try {
-        const payload = { ...structuredClone(draft), version: S.version, status, expectedUpdatedAt: baseTs };
         await Store.saveAsync(scope, role, payload);
         drafts.delete(dKey);
         draftBaselines.delete(dKey);
-        redraw();
+        await redraw();
       } catch (e) {
         if (e?.status === 409 && (e.code === 'DRAFT_CONFLICT' || e.code === 'SELF_LOCKED')) {
           drafts.delete(dKey);
@@ -673,15 +716,19 @@
           } else {
             try { await Store.syncServerRecords({ submissionId: scope.submissionId }); } catch (_) {}
           }
+          const seatLabel = role === 'self' ? '本卷自评' : (role === 'teacher' ? '教师评分' : '行业评分');
           const msg = e.code === 'SELF_LOCKED'
             ? '本卷自评已在另一页面正式提交并锁定，已为你切换为只读展示。'
-            : '检测到另一页面已更新本卷自评，已为你刷新最新内容，请核对后再保存。';
-          g.toast?.('自评已同步最新内容', msg);
-          await redraw();
-          notice(msg);
+            : `检测到另一页面已更新${seatLabel}，已为你刷新最新内容，请核对后再保存。`;
+          try {
+            await redraw();
+            notice(msg);
+          } finally {
+            safeNotify(`${seatLabel}已同步最新内容`, msg);
+          }
           return;
         }
-        notice(e.message);
+        notice(e?.message || '保存失败，请检查输入后重试。');
         if (draftBtn) draftBtn.disabled = false;
         if (submitBtn) submitBtn.disabled = false;
       }
@@ -707,6 +754,12 @@
       }
     });
 
+    if (opts?.isRefresh && !hasExplicit && row && prevSubId && row.submissionId !== prevSubId) {
+      const updatedMsg = `已更新至最新呈卷（${new Date(row.submittedAt).toLocaleString('zh-CN')}）。`;
+      notice(updatedMsg);
+      safeNotify('已更新至最新呈卷', updatedMsg);
+    }
+
     if (pendingScrollToWorkspace) {
       pendingScrollToWorkspace = false;
       requestAnimationFrame(() => {
@@ -724,7 +777,7 @@
 
   function openSelfEvalTarget(chapterId, submissionId) {
     selectedChapter = Number(chapterId) || 1;
-    selectedSubmission = submissionId ? String(submissionId) : '';
+    explicitSubmission = submissionId ? String(submissionId) : '';
     openRole = 'self';
     pendingScrollToWorkspace = true;
   }
@@ -861,7 +914,7 @@
     })) : null;
     if (explicitId && !existingExplicit) {
       if (!opts.auto) {
-        g.toast?.('未找到对应呈卷记录', '该呈卷记录不存在或尚未同步，请刷新页面后重试。');
+        safeNotify('未找到对应呈卷记录', '该呈卷记录不存在或尚未同步，请刷新页面后重试。');
       }
       return false;
     }
@@ -878,7 +931,7 @@
 
     if (!scope) {
       if (!opts.auto) {
-        g.toast?.('暂无可自评的呈卷记录', '请先在本卷正式呈卷，呈卷后即可当场完成 15% 自评。');
+        safeNotify('暂无可自评的呈卷记录', '请先在本卷正式呈卷，呈卷后即可当场完成 15% 自评。');
       }
       return false;
     }
@@ -1035,11 +1088,17 @@
       async function saveModalSelf(status) {
         const subBtn = root.querySelector('[data-se="submit"]');
         const drBtn = root.querySelector('[data-se="draft"]');
+        const payload = { ...structuredClone(draft), version: S.version, status, expectedUpdatedAt: baseUpdatedAt };
+        try {
+          C.validateReview(cid, 'self', payload);
+        } catch (valErr) {
+          setFeedback(valErr?.message || '请检查每项评分是否完整且在有效分值范围内。');
+          return;
+        }
         if (subBtn) subBtn.disabled = true;
         if (drBtn) drBtn.disabled = true;
         setFeedback(status === 'submitted' ? '正在提交本卷自评并同步…' : '正在保存草稿…');
         try {
-          const payload = { ...structuredClone(draft), version: S.version, status, expectedUpdatedAt: baseUpdatedAt };
           const saved = await Store.saveAsync(scope, 'self', payload);
           drafts.delete(Store.key(scope) + ':self');
           draftBaselines.delete(Store.key(scope) + ':self');
@@ -1049,13 +1108,13 @@
           notifySelfEvalSynced(cid);
           if (status === 'submitted') {
             g.DaoanSFX?.playConfirm?.();
-            g.toast?.('本卷自评已提交', `卷${VOL_CHARS[cid - 1]} 15% 自评已锁定并同步至「修养 → 四方评价与画像」。`);
             renderModal(freshRecord);
+            safeNotify('本卷自评已提交', `卷${VOL_CHARS[cid - 1]} 15% 自评已锁定并同步至「修养 → 四方评价与画像」。`);
           } else {
-            g.toast?.('自评草稿已保存', '可随时在本卷末尾或「修养 → 四方评价与画像」继续完成。');
             setFeedback('草稿已保存。');
             if (subBtn) subBtn.disabled = false;
             if (drBtn) drBtn.disabled = false;
+            safeNotify('自评草稿已保存', '可随时在本卷末尾或「修养 → 四方评价与画像」继续完成。');
           }
         } catch (err) {
           if (err?.status === 409 && (err.code === 'DRAFT_CONFLICT' || err.code === 'SELF_LOCKED')) {
@@ -1077,9 +1136,12 @@
             const conflictMsg = err.code === 'SELF_LOCKED'
               ? '本卷自评已在另一页面正式提交并锁定，已切换为只读展示。'
               : '检测到另一页面已更新本卷自评，已为你刷新最新内容，请核对后再保存。';
-            g.toast?.('自评已同步最新内容', conflictMsg);
-            notifySelfEvalSynced(cid);
-            renderModal(latestRec || currentRecord, conflictMsg);
+            try {
+              notifySelfEvalSynced(cid);
+              renderModal(latestRec || currentRecord, conflictMsg);
+            } finally {
+              safeNotify('自评已同步最新内容', conflictMsg);
+            }
             return;
           }
           setFeedback(err?.message || '提交失败，请检查每项评分是否完整且在有效分值范围内。');
@@ -1157,8 +1219,8 @@
   }
 
   function selectProfile(id) { selectedProfileStudent = id; if (profileContext) g.openSec('analytics'); }
-  function openStudentEvaluation() { if (!profileContext) return; selectedChapter = 1; selectedSubmission = ''; openRole = profileContext.role === 'dual' ? 'industry' : 'teacher'; g.openSec('eval', selectedProfileStudent.replace(/^stu_/, '')); }
-  function setEvaluationStudent(id = '') { selectedEvaluationStudent = id; }
+  function openStudentEvaluation() { if (!profileContext) return; selectedChapter = 1; explicitSubmission = ''; lastRenderedSubmission = ''; openRole = profileContext.role === 'dual' ? 'industry' : 'teacher'; g.openSec('eval', selectedProfileStudent.replace(/^stu_/, '')); }
+  function setEvaluationStudent(id = '') { selectedEvaluationStudent = id; explicitSubmission = ''; lastRenderedSubmission = ''; }
   function getEvaluationStudent() { return selectedEvaluationStudent; }
   function extractDraftStudentId(draftKey) {
     const prefix = 'daoan.assessment.v1:';
@@ -1178,7 +1240,8 @@
       const curEval = String(selectedEvaluationStudent);
       if (!validNos.has(curEval) || deletedExact.has(curEval)) {
         selectedEvaluationStudent = list[0]?.no || '';
-        selectedSubmission = '';
+        explicitSubmission = '';
+        lastRenderedSubmission = '';
       }
     }
     if (selectedProfileStudent) {
@@ -1236,6 +1299,7 @@
     reconcileRoster,
     extractDraftStudentId,
     openSelfEvalTarget,
+    clearExplicitSubmission,
     openSelfEvalModal,
     closeSelfEvalModal,
     getSelfEvalStatus,

@@ -308,8 +308,8 @@
             <div class="ux-pg-fill ${isChapterDone ? 'is-done' : ''}" style="width:${Math.max(prog.percent, prog.doneCount > 0 ? 12 : 4)}%"></div>
           </div>
           <div class="ux-pg-meta">
-            <span class="ux-pg-course tabular">全课程总进度：已呈卷 ${submittedTotal} / 6 卷</span>
-            <span class="ux-pg-pct tabular">${prog.percent}%</span>
+            <span class="ux-pg-course tabular">全课程已呈卷 ${submittedTotal} / 6 卷</span>
+            <span class="ux-pg-pct tabular">本卷进度 ${prog.percent}%</span>
           </div>
         </div>
         <div class="ux-pg-task ${isSelfEvalTask ? 'is-selfeval' : ''}">

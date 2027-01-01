@@ -569,7 +569,7 @@ def list_submissions(
     stmt = (
         select(Submission)
         .options(joinedload(Submission.user), joinedload(Submission.files))
-        .order_by(Submission.submitted_at.desc())
+        .order_by(Submission.submitted_at.desc(), Submission.version.desc())
     )
     if user.role == "student":
         stmt = stmt.where(Submission.user_id == user.id)

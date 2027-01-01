@@ -7378,3 +7378,90 @@ def test_ux25_optional_manual_evidence_and_strict_ai_evidence(app_ctx):
     empty_ai_ev = json.dumps({"items": {"c1-06": {"score": 8, "evidence": ""}, "c1-08": {"score": 7, "evidence": "ok"}, "c1-09": {"score": 8, "evidence": "ok"}}})
     with pytest.raises(ValueError, match="证据"):
         engine.validate_ai_eval_reply(empty_ai_ev, ai_ctx)
+
+
+def test_ux27_all_manual_seats_require_full_scores_and_strict_ai_read_evidence(app_ctx):
+    """Codex R1 P1-1 & P2-4: self/teacher/industry submitted requires all items filled (including 0, empty evidence allowed); draft allows partial; AI read/validate strictly requires pure non-backtick string evidence."""
+    _app, client, _settings = app_ctx
+    stu = _login_student(client, "2023080419", "周牧野", default_student_password("2023080419"))
+    hs = {"Authorization": f"Bearer {stu['token']}"}
+    t_login = _login_staff(client, "T202601")
+    ht = {"Authorization": f"Bearer {t_login['token']}"}
+    i_login = _login_staff(client, "E202608")
+    hi = {"Authorization": f"Bearer {i_login['token']}"}
+
+    assert _submit_gate(client, hs, 1).status_code == 200
+    sub_resp = client.post(
+        "/api/submissions",
+        headers=hs,
+        json={"chapter_id": 1, "submission_kind": "chapter-process", "process_snapshot": {"id": "kh", "notes": {"reflection": "ux27 完整测试"}}},
+    )
+    assert sub_resp.status_code == 200, sub_resp.text
+    sub_id = sub_resp.json()["submission"]["id"]
+
+    work_items = engine.items_for(1, "teacher")
+    assert len(work_items) == 5
+
+    for seat, hdr in (("self", hs), ("teacher", ht), ("industry", hi)):
+        # 1) items: {} submitted -> 400
+        r_empty = client.put(
+            f"/api/assessments/{sub_id}/seat/{seat}",
+            headers=hdr,
+            json={"status": "submitted", "items": {}, "reflection": ""},
+        )
+        assert r_empty.status_code == 400, f"{seat} empty items should fail: {r_empty.text}"
+
+        # 2) missing 1 item submitted -> 400
+        missing_one = {it["id"]: {"score": round(it["max"] * 0.5, 1), "evidence": ""} for it in work_items[:-1]}
+        r_missing = client.put(
+            f"/api/assessments/{sub_id}/seat/{seat}",
+            headers=hdr,
+            json={"status": "submitted", "items": missing_one, "reflection": ""},
+        )
+        assert r_missing.status_code == 400, f"{seat} missing 1 item should fail: {r_missing.text}"
+
+        # 3) out-of-range score submitted -> 400
+        over_max = {it["id"]: {"score": it["max"], "evidence": ""} for it in work_items}
+        over_max[work_items[0]["id"]] = {"score": work_items[0]["max"] + 0.1, "evidence": ""}
+        r_over = client.put(
+            f"/api/assessments/{sub_id}/seat/{seat}",
+            headers=hdr,
+            json={"status": "submitted", "items": over_max, "reflection": ""},
+        )
+        assert r_over.status_code == 400, f"{seat} over-max score should fail: {r_over.text}"
+
+        # 4) partial scores draft -> 200
+        r_draft = client.put(
+            f"/api/assessments/{sub_id}/seat/{seat}",
+            headers=hdr,
+            json={"status": "draft", "items": {work_items[0]["id"]: {"score": 3.5, "evidence": ""}}, "reflection": ""},
+        )
+        assert r_draft.status_code == 200, f"{seat} partial draft should succeed: {r_draft.text}"
+
+        # 5) all items filled including valid 0 score + ALL empty evidence submitted -> 200
+        full_with_zero = {
+            it["id"]: {"score": 0 if idx == 0 else it["max"], "evidence": ""}
+            for idx, it in enumerate(work_items)
+        }
+        r_ok = client.put(
+            f"/api/assessments/{sub_id}/seat/{seat}",
+            headers=hdr,
+            json={"status": "submitted", "items": full_with_zero, "reflection": ""},
+        )
+        assert r_ok.status_code == 200, f"{seat} full valid with 0 should succeed: {r_ok.text}"
+        expected_pct = round((sum(it["max"] for it in work_items[1:]) / sum(it["max"] for it in work_items)) * 100.0, 1)
+        assert r_ok.json()["record"]["computed"]["roles"][seat]["display"] == expected_pct
+
+    # 6) P2-4: AI read-side & validate_review reject non-string and backtick-only evidence (never coerce via str())
+    schema = engine.load_rubric_schema()
+    ai_items = engine.items_for(1, "ai")
+    for bad_ev in (123, True, {"note": "x"}, ["x"], "", "   ", "```", " ` `` ` "):
+        bad_ai_review = {
+            "version": schema["version"],
+            "status": "submitted",
+            "items": {it["id"]: {"score": it["max"], "evidence": bad_ev} for it in ai_items},
+        }
+        with pytest.raises(ValueError, match="证据"):
+            engine.validate_review(1, "ai", bad_ai_review)
+        res = engine.role_result(1, "ai", bad_ai_review)
+        assert res["value"] is None and res["evaluated"] == 0, f"AI bad evidence {bad_ev!r} should not count: {res}"

@@ -206,7 +206,7 @@
         aiEvalMessage: r.aiEvalMessage || null,
         process: r.process || {},
         files: r.files || []
-      })).sort((a, b) => String(b.submittedAt || '').localeCompare(String(a.submittedAt || '')));
+      })).sort((a, b) => String(b.submittedAt || '').localeCompare(String(a.submittedAt || '')) || (Number(b.version || 0) - Number(a.version || 0)));
     }
 
     // Legacy local prototype fallback

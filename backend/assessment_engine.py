@@ -250,7 +250,13 @@ def _requires_evidence(role: str) -> bool:
 def _has_required_evidence(role: str, entry: Dict[str, Any]) -> bool:
     if not _requires_evidence(role):
         return True
-    return bool(str(entry.get("evidence") or "").strip())
+    if not isinstance(entry, dict):
+        return False
+    ev = entry.get("evidence")
+    if not isinstance(ev, str):
+        return False
+    stripped = ev.strip()
+    return bool(stripped) and bool(stripped.replace("`", "").strip())
 
 
 def validate_review(chapter_id: int, role: str, review: Dict[str, Any]) -> bool:
@@ -269,17 +275,23 @@ def validate_review(chapter_id: int, role: str, review: Dict[str, Any]) -> bool:
         raise ValueError("存在非本席位指标")
     for item in expected:
         entry = items.get(item["id"]) or {}
+        if not isinstance(entry, dict):
+            raise ValueError(f"{item['title']}评价项格式无效")
         score = entry.get("score")
-        evidence = str(entry.get("evidence") or "").strip()
         if score is not None and not is_valid_score(score, item["max"]):
             raise ValueError(f"{item['title']}分数超出范围")
-        if _requires_evidence(role) and score is not None and not evidence:
+        if _requires_evidence(role) and score is not None and not _has_required_evidence(role, entry):
             raise ValueError(f"{item['title']}缺少评分证据")
-    if role == "self" and status == "submitted":
-        for item in expected:
-            entry = items.get(item["id"]) or {}
-            if not is_valid_score(entry.get("score"), item["max"]):
+    if role in ("self", "teacher", "industry") and status == "submitted":
+        missing_titles = [
+            item["title"]
+            for item in expected
+            if not is_valid_score((items.get(item["id"]) or {}).get("score"), item["max"])
+        ]
+        if missing_titles:
+            if role == "self":
                 raise ValueError("请完成全部自评指标评分后再锁定；也可先保存草稿。")
+            raise ValueError(f"请完成全部评分指标后再正式提交（缺少：{missing_titles[0]}等 {len(missing_titles)} 项）；也可先保存草稿。")
     return True
 
 

@@ -592,11 +592,11 @@ body:not(.ui-paper-portal) .toast {
   right: 96px !important;
   bottom: 28px !important;
 }
-@media (max-width: 640px) {
+@media (max-width: 760px) {
   body:not(.ui-paper-portal) .toast {
     right: 16px !important;
     left: 16px !important;
-    bottom: 16px !important;
+    bottom: 108px !important;
     max-width: none !important;
   }
 }

@@ -10,7 +10,13 @@
   };
   const valid = (value, max = 100) => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= max;
   const requiresEvidence = role => role === 'ai';
-  const hasRequiredEvidence = (role, entry) => !requiresEvidence(role) || !!String(entry?.evidence || '').trim();
+  const hasRequiredEvidence = (role, entry) => {
+    if (!requiresEvidence(role)) return true;
+    const ev = entry?.evidence;
+    if (typeof ev !== 'string') return false;
+    const trimmed = ev.trim();
+    return trimmed.length > 0 && trimmed.replace(/`/g, '').trim().length > 0;
+  };
   const round = n => {
     if (n === null || n === undefined || typeof n === 'boolean') return null;
     const f = Number(n);
@@ -129,12 +135,18 @@
     const allowed = new Set(expected.map(i => i.id));
     if (Object.keys(review.items || {}).some(id => !allowed.has(id))) throw Error('存在非本席位指标');
     for (const i of expected) {
-      const score = review.items?.[i.id]?.score;
+      const entry = review.items?.[i.id];
+      const score = entry?.score;
       if (score != null && !valid(score, i.max)) throw Error(i.title + '分数超出范围');
-      if (requiresEvidence(role) && score != null && !String(review.items[i.id].evidence || '').trim()) throw Error(i.title + '缺少评分证据');
+      if (requiresEvidence(role) && score != null && !hasRequiredEvidence(role, entry)) throw Error(i.title + '缺少评分证据');
     }
-    if (role === 'self' && review.status === 'submitted') {
-      if (expected.some(i => !valid(review.items?.[i.id]?.score, i.max))) throw Error('请完成全部自评指标评分后再锁定；也可先保存草稿。');
+    if (['self', 'teacher', 'industry'].includes(role) && review.status === 'submitted') {
+      const missing = expected.filter(i => !valid(review.items?.[i.id]?.score, i.max));
+      if (missing.length) {
+        throw Error(role === 'self'
+          ? '请完成全部自评指标评分后再锁定；也可先保存草稿。'
+          : `请完成全部评分指标后再正式提交（缺少：${missing[0].title}等 ${missing.length} 项）；也可先保存草稿。`);
+      }
     }
     return true;
   }
