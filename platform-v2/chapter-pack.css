@@ -216,28 +216,28 @@ body.has-chapter-pack #noaiRibbon { top: 64px; }
 @media(max-width:600px) { .dcp-topbar { grid-template-columns: 1fr auto; } .dcp-jade-rail { grid-column: 1 / -1; grid-row: 2; margin-top: -12px; } .dcp-top-right { grid-column: 2; grid-row: 1; } .dcp-topbar { height: 76px; } .dcp-sound { padding-inline: 4px; } .dcp-chapter-title { max-width: 130px; font-size: 12px; } body.has-chapter-pack #view-project { padding-top: 96px; } body.has-chapter-pack #noaiRibbon { top: 76px; } .dcp-drawer-head { padding: 12px; } .dcp-return { padding: 6px; font-size: 12px; } }
 @media(prefers-reduced-motion:reduce) { .daoan-chapter-pack *, .topbar { transition-duration: .01ms !important; } }
 
-/* 全六卷统一克制悬浮只读微胶囊（不占顶栏高度、轻盈居中悬浮、外围零遮挡、可轻点关闭） */
+/* 全六卷统一克制悬浮只读微胶囊（悬浮于顶栏下沿中缝，不占布局高度、不压星图大洲标签、可轻点关闭） */
 .dcp-readonly-bar {
   position: fixed;
-  top: 72px;
+  top: 54px;
   left: 50%;
   transform: translateX(-50%);
-  height: 30px;
-  padding: 0 10px 0 12px;
+  height: 24px;
+  padding: 0 8px 0 10px;
   border-radius: 999px;
-  z-index: 71;
+  z-index: 75;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 6px;
   max-width: calc(100vw - 24px);
-  background: rgba(18, 16, 13, 0.78);
-  border: 1px solid rgba(114, 182, 148, 0.28);
+  background: rgba(18, 16, 13, 0.84);
+  border: 1px solid rgba(114, 182, 148, 0.30);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.32);
   font-family: var(--sans, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif);
-  font-size: 12px;
+  font-size: 11.5px;
   line-height: 1;
   color: rgba(243, 234, 216, 0.88);
   pointer-events: auto;

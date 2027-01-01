@@ -2062,6 +2062,8 @@ body:is(.proof,.report,.atlas,.rank,.end) #scene { opacity: .08; }
 }
 .sitNoAiBanner{
   margin-top:10px;
+  max-width:100%;
+  box-sizing:border-box;
   display:flex;
   align-items:center;
   gap:8px;
@@ -2071,6 +2073,13 @@ body:is(.proof,.report,.atlas,.rank,.end) #scene { opacity: .08; }
   background:rgba(150,42,30,.24);
   color:#ffe5dc;
   font:600 13px/1.5 var(--sans,"PingFang SC",sans-serif);
+  white-space:normal;
+  word-break:break-word;
+  overflow-wrap:anywhere;
+}
+.sitNoAiBanner > span:last-child{
+  min-width:0;
+  flex:1 1 auto;
 }
 .sitNoAiDot{
   width:20px;

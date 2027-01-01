@@ -620,6 +620,8 @@ body.sit main {
 }
 .sitNoAiBanner {
   margin-top: 8px;
+  max-width: 100%;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -629,6 +631,13 @@ body.sit main {
   background: rgba(150, 42, 30, 0.24);
   color: #ffe5dc;
   font: 600 12.5px/1.45 var(--sans, "PingFang SC", sans-serif);
+  white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+.sitNoAiBanner > span:last-child {
+  min-width: 0;
+  flex: 1 1 auto;
 }
 .sitNoAiDot {
   width: 20px;
