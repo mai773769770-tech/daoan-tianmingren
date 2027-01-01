@@ -7590,3 +7590,59 @@ def test_ux28_strict_manual_score_types_unified_400_nan_safe_and_corrupt_ai_read
     for item_id in ("c1-06", "c1-07", "c1-08", "c1-09"):
         assert ai_rev["items"][item_id]["score"] is None
         assert ai_rev["items"][item_id]["evidence"] == ""
+
+
+def test_ux29_huge_finite_int_scores_return_400_and_zero_overflow_500(app_ctx):
+    """Codex R3 P1: arbitrary-precision huge JSON ints (10**309, -10**309, 10**4000) return HTTP 400 INVALID_REVIEW across all 3 manual seats; 1e309 returns clean 422 JSON; direct engine calls never raise OverflowError."""
+    _app, client, _settings = app_ctx
+    stu = _login_student(client, "2023080419", "周牧野", default_student_password("2023080419"))
+    hs = {"Authorization": f"Bearer {stu['token']}"}
+    t_login = _login_staff(client, "T202601")
+    ht = {"Authorization": f"Bearer {t_login['token']}"}
+    i_login = _login_staff(client, "E202608")
+    hi = {"Authorization": f"Bearer {i_login['token']}"}
+
+    assert _submit_gate(client, hs, 1).status_code == 200
+    sub_resp = client.post(
+        "/api/submissions",
+        headers=hs,
+        json={"chapter_id": 1, "submission_kind": "chapter-process", "process_snapshot": {"id": "kh", "notes": {"reflection": "ux29 大整数回归"}}},
+    )
+    assert sub_resp.status_code == 200, sub_resp.text
+    sub_id = sub_resp.json()["submission"]["id"]
+
+    work_items = engine.items_for(1, "teacher")
+    first_id = work_items[0]["id"]
+
+    # Direct engine guards: zero OverflowError
+    for huge in (10**309, -(10**309), 10**4000):
+        assert engine.is_valid_score(huge, 12) is False
+        assert engine.round1(huge) is None
+
+    for seat, hdr in (("self", hs), ("teacher", ht), ("industry", hi)):
+        for huge in (10**309, -(10**309), 10**4000):
+            items_payload = {
+                it["id"]: {"score": huge if idx == 0 else it["max"], "evidence": ""}
+                for idx, it in enumerate(work_items)
+            }
+            r = client.put(
+                f"/api/assessments/{sub_id}/seat/{seat}",
+                headers=hdr,
+                json={"status": "submitted", "items": items_payload, "reflection": ""},
+            )
+            assert r.status_code == 400, f"{seat} huge int must return 400, got {r.status_code}: {r.text}"
+            body = r.json()
+            assert body.get("error") == "INVALID_REVIEW", body
+            # Confirm nothing persisted
+            recs = client.get(f"/api/assessments?submission_id={sub_id}", headers=ht).json()["records"]
+            assert seat not in (recs[0]["reviews"] if recs else {})
+
+        # 1e309 parses as float('inf') in JSON -> clean 422 JSON, never 500
+        raw_inf = ('{"status":"draft","items":{"' + first_id + '":{"score":1e309,"evidence":""}},"reflection":""}').encode("utf-8")
+        r_inf = client.put(
+            f"/api/assessments/{sub_id}/seat/{seat}",
+            headers={**hdr, "Content-Type": "application/json"},
+            content=raw_inf,
+        )
+        assert r_inf.status_code == 422, f"{seat} 1e309 must return 422, got {r_inf.status_code}: {r_inf.text}"
+        assert r_inf.json().get("ok") is False

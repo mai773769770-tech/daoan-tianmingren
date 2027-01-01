@@ -440,7 +440,7 @@
         ? '（未配置 AI）'
         : (review?.model && review.model !== 'server-deterministic' ? ' · ' + esc(review.model) : '');
     const wsStatusBadge = isAiZeroValid
-      ? `<span class="as-status-pill is-pending">证据缺失 · 0/${roleVal.count} 项未计入${aiPartialSuffix}</span>`
+      ? `<span class="as-status-pill is-pending">证据缺失 · 已评 0/${roleVal.count} 项${aiPartialSuffix}</span>`
       : isAiPartial
         ? `<span class="as-status-pill is-draft">已评 ${roleVal.evaluated}/${roleVal.count} 项 · ${roleVal.count - roleVal.evaluated} 项待补${aiPartialSuffix}</span>`
         : review?.status === 'submitted'

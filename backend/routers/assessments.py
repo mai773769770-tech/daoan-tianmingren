@@ -8,7 +8,7 @@ Strict RBAC (no class filtering):
 """
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Union
 import math
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -36,20 +36,21 @@ router = APIRouter(tags=["assessments"])
 class SeatItemEntry(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    score: Optional[float] = None
+    score: Optional[Union[int, float]] = None
     evidence: str = Field("", max_length=2000)
 
     @field_validator("score", mode="before")
     @classmethod
-    def _validate_strict_score(cls, v: Any) -> Optional[float]:
+    def _validate_strict_score(cls, v: Any) -> Optional[Union[int, float]]:
         if v is None:
             return None
         if isinstance(v, bool) or not isinstance(v, (int, float)):
             raise ValueError("分值必须为有效数值，不能为布尔或字符串")
-        fval = float(v)
-        if not math.isfinite(fval):
+        if isinstance(v, int):
+            return v
+        if not math.isfinite(v):
             raise ValueError("分值必须为有限数值")
-        return fval
+        return v
 
 
 class SeatReviewPayload(BaseModel):
