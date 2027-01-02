@@ -7,12 +7,74 @@
   const readableCache = new Map();
   const readableInflight = new Map();
   const subRegistry = new Map(); // submissionId -> latest normalized submission object
-  const previewBlobUrls = new Map(); // fileId -> objectURL
-  const createdObjectUrls = new Set();
+  const scopedObjectUrls = {
+    modal: new Set(),
+    lightbox: new Set(),
+    eval: new Set(),
+    audio: new Map() // hostKey -> objectURL
+  };
 
   let activeModalSubId = '';
   let modalReturnFocus = null;
   let activeLightbox = null;
+
+  function revokeScopeUrls(scope) {
+    if (scope === 'audio') {
+      for (const u of scopedObjectUrls.audio.values()) {
+        try { URL.revokeObjectURL(u); } catch (_) {}
+      }
+      scopedObjectUrls.audio.clear();
+      return;
+    }
+    const bag = scopedObjectUrls[scope];
+    if (!bag) return;
+    for (const u of bag) {
+      try { URL.revokeObjectURL(u); } catch (_) {}
+    }
+    bag.clear();
+  }
+
+  function trackScopeUrl(scope, objUrl) {
+    if (!objUrl) return;
+    const bag = scopedObjectUrls[scope];
+    if (bag) bag.add(objUrl);
+  }
+
+  function resolveFileUrl(f, opts = {}) {
+    const base = global.DaoanApi?.detectApiBase ? global.DaoanApi.detectApiBase() : '/api';
+    let url = String(f?.downloadUrl || '').trim();
+    const fid = String(f?.id || f?.serverId || '').trim();
+    if (!url && fid) {
+      url = base + '/files/' + encodeURIComponent(fid) + '/download';
+    } else if (url.startsWith('/api/') && base === '/daoan/api') {
+      url = '/daoan' + url;
+    } else if (url && !url.startsWith('/') && !/^https?:\/\//i.test(url)) {
+      url = global.DaoanApi?.apiUrl ? global.DaoanApi.apiUrl(url) : (base + '/' + url);
+    }
+    if (url && opts.inline && !/[?&]inline=/.test(url)) {
+      url += (url.includes('?') ? '&' : '?') + 'inline=1';
+    }
+    return url;
+  }
+
+  function bindImageWithAuthFallback(img, url, portal, scope) {
+    if (!img || !url) return;
+    if (img.dataset.twvBound === url) return;
+    img.dataset.twvBound = url;
+    let triedFallback = false;
+    img.onerror = () => {
+      if (triedFallback) return;
+      triedFallback = true;
+      if (!global.DaoanApi?.fetchBlob) return;
+      global.DaoanApi.fetchBlob(url, portal).then(blob => {
+        if (!img.isConnected) return;
+        const objUrl = URL.createObjectURL(blob);
+        trackScopeUrl(scope, objUrl);
+        img.src = objUrl;
+      }).catch(() => {});
+    };
+    img.src = url;
+  }
 
   function esc(v) {
     return String(v ?? '').replace(/[&<>"']/g, c => ({
@@ -207,10 +269,10 @@
     const imageGridHtml = images.length ? `<div class="twv-img-grid">
       ${images.map(({ f, idx }) => {
         const fid = String(f.id || f.serverId || idx);
-        const cachedSrc = previewBlobUrls.get(fid) || '';
+        const directUrl = resolveFileUrl(f);
         return `<figure class="twv-img-card">
           <button type="button" class="twv-img-thumb" data-twv-action="preview-image" data-twv-sub="${esc(sub.id)}" data-twv-idx="${idx}" aria-label="放大预览 ${esc(f.name || '图片')}">
-            <img data-twv-img-src="${esc(f.downloadUrl || '')}" data-twv-file-id="${esc(fid)}" src="${cachedSrc ? esc(cachedSrc) : ''}" alt="${esc(f.name || '图片附件')}" loading="lazy" />
+            <img data-twv-img-src="${esc(directUrl)}" data-twv-file-id="${esc(fid)}" alt="${esc(f.name || '图片附件')}" loading="lazy" />
             <span class="twv-img-zoom-hint">点击放大</span>
           </button>
           <figcaption class="twv-img-meta">
@@ -313,25 +375,17 @@
     const sub = normalizeSub(rawSub);
     if (!container || !sub) return;
     const portal = opts.portal || 'teacher';
+    const scope = opts.scope || (container.id === 'daoanWorkModalDialog' ? 'modal' : 'eval');
+    if (scope === 'eval') {
+      revokeScopeUrls('eval');
+    }
 
-    // 1. Hydrate authenticated image thumbnails inside container
+    // 1. Hydrate image thumbnails: direct same-origin Cookie streaming first, automatic Bearer fetchBlob fallback
     const imgs = container.querySelectorAll('img[data-twv-img-src]');
     imgs.forEach(img => {
       const url = img.getAttribute('data-twv-img-src') || '';
-      const fid = img.getAttribute('data-twv-file-id') || '';
-      if (!url || img.getAttribute('src')) return;
-      if (fid && previewBlobUrls.has(fid)) {
-        img.src = previewBlobUrls.get(fid);
-        return;
-      }
-      if (global.DaoanApi?.fetchBlob) {
-        global.DaoanApi.fetchBlob(url, portal).then(blob => {
-          const objUrl = URL.createObjectURL(blob);
-          createdObjectUrls.add(objUrl);
-          if (fid) previewBlobUrls.set(fid, objUrl);
-          if (img.isConnected) img.src = objUrl;
-        }).catch(() => {});
-      }
+      if (!url) return;
+      bindImageWithAuthFallback(img, url, portal, scope);
     });
 
     // 2. Fetch and render structured Chinese sections from /api/submissions/{id}/readable
@@ -491,12 +545,14 @@
     document.body.classList.add('twv-modal-open');
     const closeBtn = dialog.querySelector('.twv-modal-close');
     if (closeBtn) { try { closeBtn.focus({ preventScroll: true }); } catch (_) {} }
-    hydrateMediaAndReadable(dialog, sub, { portal: opts.portal || 'teacher' });
+    revokeScopeUrls('modal');
+    hydrateMediaAndReadable(dialog, sub, { portal: opts.portal || 'teacher', scope: 'modal' });
   }
 
   function closeSubmissionModal() {
     if (!activeModalSubId) return;
     activeModalSubId = '';
+    revokeScopeUrls('modal');
     const backdrop = document.getElementById('daoanWorkModalBackdrop');
     const dialog = document.getElementById('daoanWorkModalDialog');
     if (backdrop) {
@@ -527,9 +583,9 @@
       lb.setAttribute('aria-hidden', 'true');
       document.body.appendChild(lb);
     }
+    revokeScopeUrls('lightbox');
     activeLightbox = { subId: sub.id, idx };
-    const fid = String(f.id || f.serverId || idx);
-    let src = previewBlobUrls.get(fid) || '';
+    const directUrl = resolveFileUrl(f);
     lb.innerHTML = `<div class="twv-lightbox-sheet" role="dialog" aria-modal="true" aria-label="图片附件预览">
       <header class="twv-lightbox-head">
         <strong>${esc(f.name || '图片附件')}</strong>
@@ -539,30 +595,20 @@
         </div>
       </header>
       <div class="twv-lightbox-stage">
-        ${src ? `<img src="${esc(src)}" alt="${esc(f.name || '图片附件')}" />` : '<p class="twv-note">正在加载高清原图…</p>'}
+        <img id="daoanLightboxImg" alt="${esc(f.name || '图片附件')}" />
       </div>
     </div>`;
     lb.classList.add('is-open');
     lb.setAttribute('aria-hidden', 'false');
-    if (!src && f.downloadUrl && global.DaoanApi?.fetchBlob) {
-      try {
-        const blob = await global.DaoanApi.fetchBlob(f.downloadUrl, 'teacher');
-        src = URL.createObjectURL(blob);
-        createdObjectUrls.add(src);
-        previewBlobUrls.set(fid, src);
-        const stage = lb.querySelector('.twv-lightbox-stage');
-        if (stage && activeLightbox) {
-          stage.innerHTML = `<img src="${esc(src)}" alt="${esc(f.name || '图片附件')}" />`;
-        }
-      } catch (err) {
-        const stage = lb.querySelector('.twv-lightbox-stage');
-        if (stage) stage.innerHTML = `<p class="twv-note">${esc(err?.message || '图片加载失败')}</p>`;
-      }
+    const lbImg = document.getElementById('daoanLightboxImg');
+    if (lbImg && directUrl) {
+      bindImageWithAuthFallback(lbImg, directUrl, 'teacher', 'lightbox');
     }
   }
 
   function closeImageLightbox() {
     activeLightbox = null;
+    revokeScopeUrls('lightbox');
     const lb = document.getElementById('daoanImgLightbox');
     if (lb) {
       lb.classList.remove('is-open');
@@ -575,31 +621,60 @@
     const sub = subRegistry.get(String(subId || ''));
     const f = sub?.files?.[idx];
     if (!sub || !f) return;
-    const hosts = document.querySelectorAll(`[data-twv-audio-host="${CSS.escape(sub.id + ':' + idx)}"]`);
+    const hostKey = sub.id + ':' + idx;
+    const hosts = document.querySelectorAll(`[data-twv-audio-host="${CSS.escape(hostKey)}"]`);
     if (!hosts.length) return;
     const orig = btn ? btn.textContent : '';
     if (btn) { btn.disabled = true; btn.textContent = '加载音频…'; }
     try {
-      let src = '';
-      if (f.blob instanceof Blob) {
-        src = URL.createObjectURL(f.blob);
-        createdObjectUrls.add(src);
-      } else if (f.downloadUrl && global.DaoanApi?.fetchBlob) {
-        const blob = await global.DaoanApi.fetchBlob(f.downloadUrl, 'teacher');
-        src = URL.createObjectURL(blob);
-        createdObjectUrls.add(src);
+      const prevObj = scopedObjectUrls.audio.get(hostKey);
+      if (prevObj) {
+        try { URL.revokeObjectURL(prevObj); } catch (_) {}
+        scopedObjectUrls.audio.delete(hostKey);
       }
-      if (!src) throw new Error('该音频缺少有效地址。');
-      hosts.forEach(host => {
-        const audio = document.createElement('audio');
-        audio.controls = true;
-        audio.src = src;
-        audio.className = 'twv-audio-player';
-        audio.setAttribute('aria-label', f.name || '音频讲解');
-        host.replaceChildren(audio);
-      });
-      const firstAudio = hosts[0].querySelector('audio');
-      firstAudio?.play?.().catch(() => {});
+
+      const mountAudio = (srcUrl, fallbackUrl) => {
+        hosts.forEach(host => {
+          const scopeName = host.closest('#daoanWorkModalDialog') ? 'modal' : 'eval';
+          const audio = document.createElement('audio');
+          audio.controls = true;
+          audio.preload = 'metadata';
+          audio.className = 'twv-audio-player';
+          audio.setAttribute('aria-label', f.name || '音频讲解');
+          if (fallbackUrl && global.DaoanApi?.fetchBlob) {
+            let triedFallback = false;
+            audio.onerror = () => {
+              if (triedFallback) return;
+              triedFallback = true;
+              global.DaoanApi.fetchBlob(fallbackUrl, 'teacher').then(blob => {
+                if (!audio.isConnected) return;
+                const oldUrl = scopedObjectUrls.audio.get(scopeName + ':' + hostKey);
+                if (oldUrl) { try { URL.revokeObjectURL(oldUrl); } catch (_) {} }
+                const objUrl = URL.createObjectURL(blob);
+                scopedObjectUrls.audio.set(scopeName + ':' + hostKey, objUrl);
+                trackScopeUrl(scopeName, objUrl);
+                audio.src = objUrl;
+                audio.play?.().catch(() => {});
+              }).catch(err => {
+                global.notify?.(err?.message || '音频加载失败。');
+              });
+            };
+          }
+          audio.src = srcUrl;
+          host.replaceChildren(audio);
+        });
+        hosts[0].querySelector('audio')?.play?.().catch(() => {});
+      };
+
+      if (f.blob instanceof Blob) {
+        const objUrl = URL.createObjectURL(f.blob);
+        scopedObjectUrls.audio.set(hostKey, objUrl);
+        mountAudio(objUrl, null);
+      } else {
+        const inlineUrl = resolveFileUrl(f, { inline: true });
+        if (!inlineUrl) throw new Error('该音频缺少有效地址。');
+        mountAudio(inlineUrl, inlineUrl);
+      }
     } catch (err) {
       global.notify?.(err?.message || '音频加载失败。');
     } finally {
@@ -622,11 +697,12 @@
       setTimeout(() => { try { a.remove(); URL.revokeObjectURL(url); } catch (_) {} }, 30000);
       return;
     }
-    if (!f.downloadUrl || !global.DaoanApi?.downloadFile) {
+    const dlUrl = resolveFileUrl(f);
+    if (!dlUrl || !global.DaoanApi?.downloadFile) {
       global.notify?.('该附件缺少有效下载地址。');
       return;
     }
-    await global.DaoanApi.downloadFile(f.downloadUrl, f.name || 'attachment', 'teacher', btn);
+    await global.DaoanApi.downloadFile(dlUrl, f.name || 'attachment', 'teacher', btn);
   }
 
   async function downloadFilesZip(subId, btn) {
@@ -709,9 +785,10 @@
   });
 
   global.addEventListener('pagehide', () => {
-    createdObjectUrls.forEach(u => { try { URL.revokeObjectURL(u); } catch (_) {} });
-    createdObjectUrls.clear();
-    previewBlobUrls.clear();
+    revokeScopeUrls('modal');
+    revokeScopeUrls('lightbox');
+    revokeScopeUrls('eval');
+    revokeScopeUrls('audio');
   });
 
   global.DaoanTeacherWorkView = {
