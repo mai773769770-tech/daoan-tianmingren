@@ -11,6 +11,7 @@ from __future__ import annotations
 import csv
 import io
 import math
+import unicodedata
 from typing import Any, Dict, List, Optional, Union
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -158,7 +159,7 @@ def _compute_student_profile_from_db(db: Session, student: User) -> Dict[str, An
         select(Submission)
         .options(joinedload(Submission.user))
         .where(Submission.user_id == student.id)
-        .order_by(Submission.submitted_at.desc())
+        .order_by(Submission.submitted_at.desc(), Submission.version.desc(), Submission.id.desc())
     ).unique().all()
 
     latest_by_chapter: Dict[int, Submission] = {}
@@ -200,17 +201,63 @@ def get_rubric():
     return {"ok": True, "rubric": load_rubric_schema()}
 
 
-def _csv_safe_cell(value: Any) -> str:
-    """Prevent CSV / Excel formula injection by quoting cells starting with =, +, -, @, TAB, or CR."""
+_CSV_FORMULA_TRIGGER_CHARS = frozenset({
+    "=", "+", "-", "@", "\t", "\r", "\n",
+    "＝", "＋", "－", "＠",
+})
+
+
+def _csv_safe_text_cell(value: Any) -> str:
+    """Prevent CSV / Excel formula injection on text cells:
+    - Normalizes embedded line breaks (\\r\\n, \\r, \\n) to spaces so rows cannot be split into formula rows
+    - Skips all Unicode whitespace and Cc/Cf invisible control/format characters to find first visible char
+    - Prefixes with a single quote when original text starts with TAB/CR/LF or first visible char is in ASCII/fullwidth formula trigger set
+    """
     if value is None:
         return ""
-    s = str(value)
-    if not s:
+    raw = str(value)
+    if not raw:
         return ""
-    stripped = s.lstrip(" ")
-    if s[0] in ("=", "+", "-", "@", "\t", "\r") or (stripped and stripped[0] in ("=", "+", "-", "@", "\t", "\r")):
-        return "'" + s
-    return s
+    starts_with_ctrl = raw[0] in ("\t", "\r", "\n")
+    normalized = raw.replace("\r\n", " ").replace("\r", " ").replace("\n", " ")
+    first_visible = None
+    for ch in normalized:
+        if ch.isspace() or unicodedata.category(ch) in ("Cc", "Cf"):
+            continue
+        first_visible = ch
+        break
+    if starts_with_ctrl or (first_visible is not None and first_visible in _CSV_FORMULA_TRIGGER_CHARS):
+        return "'" + normalized
+    return normalized
+
+
+def _csv_export_headers(target_chapter: Optional[int]) -> Dict[str, str]:
+    vol_chars = "一二三四五六"
+    fname = (
+        f"道安书院_卷{vol_chars[target_chapter - 1]}成绩与呈卷汇总.csv"
+        if target_chapter is not None
+        else "道安书院_全班成绩与呈卷汇总.csv"
+    )
+    return {
+        "Content-Disposition": build_content_disposition(fname, inline=False),
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "no-store",
+    }
+
+
+@router.head("/assessments/export.csv")
+def head_export_assessments_csv(
+    chapterId: Optional[int] = Query(None, ge=1, le=6),
+    chapter_id: Optional[int] = Query(None, ge=1, le=6),
+    _staff: User = Depends(require_roles("teacher", "industry")),
+):
+    """Lightweight preflight for native browser CSV export."""
+    target_chapter = chapterId if chapterId is not None else chapter_id
+    return Response(
+        status_code=200,
+        media_type="text/csv; charset=utf-8",
+        headers=_csv_export_headers(target_chapter),
+    )
 
 
 @router.get("/assessments/export.csv")
@@ -231,7 +278,7 @@ def export_assessments_csv(
     subs_stmt = (
         select(Submission)
         .options(joinedload(Submission.user))
-        .order_by(Submission.submitted_at.desc(), Submission.version.desc())
+        .order_by(Submission.submitted_at.desc(), Submission.version.desc(), Submission.id.desc())
     )
     if target_chapter is not None:
         subs_stmt = subs_stmt.where(Submission.chapter_id == target_chapter)
@@ -294,17 +341,17 @@ def export_assessments_csv(
             sub = latest_sub_map.get((int(stu.id), cid))
             if sub is None:
                 writer.writerow([
-                    _csv_safe_cell(stu.account),
-                    _csv_safe_cell(stu.name),
-                    _csv_safe_cell(ch_label),
-                    "未呈卷",
+                    _csv_safe_text_cell(stu.account),
+                    _csv_safe_text_cell(stu.name),
+                    _csv_safe_text_cell(ch_label),
+                    _csv_safe_text_cell("未呈卷"),
                     "",
-                    "0",
+                    0,
                     "待评",
                     "待评",
                     "待评",
                     "待评",
-                    "待评",
+                    _csv_safe_text_cell("待评"),
                     "待评",
                 ])
                 continue
@@ -324,34 +371,25 @@ def export_assessments_csv(
 
             sub_time = format_beijing_time(sub.submitted_at) or ""
             writer.writerow([
-                _csv_safe_cell(stu.account),
-                _csv_safe_cell(stu.name),
-                _csv_safe_cell(ch_label),
-                "已呈卷",
-                _csv_safe_cell(sub_time),
-                str(file_counts.get(sub.id, 0)),
+                _csv_safe_text_cell(stu.account),
+                _csv_safe_text_cell(stu.name),
+                _csv_safe_text_cell(ch_label),
+                _csv_safe_text_cell("已呈卷"),
+                _csv_safe_text_cell(sub_time),
+                int(file_counts.get(sub.id, 0)),
                 _fmt_score(roles["self"].get("value")),
                 _fmt_score(roles["teacher"].get("value")),
                 _fmt_score(roles["industry"].get("value")),
                 _fmt_score(roles["ai"].get("value")),
-                status_text,
+                _csv_safe_text_cell(status_text),
                 final_score,
             ])
 
     csv_bytes = ("\ufeff" + buf.getvalue()).encode("utf-8")
-    fname = (
-        f"道安书院_卷{vol_chars[target_chapter - 1]}成绩与呈卷汇总.csv"
-        if target_chapter is not None
-        else "道安书院_全班成绩与呈卷汇总.csv"
-    )
     return Response(
         content=csv_bytes,
         media_type="text/csv; charset=utf-8",
-        headers={
-            "Content-Disposition": build_content_disposition(fname, inline=False),
-            "X-Content-Type-Options": "nosniff",
-            "Cache-Control": "no-store",
-        },
+        headers=_csv_export_headers(target_chapter),
     )
 
 
@@ -366,7 +404,7 @@ def list_assessments(
     stmt = (
         select(Submission)
         .options(joinedload(Submission.user))
-        .order_by(Submission.submitted_at.desc())
+        .order_by(Submission.submitted_at.desc(), Submission.version.desc(), Submission.id.desc())
     )
     if user.role == "student":
         stmt = stmt.where(Submission.user_id == user.id)

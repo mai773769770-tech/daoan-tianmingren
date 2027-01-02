@@ -582,14 +582,19 @@ def gate_points(chapter_id: int, process: Dict[str, Any]) -> Optional[int]:
 
     Passed flags or legacy high scores alone are never accepted as formal scores.
     """
+    if not isinstance(process, dict):
+        return None
     if chapter_id in (2, 4, 6):
-        source = process.get("qualification") or {}
+        source = process.get("qualification")
         if not isinstance(source, dict) or source.get("version") != "qualification-20261216-1":
             return None
-        attempts = source.get("attempts") or []
+        attempts = source.get("attempts")
         if not isinstance(attempts, list) or not attempts:
             return None
-        answers = (attempts[-1] or {}).get("answers") or {}
+        last_attempt = attempts[-1]
+        if not isinstance(last_attempt, dict):
+            return None
+        answers = last_attempt.get("answers")
         if not isinstance(answers, dict):
             return None
         bank = _load_qualification_bank()
@@ -600,13 +605,13 @@ def gate_points(chapter_id: int, process: Dict[str, Any]) -> Optional[int]:
             return None
         return sum(1 for q in questions if answers[q["id"]] == q["answer"]) * 2
 
-    gate = process.get("gate") or {}
+    gate = process.get("gate")
     if not isinstance(gate, dict) or gate.get("demoBypass") or not gate.get("attempts"):
         return None
     bank = _load_gate_quiz_bank()
     if gate.get("questionVersion") != bank["schemaVersion"]:
         return None
-    answers = gate.get("lastSubmittedAnswers") or {}
+    answers = gate.get("lastSubmittedAnswers")
     if not isinstance(answers, dict):
         return None
     questions = next(c["questions"] for c in bank["chapters"] if c["chapterId"] == chapter_id)
@@ -615,18 +620,24 @@ def gate_points(chapter_id: int, process: Dict[str, Any]) -> Optional[int]:
     return sum(1 for i, q in enumerate(questions) if answers[str(i)] == q["answer"]) * 2
 
 
-def _reading_elapsed_ms(reading: Dict[str, Any]) -> float:
+def _reading_elapsed_ms(reading: Any) -> float:
+    if not isinstance(reading, dict):
+        return 0.0
     for sec_key in ("accumulatedSeconds", "accumulated_seconds", "effective_seconds", "effectiveSeconds"):
-        if sec_key in reading and reading.get(sec_key) is not None:
+        raw = reading.get(sec_key)
+        if raw is not None and not isinstance(raw, bool):
             try:
-                return max(0.0, float(reading.get(sec_key) or 0) * 1000.0)
-            except (TypeError, ValueError):
+                val = float(raw)
+                return max(0.0, val * 1000.0) if math.isfinite(val) else 0.0
+            except (TypeError, ValueError, OverflowError):
                 return 0.0
     for ms_key in ("accumulatedMs", "accumulated_ms"):
-        if ms_key in reading and reading.get(ms_key) is not None:
+        raw = reading.get(ms_key)
+        if raw is not None and not isinstance(raw, bool):
             try:
-                return max(0.0, float(reading.get(ms_key) or 0))
-            except (TypeError, ValueError):
+                val = float(raw)
+                return max(0.0, val) if math.isfinite(val) else 0.0
+            except (TypeError, ValueError, OverflowError):
                 return 0.0
     return 0.0
 

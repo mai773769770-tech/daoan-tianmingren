@@ -7925,3 +7925,551 @@ def test_ux30_single_file_download_disposition_headers(app_ctx):
     assert cd_att.startswith("attachment;")
     assert 'filename="download.png"' in cd_att
     assert "filename*=UTF-8''" in cd_att
+
+
+def test_ux31_p1_1_readable_frozen_snapshot_no_post_submission_leak(app_ctx):
+    """P1-1: Historical submission /readable MUST strictly use its frozen snapshot and never pull post-submission meditation or Ch4 reading."""
+    from backend.evidence_builder import build_readable_submission
+    from backend.models import ReadingRecord, User
+    from sqlalchemy import select
+
+    app, client, _settings = app_ctx
+    stu = _login_student(client, "2023080412", "陆青川", default_student_password("2023080412"))
+    hs = {"Authorization": f"Bearer {stu['token']}"}
+    ht = {"Authorization": f"Bearer {_login_staff(client, 'T202601')['token']}"}
+
+    # --- Ch1: submit BEFORE sealing meditation ---
+    assert _submit_gate(client, hs, 1).status_code == 200
+    sub1_r = client.post(
+        "/api/submissions",
+        headers=hs,
+        json={
+            "chapter_id": 1,
+            "submission_kind": "chapter-process",
+            "process_snapshot": {"id": "de", "notes": {"what": "呈卷前草稿笔记"}},
+        },
+    )
+    assert sub1_r.status_code == 200, sub1_r.text
+    sub1_id = sub1_r.json()["submission"]["id"]
+
+    r1_before = client.get(f"/api/submissions/{sub1_id}/readable", headers=ht)
+    assert r1_before.status_code == 200
+    med1_before = next(s for s in r1_before.json()["sections"] if s["id"] == "meditation")
+    assert med1_before["badge"] == "呈卷时未封签"
+
+    # Now student completes meditation AFTER submission with new sealed notes
+    assert client.post("/api/progress/chapters/1/meditation/start", headers=hs, json={}).status_code == 200
+    assert client.post(
+        "/api/progress/chapters/1/meditation/complete",
+        headers=hs,
+        json={"notes": {"what": "事后补签的新笔记_MUST_NOT_LEAK", "why": "事后成因_MUST_NOT_LEAK", "reason": "事后依据_MUST_NOT_LEAK"}},
+    ).status_code == 200
+
+    # Re-read the SAME old submissionId -> MUST stay unsealed & free of post-submission notes
+    r1_after = client.get(f"/api/submissions/{sub1_id}/readable", headers=ht)
+    assert r1_after.status_code == 200
+    med1_after = next(s for s in r1_after.json()["sections"] if s["id"] == "meditation")
+    assert med1_after["badge"] == "呈卷时未封签"
+    med1_dump = json.dumps(med1_after, ensure_ascii=False)
+    assert "MUST_NOT_LEAK" not in med1_dump
+    assert "呈卷前草稿笔记" in med1_dump
+
+    # Legacy snapshot missing serverMeditation & sealed -> "呈卷快照未记录"
+    legacy_res = build_readable_submission(1, {"id": "de", "notes": {"what": "早期旧档"}})
+    legacy_med = next(s for s in legacy_res["sections"] if s["id"] == "meditation")
+    assert legacy_med["badge"] == "呈卷快照未记录"
+
+    # --- Ch4: submit BEFORE any ReadingRecord exists ---
+    assert _submit_gate(client, hs, 4).status_code == 200
+    sub4_r = client.post(
+        "/api/submissions",
+        headers=hs,
+        json={
+            "chapter_id": 4,
+            "submission_kind": "chapter-process",
+            "process_snapshot": {"site": {"location": "重庆两路口"}, "prescription": {"measures": "增设警示标线"}},
+        },
+    )
+    assert sub4_r.status_code == 200, sub4_r.text
+    sub4_id = sub4_r.json()["submission"]["id"]
+
+    r4_before = client.get(f"/api/submissions/{sub4_id}/readable", headers=ht)
+    assert r4_before.status_code == 200
+    sec4_before = next(s for s in r4_before.json()["sections"] if s["id"] == "ch4-reading")
+    assert "待核验" in sec4_before["badge"]
+
+    # Student completes reading AFTER Ch4 submission
+    with app.state.session_factory() as db:
+        u = db.scalar(select(User).where(User.account == "2023080412"))
+        db.add(ReadingRecord(user_id=u.id, chapter_id=4, standard_code="JTG-B05-2015", accumulated_seconds=360, completed=True, confirmed_at=utcnow()))
+        db.commit()
+
+    # Re-read the SAME old Ch4 submissionId -> MUST stay pending, NOT polluted with 6分00秒 / 2分
+    r4_after = client.get(f"/api/submissions/{sub4_id}/readable", headers=ht)
+    assert r4_after.status_code == 200
+    sec4_after = next(s for s in r4_after.json()["sections"] if s["id"] == "ch4-reading")
+    sec4_dump = json.dumps(sec4_after, ensure_ascii=False)
+    assert "待核验" in sec4_dump
+    assert "6 分 00 秒" not in sec4_dump
+    assert "2 分" not in sec4_dump
+
+
+def test_ux31_p1_2_readable_preserves_full_ch6_text_without_truncation(app_ctx):
+    """P1-2: /readable preserves full legitimate student texts (1,606-char Ch6 Q&A + 3,756-char soul) with zero truncation, while AI evidence builder keeps original clipping."""
+    from backend.evidence_builder import build_structured_evidence
+
+    app, client, _settings = app_ctx
+    stu = _login_student(client, "2023080412", "陆青川", default_student_password("2023080412"))
+    hs = {"Authorization": f"Bearer {stu['token']}"}
+    ht = {"Authorization": f"Bearer {_login_staff(client, 'T202601')['token']}"}
+
+    assert _submit_gate(client, hs, 6).status_code == 200
+    assert client.post("/api/progress/chapters/6/meditation/start", headers=hs, json={}).status_code == 200
+    assert client.post(
+        "/api/progress/chapters/6/meditation/complete",
+        headers=hs,
+        json={"notes": {"what": "优先排查花村互通", "why": "弯道限速不足", "reason": "待核纵断面"}},
+    ).status_code == 200
+    _mark_ch6_solemn_completed_on_server(app, "2023080412")
+
+    p1_marker = "END_MARKER_P1_1606"
+    p1_text = ("随关原答完整论证段落。" * 150)[: 1606 - len(p1_marker)] + p1_marker
+    assert len(p1_text) == 1606
+
+    soul_marker = "END_MARKER_SOUL_3756"
+    soul_text = ("个人生命判决书完整正文。" * 350)[: 3756 - len(soul_marker)] + soul_marker
+    assert len(soul_text) == 3756
+
+    snap = {
+        "meditation": {"sealed": 1735689600000, "notes": {"what": "优先排查花村互通", "why": "弯道限速不足", "reason": "待核纵断面"}},
+        "evidence": {
+            "red": {"cards": ["R1"], "note": "红卷笔记", "savedAt": "2027-01-02T01:00:00Z"},
+            "blue": {"cards": ["B1"], "note": "蓝卷笔记", "savedAt": "2027-01-02T01:02:00Z"},
+            "green": {"cards": ["G1"], "note": "绿卷笔记", "savedAt": "2027-01-02T01:04:00Z"},
+            "yellow": {"cards": ["Y1"], "note": "黄卷笔记", "savedAt": "2027-01-02T01:06:00Z"},
+        },
+        "citations": [{"title": "JTG B05-2015", "source": "学习通", "text": "查规说明"}],
+        "hearings": [
+            {"id": "design", "role": "设计方代表", "claim": "既有线形受限", "evidence": "施工图", "clause": "JTG D20"},
+            {"id": "public", "role": "公众代表", "claim": "出口辨识不足", "evidence": "视频", "clause": "GB 5768"},
+        ],
+        "verdicts": {
+            "M1": {"band": "A", "category": "speed", "reason": "前置限速"},
+            "M2": {"band": "B", "category": "geometry", "reason": "诱导优化"},
+            "M3": {"band": "C", "category": "tolerance", "reason": "路侧容错"},
+        },
+        "chainAnswers": {
+            qid: (p1_text if qid == "p1" else f"第{qid}题作答")
+            for qid in ("p1", "p2", "p3", "p4", "e1", "e2", "e3", "m1", "m2", "m3", "m4", "v1", "v2", "v3")
+        },
+        "solemn": {"completed": True},
+        "soul": soul_text,
+    }
+    r = client.post("/api/submissions", headers=hs, json={"chapter_id": 6, "submission_kind": "chapter-process", "process_snapshot": snap})
+    assert r.status_code == 200, r.text
+    sub_id = r.json()["submission"]["id"]
+
+    readable = client.get(f"/api/submissions/{sub_id}/readable", headers=ht).json()
+    by_id = {s["id"]: s for s in readable["sections"]}
+    p1_item = by_id["ch6-questions"]["items"][0]
+    assert len(p1_item["value"]) == 1606
+    assert p1_item["value"].endswith(p1_marker)
+    assert "…（略）" not in p1_item["value"]
+
+    soul_item = next(it for it in by_id["ch6-soul"]["items"] if "判决书" in it["label"])
+    assert len(soul_item["value"]) == 3756
+    assert soul_item["value"].endswith(soul_marker)
+    assert "…（略）" not in soul_item["value"]
+
+    # AI build_structured_evidence() keeps original clipping intact
+    ai_ev = build_structured_evidence(6, snap)
+    ai_dump = json.dumps(ai_ev, ensure_ascii=False)
+    assert "…（略）" in ai_dump
+
+
+def test_ux31_p1_3_ch4_readable_three_state_reading_points(app_ctx):
+    """P1-3: Ch4 /readable aligns 1:1 with standard_reading_points() three states: None (pending, never '0 分'), 0分, and 2分."""
+    from backend.models import ReadingRecord, User
+    from sqlalchemy import select
+
+    app, client, _settings = app_ctx
+    stu = _login_student(client, "2023080412", "陆青川", default_student_password("2023080412"))
+    hs = {"Authorization": f"Bearer {stu['token']}"}
+    ht = {"Authorization": f"Bearer {_login_staff(client, 'T202601')['token']}"}
+    assert _submit_gate(client, hs, 4).status_code == 200
+
+    # State 1: readStandard=None -> pending / unrecorded, NEVER shows "0 分"
+    r_none = client.post(
+        "/api/submissions",
+        headers=hs,
+        json={"chapter_id": 4, "submission_kind": "chapter-process", "process_snapshot": {"site": {"location": "点位A"}}},
+    )
+    assert r_none.status_code == 200
+    sec_none = next(s for s in client.get(f"/api/submissions/{r_none.json()['submission']['id']}/readable", headers=ht).json()["sections"] if s["id"] == "ch4-reading")
+    dump_none = json.dumps(sec_none, ensure_ascii=False)
+    assert "待核验" in dump_none and "呈卷快照未记录" in dump_none
+    assert "0 分" not in dump_none and "0分" not in dump_none
+
+    # State 2: authoritative reading record < 300s / unconfirmed -> 0 分
+    with app.state.session_factory() as db:
+        u = db.scalar(select(User).where(User.account == "2023080412"))
+        rec = ReadingRecord(user_id=u.id, chapter_id=4, standard_code="JTG-B05-2015", accumulated_seconds=120, completed=False, started_at=utcnow())
+        db.add(rec)
+        db.commit()
+    r_zero = client.post(
+        "/api/submissions",
+        headers=hs,
+        json={"chapter_id": 4, "submission_kind": "chapter-process", "process_snapshot": {"site": {"location": "点位B"}}},
+    )
+    assert r_zero.status_code == 200
+    sec_zero = next(s for s in client.get(f"/api/submissions/{r_zero.json()['submission']['id']}/readable", headers=ht).json()["sections"] if s["id"] == "ch4-reading")
+    dump_zero = json.dumps(sec_zero, ensure_ascii=False)
+    assert "未达 5 分钟或未确认（0 分）" in dump_zero
+
+    # State 3: authoritative reading record >= 300s & completed -> 2 分
+    with app.state.session_factory() as db:
+        u = db.scalar(select(User).where(User.account == "2023080412"))
+        rec = db.scalar(select(ReadingRecord).where(ReadingRecord.user_id == u.id, ReadingRecord.chapter_id == 4))
+        rec.accumulated_seconds = 315
+        rec.completed = True
+        rec.confirmed_at = utcnow()
+        db.commit()
+    r_two = client.post(
+        "/api/submissions",
+        headers=hs,
+        json={"chapter_id": 4, "submission_kind": "chapter-process", "process_snapshot": {"site": {"location": "点位C"}}},
+    )
+    assert r_two.status_code == 200
+    sec_two = next(s for s in client.get(f"/api/submissions/{r_two.json()['submission']['id']}/readable", headers=ht).json()["sections"] if s["id"] == "ch4-reading")
+    dump_two = json.dumps(sec_two, ensure_ascii=False)
+    assert "已满 5 分钟并确认完成（2 分）" in dump_two
+    assert "5 分 15 秒" in sec_two["badge"]
+
+
+def test_ux31_p1_4_zip_missing_file_returns_409_and_no_temp_leak(app_ctx, tmp_path, monkeypatch):
+    """P1-4: Missing physical attachment returns 409 MISSING_FILES on both HEAD and GET (including TOCTOU race) with zero leaked temp ZIP."""
+    import tempfile
+    from backend.models import SubmissionFile
+    from sqlalchemy import select
+
+    app, client, _settings = app_ctx
+    zip_tmp = tmp_path / "zip_tmp_p1_4"
+    zip_tmp.mkdir()
+    monkeypatch.setattr(tempfile, "gettempdir", lambda: str(zip_tmp))
+
+    stu = _login_student(client, "2023080412", "陆青川", default_student_password("2023080412"))
+    hs = {"Authorization": f"Bearer {stu['token']}"}
+    ht = {"Authorization": f"Bearer {_login_staff(client, 'T202601')['token']}"}
+    assert _submit_gate(client, hs, 5).status_code == 200
+
+    u1 = client.post("/api/files/upload", headers=hs, data={"chapter_id": "5", "kind": "chart_01"}, files={"file": ("保留图.png", _make_minimal_valid_png(4, 4), "image/png")})
+    u2 = client.post("/api/files/upload", headers=hs, data={"chapter_id": "5", "kind": "chart_02"}, files={"file": ("缺失图.png", _make_minimal_valid_png(6, 6), "image/png")})
+    assert u1.status_code == 200 and u2.status_code == 200
+    f1_id, f2_id = u1.json()["file"]["id"], u2.json()["file"]["id"]
+
+    sub_r = client.post("/api/submissions", headers=hs, json={"chapter_id": 5, "file_ids": [f1_id, f2_id], "process_snapshot": {}})
+    assert sub_r.status_code == 200
+    sub_id = sub_r.json()["submission"]["id"]
+
+    # Physically remove second file from storage
+    with app.state.session_factory() as db:
+        f2 = db.scalar(select(SubmissionFile).where(SubmissionFile.id == f2_id))
+        assert app.state.storage.delete_file(f2.storage_key) is True
+
+    r_head = client.head(f"/api/submissions/{sub_id}/files.zip", headers=ht)
+    assert r_head.status_code == 409
+    assert r_head.headers.get("x-daoan-error") == "MISSING_FILES"
+    assert r_head.headers.get("x-daoan-missing-count") == "1"
+
+    r_get = client.get(f"/api/submissions/{sub_id}/files.zip", headers=ht)
+    assert r_get.status_code == 409
+    body = r_get.json()
+    assert body["error"] == "MISSING_FILES"
+    assert body["missingCount"] == 1
+    assert body["missingFiles"] == [{"id": f2_id, "filename": "缺失图.png"}]
+    assert list(zip_tmp.glob("daoan-zip-*.zip")) == []
+
+
+def test_ux31_p1_5_head_preflight_concurrency_budget_and_disk_check(app_ctx, tmp_path, monkeypatch):
+    """P1-5: HEAD preflights for ZIP/CSV, concurrency 503 ZIP_BUSY, disk budget 507 INSUFFICIENT_STORAGE, and size cap 413 ZIP_TOO_LARGE."""
+    import shutil as _shutil
+    import tempfile
+    from backend.routers import submissions as sub_mod
+
+    _app, client, _settings = app_ctx
+    zip_tmp = tmp_path / "zip_tmp_p1_5"
+    zip_tmp.mkdir()
+    monkeypatch.setattr(tempfile, "gettempdir", lambda: str(zip_tmp))
+
+    stu = _login_student(client, "2023080412", "陆青川", default_student_password("2023080412"))
+    hs = {"Authorization": f"Bearer {stu['token']}"}
+    ht = {"Authorization": f"Bearer {_login_staff(client, 'T202601')['token']}"}
+    hi = {"Authorization": f"Bearer {_login_staff(client, 'E202608')['token']}"}
+
+    assert _submit_gate(client, hs, 5).status_code == 200
+    png = _make_minimal_valid_png(8, 8)
+    u1 = client.post("/api/files/upload", headers=hs, data={"chapter_id": "5", "kind": "chart_01"}, files={"file": ("图1.png", png, "image/png")})
+    assert u1.status_code == 200
+    sub_id = client.post("/api/submissions", headers=hs, json={"chapter_id": 5, "file_ids": [u1.json()["file"]["id"]], "process_snapshot": {}}).json()["submission"]["id"]
+
+    # HEAD /files.zip succeeds with metadata headers & writes ZERO temp files
+    for hdr in (ht, hi):
+        rh = client.head(f"/api/submissions/{sub_id}/files.zip", headers=hdr)
+        assert rh.status_code == 200
+        assert rh.headers.get("x-zip-file-count") == "1"
+        assert int(rh.headers.get("x-zip-total-bytes") or 0) == len(png)
+        assert "attachment;" in (rh.headers.get("content-disposition") or "")
+    assert list(zip_tmp.glob("daoan-zip-*.zip")) == []
+    assert client.head(f"/api/submissions/{sub_id}/files.zip", headers=hs).status_code == 403
+
+    # HEAD /assessments/export.csv
+    assert client.head("/api/assessments/export.csv", headers=ht).status_code == 200
+    assert client.head("/api/assessments/export.csv?chapterId=1", headers=hi).status_code == 200
+    assert client.head("/api/assessments/export.csv", headers=hs).status_code == 403
+    assert client.head("/api/assessments/export.csv?chapterId=9", headers=ht).status_code == 422
+
+    # Concurrency limit -> 503 ZIP_BUSY
+    assert sub_mod._ZIP_PACK_SEMAPHORE.acquire(blocking=False)
+    assert sub_mod._ZIP_PACK_SEMAPHORE.acquire(blocking=False)
+    try:
+        r_busy = client.get(f"/api/submissions/{sub_id}/files.zip", headers=ht)
+        assert r_busy.status_code == 503
+        assert r_busy.json().get("error") == "ZIP_BUSY"
+    finally:
+        sub_mod._ZIP_PACK_SEMAPHORE.release()
+        sub_mod._ZIP_PACK_SEMAPHORE.release()
+
+    # Disk space budget -> 507 INSUFFICIENT_STORAGE
+    fake_usage = _shutil.disk_usage(str(zip_tmp))._replace(free=1024)
+    monkeypatch.setattr(_shutil, "disk_usage", lambda _p: fake_usage)
+    r_disk = client.get(f"/api/submissions/{sub_id}/files.zip", headers=ht)
+    assert r_disk.status_code == 507
+    assert r_disk.json().get("error") == "INSUFFICIENT_STORAGE"
+    assert list(zip_tmp.glob("daoan-zip-*.zip")) == []
+
+    # Archive total size cap -> 413 ZIP_TOO_LARGE on both HEAD and GET
+    monkeypatch.setattr(sub_mod, "_ZIP_MAX_TOTAL_BYTES", 10)
+    assert client.head(f"/api/submissions/{sub_id}/files.zip", headers=ht).status_code == 413
+    r_big = client.get(f"/api/submissions/{sub_id}/files.zip", headers=ht)
+    assert r_big.status_code == 413
+    assert r_big.json().get("error") == "ZIP_TOO_LARGE"
+
+
+def test_ux31_p1_6_zip_temp_cleanup_normal_abort_exception_and_stale_sweep(app_ctx, tmp_path, monkeypatch):
+    """P1-6: Temp ZIP cleaned up on normal EOF, early client abort, mid-stream I/O exception, and stale startup sweep."""
+    import gc
+    import tempfile
+    from backend.routers import submissions as sub_mod
+
+    _app, client, _settings = app_ctx
+    zip_tmp = tmp_path / "zip_tmp_p1_6"
+    zip_tmp.mkdir()
+    monkeypatch.setattr(tempfile, "gettempdir", lambda: str(zip_tmp))
+
+    stu = _login_student(client, "2023080412", "陆青川", default_student_password("2023080412"))
+    hs = {"Authorization": f"Bearer {stu['token']}"}
+    ht = {"Authorization": f"Bearer {_login_staff(client, 'T202601')['token']}"}
+    assert _submit_gate(client, hs, 5).status_code == 200
+
+    # Create a >130 KiB payload so StreamingResponse produces multiple 64 KiB chunks
+    pdf_big = b"%PDF-1.4\n" + (b"0123456789ABCDEF" * 9000) + b"\n%%EOF\n"
+    u1 = client.post("/api/files/upload", headers=hs, data={"chapter_id": "5", "kind": "report"}, files={"file": ("大报告.pdf", pdf_big, "application/pdf")})
+    assert u1.status_code == 200
+    sub_id = client.post("/api/submissions", headers=hs, json={"chapter_id": 5, "file_ids": [u1.json()["file"]["id"]], "process_snapshot": {}}).json()["submission"]["id"]
+
+    # Case 1: Normal full download -> 0 leftover temp ZIPs
+    r_ok = client.get(f"/api/submissions/{sub_id}/files.zip", headers=ht)
+    assert r_ok.status_code == 200 and len(r_ok.content) > 100
+    assert list(zip_tmp.glob("daoan-zip-*.zip")) == []
+
+    # Case 2: Early client abort after reading 1 chunk -> 0 leftover temp ZIPs
+    with client.stream("GET", f"/api/submissions/{sub_id}/files.zip", headers=ht) as resp:
+        assert resp.status_code == 200
+        it = resp.iter_bytes(chunk_size=1024)
+        first_chunk = next(it)
+        assert len(first_chunk) > 0
+    gc.collect()
+    assert list(zip_tmp.glob("daoan-zip-*.zip")) == []
+
+    # Case 3: Simulated I/O error mid-stream in _TempZipStream -> finally unlinks temp file
+    err_zip = zip_tmp / "daoan-zip-ioerr.zip"
+    err_zip.write_bytes(b"PK\x03\x04" + b"x" * 1024)
+    stream = sub_mod._TempZipStream(str(err_zip), chunk_size=64)
+    gen = iter(stream)
+    assert len(next(gen)) == 64
+    with pytest.raises(RuntimeError):
+        gen.throw(RuntimeError("simulated stream failure"))
+    assert not err_zip.exists()
+    assert list(zip_tmp.glob("daoan-zip-*.zip")) == []
+
+    # Case 4: Stale temp file sweep removes >1h files and keeps fresh files
+    stale = zip_tmp / "daoan-zip-stale.zip"
+    fresh = zip_tmp / "daoan-zip-fresh.zip"
+    stale.write_bytes(b"old")
+    fresh.write_bytes(b"new")
+    old_ts = time.time() - 7200
+    os.utime(stale, (old_ts, old_ts))
+    removed = sub_mod.cleanup_stale_zip_temp_files(max_age_seconds=3600, tmp_dir=str(zip_tmp))
+    assert removed == 1
+    assert not stale.exists()
+    assert fresh.exists()
+    fresh.unlink()
+
+
+def test_ux31_p1_7_csv_unicode_formula_escape_and_tiebreaker_sort(app_ctx):
+    """P1-7: CSV escapes ASCII & fullwidth formula triggers, Unicode whitespace, invisible Cf chars, and embedded newlines; tie-breaker matches portrait engine."""
+    import csv as _csv
+    from backend.models import Submission, User
+    from backend.routers.assessments import _csv_safe_text_cell
+    from sqlalchemy import select
+
+    # Direct unit verification of every formula-injection vector
+    dangerous_cases = [
+        "=SUM(A1)",
+        "+1",
+        "-1",
+        "@cmd",
+        "＝SUM(A1)",
+        "＋1",
+        "－1",
+        "＠a",
+        "\u3000=1",
+        "\ufeff=1",
+        "\u200b+1",
+        "\n=1",
+        "\r=1",
+        "\t=1",
+    ]
+    for raw in dangerous_cases:
+        escaped = _csv_safe_text_cell(raw)
+        assert escaped.startswith("'"), f"Expected leading quote for {raw!r}, got {escaped!r}"
+        assert "\n" not in escaped and "\r" not in escaped
+
+    # Embedded newline neutralized into single line
+    multiline = _csv_safe_text_cell("正常姓名\r\n=HYPERLINK(1)")
+    assert "\r" not in multiline and "\n" not in multiline
+    assert multiline == "正常姓名 =HYPERLINK(1)"
+
+    # End-to-end HTTP CSV + tie-breaker sort consistency with portrait
+    app, client, _settings = app_ctx
+    ht = {"Authorization": f"Bearer {_login_staff(client, 'T202601')['token']}"}
+
+    # Student with fullwidth formula name
+    r_add = client.post(
+        "/api/admin/students",
+        headers=ht,
+        json={"account": "2026990002", "name": "\u3000＝SUM(A1)", "password": "SafePassword123"},
+    )
+    assert r_add.status_code == 200, r_add.text
+
+    # Insert two submissions with IDENTICAL submitted_at timestamp (v1 scored 60, v2 scored 95)
+    same_ts = utcnow()
+    with app.state.session_factory() as db:
+        u = db.scalar(select(User).where(User.account == "2023080412"))
+        s1 = Submission(id="ch1-tie-v1", user_id=u.id, chapter_id=1, version=1, chapter_title="卷一", submission_kind="chapter-process", process_snapshot={}, submitted_at=same_ts)
+        s2 = Submission(id="ch1-tie-v2", user_id=u.id, chapter_id=1, version=2, chapter_title="卷一", submission_kind="chapter-process", process_snapshot={}, submitted_at=same_ts)
+        db.add_all([s1, s2])
+        db.commit()
+
+    assert client.put("/api/assessments/ch1-tie-v1/seat/teacher", headers=ht, json=_make_review(1, "teacher", 0.6, status="submitted")).status_code == 200
+    assert client.put("/api/assessments/ch1-tie-v2/seat/teacher", headers=ht, json=_make_review(1, "teacher", 0.95, status="submitted")).status_code == 200
+
+    # Portrait & CSV MUST both pick v2 (95.0)
+    prof = client.get("/api/portraits/students/2023080412", headers=ht).json()
+    ch1_rec = next(r for r in prof["records"] if r["chapterId"] == 1)
+    assert ch1_rec["submissionId"] == "ch1-tie-v2"
+
+    rc = client.get("/api/assessments/export.csv?chapterId=1", headers=ht)
+    assert rc.status_code == 200
+    rows = list(_csv.reader(io.StringIO(rc.content.decode("utf-8-sig"))))
+    fw_row = next(r for r in rows[1:] if r[0] == "2026990002")
+    assert fw_row[1] == "'＝SUM(A1)"
+    tie_row = next(r for r in rows[1:] if r[0] == "2023080412")
+    assert tie_row[7] == "95.0"
+
+
+def test_ux31_p2_malformed_snapshots_zip_names_and_ch4_structured_findings():
+    """P2-1/P2-3/P2-4: Malformed snapshots never 500; Ch4 structured findings render clean Chinese; ZIP member names are cross-platform safe <= 180 UTF-8 bytes."""
+    from backend.assessment_engine import gate_points, standard_reading_points
+    from backend.evidence_builder import build_readable_submission
+    from backend.routers.submissions import _safe_zip_member_name
+
+    # P2-1: Corrupted / bad-type snapshots across all 6 chapters -> zero exceptions
+    malformed = {
+        "qualification": {"version": "qualification-20261216-1", "attempts": ["bad-str", 123]},
+        "gate": {"attempts": "bad", "lastSubmittedAnswers": ["bad"]},
+        "serverMeditation": "not-a-dict",
+        "meditation": "not-a-dict",
+        "initialSeal": 42,
+        "notes": "not-a-dict",
+        "cleared": "not-a-list",
+        "proofWork": ["bad"],
+        "scaleWork": "bad",
+        "weighings": "bad",
+        "assignments": {"0": 12345, "1": "bad-str"},
+        "decisions": ["bad"],
+        "chain": "bad",
+        "personAnalysis": 999,
+        "matrix": "bad",
+        "submission": "bad",
+        "log": "bad",
+        "readStandard": {"serverVerified": True, "accumulatedSeconds": "not-a-number", "completed": "yes"},
+        "site": "bad",
+        "prescription": ["bad"],
+        "findings": {
+            "L1": {
+                "mode": "look",
+                "label": "北进口视距点",
+                "topic": "sight",
+                "hazard": "绿化树冠遮挡右转视距",
+                "clause": "JTG B05-2015 第5.2条",
+                "mechanism": "视距不足导致减速反应时间被压缩",
+            }
+        },
+        "evidence": "bad",
+        "citations": "bad",
+        "hearings": "bad",
+        "verdicts": "bad",
+        "chainAnswers": "bad",
+        "solemn": "bad",
+        "soul": 12345,
+    }
+    for ch in range(1, 7):
+        assert gate_points(ch, malformed) is None
+        res = build_readable_submission(ch, malformed)
+        assert isinstance(res, dict) and len(res["sections"]) >= 2
+    assert standard_reading_points(4, malformed) is None
+
+    # P2-4: Ch4 structured finding rendered as clean Chinese, NEVER Python dict repr
+    ch4_res = build_readable_submission(4, malformed)
+    ch4_dump = json.dumps(ch4_res, ensure_ascii=False)
+    assert "望（几何视距）" in ch4_dump
+    assert "诊断方面：视距" in ch4_dump
+    assert "安全隐患：绿化树冠遮挡右转视距" in ch4_dump
+    assert "{'mode':" not in ch4_dump
+
+    # P2-3: Cross-platform ZIP member name safety
+    seen: set[str] = set()
+    n_con = _safe_zip_member_name("CON.txt", seen, 1)
+    assert n_con.lower() == "_con.txt"
+    n_nul = _safe_zip_member_name("nul.png", seen, 2)
+    assert n_nul.lower() == "_nul.png"
+    n_com = _safe_zip_member_name("COM1.foo.pdf", seen, 3)
+    assert n_com.startswith("_") and n_com.endswith(".pdf")
+    n_trail = _safe_zip_member_name("报告... .pdf", seen, 4)
+    assert not n_trail.endswith(".") and not n_trail.endswith(" ") and n_trail.endswith(".pdf")
+
+    # NFKC + case-insensitive collision
+    n_fw1 = _safe_zip_member_name("ＡＢＣ.png", seen, 5)
+    n_fw2 = _safe_zip_member_name("abc.png", seen, 6)
+    assert n_fw1.lower() != n_fw2.lower()
+    assert n_fw1 == "ABC.png" and n_fw2 == "abc_2.png"
+
+    # 100 Chinese chars + ext -> UTF-8 <= 180 bytes with preserved .png extension
+    long_zh = ("长" * 100) + ".png"
+    n_long1 = _safe_zip_member_name(long_zh, seen, 7)
+    n_long2 = _safe_zip_member_name(long_zh, seen, 8)
+    assert len(n_long1.encode("utf-8")) <= 180 and n_long1.endswith(".png")
+    assert len(n_long2.encode("utf-8")) <= 180 and n_long2.endswith(".png")
+    assert n_long1 != n_long2
+

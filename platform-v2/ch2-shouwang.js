@@ -392,7 +392,7 @@
   function receipt() {
     const review=game.submittedId?`<details class="ch2-review"><summary>呈卷回顾 · 我的原答与参考解析</summary>${cards.map(c=>`<article class="ch2-clue"><h3>${esc(c.title)}</h3>${note('我的原答：'+esc(choices.find(([id])=>id===game.decisions[c.id])?.[1]||'未记录'))}${note('参考分类：'+esc(choices.find(([id])=>id===c.answer)[1])+'。'+esc(c.explanation))}</article>`).join('')}</details>`:'';
     const selfReminder=global.DaoanAssessmentUI?.renderSelfEvalReminder?.(2,{theme:'dark',submissionId:game.submittedId})||'';
-    return `<div class="ch2-receipt ch2-complete"><span class="ch2-stamp" style="color:#c8765b;border-color:#c8765b">已呈卷</span><h2>兼听则明，守望归途</h2><p class="ch2-status">成果已上传 · 教师与 AI 循证评价同步启用</p>${note(esc(game.submittedAt?new Date(game.submittedAt).toLocaleString('zh-CN'):''))}${note('你的线索辨析、五方拼图、独立判断、三维分析和改善对策已随附件封存，系统将自动进行 AI 过程循证评价。')}${selfReminder}<div class="ch2-actions">${btn('启程卷三',"nextChapter()",true)}</div>${review}<details class="ch2-review"><summary>门槛测试回顾</summary>${global.DaoanQualification.review(global.DaoanQualification.snapshot(2))}</details>${scopeNote()}</div>`;
+    return `<div class="ch2-receipt ch2-complete"><span class="ch2-stamp" style="color:#c8765b;border-color:#c8765b">已呈卷</span><h2>兼听则明，守望归途</h2><p class="ch2-status">成果已上传 · 教师与 AI 循证评价同步启用</p>${note(esc(game.submittedAt?new Date(game.submittedAt).toLocaleString('zh-CN'):''))}${note('你的线索辨析、五方拼图、独立判断、三维分析和改善对策已随附件封存，系统将自动进行 AI 过程循证评价。')}${selfReminder}<div class="ch2-actions">${btn('启程卷三',"nextChapter()",true)}</div>${review}<details class="ch2-review"><summary>门槛测试回顾</summary>${global.DaoanQualification.review(global.DaoanQualification.snapshot(2), 2)}</details>${scopeNote()}</div>`;
   }
   function brief() {
     const unfurl = missionScrollFresh;

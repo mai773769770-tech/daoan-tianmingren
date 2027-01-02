@@ -405,6 +405,7 @@ def create_app(custom_settings: Optional[Settings] = None) -> FastAPI:
             init_db(engine)
         if isinstance(storage, LocalDiskStorage):
             storage.cleanup_stale_tmp_files(max_age_seconds=24 * 3600)
+        submissions.cleanup_stale_zip_temp_files(max_age_seconds=3600)
         with session_factory() as db:
             if settings.auto_seed and not settings.is_production and settings.demo_mode:
                 seed_defaults(db, settings)

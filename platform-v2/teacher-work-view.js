@@ -11,7 +11,12 @@
     modal: new Set(),
     lightbox: new Set(),
     eval: new Set(),
-    audio: new Map() // hostKey -> objectURL
+    audio: new Map() // `${scope}:${hostKey}` -> objectURL
+  };
+  const scopeTokens = {
+    modal: 0,
+    lightbox: 0,
+    eval: 0
   };
 
   let activeModalSubId = '';
@@ -19,6 +24,13 @@
   let activeLightbox = null;
 
   function revokeScopeUrls(scope) {
+    if (scope === 'all') {
+      revokeScopeUrls('modal');
+      revokeScopeUrls('lightbox');
+      revokeScopeUrls('eval');
+      revokeScopeUrls('audio');
+      return;
+    }
     if (scope === 'audio') {
       for (const u of scopedObjectUrls.audio.values()) {
         try { URL.revokeObjectURL(u); } catch (_) {}
@@ -26,12 +38,23 @@
       scopedObjectUrls.audio.clear();
       return;
     }
-    const bag = scopedObjectUrls[scope];
-    if (!bag) return;
-    for (const u of bag) {
-      try { URL.revokeObjectURL(u); } catch (_) {}
+    if (Object.hasOwn(scopeTokens, scope)) {
+      scopeTokens[scope] += 1;
     }
-    bag.clear();
+    const bag = scopedObjectUrls[scope];
+    if (bag) {
+      for (const u of bag) {
+        try { URL.revokeObjectURL(u); } catch (_) {}
+      }
+      bag.clear();
+    }
+    const prefix = scope + ':';
+    for (const [k, u] of Array.from(scopedObjectUrls.audio.entries())) {
+      if (k.startsWith(prefix)) {
+        try { URL.revokeObjectURL(u); } catch (_) {}
+        scopedObjectUrls.audio.delete(k);
+      }
+    }
   }
 
   function trackScopeUrl(scope, objUrl) {
@@ -57,17 +80,18 @@
     return url;
   }
 
-  function bindImageWithAuthFallback(img, url, portal, scope) {
+  function bindImageWithAuthFallback(img, url, portal, scope, renderToken) {
     if (!img || !url) return;
     if (img.dataset.twvBound === url) return;
     img.dataset.twvBound = url;
+    const myToken = renderToken ?? scopeTokens[scope];
     let triedFallback = false;
     img.onerror = () => {
       if (triedFallback) return;
       triedFallback = true;
       if (!global.DaoanApi?.fetchBlob) return;
       global.DaoanApi.fetchBlob(url, portal).then(blob => {
-        if (!img.isConnected) return;
+        if (!img.isConnected || scopeTokens[scope] !== myToken) return;
         const objUrl = URL.createObjectURL(blob);
         trackScopeUrl(scope, objUrl);
         img.src = objUrl;
@@ -184,6 +208,18 @@
     return p;
   }
 
+  function renderCollapsibleLongBody(tag, className, val) {
+    const charCount = val.length;
+    const lineCount = val.split('\n').length;
+    const isLong = charCount > 420 || lineCount > 8;
+    const inner = `<${tag}${className ? ` class="${className}"` : ''}>${esc(val)}</${tag}>`;
+    if (!isLong) return inner;
+    return `<div class="twv-collapsible is-collapsed" data-twv-char-count="${charCount}">
+      ${inner}
+      <button type="button" class="twv-expand-btn" data-twv-action="toggle-expand" aria-expanded="false">展开全文（共 ${charCount} 字）</button>
+    </div>`;
+  }
+
   function renderReadableSectionsHtml(readable, fallbackSub) {
     if (!readable || !Array.isArray(readable.sections) || !readable.sections.length) {
       return renderFallbackProcessHtml(fallbackSub);
@@ -203,13 +239,13 @@
                 return `<div class="twv-kv"><span class="twv-kv-label">${esc(item.label || '')}</span><span class="twv-kv-val">${esc(val)}</span></div>`;
               }
               if (kind === 'quote') {
-                return `<div class="twv-block twv-quote"><div class="twv-block-label">${esc(item.label || '')}</div><blockquote>${esc(val)}</blockquote></div>`;
+                return `<div class="twv-block twv-quote"><div class="twv-block-label">${esc(item.label || '')}</div>${renderCollapsibleLongBody('blockquote', '', val)}</div>`;
               }
               if (kind === 'list') {
                 const lines = val.split('\n').filter(Boolean);
                 return `<div class="twv-block"><div class="twv-block-label">${esc(item.label || '')}</div><ul class="twv-list">${lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul></div>`;
               }
-              return `<div class="twv-block"><div class="twv-block-label">${esc(item.label || '')}</div><p class="twv-text">${esc(val)}</p></div>`;
+              return `<div class="twv-block"><div class="twv-block-label">${esc(item.label || '')}</div>${renderCollapsibleLongBody('p', 'twv-text', val)}</div>`;
             }).join('')}
           </div>
         </section>
@@ -376,16 +412,15 @@
     if (!container || !sub) return;
     const portal = opts.portal || 'teacher';
     const scope = opts.scope || (container.id === 'daoanWorkModalDialog' ? 'modal' : 'eval');
-    if (scope === 'eval') {
-      revokeScopeUrls('eval');
-    }
+    revokeScopeUrls(scope);
+    const myToken = scopeTokens[scope];
 
     // 1. Hydrate image thumbnails: direct same-origin Cookie streaming first, automatic Bearer fetchBlob fallback
     const imgs = container.querySelectorAll('img[data-twv-img-src]');
     imgs.forEach(img => {
       const url = img.getAttribute('data-twv-img-src') || '';
       if (!url) return;
-      bindImageWithAuthFallback(img, url, portal, scope);
+      bindImageWithAuthFallback(img, url, portal, scope, myToken);
     });
 
     // 2. Fetch and render structured Chinese sections from /api/submissions/{id}/readable
@@ -393,6 +428,7 @@
     if (!host) return;
     if (readableCache.has(sub.id)) {
       const data = readableCache.get(sub.id);
+      if (scopeTokens[scope] !== myToken || !host.isConnected) return;
       host.innerHTML = renderReadableSectionsHtml(data, sub);
       const sumEl = container.querySelector(`[data-twv-summary="${CSS.escape(sub.id)}"]`);
       if (sumEl && data?.summary) sumEl.textContent = data.summary;
@@ -400,12 +436,12 @@
     }
     try {
       const data = await fetchReadable(sub.id, portal);
-      if (!host.isConnected) return;
+      if (!host.isConnected || scopeTokens[scope] !== myToken) return;
       host.innerHTML = renderReadableSectionsHtml(data, sub);
       const sumEl = container.querySelector(`[data-twv-summary="${CSS.escape(sub.id)}"]`);
       if (sumEl && data?.summary) sumEl.textContent = data.summary;
     } catch (_) {
-      if (!host.isConnected) return;
+      if (!host.isConnected || scopeTokens[scope] !== myToken) return;
       host.innerHTML = renderFallbackProcessHtml(sub);
     }
   }
@@ -584,6 +620,7 @@
       document.body.appendChild(lb);
     }
     revokeScopeUrls('lightbox');
+    const lbToken = scopeTokens.lightbox;
     activeLightbox = { subId: sub.id, idx };
     const directUrl = resolveFileUrl(f);
     lb.innerHTML = `<div class="twv-lightbox-sheet" role="dialog" aria-modal="true" aria-label="图片附件预览">
@@ -602,7 +639,7 @@
     lb.setAttribute('aria-hidden', 'false');
     const lbImg = document.getElementById('daoanLightboxImg');
     if (lbImg && directUrl) {
-      bindImageWithAuthFallback(lbImg, directUrl, 'teacher', 'lightbox');
+      bindImageWithAuthFallback(lbImg, directUrl, 'teacher', 'lightbox', lbToken);
     }
   }
 
@@ -627,15 +664,18 @@
     const orig = btn ? btn.textContent : '';
     if (btn) { btn.disabled = true; btn.textContent = '加载音频…'; }
     try {
-      const prevObj = scopedObjectUrls.audio.get(hostKey);
-      if (prevObj) {
-        try { URL.revokeObjectURL(prevObj); } catch (_) {}
-        scopedObjectUrls.audio.delete(hostKey);
-      }
-
-      const mountAudio = (srcUrl, fallbackUrl) => {
+      const mountAudio = (srcFactory, fallbackUrl) => {
         hosts.forEach(host => {
           const scopeName = host.closest('#daoanWorkModalDialog') ? 'modal' : 'eval';
+          const scopedKey = scopeName + ':' + hostKey;
+          const myToken = scopeTokens[scopeName];
+          const prevUrl = scopedObjectUrls.audio.get(scopedKey);
+          if (prevUrl) {
+            try { URL.revokeObjectURL(prevUrl); } catch (_) {}
+            scopedObjectUrls.audio.delete(scopedKey);
+            scopedObjectUrls[scopeName]?.delete(prevUrl);
+          }
+
           const audio = document.createElement('audio');
           audio.controls = true;
           audio.preload = 'metadata';
@@ -647,11 +687,14 @@
               if (triedFallback) return;
               triedFallback = true;
               global.DaoanApi.fetchBlob(fallbackUrl, 'teacher').then(blob => {
-                if (!audio.isConnected) return;
-                const oldUrl = scopedObjectUrls.audio.get(scopeName + ':' + hostKey);
-                if (oldUrl) { try { URL.revokeObjectURL(oldUrl); } catch (_) {} }
+                if (!audio.isConnected || scopeTokens[scopeName] !== myToken) return;
+                const oldUrl = scopedObjectUrls.audio.get(scopedKey);
+                if (oldUrl) {
+                  try { URL.revokeObjectURL(oldUrl); } catch (_) {}
+                  scopedObjectUrls[scopeName]?.delete(oldUrl);
+                }
                 const objUrl = URL.createObjectURL(blob);
-                scopedObjectUrls.audio.set(scopeName + ':' + hostKey, objUrl);
+                scopedObjectUrls.audio.set(scopedKey, objUrl);
                 trackScopeUrl(scopeName, objUrl);
                 audio.src = objUrl;
                 audio.play?.().catch(() => {});
@@ -660,20 +703,23 @@
               });
             };
           }
-          audio.src = srcUrl;
+          audio.src = srcFactory(scopeName, scopedKey);
           host.replaceChildren(audio);
         });
         hosts[0].querySelector('audio')?.play?.().catch(() => {});
       };
 
       if (f.blob instanceof Blob) {
-        const objUrl = URL.createObjectURL(f.blob);
-        scopedObjectUrls.audio.set(hostKey, objUrl);
-        mountAudio(objUrl, null);
+        mountAudio((scopeName, scopedKey) => {
+          const objUrl = URL.createObjectURL(f.blob);
+          scopedObjectUrls.audio.set(scopedKey, objUrl);
+          trackScopeUrl(scopeName, objUrl);
+          return objUrl;
+        }, null);
       } else {
         const inlineUrl = resolveFileUrl(f, { inline: true });
         if (!inlineUrl) throw new Error('该音频缺少有效地址。');
-        mountAudio(inlineUrl, inlineUrl);
+        mountAudio(() => inlineUrl, inlineUrl);
       }
     } catch (err) {
       global.notify?.(err?.message || '音频加载失败。');
@@ -715,7 +761,7 @@
       zipName,
       'teacher',
       btn,
-      { loadingText: '打包中…', forceBlob: true }
+      { loadingText: '打包中…' }
     );
   }
 
@@ -731,7 +777,7 @@
       fname,
       'teacher',
       btn,
-      { loadingText: '导出中…', forceBlob: true }
+      { loadingText: '导出中…' }
     );
   }
 
@@ -756,7 +802,15 @@
     else if (act === 'export-report') exportReport(subId, btn);
     else if (act === 'preview-image') openImageLightbox(subId, idx);
     else if (act === 'play-audio') playAudioInline(subId, idx, btn);
-    else if (act === 'open-modal') {
+    else if (act === 'toggle-expand') {
+      const wrap = btn.closest('.twv-collapsible');
+      if (wrap) {
+        const collapsed = wrap.classList.toggle('is-collapsed');
+        const cnt = wrap.getAttribute('data-twv-char-count') || '';
+        btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+        btn.textContent = collapsed ? `展开全文（共 ${cnt} 字）` : '收起';
+      }
+    } else if (act === 'open-modal') {
       const sub = subRegistry.get(subId);
       if (sub) openSubmissionModal(sub, { showGotoEval: false });
     } else if (act === 'goto-eval') {
@@ -785,10 +839,7 @@
   });
 
   global.addEventListener('pagehide', () => {
-    revokeScopeUrls('modal');
-    revokeScopeUrls('lightbox');
-    revokeScopeUrls('eval');
-    revokeScopeUrls('audio');
+    revokeScopeUrls('all');
   });
 
   global.DaoanTeacherWorkView = {
@@ -798,6 +849,7 @@
     fetchReadable,
     renderWorkCard,
     hydrateMediaAndReadable,
+    revokeScopeUrls,
     openSubmissionModal,
     closeSubmissionModal,
     isModalOpen,

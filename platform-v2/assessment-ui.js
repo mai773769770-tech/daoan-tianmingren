@@ -517,6 +517,10 @@
     const aiCalloutHtml = buildAiCallout(role, row, record, context, actor, aiStatus);
     const dimMap = Object.fromEntries(S.dimensions.map(d => [d.id, d.label]));
 
+    if (context.mode === 'teacher') {
+      g.DaoanTeacherWorkView?.revokeScopeUrls?.('eval');
+    }
+
     host.innerHTML = `<section class="as-workbench ${context.mode === 'student' ? '' : 'as-light'}" aria-label="六关四方评价工作台">
 
       <!-- 第一层 · 顶部聚焦导航栏（方案 B 选人连批 + 六卷切换） -->

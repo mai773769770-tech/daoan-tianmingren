@@ -6,19 +6,21 @@ import os
 import re
 import shutil
 import tempfile
+import threading
+import time
+import unicodedata
 import uuid
 import zipfile
 from datetime import timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
-from starlette.background import BackgroundTask
 
 from backend.ai_service import AiConfigCache, resolve_ai_config
 from backend.assessment_engine import (
@@ -579,7 +581,7 @@ def list_submissions(
     stmt = (
         select(Submission)
         .options(joinedload(Submission.user), joinedload(Submission.files))
-        .order_by(Submission.submitted_at.desc(), Submission.version.desc())
+        .order_by(Submission.submitted_at.desc(), Submission.version.desc(), Submission.id.desc())
     )
     if user.role == "student":
         stmt = stmt.where(Submission.user_id == user.id)
@@ -657,28 +659,91 @@ _ZIP_STORED_EXTS = {
     ".mp3", ".m4a", ".ogg", ".aac", ".mp4", ".webm",
     ".pdf", ".docx", ".pptx", ".xlsx", ".zip", ".xmind",
 }
+_WIN_RESERVED_DEVICE_NAMES = frozenset(
+    {"CON", "PRN", "AUX", "NUL"}
+    | {f"COM{i}" for i in range(1, 10)}
+    | {f"LPT{i}" for i in range(1, 10)}
+)
+_ZIP_MAX_MEMBER_UTF8_BYTES = 180
+_ZIP_MAX_CONCURRENCY = 2
+_ZIP_PACK_SEMAPHORE = threading.BoundedSemaphore(_ZIP_MAX_CONCURRENCY)
+_ZIP_MAX_TOTAL_BYTES = 512 * 1024 * 1024  # 512 MiB per archive
+_ZIP_DISK_RESERVE_BYTES = 256 * 1024 * 1024  # 256 MiB free-space safety headroom
+_ZIP_STREAM_CHUNK_BYTES = 64 * 1024  # 64 KiB streaming chunk
+_ZIP_TMP_PREFIX = "daoan-zip-"
+_ZIP_TMP_SUFFIX = ".zip"
+_ZIP_SWEEP_LOCK = threading.Lock()
+_LAST_ZIP_SWEEP_AT = 0.0
+
+
+def _truncate_utf8(text: str, max_bytes: int) -> str:
+    if max_bytes <= 0 or not text:
+        return ""
+    encoded = text.encode("utf-8")
+    if len(encoded) <= max_bytes:
+        return text
+    out_chars: List[str] = []
+    used = 0
+    for ch in text:
+        ch_len = len(ch.encode("utf-8"))
+        if used + ch_len > max_bytes:
+            break
+        out_chars.append(ch)
+        used += ch_len
+    return "".join(out_chars)
 
 
 def _safe_zip_member_name(original_name: str, seen_lower: set[str], fallback_index: int) -> str:
-    """Strictly sanitize archive entry filename against ZIP Slip, path traversal, and collisions."""
-    raw = str(original_name or "").replace("\\", "/")
+    """Strictly sanitize archive entry filename for cross-platform safety:
+    - NFKC normalization
+    - ZIP Slip / path traversal / control-char removal
+    - Windows reserved device name & trailing dot/space neutralization
+    - UTF-8 <= 180 bytes hard cap preserving extension and collision suffix
+    - Post-normalization case-insensitive deduplication
+    """
+    raw = unicodedata.normalize("NFKC", str(original_name or "")).replace("\\", "/")
     base = raw.rsplit("/", 1)[-1]
-    # Remove NUL, control chars, path separators, leading dots/spaces, and traversal tokens
-    base = re.sub(r"[\x00-\x1f\x7f:/\\*?\"<>|]+", "_", base).strip().lstrip(".")
+    base = re.sub(r"[\x00-\x1f\x7f:/\\*?\"<>|]+", "_", base)
+    base = base.strip(" .")
     while ".." in base:
         base = base.replace("..", "_")
+    base = base.strip(" .")
+
     p = Path(base)
-    ext = p.suffix[:16]
-    stem = p.stem.strip(" ._")[:120]
+    raw_ext = p.suffix.strip(" .")
+    if raw_ext and not raw_ext.startswith("."):
+        raw_ext = "." + raw_ext
+    ext = _truncate_utf8(raw_ext, 16).rstrip(" .")
+    if ext == ".":
+        ext = ""
+
+    stem = p.stem.strip(" ._")
+    stem = stem.rstrip(" .")
     if not stem:
         stem = f"file_{fallback_index}"
-    candidate = f"{stem}{ext}"
+    head_token = stem.split(".", 1)[0].upper()
+    if head_token in _WIN_RESERVED_DEVICE_NAMES:
+        stem = f"_{stem}"
+
+    ext_bytes = len(ext.encode("utf-8"))
+    max_base_stem_bytes = max(1, _ZIP_MAX_MEMBER_UTF8_BYTES - ext_bytes)
+    base_stem = _truncate_utf8(stem, max_base_stem_bytes).rstrip(" .")
+    if not base_stem:
+        base_stem = f"file_{fallback_index}"
+    if base_stem.split(".", 1)[0].upper() in _WIN_RESERVED_DEVICE_NAMES:
+        base_stem = _truncate_utf8(f"_{base_stem}", max_base_stem_bytes).rstrip(" .") or f"file_{fallback_index}"
+
+    candidate = f"{base_stem}{ext}"
     if candidate.lower() not in seen_lower:
         seen_lower.add(candidate.lower())
         return candidate
+
     suffix_num = 2
     while True:
-        cand = f"{stem}_{suffix_num}{ext}"
+        suffix = f"_{suffix_num}"
+        max_stem_bytes = max(1, _ZIP_MAX_MEMBER_UTF8_BYTES - ext_bytes - len(suffix.encode("utf-8")))
+        trimmed = _truncate_utf8(base_stem, max_stem_bytes).rstrip(" .") or f"f{fallback_index}"
+        cand = f"{trimmed}{suffix}{ext}"
         if cand.lower() not in seen_lower:
             seen_lower.add(cand.lower())
             return cand
@@ -692,13 +757,176 @@ def _safe_unlink(path: str) -> None:
         pass
 
 
+def cleanup_stale_zip_temp_files(max_age_seconds: int = 3600, tmp_dir: Optional[str] = None) -> int:
+    """Best-effort sweep of orphaned daoan-zip-*.zip temp files older than max_age_seconds (e.g. after SIGKILL)."""
+    target_dir = Path(tmp_dir or tempfile.gettempdir())
+    if not target_dir.is_dir():
+        return 0
+    cutoff = time.time() - max(0, int(max_age_seconds))
+    removed = 0
+    try:
+        for entry in target_dir.iterdir():
+            name = entry.name
+            if not (name.startswith(_ZIP_TMP_PREFIX) and name.endswith(_ZIP_TMP_SUFFIX)):
+                continue
+            try:
+                if entry.is_file() and entry.stat().st_mtime < cutoff:
+                    entry.unlink(missing_ok=True)
+                    removed += 1
+            except OSError:
+                continue
+    except OSError:
+        return removed
+    return removed
+
+
+def _maybe_sweep_stale_zip_files() -> None:
+    global _LAST_ZIP_SWEEP_AT
+    now = time.monotonic()
+    with _ZIP_SWEEP_LOCK:
+        if now - _LAST_ZIP_SWEEP_AT < 600.0:
+            return
+        _LAST_ZIP_SWEEP_AT = now
+    cleanup_stale_zip_temp_files(max_age_seconds=3600)
+
+
+class _TempZipStream:
+    """Chunked StreamingResponse iterator that guarantees temp ZIP cleanup on ALL exit paths
+    (normal EOF, client disconnect / GeneratorExit / CancelledError, I/O exception, or GC without iteration)."""
+
+    def __init__(self, path: str, chunk_size: int = _ZIP_STREAM_CHUNK_BYTES) -> None:
+        self._path = path
+        self._chunk_size = chunk_size
+        self._cleaned = False
+
+    def _cleanup(self) -> None:
+        if not self._cleaned:
+            self._cleaned = True
+            _safe_unlink(self._path)
+
+    def __iter__(self):
+        fp = None
+        try:
+            fp = open(self._path, "rb")
+            while True:
+                chunk = fp.read(self._chunk_size)
+                if not chunk:
+                    break
+                yield chunk
+        finally:
+            if fp is not None:
+                try:
+                    fp.close()
+                except OSError:
+                    pass
+            self._cleanup()
+
+    def __del__(self) -> None:
+        self._cleanup()
+
+
+def _raise_missing_files_409(missing_files: List[Dict[str, str]]) -> None:
+    cnt = len(missing_files)
+    raise HTTPException(
+        status_code=409,
+        detail={
+            "ok": False,
+            "error": "MISSING_FILES",
+            "missingCount": cnt,
+            "missingFiles": missing_files,
+            "message": f"有 {cnt} 份原文件在服务端缺失或不可读，无法打包完整压缩包。",
+        },
+        headers={
+            "X-Daoan-Error": "MISSING_FILES",
+            "X-Daoan-Missing-Count": str(cnt),
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+def _prepare_submission_zip(
+    submission_id: str,
+    db: Session,
+    storage: StorageBackend,
+) -> tuple[Submission, List[tuple[SubmissionFile, Optional[Path], int]], int, Dict[str, str]]:
+    """Shared strict validation for both HEAD and GET /api/submissions/{id}/files.zip."""
+    sub = db.scalar(
+        select(Submission)
+        .options(joinedload(Submission.user), joinedload(Submission.files))
+        .where(Submission.id == submission_id)
+    )
+    if not sub:
+        raise HTTPException(status_code=404, detail={"ok": False, "error": "NOT_FOUND", "message": "呈卷记录不存在。"})
+
+    bound_files = list(sub.files or [])
+    if not bound_files:
+        raise HTTPException(
+            status_code=400,
+            detail={"ok": False, "error": "NO_FILES", "message": "该呈卷暂无可打包下载的有效附件。"},
+            headers={"X-Daoan-Error": "NO_FILES", "Cache-Control": "no-store"},
+        )
+
+    resolved_entries: List[tuple[SubmissionFile, Optional[Path], int]] = []
+    missing_files: List[Dict[str, str]] = []
+    total_bytes = 0
+
+    for f in bound_files:
+        if isinstance(storage, LocalDiskStorage):
+            try:
+                disk_path = storage.resolve_path(f.storage_key)
+                if not os.access(disk_path, os.R_OK):
+                    raise PermissionError("Attachment not readable")
+                sz = int(disk_path.stat().st_size)
+            except (ValueError, FileNotFoundError, PermissionError, OSError):
+                missing_files.append({"id": f.id, "filename": f.original_name})
+                continue
+            resolved_entries.append((f, disk_path, sz))
+            total_bytes += max(0, sz)
+        else:
+            if not storage.exists(f.storage_key):
+                missing_files.append({"id": f.id, "filename": f.original_name})
+                continue
+            sz = max(0, int(f.size_bytes or 0))
+            resolved_entries.append((f, None, sz))
+            total_bytes += sz
+
+    if missing_files:
+        _raise_missing_files_409(missing_files)
+
+    if total_bytes > _ZIP_MAX_TOTAL_BYTES:
+        limit_mb = _ZIP_MAX_TOTAL_BYTES // (1024 * 1024)
+        raise HTTPException(
+            status_code=413,
+            detail={
+                "ok": False,
+                "error": "ZIP_TOO_LARGE",
+                "totalBytes": total_bytes,
+                "maxBytes": _ZIP_MAX_TOTAL_BYTES,
+                "message": f"附件总大小超过单次打包上限（{limit_mb} MB），请逐个下载原文件。",
+            },
+            headers={"X-Daoan-Error": "ZIP_TOO_LARGE", "Cache-Control": "no-store"},
+        )
+
+    stu_name = (sub.user.name if sub.user and sub.user.name else (sub.user.account if sub.user else "学生")).strip()
+    vol_char = "一二三四五六"[sub.chapter_id - 1] if 1 <= sub.chapter_id <= 6 else str(sub.chapter_id)
+    zip_filename = f"{stu_name}_卷{vol_char}_附件合集.zip"
+    headers = {
+        "Content-Disposition": build_content_disposition(zip_filename, inline=False),
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "no-store",
+        "X-Zip-File-Count": str(len(resolved_entries)),
+        "X-Zip-Total-Bytes": str(total_bytes),
+    }
+    return sub, resolved_entries, total_bytes, headers
+
+
 @router.get("/{submission_id}/readable")
 def get_readable_submission(
     submission_id: str,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Return structured Chinese teaching sections for all 6 chapters (reusing evidence_builder dictionaries)."""
+    """Return structured Chinese teaching sections strictly from the submission's frozen process_snapshot."""
     sub = db.scalar(
         select(Submission)
         .options(joinedload(Submission.user), joinedload(Submission.files))
@@ -709,27 +937,6 @@ def get_readable_submission(
     if user.role == "student" and sub.user_id != user.id:
         raise HTTPException(status_code=403, detail={"ok": False, "error": "FORBIDDEN", "message": "无权查看他人成果。"})
 
-    prog = db.scalar(
-        select(ChapterProgress).where(
-            ChapterProgress.user_id == sub.user_id,
-            ChapterProgress.chapter_id == sub.chapter_id,
-        )
-    )
-    reading_dict = None
-    if sub.chapter_id == 4:
-        proc_rs = (sub.process_snapshot or {}).get("readStandard") if isinstance(sub.process_snapshot, dict) else None
-        if isinstance(proc_rs, dict):
-            reading_dict = proc_rs
-        else:
-            rec = db.scalar(
-                select(ReadingRecord).where(
-                    ReadingRecord.user_id == sub.user_id,
-                    ReadingRecord.chapter_id == 4,
-                    ReadingRecord.standard_code == CH4_STANDARD_CODE,
-                )
-            )
-            reading_dict = _serialize_reading(rec) if rec is not None else None
-
     audit_summary = summarize_platform_ai_audit(
         db,
         user_id=sub.user_id,
@@ -738,9 +945,7 @@ def get_readable_submission(
     )
     readable = build_readable_submission(
         sub.chapter_id,
-        sub.process_snapshot or {},
-        server_progress=prog,
-        server_reading=reading_dict,
+        sub.process_snapshot if isinstance(sub.process_snapshot, dict) else {},
         ai_audit_summary=audit_summary,
         file_count=len(sub.files or []),
     )
@@ -760,6 +965,18 @@ def get_readable_submission(
     }
 
 
+@router.head("/{submission_id}/files.zip")
+def head_submission_files_zip(
+    submission_id: str,
+    _staff: User = Depends(require_roles("teacher", "industry")),
+    db: Session = Depends(get_db),
+    storage: StorageBackend = Depends(get_storage),
+):
+    """Lightweight preflight for ZIP download (same auth, missing-file 409, empty 400 & size checks; zero disk write)."""
+    _sub, _entries, _total_bytes, headers = _prepare_submission_zip(submission_id, db, storage)
+    return Response(status_code=200, media_type="application/zip", headers=headers)
+
+
 @router.get("/{submission_id}/files.zip")
 def download_submission_files_zip(
     submission_id: str,
@@ -767,54 +984,70 @@ def download_submission_files_zip(
     db: Session = Depends(get_db),
     storage: StorageBackend = Depends(get_storage),
 ):
-    """Stream all bound submission attachments into a temp ZIP (ZIP Slip safe, BackgroundTask cleanup)."""
-    sub = db.scalar(
-        select(Submission)
-        .options(joinedload(Submission.user), joinedload(Submission.files))
-        .where(Submission.id == submission_id)
-    )
-    if not sub:
-        raise HTTPException(status_code=404, detail={"ok": False, "error": "NOT_FOUND", "message": "呈卷记录不存在。"})
+    """Stream all bound submission attachments into a temp ZIP with strict integrity, resource budgets, and try/finally cleanup."""
+    _maybe_sweep_stale_zip_files()
+    _sub, resolved_entries, total_bytes, headers = _prepare_submission_zip(submission_id, db, storage)
 
-    valid_files = [f for f in (sub.files or []) if storage.exists(f.storage_key)]
-    if not valid_files:
+    if not _ZIP_PACK_SEMAPHORE.acquire(blocking=False):
         raise HTTPException(
-            status_code=400,
-            detail={"ok": False, "error": "NO_FILES", "message": "该呈卷暂无可打包下载的有效附件。"},
+            status_code=503,
+            detail={"ok": False, "error": "ZIP_BUSY", "message": "打包队列繁忙，请稍候重试。"},
+            headers={"Retry-After": "3", "X-Daoan-Error": "ZIP_BUSY", "Cache-Control": "no-store"},
         )
 
-    tmp_fd, tmp_path = tempfile.mkstemp(prefix="daoan-zip-", suffix=".zip")
-    os.close(tmp_fd)
+    tmp_path = ""
     try:
-        seen_names: set[str] = set()
-        with zipfile.ZipFile(tmp_path, mode="w", allowZip64=True) as zf:
-            for idx, f in enumerate(valid_files, start=1):
-                arcname = _safe_zip_member_name(f.original_name, seen_names, idx)
-                ext = Path(arcname).suffix.lower()
-                ctype = zipfile.ZIP_STORED if ext in _ZIP_STORED_EXTS else zipfile.ZIP_DEFLATED
-                if isinstance(storage, LocalDiskStorage):
-                    disk_path = storage.resolve_path(f.storage_key)
-                    zf.write(str(disk_path), arcname=arcname, compress_type=ctype)
-                else:
-                    info = zipfile.ZipInfo(arcname)
-                    info.compress_type = ctype
-                    with storage.open_file(f.storage_key) as src, zf.open(info, "w") as dst:
-                        shutil.copyfileobj(src, dst, length=128 * 1024)
-    except Exception:
+        tmp_dir = tempfile.gettempdir()
+        free_bytes = shutil.disk_usage(tmp_dir).free
+        if free_bytes < total_bytes + _ZIP_DISK_RESERVE_BYTES:
+            raise HTTPException(
+                status_code=507,
+                detail={
+                    "ok": False,
+                    "error": "INSUFFICIENT_STORAGE",
+                    "message": "服务器临时空间不足，暂无法打包完整压缩包，请逐个下载原文件。",
+                },
+                headers={"X-Daoan-Error": "INSUFFICIENT_STORAGE", "Cache-Control": "no-store"},
+            )
+
+        tmp_fd, tmp_path = tempfile.mkstemp(prefix=_ZIP_TMP_PREFIX, suffix=_ZIP_TMP_SUFFIX, dir=tmp_dir)
+        os.close(tmp_fd)
+        try:
+            seen_names: set[str] = set()
+            with zipfile.ZipFile(tmp_path, mode="w", allowZip64=True) as zf:
+                for idx, (f, disk_path, _sz) in enumerate(resolved_entries, start=1):
+                    arcname = _safe_zip_member_name(f.original_name, seen_names, idx)
+                    ext = Path(arcname).suffix.lower()
+                    ctype = zipfile.ZIP_STORED if ext in _ZIP_STORED_EXTS else zipfile.ZIP_DEFLATED
+                    try:
+                        if isinstance(storage, LocalDiskStorage):
+                            fresh_path = storage.resolve_path(f.storage_key)
+                            zf.write(str(fresh_path), arcname=arcname, compress_type=ctype)
+                        else:
+                            info = zipfile.ZipInfo(arcname)
+                            info.compress_type = ctype
+                            with storage.open_file(f.storage_key) as src, zf.open(info, "w") as dst:
+                                shutil.copyfileobj(src, dst, length=128 * 1024)
+                    except (ValueError, FileNotFoundError, PermissionError, OSError):
+                        _safe_unlink(tmp_path)
+                        tmp_path = ""
+                        _raise_missing_files_409([{"id": f.id, "filename": f.original_name}])
+            zip_size = os.path.getsize(tmp_path)
+        except BaseException:
+            if tmp_path:
+                _safe_unlink(tmp_path)
+            raise
+    finally:
+        _ZIP_PACK_SEMAPHORE.release()
+
+    headers["Content-Length"] = str(zip_size)
+    try:
+        stream = _TempZipStream(tmp_path, chunk_size=_ZIP_STREAM_CHUNK_BYTES)
+        return StreamingResponse(
+            stream,
+            media_type="application/zip",
+            headers=headers,
+        )
+    except BaseException:
         _safe_unlink(tmp_path)
         raise
-
-    stu_name = (sub.user.name if sub.user and sub.user.name else (sub.user.account if sub.user else "学生")).strip()
-    vol_char = "一二三四五六"[sub.chapter_id - 1] if 1 <= sub.chapter_id <= 6 else str(sub.chapter_id)
-    zip_filename = f"{stu_name}_卷{vol_char}_附件合集.zip"
-    headers = {
-        "Content-Disposition": build_content_disposition(zip_filename, inline=False),
-        "X-Content-Type-Options": "nosniff",
-        "Cache-Control": "no-store",
-    }
-    return FileResponse(
-        path=tmp_path,
-        media_type="application/zip",
-        headers=headers,
-        background=BackgroundTask(_safe_unlink, tmp_path),
-    )

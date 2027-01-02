@@ -330,7 +330,11 @@
     });
   }
 
-  async function fetchBlob(url, portal) {
+  const BEARER_BLOB_MAX_BYTES = 100 * 1024 * 1024; // 100 MiB JS memory safety cap for Bearer-only fallback
+
+  async function fetchBlob(url, portal, options) {
+    const opts = options || {};
+    const maxBytes = Number(opts.maxBytes) > 0 ? Number(opts.maxBytes) : 0;
     const resp = await global.fetch(apiUrl(url), {
       method: 'GET',
       credentials: 'include',
@@ -349,6 +353,16 @@
       const err = new Error(msg);
       err.status = resp.status;
       throw err;
+    }
+    if (maxBytes > 0) {
+      const declaredTotal = Number(resp.headers.get('x-zip-total-bytes')) || Number(resp.headers.get('content-length')) || 0;
+      if (declaredTotal > maxBytes) {
+        try { await resp.body?.cancel?.(); } catch (_) {}
+        const maxMb = Math.round(maxBytes / (1024 * 1024));
+        const err = new Error(`文件体积超过 ${maxMb} MB，当前令牌模式暂不支持浏览器内存缓冲下载，请使用正常登录态直接流式下载。`);
+        err.status = 413;
+        throw err;
+      }
     }
     return resp.blob();
   }
@@ -379,12 +393,62 @@
     } catch (_) {}
   }
 
+  async function resolveHeadErrorMessage(targetUrl, probe, fallbackLabel, headers) {
+    const errCode = (probe.headers.get('x-daoan-error') || '').trim();
+    const missingCnt = Number(probe.headers.get('x-daoan-missing-count')) || 0;
+    let errData = null;
+    if ([400, 403, 404, 409, 413, 503, 507].includes(probe.status)) {
+      let errCtrl = null;
+      try {
+        errCtrl = typeof AbortController === 'function' ? new AbortController() : null;
+        const detailResp = await global.fetch(targetUrl, {
+          method: 'GET',
+          credentials: 'include',
+          headers: headers || undefined,
+          cache: 'no-store',
+          signal: errCtrl ? errCtrl.signal : undefined
+        });
+        const ct = (detailResp.headers.get('content-type') || '').toLowerCase();
+        if (!detailResp.ok && ct.includes('application/json')) {
+          errData = await detailResp.json().catch(() => null);
+        } else {
+          try { errCtrl?.abort(); } catch (_) {}
+          try { await detailResp.body?.cancel?.(); } catch (_) {}
+        }
+      } catch (_) {}
+    }
+    if (errData && (errData.message || errData.detail)) {
+      return humanizeHttpError(probe.status, errData, fallbackLabel, false);
+    }
+    if (probe.status === 409 || errCode === 'MISSING_FILES') {
+      return missingCnt > 0
+        ? `有 ${missingCnt} 份原文件在服务端缺失或不可读，无法打包完整压缩包。`
+        : '部分原文件在服务端缺失，暂无法打包完整压缩包。';
+    }
+    if (probe.status === 400 || errCode === 'NO_FILES') {
+      return '该呈卷暂无可打包下载的有效附件。';
+    }
+    if (probe.status === 413 || errCode === 'ZIP_TOO_LARGE') {
+      return '附件总大小超过单次打包上限，请逐个下载原文件。';
+    }
+    if (probe.status === 503 || errCode === 'ZIP_BUSY') {
+      return '打包队列繁忙，请稍候重试。';
+    }
+    if (probe.status === 507 || errCode === 'INSUFFICIENT_STORAGE') {
+      return '服务器临时空间不足，暂无法打包完整压缩包，请逐个下载原文件。';
+    }
+    return humanizeHttpError(probe.status, errData, fallbackLabel, false);
+  }
+
   /**
    * Unified safe streaming download helper:
    * - Shows immediate disabled/loading feedback on triggerBtn and restores in finally
-   * - For single-file endpoints (/files/{id}/download), probes 1 byte via Cookie to verify 206/200
-   *   then triggers native browser streaming <a download> mounted to document.body (zero OOM for 200MB files!)
-   * - Automatically falls back to authenticated fetch + Blob + mounted <a> when running Bearer-only or for ZIP/CSV
+   * - For single-file endpoints (/files/{id}/download), probes 1 byte via Cookie (Range: bytes=0-0)
+   *   then triggers native browser streaming <a download> mounted to document.body (zero JS Blob!)
+   * - For ZIP (/submissions/{id}/files.zip) and CSV (/assessments/export.csv), preflights via Cookie HEAD
+   *   then triggers native browser streaming <a download> mounted to document.body (zero JS Blob!)
+   * - Only falls back to authenticated fetch + Blob when running Bearer-only (Cookie 401),
+   *   with a 100 MiB JS memory safety cap
    * - Surfaces any errors via portal Toast instead of failing silently
    */
   async function downloadFile(url, filename, portal, triggerBtn, options) {
@@ -404,47 +468,98 @@
     try {
       let targetUrl = apiUrl(url);
       const isSingleFileDownload = /\/files\/[^/?#]+\/download(?:\?|$)/.test(targetUrl);
+      const isZipDownload = /\/submissions\/[^/?#]+\/files\.zip(?:\?|$)/.test(targetUrl);
+      const isCsvDownload = /\/assessments\/export\.csv(?:\?|$)/.test(targetUrl);
+      const isHeadPreflightDownload = isZipDownload || isCsvDownload;
+
       if (isSingleFileDownload && !/[?&]download=/.test(targetUrl)) {
         targetUrl = appendQueryParam(targetUrl, 'download', '1');
       }
       const safeName = String(filename || '').trim() || 'download';
 
-      // For single-file downloads, prefer native browser streaming via verified Cookie Range probe
-      if (isSingleFileDownload && opts.forceBlob !== true) {
-        let controller = null;
-        try {
-          controller = typeof AbortController === 'function' ? new AbortController() : null;
-          const probe = await global.fetch(targetUrl, {
-            method: 'GET',
-            credentials: 'include',
-            headers: { Range: 'bytes=0-0' },
-            cache: 'no-store',
-            signal: controller ? controller.signal : undefined
-          });
-          if (probe.status === 206 || probe.ok) {
-            try { controller?.abort(); } catch (_) {}
-            try { await probe.body?.cancel?.(); } catch (_) {}
-            triggerAnchorDownload(targetUrl, safeName);
-            return true;
+      if (opts.forceBlob !== true) {
+        if (isSingleFileDownload) {
+          let controller = null;
+          try {
+            controller = typeof AbortController === 'function' ? new AbortController() : null;
+            const probe = await global.fetch(targetUrl, {
+              method: 'GET',
+              credentials: 'include',
+              headers: { Range: 'bytes=0-0' },
+              cache: 'no-store',
+              signal: controller ? controller.signal : undefined
+            });
+            if (probe.status === 206 || probe.ok) {
+              try { controller?.abort(); } catch (_) {}
+              try { await probe.body?.cancel?.(); } catch (_) {}
+              triggerAnchorDownload(targetUrl, safeName);
+              return true;
+            }
+            if (probe.status !== 401) {
+              let errData = null;
+              try {
+                if ((probe.headers.get('content-type') || '').includes('application/json')) {
+                  errData = await probe.json();
+                }
+              } catch (_) {}
+              const err = new Error(humanizeHttpError(probe.status, errData, '文件下载失败', false));
+              err.status = probe.status;
+              throw err;
+            }
+          } catch (probeErr) {
+            if (probeErr && probeErr.status && probeErr.status !== 401) throw probeErr;
           }
-          if (probe.status !== 401) {
-            let errData = null;
-            try {
-              if ((probe.headers.get('content-type') || '').includes('application/json')) {
-                errData = await probe.json();
-              }
-            } catch (_) {}
-            const err = new Error(humanizeHttpError(probe.status, errData, '文件下载失败', false));
-            err.status = probe.status;
-            throw err;
+        } else if (isHeadPreflightDownload) {
+          const fallbackLabel = isZipDownload ? '打包下载失败' : '成绩导出失败';
+          try {
+            const probe = await global.fetch(targetUrl, {
+              method: 'HEAD',
+              credentials: 'include',
+              cache: 'no-store'
+            });
+            if (probe.ok) {
+              triggerAnchorDownload(targetUrl, safeName);
+              return true;
+            }
+            if (probe.status !== 401) {
+              const msg = await resolveHeadErrorMessage(targetUrl, probe, fallbackLabel, null);
+              const err = new Error(msg);
+              err.status = probe.status;
+              throw err;
+            }
+            // 401 on Cookie-only HEAD -> fall through to Bearer-only Blob fallback
+          } catch (probeErr) {
+            if (probeErr && probeErr.status && probeErr.status !== 401) throw probeErr;
           }
-          // 401 on Cookie-only probe -> fall through to Bearer + Blob fallback
-        } catch (probeErr) {
-          if (probeErr && probeErr.status && probeErr.status !== 401) throw probeErr;
         }
       }
 
-      const blob = await fetchBlob(targetUrl, which);
+      // Bearer-only (no Cookie) or explicit forceBlob fallback: pre-check size cap before buffering in JS memory
+      if (isHeadPreflightDownload) {
+        const fallbackLabel = isZipDownload ? '打包下载失败' : '成绩导出失败';
+        const authHdrs = getAuthHeaders(which);
+        const headResp = await global.fetch(targetUrl, {
+          method: 'HEAD',
+          credentials: 'include',
+          headers: authHdrs,
+          cache: 'no-store'
+        });
+        if (!headResp.ok) {
+          const msg = await resolveHeadErrorMessage(targetUrl, headResp, fallbackLabel, authHdrs);
+          const err = new Error(msg);
+          err.status = headResp.status;
+          throw err;
+        }
+        const totalBytes = Number(headResp.headers.get('x-zip-total-bytes')) || Number(headResp.headers.get('content-length')) || 0;
+        if (totalBytes > BEARER_BLOB_MAX_BYTES) {
+          const maxMb = Math.round(BEARER_BLOB_MAX_BYTES / (1024 * 1024));
+          const err = new Error(`附件总大小超过 ${maxMb} MB，当前令牌模式暂不支持浏览器内存打包下载，请使用正常登录态直接流式下载。`);
+          err.status = 413;
+          throw err;
+        }
+      }
+
+      const blob = await fetchBlob(targetUrl, which, { maxBytes: BEARER_BLOB_MAX_BYTES });
       const blobUrl = URL.createObjectURL(blob);
       triggerAnchorDownload(blobUrl, safeName);
       setTimeout(() => { try { URL.revokeObjectURL(blobUrl); } catch (_) {} }, 60000);

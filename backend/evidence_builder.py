@@ -514,6 +514,9 @@ def summarize_platform_ai_audit(
     }
 
 
+_READABLE_MAX_CHARS = 50000
+
+
 def _clip(text: Any, limit: int = 1200) -> str:
     s = str(text or "").strip()
     if not s:
@@ -521,6 +524,118 @@ def _clip(text: Any, limit: int = 1200) -> str:
     if len(s) <= limit:
         return s
     return s[: max(0, limit - 12)].rstrip() + "…（略）"
+
+
+def _readable_text(text: Any, limit: int = _READABLE_MAX_CHARS) -> str:
+    """Full-text helper for teacher readable views & exported HTML archives.
+
+    Preserves all legitimate student text (including 6,000-char answers and soul verdicts)
+    without AI prompt truncation; only applies an extreme safety cap (50,000 chars).
+    """
+    if text is None:
+        return ""
+    s = str(text).strip()
+    if not s:
+        return ""
+    if len(s) <= limit:
+        return s
+    return s[: max(0, limit - 12)].rstrip() + "…（超长截断）"
+
+
+def _safe_nonneg_int(val: Any) -> Optional[int]:
+    if val is None or isinstance(val, bool):
+        return None
+    try:
+        num = float(val)
+        if not math.isfinite(num):
+            return None
+        return max(0, int(num))
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+_CH4_MODE_LABELS = {
+    "look": "望（几何视距）",
+    "hear": "闻（流量配时）",
+    "ask": "问（标志渠化）",
+    "cut": "切（规范量化）",
+    "wang": "望（现场观察）",
+    "wen": "闻（听取反馈）",
+    "qie": "切（数据实测）",
+}
+
+_CH4_TOPIC_LABELS = {
+    "type": "平面交叉口类型",
+    "angle": "平面交叉交角",
+    "signs": "交通标志标线",
+    "channel": "渠化设计",
+    "control": "交通控制",
+    "sight": "视距",
+    "lighting": "照明",
+}
+
+_CH4_FINDING_FIELDS = (
+    ("mode", "诊法"),
+    ("label", "点位名称"),
+    ("topic", "诊断方面"),
+    ("hazard", "安全隐患"),
+    ("knowledge", "课程知识点"),
+    ("clause", "规范条款"),
+    ("measurement", "测量与调查"),
+    ("reference", "规范基准"),
+    ("comparison", "量化差距"),
+    ("mechanism", "事故诱发机理"),
+    ("note", "补充说明"),
+    ("notes", "补充说明"),
+)
+
+
+def _format_ch4_finding_entry(key: Any, val: Any) -> str:
+    """Format a Chapter 4 structured finding object or scalar into clean Chinese text (never raw Python dict repr)."""
+    k_str = str(key or "").strip()
+    k_label = _CH4_MODE_LABELS.get(k_str.lower(), k_str or "诊断条目")
+
+    if isinstance(val, dict):
+        parts: List[str] = []
+        used_keys: set[str] = set()
+        for fkey, flabel in _CH4_FINDING_FIELDS:
+            if fkey not in val:
+                continue
+            used_keys.add(fkey)
+            fval = val.get(fkey)
+            if fval is None:
+                continue
+            if fkey == "mode":
+                fstr = _CH4_MODE_LABELS.get(str(fval).strip().lower(), str(fval).strip())
+            elif fkey == "topic":
+                fstr = _CH4_TOPIC_LABELS.get(str(fval).strip().lower(), str(fval).strip())
+            elif isinstance(fval, list):
+                fstr = "、".join(_readable_text(x) for x in fval if _readable_text(x))
+            elif isinstance(fval, dict):
+                sub_parts = [f"{sk}：{_readable_text(sv)}" for sk, sv in fval.items() if _readable_text(sv)]
+                fstr = "；".join(sub_parts)
+            else:
+                fstr = _readable_text(fval)
+            if fstr:
+                parts.append(f"{flabel}：{fstr}")
+        for extra_k, extra_v in val.items():
+            if extra_k in used_keys or extra_v is None:
+                continue
+            if isinstance(extra_v, (dict, list)):
+                continue
+            estr = _readable_text(extra_v)
+            if estr:
+                parts.append(f"{extra_k}：{estr}")
+        if not parts:
+            return ""
+        return f"{k_label}｜" + "；".join(parts)
+
+    if isinstance(val, list):
+        items_txt = [x for x in (_readable_text(v) for v in val) if x]
+        return f"{k_label}：{'；'.join(items_txt)}" if items_txt else ""
+
+    txt = _readable_text(val)
+    return f"{k_label}：{txt}" if txt else ""
 
 
 def _localize_attachment_kind(kind: Any) -> str:
@@ -1319,8 +1434,8 @@ def _build_gate_readable_section(chapter_id: int, process: Dict[str, Any]) -> Di
             items.append({"label": f"第 {idx + 1} 题 · {q.get('title') or ''}", "value": "\n".join(val_lines), "kind": "text"})
 
         score_num = int(pts // 2) if pts is not None else (
-            int(gate_obj["serverScore"]) if isinstance(gate_obj.get("serverScore"), int)
-            else (int(last_attempt["score"]) if isinstance(last_attempt.get("score"), int) else (correct_cnt if answered_cnt else None))
+            int(gate_obj["serverScore"]) if (isinstance(gate_obj.get("serverScore"), int) and not isinstance(gate_obj.get("serverScore"), bool))
+            else (int(last_attempt["score"]) if (isinstance(last_attempt.get("score"), int) and not isinstance(last_attempt.get("score"), bool)) else (correct_cnt if answered_cnt else None))
         )
         passed = bool(gate_obj.get("passed")) if "passed" in gate_obj else (score_num is not None and score_num >= 3)
         if score_num is not None:
@@ -1355,7 +1470,7 @@ def _build_gate_readable_section(chapter_id: int, process: Dict[str, Any]) -> Di
             raw_stu = ans_map.get(str(idx))
             if raw_stu is None and idx in ans_map:
                 raw_stu = ans_map.get(idx)
-            if isinstance(raw_stu, int) and 0 <= raw_stu < 4:
+            if isinstance(raw_stu, int) and not isinstance(raw_stu, bool) and 0 <= raw_stu < 4:
                 raw_stu = "ABCD"[raw_stu]
             stu_key = str(raw_stu or "").strip().upper()
             if stu_key in ("A", "B", "C", "D"):
@@ -1375,8 +1490,8 @@ def _build_gate_readable_section(chapter_id: int, process: Dict[str, Any]) -> Di
             items.append({"label": f"第 {idx + 1} 题 · {q.get('stem') or ''}", "value": "\n".join(val_lines), "kind": "text"})
 
         score_num = int(pts // 2) if pts is not None else (
-            int(gate_obj["serverScore"]) if isinstance(gate_obj.get("serverScore"), int)
-            else (int(gate_obj["lastScore"]) if isinstance(gate_obj.get("lastScore"), int) else (correct_cnt if answered_cnt else None))
+            int(gate_obj["serverScore"]) if (isinstance(gate_obj.get("serverScore"), int) and not isinstance(gate_obj.get("serverScore"), bool))
+            else (int(gate_obj["lastScore"]) if (isinstance(gate_obj.get("lastScore"), int) and not isinstance(gate_obj.get("lastScore"), bool)) else (correct_cnt if answered_cnt else None))
         )
         passed = bool(gate_obj.get("passed")) if "passed" in gate_obj else (score_num is not None and score_num >= 3)
         if score_num is not None:
@@ -1397,39 +1512,78 @@ def _build_gate_readable_section(chapter_id: int, process: Dict[str, Any]) -> Di
     }
 
 
-def _meditation_meta_items(
-    server_progress: Optional[ChapterProgress],
-    client_started: Any = None,
-    client_sealed: Any = None,
-    process_server_med: Any = None,
-) -> tuple[List[Dict[str, Any]], Dict[str, Any]]:
-    """Build clean Beijing-time meditation KV items & extract authoritative sealed notes."""
-    srv_med = process_server_med if isinstance(process_server_med, dict) else {}
-    info = _extract_server_meditation_info(
-        server_progress,
-        client_started=srv_med.get("startedAt") or srv_med.get("started") or client_started,
-        client_sealed=srv_med.get("sealedAt") or srv_med.get("sealed") or client_sealed,
-    )
-    srv_notes = info.pop("_sealedNotes", None) or {}
-    if not srv_notes and isinstance(srv_med.get("notes"), dict):
-        srv_notes = srv_med["notes"]
-    elif not srv_notes and isinstance(srv_med.get("answers"), dict):
-        srv_notes = srv_med["answers"]
+def _frozen_meditation_meta(
+    proc: Dict[str, Any],
+    *,
+    chapter_id: int,
+    legacy_started: Any = None,
+    legacy_sealed: Any = None,
+    has_legacy_sealed_field: bool = False,
+) -> tuple[str, List[Dict[str, Any]], Dict[str, Any]]:
+    """Extract meditation status, Beijing-time KV items, and sealed notes STRICTLY from the frozen submission snapshot.
+
+    NEVER consults live mutable ChapterProgress rows so historical submissions cannot be polluted
+    by meditation completed after submission.
+
+    Returns (status, kv_items, sealed_notes) where status in {"sealed", "unsealed", "unrecorded"}.
+    """
+    has_srv_key = "serverMeditation" in proc
+    raw_srv = proc.get("serverMeditation")
+    srv_med = raw_srv if isinstance(raw_srv, dict) else None
 
     items: List[Dict[str, Any]] = []
-    start_str = format_beijing_time(srv_med.get("startedAt") or srv_med.get("started")) or info.get("打坐开始时间(北京时间)")
-    seal_str = format_beijing_time(srv_med.get("sealedAt") or srv_med.get("sealed")) or info.get("封签完成时间(北京时间)")
-    elapsed = srv_med.get("serverElapsedSeconds")
-    if elapsed is None:
-        elapsed = info.get("服务端实际耗时(秒)")
-    if start_str:
-        items.append({"label": "打坐开始时间", "value": f"{start_str}（北京时间）", "kind": "kv"})
+    sealed_notes: Dict[str, Any] = {}
+
+    if srv_med is not None:
+        verified = srv_med.get("serverVerified")
+        if verified is True:
+            start_str = format_beijing_time(srv_med.get("startedAt") or srv_med.get("started"))
+            seal_str = format_beijing_time(srv_med.get("sealedAt") or srv_med.get("sealed"))
+            elapsed = _safe_nonneg_int(srv_med.get("serverElapsedSeconds"))
+            if elapsed is None:
+                elapsed = _safe_nonneg_int(srv_med.get("elapsedSeconds"))
+            if start_str:
+                items.append({"label": "打坐开始时间", "value": f"{start_str}（北京时间）", "kind": "kv"})
+            if seal_str:
+                items.append({"label": "火漆封签时间", "value": f"{seal_str}（北京时间）", "kind": "kv"})
+            if elapsed is not None:
+                items.append({"label": "静思耗时", "value": f"{elapsed // 60} 分 {elapsed % 60:02d} 秒（仅作时序参考，不按时长扣分）", "kind": "kv"})
+            if isinstance(srv_med.get("notes"), dict):
+                sealed_notes = srv_med["notes"]
+            elif isinstance(srv_med.get("answers"), dict):
+                sealed_notes = srv_med["answers"]
+            return "sealed", items, sealed_notes
+        if verified is False:
+            return "unsealed", items, sealed_notes
+        # Malformed or partial serverMeditation dict without boolean serverVerified
+        seal_str = format_beijing_time(srv_med.get("sealedAt") or srv_med.get("sealed"))
+        if seal_str:
+            start_str = format_beijing_time(srv_med.get("startedAt") or srv_med.get("started"))
+            if start_str:
+                items.append({"label": "打坐开始时间", "value": f"{start_str}（北京时间）", "kind": "kv"})
+            items.append({"label": "火漆封签时间", "value": f"{seal_str}（北京时间）", "kind": "kv"})
+            if isinstance(srv_med.get("notes"), dict):
+                sealed_notes = srv_med["notes"]
+            elif isinstance(srv_med.get("answers"), dict):
+                sealed_notes = srv_med["answers"]
+            return "sealed", items, sealed_notes
+        return "unrecorded", items, sealed_notes
+
+    if has_srv_key:
+        # serverMeditation present but non-dict (corrupted historical snapshot) -> safe fallback
+        return "unrecorded", items, sealed_notes
+
+    # Very early legacy snapshot (no serverMeditation key): inspect only frozen legacy fields
+    start_str = format_beijing_time(legacy_started)
+    seal_str = format_beijing_time(legacy_sealed)
     if seal_str:
+        if start_str:
+            items.append({"label": "打坐开始时间", "value": f"{start_str}（北京时间）", "kind": "kv"})
         items.append({"label": "火漆封签时间", "value": f"{seal_str}（北京时间）", "kind": "kv"})
-    if isinstance(elapsed, (int, float)) and not isinstance(elapsed, bool):
-        sec = max(0, int(elapsed))
-        items.append({"label": "静思耗时", "value": f"{sec // 60} 分 {sec % 60:02d} 秒（仅作时序参考，不按时长扣分）", "kind": "kv"})
-    return items, srv_notes
+        return "sealed", items, sealed_notes
+    if has_legacy_sealed_field:
+        return "unsealed", items, sealed_notes
+    return "unrecorded", items, sealed_notes
 
 
 def build_readable_submission(
@@ -1441,12 +1595,19 @@ def build_readable_submission(
     ai_audit_summary: Optional[Dict[str, Any]] = None,
     file_count: int = 0,
 ) -> Dict[str, Any]:
-    """Build structured Chinese teaching view sections for ALL 6 chapters (used by teacher modal & eval card)."""
+    """Build structured Chinese teaching view sections for ALL 6 chapters (used by teacher modal & eval card).
+
+    Strictly reads ONLY the frozen `process` snapshot for meditation, Ch4 standard reading, and
+    student responses (ignoring live mutable `server_progress` / `server_reading` so historical
+    submissions are immutable and never polluted by post-submission activity).
+    """
+    _ = (server_progress, server_reading)  # Intentionally unused: frozen snapshot is the sole authority.
     proc = process if isinstance(process, dict) else {}
-    audit = ai_audit_summary or {
+    audit = ai_audit_summary if isinstance(ai_audit_summary, dict) else {
         "observedSuccessfulInvocations": 0,
         "summaryText": "本平台观测到老猴子成功调用 0 次",
     }
+    audit_text = str(audit.get("summaryText") or "本平台观测到老猴子成功调用 0 次")
     sections: List[Dict[str, Any]] = [_build_gate_readable_section(chapter_id, proc)]
     summary_parts: List[str] = [f"门槛 {sections[0]['badge']}"]
 
@@ -1455,31 +1616,33 @@ def build_readable_submission(
         own_id = str(proc.get("id") or "").strip().lower()
         own_name = country_names.get(own_id, own_id or "未领签")
         notes = proc.get("notes") if isinstance(proc.get("notes"), dict) else {}
-        med_items, srv_notes = _meditation_meta_items(
-            server_progress,
-            client_started=proc.get("started"),
-            client_sealed=proc.get("sealed"),
-            process_server_med=proc.get("serverMeditation"),
+        med_status, med_items, srv_notes = _frozen_meditation_meta(
+            proc,
+            chapter_id=1,
+            legacy_started=proc.get("started"),
+            legacy_sealed=proc.get("sealed"),
+            has_legacy_sealed_field=("sealed" in proc),
         )
+        med_badge = "已封签" if med_status == "sealed" else ("呈卷时未封签" if med_status == "unsealed" else "呈卷快照未记录")
         pred_key = str(proc.get("prediction") or "").strip()
         pred_label = CH1_PREDICTION_LABELS.get(pred_key.lower(), pred_key or "未选择")
-        med_sealed = bool(proc.get("sealed") or (server_progress and server_progress.meditation_sealed_at) or (proc.get("serverMeditation") or {}).get("serverVerified"))
         sections.append({
             "id": "meditation",
             "title": "二、独立打坐首判笔记",
-            "badge": "已封签" if med_sealed else "未封签",
+            "badge": med_badge,
             "items": [
                 *med_items,
                 {"label": "每十万人口死亡率最低梯队洲域预判", "value": pred_label, "kind": "kv"},
-                {"label": "国家事故特点（封签原答）", "value": _clip(srv_notes.get("what") or notes.get("what"), 2000) or "未填写", "kind": "text"},
-                {"label": "成因分析（封签原答）", "value": _clip(srv_notes.get("why") or notes.get("why"), 2000) or "未填写", "kind": "text"},
-                {"label": "预判依据（封签原答）", "value": _clip(srv_notes.get("reason") or notes.get("reason"), 2000) or "未填写", "kind": "text"},
+                {"label": "国家事故特点（封签原答）", "value": _readable_text(srv_notes.get("what") or notes.get("what")) or "未填写", "kind": "text"},
+                {"label": "成因分析（封签原答）", "value": _readable_text(srv_notes.get("why") or notes.get("why")) or "未填写", "kind": "text"},
+                {"label": "预判依据（封签原答）", "value": _readable_text(srv_notes.get("reason") or notes.get("reason")) or "未填写", "kind": "text"},
             ],
         })
 
         proof_work = proc.get("proofWork") if isinstance(proc.get("proofWork"), dict) else {}
         own_pw = proof_work.get(own_id) if isinstance(proof_work.get(own_id), dict) else {}
-        cleared_ids = [str(x).strip().lower() for x in (proc.get("cleared") or []) if str(x).strip()]
+        raw_cleared = proc.get("cleared") if isinstance(proc.get("cleared"), list) else []
+        cleared_ids = [str(x).strip().lower() for x in raw_cleared if x is not None and str(x).strip()]
         cleared_names = [country_names.get(cid, cid) for cid in cleared_ids]
         compare_items: List[Dict[str, Any]] = [
             {"label": "本局研读国家", "value": own_name, "kind": "kv"},
@@ -1490,9 +1653,9 @@ def build_readable_submission(
             dir_label = CH1_TREND_DIR_LABELS.get(raw_dir.lower(), raw_dir or "未选")
             compare_items.extend([
                 {"label": "近十年走势摘录", "value": f"{own_pw.get('trendStart') or '未填'} → {own_pw.get('trendEnd') or '未填'}（趋势：{dir_label}）", "kind": "kv"},
-                {"label": "查证来源注记", "value": _clip(own_pw.get("trendSource"), 600) or "未填写", "kind": "text"},
-                {"label": "统计口径与定义笔记", "value": _clip(own_pw.get("scopeNote"), 1200) or "未填写", "kind": "text"},
-                {"label": "突出事故特点归纳", "value": _clip(own_pw.get("featuresNote"), 1200) or "未填写", "kind": "text"},
+                {"label": "查证来源注记", "value": _readable_text(own_pw.get("trendSource")) or "未填写", "kind": "text"},
+                {"label": "统计口径与定义笔记", "value": _readable_text(own_pw.get("scopeNote")) or "未填写", "kind": "text"},
+                {"label": "突出事故特点归纳", "value": _readable_text(own_pw.get("featuresNote")) or "未填写", "kind": "text"},
             ])
         sections.append({
             "id": "ch1-compare",
@@ -1519,7 +1682,7 @@ def build_readable_submission(
             {"label": "学生手算结果", "value": f"{calc_v} {last_w.get('unit') or ''}".strip() if calc_v not in (None, "") else "未填写", "kind": "kv"},
         ]
         if last_w.get("summary"):
-            scale_items.append({"label": "称衡摘要", "value": _clip(last_w.get("summary"), 500), "kind": "text"})
+            scale_items.append({"label": "称衡摘要", "value": _readable_text(last_w.get("summary")), "kind": "text"})
         sections.append({
             "id": "ch1-scale",
             "title": "四、归一换算称衡记录",
@@ -1532,30 +1695,40 @@ def build_readable_submission(
             "title": "五、论证结论、反思与 AI 声明",
             "badge": f"{file_count} 份附件",
             "items": [
-                {"label": "报告核心摘要 / 论证结论", "value": _clip(notes.get("analysis"), 3000) or "未在网页栏填写（请查看专题报告附件）", "kind": "quote"},
-                {"label": "呈卷反思", "value": _clip(notes.get("reflection"), 2000) or "未填写", "kind": "text"},
+                {"label": "报告核心摘要 / 论证结论", "value": _readable_text(notes.get("analysis")) or "未在网页栏填写（请查看专题报告附件）", "kind": "quote"},
+                {"label": "呈卷反思", "value": _readable_text(notes.get("reflection")) or "未填写", "kind": "text"},
                 {"label": "AI 使用声明", "value": _student_ai_declaration_text(proc), "kind": "kv"},
-                {"label": "平台老猴子观测", "value": audit["summaryText"], "kind": "kv"},
+                {"label": "平台老猴子观测", "value": audit_text, "kind": "kv"},
             ],
         })
         summary_parts.extend([f"研读 {own_name}", f"点亮 {len(cleared_names)} 国", f"称衡 {len(weighings)} 次"])
 
     elif chapter_id == 2:
-        med_items, srv_notes = _meditation_meta_items(
-            server_progress,
-            client_started=proc.get("meditationStartedAt"),
-            client_sealed=proc.get("meditationSealedAt"),
-            process_server_med=proc.get("serverMeditation") or proc.get("meditation"),
+        med_obj2 = proc.get("meditation") if isinstance(proc.get("meditation"), dict) else {}
+        med_status, med_items, srv_notes = _frozen_meditation_meta(
+            proc,
+            chapter_id=2,
+            legacy_started=proc.get("meditationStartedAt") or med_obj2.get("started"),
+            legacy_sealed=proc.get("meditationSealedAt") or med_obj2.get("sealed"),
+            has_legacy_sealed_field=("thoughtDone" in proc or "meditationSealedAt" in proc),
         )
+        if med_status == "sealed":
+            med_badge = "已封签"
+        elif med_status == "unsealed":
+            med_badge = "呈卷时未封签"
+        elif proc.get("thoughtDone") is True:
+            med_badge = "已完成（历史快照）"
+        else:
+            med_badge = "呈卷快照未记录"
         sections.append({
             "id": "ch2-meditation",
             "title": "二、无 AI 独立首判",
-            "badge": "已完成" if proc.get("thoughtDone") else "未记录完成",
+            "badge": med_badge,
             "items": [
                 *med_items,
-                {"label": "独立首判结论", "value": _clip(srv_notes.get("what") or proc.get("judgment"), 2000) or "未填写", "kind": "quote"},
-                {"label": "判断依据与理由", "value": _clip(srv_notes.get("why") or proc.get("rationale"), 2000) or "未填写", "kind": "text"},
-                {"label": "补充待核边界", "value": _clip(proc.get("boundary"), 1000) or "已并入判断依据或未单列", "kind": "text"},
+                {"label": "独立首判结论", "value": _readable_text(srv_notes.get("what") or proc.get("judgment")) or "未填写", "kind": "quote"},
+                {"label": "判断依据与理由", "value": _readable_text(srv_notes.get("why") or proc.get("rationale")) or "未填写", "kind": "text"},
+                {"label": "补充待核边界", "value": _readable_text(proc.get("boundary")) or "已并入判断依据或未单列", "kind": "text"},
             ],
         })
 
@@ -1568,8 +1741,9 @@ def build_readable_submission(
         assignments = proc.get("assignments") if isinstance(proc.get("assignments"), dict) else {}
         role_lines = []
         for r_idx, r_name in CH2_ROLES.items():
-            cids = assignments.get(r_idx) or assignments.get(int(r_idx)) or []
-            labeled = [CH2_CARDS[cid]["title"] if cid in CH2_CARDS else str(cid) for cid in cids]
+            raw_cids = assignments.get(r_idx) if r_idx in assignments else assignments.get(int(r_idx))
+            cids = raw_cids if isinstance(raw_cids, list) else []
+            labeled = [CH2_CARDS[cid]["title"] if isinstance(cid, str) and cid in CH2_CARDS else str(cid) for cid in cids if cid is not None]
             role_lines.append(f"{r_name}：{' / '.join(labeled) if labeled else '未关联'}")
 
         chain = proc.get("chain") if isinstance(proc.get("chain"), dict) else {}
@@ -1580,8 +1754,8 @@ def build_readable_submission(
             "items": [
                 {"label": "线索卡辨析明细", "value": "\n".join(dec_lines), "kind": "list"},
                 {"label": "五方视角线索关联", "value": "\n".join(role_lines), "kind": "list"},
-                {"label": "经过链（已知事实）", "value": _clip(chain.get("event"), 2000) or "未填写", "kind": "text"},
-                {"label": "待核链（缺失待查信息）", "value": _clip(chain.get("gap"), 2000) or "未填写", "kind": "text"},
+                {"label": "经过链（已知事实）", "value": _readable_text(chain.get("event")) or "未填写", "kind": "text"},
+                {"label": "待核链（缺失待查信息）", "value": _readable_text(chain.get("gap")) or "未填写", "kind": "text"},
             ],
         })
 
@@ -1593,11 +1767,11 @@ def build_readable_submission(
             r_name = CH2_ROLES[idx_str]
             if idx_str in person_analysis or int(idx_str) in person_analysis:
                 txt = person_analysis.get(idx_str) if idx_str in person_analysis else person_analysis.get(int(idx_str))
-                pa_items.append({"label": r_name, "value": _clip(txt, 2000) or "未填写", "kind": "text"})
+                pa_items.append({"label": r_name, "value": _readable_text(txt) or "未填写", "kind": "text"})
             else:
-                lines = [f"{d}：{_clip(matrix.get(f'{idx_str}-{j}'), 600) or '未填写'}" for j, d in enumerate(dims)]
+                lines = [f"{d}：{_readable_text(matrix.get(f'{idx_str}-{j}')) or '未填写'}" for j, d in enumerate(dims)]
                 pa_items.append({"label": r_name, "value": "\n".join(lines), "kind": "text"})
-        pa_items.append({"label": "平台老猴子观测", "value": audit["summaryText"], "kind": "kv"})
+        pa_items.append({"label": "平台老猴子观测", "value": audit_text, "kind": "kv"})
         sections.append({
             "id": "ch2-analysis",
             "title": "四、三维人因综合分析",
@@ -1619,15 +1793,16 @@ def build_readable_submission(
             elif isinstance(entry, str) and entry.strip():
                 log_preview.append(entry.strip())
 
+        raw_file_names = sub_obj.get("fileNames") if isinstance(sub_obj.get("fileNames"), list) else []
         ch3_items: List[Dict[str, Any]] = [
-            {"label": "调研反思与导图组织说明", "value": _clip(proc.get("reflection"), 3500) or "未填写", "kind": "quote"},
-            {"label": "已提交成果文件清单", "value": "、".join(str(x) for x in (sub_obj.get("fileNames") or [])) or f"共 {file_count} 份附件（请见上方附件区）", "kind": "kv"},
+            {"label": "调研反思与导图组织说明", "value": _readable_text(proc.get("reflection")) or "未填写", "kind": "quote"},
+            {"label": "已提交成果文件清单", "value": "、".join(str(x) for x in raw_file_names if x is not None) or f"共 {file_count} 份附件（请见上方附件区）", "kind": "kv"},
         ]
         if log_preview:
             ch3_items.append({"label": "近期过程留痕", "value": "\n".join(log_preview), "kind": "list"})
         ch3_items.extend([
             {"label": "AI 使用声明", "value": _student_ai_declaration_text(proc), "kind": "kv"},
-            {"label": "平台老猴子观测", "value": audit["summaryText"], "kind": "kv"},
+            {"label": "平台老猴子观测", "value": audit_text, "kind": "kv"},
         ])
         sections.append({
             "id": "ch3-reflection",
@@ -1638,20 +1813,37 @@ def build_readable_submission(
         summary_parts.extend([f"导图/报告附件 {file_count} 份", "含调研反思" if str(proc.get("reflection") or "").strip() else "未填反思"])
 
     elif chapter_id == 4:
-        rs = server_reading if isinstance(server_reading, dict) else (proc.get("readStandard") if isinstance(proc.get("readStandard"), dict) else {})
-        if rs.get("accumulatedSeconds") is not None:
-            read_sec = max(0, int(rs.get("accumulatedSeconds") or 0))
+        from backend.assessment_engine import _reading_elapsed_ms, standard_reading_points
+
+        raw_rs = proc.get("readStandard")
+        rs_pts = standard_reading_points(4, proc)
+        if rs_pts is None:
+            reading_badge = "呈卷快照未记录 · 待核验"
+            reading_items = [
+                {"label": "累计有效阅读时长", "value": "呈卷快照未记录有效研读数据", "kind": "kv"},
+                {"label": "确认达标状态", "value": "呈卷快照未记录有效研读数据（待核验，不按未达标计零分）", "kind": "kv"},
+            ]
+            reading_summary = "规范阅读 待核验"
         else:
-            read_sec = max(0, int((rs.get("accumulatedMs") or 0) // 1000))
-        rs_ok = bool(rs.get("completed")) and read_sec >= 300
+            read_sec = max(0, int(_reading_elapsed_ms(raw_rs) // 1000))
+            if rs_pts == 2:
+                reading_badge = f"{read_sec // 60} 分 {read_sec % 60:02d} 秒 · 已达标，已满 5 分钟并确认完成（2 分）"
+                reading_status_text = "已满 5 分钟并确认完成（2 分）"
+                reading_summary = f"规范阅读 {read_sec // 60}分{read_sec % 60:02d}秒（2分）"
+            else:
+                reading_badge = f"{read_sec // 60} 分 {read_sec % 60:02d} 秒 · 未达 5 分钟或未确认（0 分）"
+                reading_status_text = "未达 5 分钟或未确认（0 分）"
+                reading_summary = f"规范阅读 {read_sec // 60}分{read_sec % 60:02d}秒（0分）"
+            reading_items = [
+                {"label": "累计有效阅读时长", "value": f"{read_sec // 60} 分 {read_sec % 60:02d} 秒", "kind": "kv"},
+                {"label": "确认达标状态", "value": reading_status_text, "kind": "kv"},
+            ]
+
         sections.append({
             "id": "ch4-reading",
             "title": "二、JTG B05—2015 规范研读核验",
-            "badge": f"{read_sec // 60} 分 {read_sec % 60:02d} 秒 · {'已达标（计 2 分）' if rs_ok else '未达 5 分钟或未确认（0 分）'}",
-            "items": [
-                {"label": "累计有效阅读时长", "value": f"{read_sec // 60} 分 {read_sec % 60:02d} 秒", "kind": "kv"},
-                {"label": "确认达标状态", "value": "已完成规范研读确认（服务端权威计 2 分）" if rs_ok else "未满 5 分钟或未完成确认（服务端权威计 0 分）", "kind": "kv"},
-            ],
+            "badge": reading_badge,
+            "items": reading_items,
         })
 
         site = proc.get("site") if isinstance(proc.get("site"), dict) else {}
@@ -1661,21 +1853,21 @@ def build_readable_submission(
             "title": "三、交叉口选点、规范依据与隐患诊断",
             "badge": _clip(site.get("location"), 28) or "选点记录",
             "items": [
-                {"label": "交叉口具体位置", "value": _clip(site.get("location"), 600) or "未填写", "kind": "kv"},
-                {"label": "参考国家标准与条款", "value": _clip(site.get("standards"), 2000) or "未填写", "kind": "text"},
-                {"label": "隐患、知识点、规范与机理分析", "value": _clip(site.get("survey"), 4000) or "未填写", "kind": "text"},
+                {"label": "交叉口具体位置", "value": _readable_text(site.get("location")) or "未填写", "kind": "kv"},
+                {"label": "参考国家标准与条款", "value": _readable_text(site.get("standards")) or "未填写", "kind": "text"},
+                {"label": "隐患、知识点、规范与机理分析", "value": _readable_text(site.get("survey")) or "未填写", "kind": "text"},
             ],
         })
 
         findings = proc.get("findings") if isinstance(proc.get("findings"), dict) else {}
-        senses_map = {"wang": "望（现场观察）", "wen": "闻（听取反馈）", "ask": "问（访谈追问）", "qie": "切（数据实测）"}
         finding_lines = []
         for k, v in findings.items():
-            if v is not None and str(v).strip():
-                finding_lines.append(f"{senses_map.get(str(k), str(k))}：{_clip(v, 800)}")
+            formatted = _format_ch4_finding_entry(k, v)
+            if formatted:
+                finding_lines.append(formatted)
         quiz_obj = proc.get("quiz") if isinstance(proc.get("quiz"), dict) else {}
         extra_items: List[Dict[str, Any]] = [
-            {"label": "整改处方（建议 / 实施主体 / 复核办法）", "value": _clip(prescription.get("measures"), 4000) or "未填写", "kind": "quote"},
+            {"label": "整改处方（建议 / 实施主体 / 复核办法）", "value": _readable_text(prescription.get("measures")) or "未填写", "kind": "quote"},
         ]
         if finding_lines:
             extra_items.insert(0, {"label": "望闻问切四诊记录", "value": "\n".join(finding_lines), "kind": "list"})
@@ -1683,7 +1875,7 @@ def build_readable_submission(
             extra_items.append({"label": "规范自测记录", "value": f"已提交 {len(quiz_obj)} 项自测作答" if proc.get("quizSubmitted") else f"记录 {len(quiz_obj)} 项", "kind": "kv"})
         extra_items.extend([
             {"label": "AI 使用声明", "value": _student_ai_declaration_text(proc), "kind": "kv"},
-            {"label": "平台老猴子观测", "value": audit["summaryText"], "kind": "kv"},
+            {"label": "平台老猴子观测", "value": audit_text, "kind": "kv"},
         ])
         sections.append({
             "id": "ch4-prescription",
@@ -1691,34 +1883,42 @@ def build_readable_submission(
             "badge": f"{file_count} 份报告附件",
             "items": extra_items,
         })
-        summary_parts.extend([f"规范阅读 {read_sec // 60}分{read_sec % 60:02d}秒", f"附件 {file_count} 份"])
+        summary_parts.extend([reading_summary, f"附件 {file_count} 份"])
 
     elif chapter_id == 5:
         meta = _load_ch5_real_meta()
-        table_titles = meta.get("tables") or {}
+        table_titles = meta.get("tables") if isinstance(meta.get("tables"), dict) else {}
         sealed_sub = proc.get("submission") if isinstance(proc.get("submission"), dict) else {}
         src = sealed_sub if sealed_sub else proc
 
-        pred_obj = src.get("prediction") if isinstance(src.get("prediction"), dict) else (proc.get("initialSeal") if isinstance(proc.get("initialSeal"), dict) else {})
-        pred_ans = pred_obj.get("answers") if isinstance(pred_obj.get("answers"), dict) else pred_obj
-        med_items, _ = _meditation_meta_items(
-            server_progress,
-            client_started=proc.get("started"),
-            client_sealed=pred_obj.get("at") or (proc.get("initialSeal") or {}).get("at"),
-            process_server_med=proc.get("serverMeditation"),
+        init_seal = proc.get("initialSeal") if isinstance(proc.get("initialSeal"), dict) else {}
+        pred_obj = src.get("prediction") if isinstance(src.get("prediction"), dict) else init_seal
+        pred_ans = pred_obj.get("answers") if isinstance(pred_obj.get("answers"), dict) else (pred_obj if isinstance(pred_obj, dict) else {})
+        med_status, med_items, _ = _frozen_meditation_meta(
+            proc,
+            chapter_id=5,
+            legacy_started=proc.get("started"),
+            legacy_sealed=(pred_obj.get("at") if isinstance(pred_obj, dict) else None) or init_seal.get("at"),
+            has_legacy_sealed_field=("initialSeal" in proc or "prediction" in src),
         )
+        if med_status == "sealed":
+            ch5_med_badge = "已拆封复盘" if (proc.get("torn") or src.get("reflection")) else "已封签"
+        elif med_status == "unsealed":
+            ch5_med_badge = "呈卷时未封签"
+        else:
+            ch5_med_badge = "呈卷快照未记录"
         raw_angle = str(pred_ans.get("angle") or "").strip()
         angle_lbl = CH5_ANGLE_LABELS.get(raw_angle.lower(), raw_angle or "未选择")
         causes = pred_ans.get("causes") if isinstance(pred_ans.get("causes"), list) else []
         sections.append({
             "id": "ch5-prediction",
             "title": "二、案前独立预判（初始封签）",
-            "badge": "已拆封复盘" if (proc.get("torn") or src.get("reflection")) else "已封签",
+            "badge": ch5_med_badge,
             "items": [
                 *med_items,
                 {"label": "主因预判维度", "value": angle_lbl, "kind": "kv"},
-                {"label": "案前选定主因", "value": "、".join(str(c) for c in causes) if causes else "未选择", "kind": "kv"},
-                {"label": "预判理由原答", "value": _clip(pred_ans.get("text"), 2000) or "未填写", "kind": "text"},
+                {"label": "案前选定主因", "value": "、".join(str(c) for c in causes if c is not None) if causes else "未选择", "kind": "kv"},
+                {"label": "预判理由原答", "value": _readable_text(pred_ans.get("text")) or "未填写", "kind": "text"},
             ],
         })
 
@@ -1730,9 +1930,10 @@ def build_readable_submission(
             if not isinstance(cobj, dict):
                 continue
             t_key = str(tid).zfill(2)
-            t_title = (table_titles.get(t_key) or {}).get("title") or tid
-            cname = _clip(cobj.get("title") or cobj.get("filename"), 120) or "Excel 图证"
-            cnote = _clip(cobj.get("note") or cobj.get("caption"), 300)
+            t_entry = table_titles.get(t_key)
+            t_title = (t_entry.get("title") if isinstance(t_entry, dict) else None) or tid
+            cname = _readable_text(cobj.get("title") or cobj.get("filename")) or "Excel 图证"
+            cnote = _readable_text(cobj.get("note") or cobj.get("caption"))
             chart_lines.append(f"表{t_key}·{t_title}：{cname}" + (f"（备注：{cnote}）" if cnote else ""))
 
         raw_links = src.get("links") if isinstance(src.get("links"), list) else []
@@ -1742,8 +1943,10 @@ def build_readable_submission(
                 continue
             a_id = str(lk.get("a") or "").replace("chart:", "").zfill(2)
             b_id = str(lk.get("b") or "").replace("chart:", "").zfill(2)
-            a_lbl = f"表{a_id}·{(table_titles.get(a_id) or {}).get('title', a_id)}"
-            b_lbl = f"表{b_id}·{(table_titles.get(b_id) or {}).get('title', b_id)}"
+            a_entry = table_titles.get(a_id)
+            b_entry = table_titles.get(b_id)
+            a_lbl = f"表{a_id}·{(a_entry.get('title') if isinstance(a_entry, dict) else a_id)}"
+            b_lbl = f"表{b_id}·{(b_entry.get('title') if isinstance(b_entry, dict) else b_id)}"
             clue_lbl = CH5_CLUE_LABELS.get(str(lk.get("clue") or ""), str(lk.get("clue") or "跨表连线"))
             link_lines.append(f"{clue_lbl}：{a_lbl} ↔ {b_lbl}")
 
@@ -1757,9 +1960,9 @@ def build_readable_submission(
         for cid, bobj in case_boards.items():
             if isinstance(bobj, dict) and str(bobj.get("reasoning") or "").strip():
                 has_board_reason = True
-                board_items.append({"label": f"{CH5_CLUE_LABELS.get(cid, cid)} · 推论", "value": _clip(bobj.get("reasoning"), 1500), "kind": "text"})
+                board_items.append({"label": f"{CH5_CLUE_LABELS.get(cid, cid)} · 推论", "value": _readable_text(bobj.get("reasoning")), "kind": "text"})
         if not has_board_reason and str(src.get("reasoning") or "").strip():
-            board_items.append({"label": "综合推论", "value": _clip(src.get("reasoning"), 1500), "kind": "text"})
+            board_items.append({"label": "综合推论", "value": _readable_text(src.get("reasoning")), "kind": "text"})
         sections.append({
             "id": "ch5-boards",
             "title": "三、21 表验印、图证与白板推理",
@@ -1780,7 +1983,7 @@ def build_readable_submission(
             "badge": f"服务端复算通过 {yoy_check.get('复算通过项数', '0/4')}",
             "items": [
                 {"label": "四项指标同比反算复核", "value": "\n".join(yoy_lines) if yoy_lines else "暂无反算记录", "kind": "list"},
-                {"label": "表 13 趋势解读原答", "value": _clip(src.get("interpretation"), 2000) or "未填写", "kind": "text"},
+                {"label": "表 13 趋势解读原答", "value": _readable_text(src.get("interpretation")) or "未填写", "kind": "text"},
             ],
         })
 
@@ -1789,9 +1992,9 @@ def build_readable_submission(
             "title": "五、撕封定案复盘与改善建议",
             "badge": f"{file_count} 份附件",
             "items": [
-                {"label": "定案复盘反思", "value": _clip(src.get("reflection"), 2500) or "未填写", "kind": "quote"},
-                {"label": "改善与调查建议", "value": _clip(src.get("suggestion"), 2500) or "未填写", "kind": "text"},
-                {"label": "平台老猴子观测", "value": audit["summaryText"], "kind": "kv"},
+                {"label": "定案复盘反思", "value": _readable_text(src.get("reflection")) or "未填写", "kind": "quote"},
+                {"label": "改善与调查建议", "value": _readable_text(src.get("suggestion")) or "未填写", "kind": "text"},
+                {"label": "平台老猴子观测", "value": audit_text, "kind": "kv"},
             ],
         })
         summary_parts.extend([f"验卷 {len(audits)}/21", f"表13复算 {yoy_check.get('复算通过项数', '0/4')}", f"图证 {file_count} 份"])
@@ -1807,21 +2010,23 @@ def build_readable_submission(
 
         med = proc.get("meditation") if isinstance(proc.get("meditation"), dict) else {}
         med_notes = med.get("notes") if isinstance(med.get("notes"), dict) else {}
-        med_items, srv_notes = _meditation_meta_items(
-            server_progress,
-            client_started=med.get("started"),
-            client_sealed=med.get("sealed"),
-            process_server_med=proc.get("serverMeditation") or med,
+        med_status, med_items, srv_notes = _frozen_meditation_meta(
+            proc,
+            chapter_id=6,
+            legacy_started=med.get("started"),
+            legacy_sealed=med.get("sealed"),
+            has_legacy_sealed_field=("sealed" in med),
         )
+        ch6_med_badge = "已封签" if med_status == "sealed" else ("呈卷时未封签" if med_status == "unsealed" else "呈卷快照未记录")
         sections.append({
             "id": "ch6-meditation",
             "title": "二、无 AI 独立首判（打坐封签）",
-            "badge": "已封签" if (med.get("sealed") or (server_progress and server_progress.meditation_sealed_at) or (proc.get("serverMeditation") or {}).get("serverVerified")) else "未封签",
+            "badge": ch6_med_badge,
             "items": [
                 *med_items,
-                {"label": "优先排查对象", "value": _clip(srv_notes.get("what") or med_notes.get("what"), 1500) or "未填写", "kind": "text"},
-                {"label": "判断依据", "value": _clip(srv_notes.get("why") or med_notes.get("why"), 1500) or "未填写", "kind": "text"},
-                {"label": "待核缺口资料", "value": _clip(srv_notes.get("reason") or med_notes.get("reason"), 1500) or "未填写", "kind": "text"},
+                {"label": "优先排查对象", "value": _readable_text(srv_notes.get("what") or med_notes.get("what")) or "未填写", "kind": "text"},
+                {"label": "判断依据", "value": _readable_text(srv_notes.get("why") or med_notes.get("why")) or "未填写", "kind": "text"},
+                {"label": "待核缺口资料", "value": _readable_text(srv_notes.get("reason") or med_notes.get("reason")) or "未填写", "kind": "text"},
             ],
         })
 
@@ -1849,7 +2054,7 @@ def build_readable_submission(
             saved_bj = format_beijing_time(ev.get("savedAt"))
             if card_lines and saved_bj:
                 sealed_colors += 1
-            note_txt = _clip(ev.get("note"), 800)
+            note_txt = _readable_text(ev.get("note"))
             parts = []
             parts.append("已核对卡片：\n" + "\n".join(card_lines) if card_lines else "已核对卡片：未勾选")
             if note_txt:
@@ -1868,25 +2073,25 @@ def build_readable_submission(
         ch_items: List[Dict[str, Any]] = []
         if citations:
             cit_lines = []
-            for c in citations[:10]:
+            for c in citations[:20]:
                 if not isinstance(c, dict):
                     continue
                 title = str(c.get("title") or "规范查证").strip()
                 src_lbl = str(c.get("source") or "外部学习通平台").strip()
-                detail = "外部学习通平台参与确认" if c.get("selfReported") else (_clip(c.get("text"), 300) or "已核验")
+                detail = "外部学习通平台参与确认" if c.get("selfReported") else (_readable_text(c.get("text")) or "已核验")
                 cit_lines.append(f"• {title}（{src_lbl}）：{detail}")
-            ch_items.append({"label": "查规核验记录", "value": "\n".join(cit_lines), "kind": "list"})
+            ch_items.append({"label": "查规核验记录", "value": "\n".join(cit_lines) or "未记录", "kind": "list"})
         else:
             ch_items.append({"label": "查规核验记录", "value": "未记录", "kind": "kv"})
 
-        for h in hearings_raw[:8]:
+        for h in hearings_raw[:12]:
             if not isinstance(h, dict):
                 continue
             role_lbl = str(h.get("role") or h.get("id") or "听证参与方").strip()
             lines = [
-                f"回应要点：{_clip(h.get('claim'), 800) or '未填写'}",
-                f"支撑证据：{_clip(h.get('evidence'), 600) or '未填写'}",
-                f"引用条款：{_clip(h.get('clause'), 400) or '未填写'}",
+                f"回应要点：{_readable_text(h.get('claim')) or '未填写'}",
+                f"支撑证据：{_readable_text(h.get('evidence')) or '未填写'}",
+                f"引用条款：{_readable_text(h.get('clause')) or '未填写'}",
             ]
             ch_items.append({"label": f"三方听证 · {role_lbl}", "value": "\n".join(lines), "kind": "text"})
         sections.append({
@@ -1907,7 +2112,7 @@ def build_readable_submission(
             raw_cat = str(vobj.get("category") or "").strip()
             band_txt = band_labels.get(raw_band, raw_band or "未选")
             cat_txt = audit_elements.get(raw_cat, raw_cat or "未选")
-            reason_txt = _clip(vobj.get("reason"), 1200) or "未填写"
+            reason_txt = _readable_text(vobj.get("reason")) or "未填写"
             verdict_items.append({
                 "label": f"{mid} · {scheme_name}",
                 "value": f"裁决档位：{band_txt}\n典型审计问题类别：{cat_txt}\n裁决依据：{reason_txt}",
@@ -1933,7 +2138,7 @@ def build_readable_submission(
             for qid in qids:
                 qm = question_meta.get(qid) or {}
                 qtext = qm.get("text") or f"随关问题 {qid}"
-                ans = _clip(chain_ans.get(qid), 1200)
+                ans = _readable_text(chain_ans.get(qid))
                 if ans:
                     answered_q += 1
                 qa_items.append({
@@ -1955,8 +2160,8 @@ def build_readable_submission(
             "badge": "已完成 30 秒肃穆" if solemn.get("completed") else "未完成肃穆",
             "items": [
                 {"label": "三十秒肃穆仪式", "value": "已完成 30 秒肃穆（不计入打坐次数）" if solemn.get("completed") else "未完成", "kind": "kv"},
-                {"label": "《个人生命判决书》全文", "value": _clip(proc.get("soul"), 3500) or "未填写", "kind": "quote"},
-                {"label": "平台老猴子观测", "value": audit["summaryText"], "kind": "kv"},
+                {"label": "《个人生命判决书》全文", "value": _readable_text(proc.get("soul")) or "未填写", "kind": "quote"},
+                {"label": "平台老猴子观测", "value": audit_text, "kind": "kv"},
             ],
         })
         summary_parts.extend([f"四色取证 {sealed_colors}/4", f"听证 {len(hearings_raw)} 轮", f"随关题 {answered_q}/14"])
