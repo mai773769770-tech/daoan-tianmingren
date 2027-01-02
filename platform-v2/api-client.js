@@ -331,16 +331,143 @@
   }
 
   async function fetchBlob(url, portal) {
-    const resp = await global.fetch(url, {
+    const resp = await global.fetch(apiUrl(url), {
       method: 'GET',
       credentials: 'include',
       headers: getAuthHeaders(portal),
       cache: 'no-store'
     });
     if (!resp.ok) {
-      throw new Error('附件下载失败（HTTP ' + resp.status + '）');
+      let msg = '附件下载失败（HTTP ' + resp.status + '）';
+      try {
+        const ct = resp.headers.get('content-type') || '';
+        if (ct.includes('application/json')) {
+          const data = await resp.json();
+          msg = humanizeHttpError(resp.status, data, '附件下载失败', false);
+        }
+      } catch (_) {}
+      const err = new Error(msg);
+      err.status = resp.status;
+      throw err;
     }
     return resp.blob();
+  }
+
+  function appendQueryParam(url, key, val) {
+    const str = String(url || '');
+    const sep = str.includes('?') ? '&' : '?';
+    return str + sep + encodeURIComponent(key) + '=' + encodeURIComponent(val);
+  }
+
+  function triggerAnchorDownload(href, filename) {
+    const a = document.createElement('a');
+    a.href = href;
+    if (filename) a.download = String(filename);
+    a.rel = 'noopener';
+    a.style.display = 'none';
+    (document.body || document.documentElement).appendChild(a);
+    a.click();
+    setTimeout(() => { try { a.remove(); } catch (_) {} }, 150);
+  }
+
+  function notifyDownloadError(portal, message) {
+    const text = String(message || '下载失败，请稍后重试。');
+    try {
+      if (typeof global.notify === 'function') { global.notify(text); return; }
+      if (typeof global.showToast === 'function') { global.showToast(text); return; }
+      if (typeof global.toast === 'function') { global.toast('下载失败', text); return; }
+    } catch (_) {}
+  }
+
+  /**
+   * Unified safe streaming download helper:
+   * - Shows immediate disabled/loading feedback on triggerBtn and restores in finally
+   * - For single-file endpoints (/files/{id}/download), probes 1 byte via Cookie to verify 206/200
+   *   then triggers native browser streaming <a download> mounted to document.body (zero OOM for 200MB files!)
+   * - Automatically falls back to authenticated fetch + Blob + mounted <a> when running Bearer-only or for ZIP/CSV
+   * - Surfaces any errors via portal Toast instead of failing silently
+   */
+  async function downloadFile(url, filename, portal, triggerBtn, options) {
+    const which = portal || detectPortal();
+    const opts = options || {};
+    const btn = triggerBtn && triggerBtn.nodeType === 1 ? triggerBtn : null;
+    if (btn && btn.dataset.daoanDownloading === '1') return false;
+
+    const origText = btn ? btn.textContent : '';
+    const origDisabled = btn ? btn.disabled : false;
+    if (btn) {
+      btn.dataset.daoanDownloading = '1';
+      btn.disabled = true;
+      btn.textContent = opts.loadingText || '下载中…';
+    }
+
+    try {
+      let targetUrl = apiUrl(url);
+      const isSingleFileDownload = /\/files\/[^/?#]+\/download(?:\?|$)/.test(targetUrl);
+      if (isSingleFileDownload && !/[?&]download=/.test(targetUrl)) {
+        targetUrl = appendQueryParam(targetUrl, 'download', '1');
+      }
+      const safeName = String(filename || '').trim() || 'download';
+
+      // For single-file downloads, prefer native browser streaming via verified Cookie Range probe
+      if (isSingleFileDownload && opts.forceBlob !== true) {
+        let controller = null;
+        try {
+          controller = typeof AbortController === 'function' ? new AbortController() : null;
+          const probe = await global.fetch(targetUrl, {
+            method: 'GET',
+            credentials: 'include',
+            headers: { Range: 'bytes=0-0' },
+            cache: 'no-store',
+            signal: controller ? controller.signal : undefined
+          });
+          if (probe.status === 206 || probe.ok) {
+            try { controller?.abort(); } catch (_) {}
+            try { await probe.body?.cancel?.(); } catch (_) {}
+            triggerAnchorDownload(targetUrl, safeName);
+            return true;
+          }
+          if (probe.status !== 401) {
+            let errData = null;
+            try {
+              if ((probe.headers.get('content-type') || '').includes('application/json')) {
+                errData = await probe.json();
+              }
+            } catch (_) {}
+            const err = new Error(humanizeHttpError(probe.status, errData, '文件下载失败', false));
+            err.status = probe.status;
+            throw err;
+          }
+          // 401 on Cookie-only probe -> fall through to Bearer + Blob fallback
+        } catch (probeErr) {
+          if (probeErr && probeErr.status && probeErr.status !== 401) throw probeErr;
+        }
+      }
+
+      const blob = await fetchBlob(targetUrl, which);
+      const blobUrl = URL.createObjectURL(blob);
+      triggerAnchorDownload(blobUrl, safeName);
+      setTimeout(() => { try { URL.revokeObjectURL(blobUrl); } catch (_) {} }, 60000);
+      return true;
+    } catch (err) {
+      const msg = err?.message || '文件下载失败，请稍后重试。';
+      if (opts.silent !== true) notifyDownloadError(which, msg);
+      if (opts.rethrow) throw err;
+      return false;
+    } finally {
+      if (btn) {
+        delete btn.dataset.daoanDownloading;
+        btn.disabled = origDisabled;
+        btn.textContent = origText;
+      }
+    }
+  }
+
+  async function fetchReadableSubmission(submissionId, portal) {
+    return request('/submissions/' + encodeURIComponent(String(submissionId || '')) + '/readable', {
+      method: 'GET',
+      portal: portal || detectPortal()
+    });
   }
 
   async function submitGate(chapterId, answers, bankVersion) {
@@ -425,6 +552,8 @@
     request,
     uploadFile,
     fetchBlob,
+    downloadFile,
+    fetchReadableSubmission,
     submitGate,
     startMeditation,
     completeMeditation,

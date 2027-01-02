@@ -244,11 +244,23 @@
     }catch(err){r.busy=false;global.toast('测试结果未保存',err?.message||'本次答案仍保留，请检查网络连接或浏览器存储后再次提交。');}
     refresh(id);
   }
-  function review(value){
-    if(!value?.questions)return '';
-    const attempt=value.attempts?.at(-1);
-    const s=attempt?.score??0;
-    return `<h4>门槛资质测试 · ${s}/5 题（计 ${s*2}/10 分） · ${value.passed?'已通过（老猴子已启）':'未达 3 题解锁线'}</h4>${value.questions.map(q=>`<article><p>${esc(q.title)}</p><p>学生原答：${esc(q.options[attempt?.answers?.[q.id]]||'未作答')}</p><p>参考答案：${'ABCD'[q.answer]}. ${esc(q.options[q.answer])}</p><p>解析：${esc(q.why)}</p></article>`).join('')}`;
+  function review(value,chapterId){
+    if(!value||typeof value!=='object')return '';
+    const cid=Number(chapterId)||Number(value.chapterId)||0;
+    const qs=Array.isArray(value.questions)&&value.questions.length
+      ?value.questions
+      :(cid&&data?.chapters?.[cid]?.questions)||[];
+    if(!qs.length)return '';
+    const attempt=Array.isArray(value.attempts)?value.attempts.at(-1):null;
+    const ansMap=(attempt&&attempt.answers&&typeof attempt.answers==='object'&&Object.keys(attempt.answers).length)
+      ?attempt.answers
+      :(value.answers&&typeof value.answers==='object'?value.answers:{});
+    const s=Number.isFinite(Number(value.serverScore))
+      ?Number(value.serverScore)
+      :(Number.isFinite(Number(attempt?.score))
+        ?Number(attempt.score)
+        :(Number.isFinite(Number(value.lastScore))?Number(value.lastScore):0));
+    return `<h4>门槛资质测试 · ${s}/5 题（计 ${s*2}/10 分） · ${value.passed?'已通过（老猴子已启）':'未达 3 题解锁线'}</h4>${qs.map(q=>`<article><p>${esc(q.title)}</p><p>学生原答：${esc(q.options[ansMap?.[q.id]]||'未作答')}</p><p>参考答案：${'ABCD'[q.answer]}. ${esc(q.options[q.answer])}</p><p>解析：${esc(q.why)}</p></article>`).join('')}`;
   }
   global.DaoanQualification={init,passed,hasSubmitted,bypassed,canEnter,isStaleLocal,sync,snapshot,questions,render,review,guard,enter,
     choose(id,key,value){

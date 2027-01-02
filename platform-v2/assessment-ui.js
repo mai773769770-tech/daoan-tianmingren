@@ -19,6 +19,7 @@
     profileContext = null,
     selectedProfileStudent = '',
     selectedEvaluationStudent = '',
+    autoPickChapterForStudent = false,
     pendingScrollToWorkspace = false;
   const drafts = new Map();
   const draftBaselines = new Map();
@@ -349,14 +350,78 @@
 
     const redraw = (redrawOpts) => mount(host, context, redrawOpts);
     const roster = context.roster || [];
-    if (context.mode === 'teacher' && selectedEvaluationStudent) {
-      const stillExists = roster.some(s => [s.no, 'stu_' + s.no].includes(selectedEvaluationStudent));
-      if (!stillExists) {
-        selectedEvaluationStudent = roster[0]?.no || '';
+    const actor = Store.actor();
+    const allowedRole = context.mode === 'student' ? 'self' : actor.role;
+
+    // Scheme B (Teacher/Industry): compute per-student pending chapters & eliminate "All Students" option
+    let studentMetaList = [];
+    let pendingQueue = [];
+    let prevPendingTarget = null;
+    let nextPendingTarget = null;
+    if (context.mode === 'teacher') {
+      const latestByStuCh = new Map();
+      for (const r of rows) {
+        const acc = String(r.studentAccount || String(r.studentId || '').replace(/^stu_/, ''));
+        const key = acc + ':' + Number(r.chapterId);
+        if (!latestByStuCh.has(key)) latestByStuCh.set(key, r);
+      }
+      studentMetaList = roster.map(s => {
+        const no = String(s.no || s.account || '');
+        const submittedChapters = [];
+        const pendingChapters = [];
+        for (const c of S.chapters) {
+          const latest = latestByStuCh.get(no + ':' + c.id);
+          if (!latest) continue;
+          submittedChapters.push(c.id);
+          const rec = Store.read(scopeOf(latest));
+          const vals = rec?.computed || C.chapterResult(c.id, rec);
+          const myDone = allowedRole && vals?.roles?.[allowedRole]?.value != null;
+          if (!myDone) pendingChapters.push(c.id);
+        }
+        return {
+          no,
+          name: s.name || no,
+          submittedChapters,
+          pendingChapters
+        };
+      });
+      pendingQueue = studentMetaList.filter(m => m.pendingChapters.length > 0);
+
+      const existsInRoster = selectedEvaluationStudent && studentMetaList.some(m => m.no === selectedEvaluationStudent || ('stu_' + m.no) === selectedEvaluationStudent);
+      if (!existsInRoster) {
+        const firstChoice = pendingQueue[0] || studentMetaList.find(m => m.submittedChapters.length > 0) || studentMetaList[0] || null;
+        selectedEvaluationStudent = firstChoice ? firstChoice.no : '';
         explicitSubmission = '';
         conflictPinnedSubmission = '';
+        if (firstChoice) {
+          selectedChapter = firstChoice.pendingChapters[0] || firstChoice.submittedChapters[0] || 1;
+        }
+        autoPickChapterForStudent = false;
+      } else {
+        // Normalize stu_ prefix if passed
+        const matched = studentMetaList.find(m => m.no === selectedEvaluationStudent || ('stu_' + m.no) === selectedEvaluationStudent);
+        if (matched) {
+          selectedEvaluationStudent = matched.no;
+          if (autoPickChapterForStudent && !explicitSubmission && !conflictPinnedSubmission) {
+            selectedChapter = matched.pendingChapters[0] || matched.submittedChapters[0] || selectedChapter || 1;
+          }
+        }
+        autoPickChapterForStudent = false;
+      }
+
+      const curPendingIdx = pendingQueue.findIndex(m => m.no === selectedEvaluationStudent);
+      if (curPendingIdx !== -1) {
+        prevPendingTarget = curPendingIdx > 0 ? pendingQueue[curPendingIdx - 1] : null;
+        nextPendingTarget = curPendingIdx < pendingQueue.length - 1 ? pendingQueue[curPendingIdx + 1] : null;
+      } else if (pendingQueue.length > 0) {
+        const curRosterIdx = studentMetaList.findIndex(m => m.no === selectedEvaluationStudent);
+        const before = studentMetaList.slice(0, Math.max(0, curRosterIdx)).filter(m => m.pendingChapters.length > 0);
+        const after = studentMetaList.slice(Math.max(0, curRosterIdx + 1)).filter(m => m.pendingChapters.length > 0);
+        prevPendingTarget = before.length ? before[before.length - 1] : null;
+        nextPendingTarget = after.length ? after[0] : pendingQueue[0];
       }
     }
+
     const ch = C.chapter(selectedChapter);
     const candidates = rows.filter(r => r.chapterId === ch.id && (context.mode !== 'teacher' || matchesStudentFilter(r, selectedEvaluationStudent)));
     const hasExplicit = !!explicitSubmission;
@@ -380,9 +445,7 @@
     lastRenderedSubmission = row?.submissionId || '';
     const scope = row ? scopeOf(row) : null;
     const record = scope ? (Store.read(scope) || (backendMode ? { ...scope, version: S.version, reviews: {}, history: [], aiEvalStatus: row.aiEvalStatus, aiEvalMessage: row.aiEvalMessage } : null)) : null;
-    const actor = Store.actor();
     const editable = !!record && (context.mode === 'student' ? actor.role === 'self' : ['teacher', 'industry'].includes(actor.role));
-    const allowedRole = context.mode === 'student' ? 'self' : actor.role;
     if (!C.roles.includes(openRole)) openRole = allowedRole || 'teacher';
     const role = openRole;
     const values = record?.computed || C.chapterResult(ch.id, record);
@@ -456,17 +519,28 @@
 
     host.innerHTML = `<section class="as-workbench ${context.mode === 'student' ? '' : 'as-light'}" aria-label="六关四方评价工作台">
 
-      <!-- 第一层 · 顶部聚焦导航栏（选人 + 六卷切换） -->
+      <!-- 第一层 · 顶部聚焦导航栏（方案 B 选人连批 + 六卷切换） -->
       <div class="as-layer as-nav-layer">
         <div class="as-toolbar">
           <div class="as-toolbar-filters">
-            ${context.mode === 'teacher' ? `<label class="as-select-field">
+            ${context.mode === 'teacher' ? `<label class="as-select-field as-select-wide">
               <span>学生</span>
-              <select data-as="student">
-                <option value="">全部学生（${roster.length}人）</option>
-                ${roster.map(s => `<option value="${esc(s.no)}" ${selectedStudent?.no === s.no ? 'selected' : ''}>${esc(s.name)} · ${esc(s.no)}</option>`).join('')}
+              <select data-as="student" aria-label="选择评阅学生">
+                ${studentMetaList.length ? studentMetaList.map(m => {
+                  const tag = m.pendingChapters.length > 0
+                    ? `待评 ${m.pendingChapters.length} 卷`
+                    : m.submittedChapters.length > 0
+                      ? `已交 ${m.submittedChapters.length} 卷 · 已评完`
+                      : '未呈卷';
+                  return `<option value="${esc(m.no)}" ${selectedStudent?.no === m.no ? 'selected' : ''}>${esc(m.name)} · ${esc(m.no)}（${tag}）</option>`;
+                }).join('') : '<option value="">暂无选课学生</option>'}
               </select>
-            </label>` : ''}
+            </label>
+            <div class="as-pending-nav" role="group" aria-label="连续批改待评学生导航">
+              <button type="button" class="as-btn-ghost" data-as="prev-pending"${prevPendingTarget ? '' : ' disabled'} title="${prevPendingTarget ? '切换到 ' + esc(prevPendingTarget.name) + ' 待评卷' : '已是第一位待评学生'}">← 上一位待评</button>
+              <button type="button" class="as-btn-ghost" data-as="next-pending"${nextPendingTarget ? '' : ' disabled'} title="${nextPendingTarget ? '切换到 ' + esc(nextPendingTarget.name) + ' 待评卷' : '无更多待评学生'}">下一位待评 →</button>
+              <span class="as-pending-count tabular">${pendingQueue.length ? `待评 ${pendingQueue.length} 人` : '本席位已全部评完'}</span>
+            </div>` : ''}
             ${row
               ? `<div class="as-sub-meta-pill">${context.mode === 'teacher' ? `${esc(row.studentName)}（${esc(row.studentAccount || '')}）· ` : '本卷'}已呈卷 · ${esc(new Date(row.submittedAt).toLocaleString('zh-CN'))}${(!hasExplicit && conflictPinnedSubmission && hasNewerSubmission) ? ' · 有更新呈卷（点「刷新」切换）' : ''}</div>`
               : missingExplicit
@@ -474,6 +548,7 @@
                 : `<div class="as-no-sub-pill">${selectedStudent ? `${esc(selectedStudent.name)} 本卷尚未呈卷` : `卷${VOL_CHARS[ch.id - 1]}暂无已呈卷成果`}</div>`}
           </div>
           <div class="as-toolbar-actions">
+            ${context.mode === 'teacher' ? '<button type="button" class="as-btn-ghost" data-as="export-csv">导出成绩 CSV</button>' : ''}
             <button type="button" class="as-btn-ghost" data-as="refresh">刷新</button>
             <a class="as-btn-ghost" href="../docs/requirements/assessment-rubric-v3.docx" download>量表说明 ↓</a>
           </div>
@@ -557,6 +632,9 @@
         </div>
       </section>
 
+      <!-- 前置成果卡（教师与行业导师边看原件与结构化中文过程边评分） -->
+      ${context.mode === 'teacher' && g.DaoanTeacherWorkView ? `<section class="as-layer as-work-preview-layer" aria-label="学生本卷成果与原文件">${g.DaoanTeacherWorkView.renderWorkCard(row, { variant: 'eval' })}</section>` : ''}
+
       <!-- 第三层 · 当前席位逐项评分工作区 -->
       <section class="as-layer as-workspace-card" id="asWorkspaceCard" aria-label="${esc(wsTitle)}">
         <header class="as-ws-head">
@@ -634,15 +712,15 @@
         `}
       </section>
 
-      <!-- 次级折叠详情：过程文本与附件 + 修订记录 -->
+      <!-- 次级折叠详情：过程文本与附件（学生端）+ 修订记录 -->
       <div class="as-drawers">
-        <details class="as-drawer">
+        ${!(context.mode === 'teacher' && g.DaoanTeacherWorkView) ? `<details class="as-drawer">
           <summary>查看本次评价的过程文本与附件清单（${(row.files || []).length} 份附件）</summary>
           <div class="as-drawer-body">
             <p class="as-note">${(row.files || []).map(f => f.downloadUrl ? `<a href="#" data-as-download="${esc(f.downloadUrl)}" data-as-fname="${esc(f.name || '原附件')}">${esc(f.name || '原附件')}</a>` : esc(f.name || f.filename || '原附件')).join(' / ') || '无单独附件'}（文件名不证明内容达标）。</p>
             <pre>${esc(JSON.stringify(Store.plain(row.process), null, 2).slice(0, 60000))}</pre>
           </div>
-        </details>
+        </details>` : ''}
         ${record?.history?.length ? `<details class="as-drawer"><summary>历史评价修订记录（${record.history.length} 条）</summary><div class="as-drawer-body">${record.history.map(h => `<p class="as-note">${roleNames[h.role] || h.role} · ${esc(h.at ? new Date(h.at).toLocaleString('zh-CN') : '')} · ${esc(h.status)} · ${esc(h.account || '')}</p>`).join('')}</div></details>` : ''}
       </div>
       `}
@@ -692,7 +770,38 @@
     host.querySelector('[data-as=goto-ai-settings]')?.addEventListener('click', () => {
       if (typeof g.openSec === 'function') g.openSec('ai-settings');
     });
-    host.querySelector('[data-as=student]')?.addEventListener('change', e => { selectedEvaluationStudent = e.target.value; explicitSubmission = ''; conflictPinnedSubmission = ''; lastRenderedSubmission = ''; redraw(); });
+    host.querySelector('[data-as=export-csv]')?.addEventListener('click', e => {
+      g.DaoanTeacherWorkView?.downloadAssessmentsCsv?.('all', e.currentTarget);
+    });
+    host.querySelector('[data-as=prev-pending]')?.addEventListener('click', () => {
+      if (!prevPendingTarget) return;
+      selectedEvaluationStudent = prevPendingTarget.no;
+      selectedChapter = prevPendingTarget.pendingChapters[0] || selectedChapter;
+      explicitSubmission = '';
+      conflictPinnedSubmission = '';
+      lastRenderedSubmission = '';
+      redraw();
+    });
+    host.querySelector('[data-as=next-pending]')?.addEventListener('click', () => {
+      if (!nextPendingTarget) return;
+      selectedEvaluationStudent = nextPendingTarget.no;
+      selectedChapter = nextPendingTarget.pendingChapters[0] || selectedChapter;
+      explicitSubmission = '';
+      conflictPinnedSubmission = '';
+      lastRenderedSubmission = '';
+      redraw();
+    });
+    host.querySelector('[data-as=student]')?.addEventListener('change', e => {
+      selectedEvaluationStudent = e.target.value;
+      explicitSubmission = '';
+      conflictPinnedSubmission = '';
+      lastRenderedSubmission = '';
+      const meta = studentMetaList.find(m => m.no === selectedEvaluationStudent);
+      if (meta && !meta.submittedChapters.includes(selectedChapter)) {
+        selectedChapter = meta.pendingChapters[0] || meta.submittedChapters[0] || selectedChapter;
+      }
+      redraw();
+    });
     host.querySelectorAll('[data-as-chapter]').forEach(b => b.onclick = () => { selectedChapter = Number(b.dataset.asChapter); explicitSubmission = ''; conflictPinnedSubmission = ''; lastRenderedSubmission = ''; redraw(); });
     host.querySelectorAll('[data-as-role]').forEach(b => b.onclick = () => { openRole = b.dataset.asRole; redraw(); });
     host.querySelector('[data-as=submission]')?.addEventListener('change', e => { explicitSubmission = e.target.value || ''; conflictPinnedSubmission = ''; redraw(); });
@@ -711,13 +820,32 @@
     host.querySelector('[data-as=reflection]')?.addEventListener('input', e => draft.reflection = e.target.value);
     host.querySelectorAll('[data-as-download]').forEach(link => link.addEventListener('click', async e => {
       e.preventDefault();
-      try {
-        const blob = await g.DaoanApi.fetchBlob(link.dataset.asDownload, context.mode === 'teacher' ? 'teacher' : 'student');
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a'); a.href = url; a.download = link.dataset.asFname || 'attachment'; a.click();
-        setTimeout(() => URL.revokeObjectURL(url), 60000);
-      } catch (err) { notice(err.message); }
+      const targetPortal = context.mode === 'teacher' ? 'teacher' : 'student';
+      if (g.DaoanApi?.downloadFile) {
+        await g.DaoanApi.downloadFile(link.dataset.asDownload, link.dataset.asFname || 'attachment', targetPortal, link);
+      } else {
+        try {
+          const blob = await g.DaoanApi.fetchBlob(link.dataset.asDownload, targetPortal);
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = link.dataset.asFname || 'attachment';
+          a.style.display = 'none';
+          (document.body || document.documentElement).appendChild(a);
+          a.click();
+          setTimeout(() => { try { a.remove(); URL.revokeObjectURL(url); } catch (_) {} }, 60000);
+        } catch (err) {
+          safeNotify('附件下载失败', err?.message || '请稍后重试');
+        }
+      }
     }));
+
+    if (context.mode === 'teacher' && row && g.DaoanTeacherWorkView) {
+      const previewEl = host.querySelector('.as-work-preview-layer');
+      if (previewEl) {
+        g.DaoanTeacherWorkView.hydrateMediaAndReadable(previewEl, row, { portal: 'teacher' });
+      }
+    }
 
     async function saveSeat(status) {
       const draftBtn = host.querySelector('[data-as=draft]');
@@ -1260,8 +1388,21 @@
   }
 
   function selectProfile(id) { selectedProfileStudent = id; if (profileContext) g.openSec('analytics'); }
-  function openStudentEvaluation() { if (!profileContext) return; selectedChapter = 1; explicitSubmission = ''; conflictPinnedSubmission = ''; lastRenderedSubmission = ''; openRole = profileContext.role === 'dual' ? 'industry' : 'teacher'; g.openSec('eval', selectedProfileStudent.replace(/^stu_/, '')); }
-  function setEvaluationStudent(id = '') { selectedEvaluationStudent = id; explicitSubmission = ''; conflictPinnedSubmission = ''; lastRenderedSubmission = ''; }
+  function openStudentEvaluation() { if (!profileContext) return; selectedChapter = 1; explicitSubmission = ''; conflictPinnedSubmission = ''; lastRenderedSubmission = ''; autoPickChapterForStudent = true; openRole = profileContext.role === 'dual' ? 'industry' : 'teacher'; g.openSec('eval', selectedProfileStudent.replace(/^stu_/, '')); }
+  function setEvaluationStudent(id = '') { selectedEvaluationStudent = id; explicitSubmission = ''; conflictPinnedSubmission = ''; lastRenderedSubmission = ''; autoPickChapterForStudent = !!id; }
+  function setEvaluationTarget(target = {}) {
+    if (!target || typeof target !== 'object') return;
+    if (target.account !== undefined) selectedEvaluationStudent = String(target.account || '');
+    if (target.chapterId !== undefined && Number(target.chapterId) >= 1 && Number(target.chapterId) <= 6) {
+      selectedChapter = Number(target.chapterId);
+      autoPickChapterForStudent = false;
+    } else {
+      autoPickChapterForStudent = !!selectedEvaluationStudent;
+    }
+    explicitSubmission = target.submissionId ? String(target.submissionId) : '';
+    conflictPinnedSubmission = '';
+    lastRenderedSubmission = '';
+  }
   function getEvaluationStudent() { return selectedEvaluationStudent; }
   function extractDraftStudentId(draftKey) {
     const prefix = 'daoan.assessment.v1:';
@@ -1337,6 +1478,7 @@
     selectProfile,
     openStudentEvaluation,
     setEvaluationStudent,
+    setEvaluationTarget,
     getEvaluationStudent,
     reconcileRoster,
     extractDraftStudentId,

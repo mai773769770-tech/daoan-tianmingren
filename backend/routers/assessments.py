@@ -8,12 +8,15 @@ Strict RBAC (no class filtering):
 """
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional, Union
+import csv
+import io
 import math
+from typing import Any, Dict, List, Optional, Union
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
@@ -27,8 +30,9 @@ from backend.assessment_engine import (
     validate_review,
 )
 from backend.deps import get_current_user, get_db, require_roles
-from backend.evidence_builder import iso_utc
-from backend.models import Assessment, Submission, User, utcnow
+from backend.evidence_builder import format_beijing_time, iso_utc
+from backend.models import Assessment, Submission, SubmissionFile, User, utcnow
+from backend.routers.files import build_content_disposition
 
 router = APIRouter(tags=["assessments"])
 
@@ -194,6 +198,161 @@ def _compute_student_profile_from_db(db: Session, student: User) -> Dict[str, An
 @router.get("/assessments/rubric")
 def get_rubric():
     return {"ok": True, "rubric": load_rubric_schema()}
+
+
+def _csv_safe_cell(value: Any) -> str:
+    """Prevent CSV / Excel formula injection by quoting cells starting with =, +, -, @, TAB, or CR."""
+    if value is None:
+        return ""
+    s = str(value)
+    if not s:
+        return ""
+    stripped = s.lstrip(" ")
+    if s[0] in ("=", "+", "-", "@", "\t", "\r") or (stripped and stripped[0] in ("=", "+", "-", "@", "\t", "\r")):
+        return "'" + s
+    return s
+
+
+@router.get("/assessments/export.csv")
+def export_assessments_csv(
+    chapterId: Optional[int] = Query(None, ge=1, le=6),
+    chapter_id: Optional[int] = Query(None, ge=1, le=6),
+    _staff: User = Depends(require_roles("teacher", "industry")),
+    db: Session = Depends(get_db),
+):
+    """Export class-wide submissions and four-actor scores as UTF-8 BOM CSV with formula-injection protection."""
+    target_chapter = chapterId if chapterId is not None else chapter_id
+    schema = load_rubric_schema()
+    chapters_list = [c for c in schema["chapters"] if target_chapter is None or int(c["id"]) == int(target_chapter)]
+
+    students = list(
+        db.scalars(select(User).where(User.role == "student").order_by(User.account.asc())).all()
+    )
+    subs_stmt = (
+        select(Submission)
+        .options(joinedload(Submission.user))
+        .order_by(Submission.submitted_at.desc(), Submission.version.desc())
+    )
+    if target_chapter is not None:
+        subs_stmt = subs_stmt.where(Submission.chapter_id == target_chapter)
+    all_subs = list(db.scalars(subs_stmt).unique().all())
+
+    latest_sub_map: Dict[tuple[int, int], Submission] = {}
+    for s in all_subs:
+        key = (int(s.user_id), int(s.chapter_id))
+        if key not in latest_sub_map:
+            latest_sub_map[key] = s
+
+    sub_ids = [s.id for s in latest_sub_map.values()]
+    file_counts: Dict[str, int] = {}
+    assess_by_sub: Dict[str, List[Assessment]] = {}
+    if sub_ids:
+        fc_rows = db.execute(
+            select(SubmissionFile.submission_id, func.count(SubmissionFile.id))
+            .where(SubmissionFile.submission_id.in_(sub_ids))
+            .group_by(SubmissionFile.submission_id)
+        ).all()
+        for sid, cnt in fc_rows:
+            if sid:
+                file_counts[str(sid)] = int(cnt)
+
+        assess_rows = db.scalars(
+            select(Assessment).where(
+                Assessment.submission_id.in_(sub_ids),
+                Assessment.rubric_version == schema["version"],
+            )
+        ).all()
+        for a in assess_rows:
+            assess_by_sub.setdefault(a.submission_id, []).append(a)
+
+    buf = io.StringIO()
+    writer = csv.writer(buf, lineterminator="\r\n")
+    writer.writerow([
+        "学号",
+        "姓名",
+        "卷次",
+        "呈卷状态",
+        "提交时间",
+        "附件数",
+        "自评分（15%）",
+        "教师评分（30%）",
+        "行业评分（15%）",
+        "AI评分（40%）",
+        "本卷状态",
+        "本卷折算分",
+    ])
+
+    def _fmt_score(val: Optional[float]) -> str:
+        r = round1(val)
+        return f"{r:.1f}" if r is not None else "待评"
+
+    vol_chars = "一二三四五六"
+    for stu in students:
+        for ch in chapters_list:
+            cid = int(ch["id"])
+            ch_label = f"卷{vol_chars[cid - 1]} · {ch['title']}"
+            sub = latest_sub_map.get((int(stu.id), cid))
+            if sub is None:
+                writer.writerow([
+                    _csv_safe_cell(stu.account),
+                    _csv_safe_cell(stu.name),
+                    _csv_safe_cell(ch_label),
+                    "未呈卷",
+                    "",
+                    "0",
+                    "待评",
+                    "待评",
+                    "待评",
+                    "待评",
+                    "待评",
+                    "待评",
+                ])
+                continue
+
+            rec = build_submission_assessment_record(sub, assess_by_sub.get(sub.id, []), schema["version"])
+            comp = rec["computed"]
+            roles = comp["roles"]
+            if comp.get("total") is not None:
+                status_text = "正式定评"
+                final_score = _fmt_score(comp.get("total"))
+            elif comp.get("effectiveTotal") is not None:
+                status_text = "阶段参考"
+                final_score = _fmt_score(comp.get("effectiveTotal"))
+            else:
+                status_text = "待评"
+                final_score = "待评"
+
+            sub_time = format_beijing_time(sub.submitted_at) or ""
+            writer.writerow([
+                _csv_safe_cell(stu.account),
+                _csv_safe_cell(stu.name),
+                _csv_safe_cell(ch_label),
+                "已呈卷",
+                _csv_safe_cell(sub_time),
+                str(file_counts.get(sub.id, 0)),
+                _fmt_score(roles["self"].get("value")),
+                _fmt_score(roles["teacher"].get("value")),
+                _fmt_score(roles["industry"].get("value")),
+                _fmt_score(roles["ai"].get("value")),
+                status_text,
+                final_score,
+            ])
+
+    csv_bytes = ("\ufeff" + buf.getvalue()).encode("utf-8")
+    fname = (
+        f"道安书院_卷{vol_chars[target_chapter - 1]}成绩与呈卷汇总.csv"
+        if target_chapter is not None
+        else "道安书院_全班成绩与呈卷汇总.csv"
+    )
+    return Response(
+        content=csv_bytes,
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": build_content_disposition(fname, inline=False),
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @router.get("/assessments")

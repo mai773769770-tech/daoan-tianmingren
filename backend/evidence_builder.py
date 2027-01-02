@@ -1272,3 +1272,696 @@ def build_structured_evidence(
         body = {}
 
     return {**header, **body}
+
+
+def _build_gate_readable_section(chapter_id: int, process: Dict[str, Any]) -> Dict[str, Any]:
+    """Reconstruct full 5-question gate review using authoritative server question banks even when snapshot omits questions."""
+    from backend.assessment_engine import _load_gate_quiz_bank, _load_qualification_bank, gate_points
+
+    raw_gate = process.get("qualification") if chapter_id in (2, 4, 6) else process.get("gate")
+    gate_obj = raw_gate if isinstance(raw_gate, dict) else {}
+    pts = gate_points(chapter_id, process)
+    items: List[Dict[str, Any]] = []
+
+    if chapter_id in (2, 4, 6):
+        bank = _load_qualification_bank()
+        questions = list((bank.get("chapters") or {}).get(str(chapter_id), {}).get("questions") or [])
+        attempts = gate_obj.get("attempts") if isinstance(gate_obj.get("attempts"), list) else []
+        last_attempt = attempts[-1] if (attempts and isinstance(attempts[-1], dict)) else {}
+        ans_map = last_attempt.get("answers") if isinstance(last_attempt.get("answers"), dict) else (
+            gate_obj.get("answers") if isinstance(gate_obj.get("answers"), dict) else {}
+        )
+        correct_cnt = 0
+        answered_cnt = 0
+        for idx, q in enumerate(questions):
+            qid = str(q.get("id") or "")
+            opts = q.get("options") if isinstance(q.get("options"), list) else []
+            ref_idx = q.get("answer")
+            stu_val = ans_map.get(qid)
+            if stu_val is None and str(idx) in ans_map:
+                stu_val = ans_map.get(str(idx))
+            if isinstance(stu_val, str) and stu_val.strip().upper() in ("A", "B", "C", "D"):
+                stu_val = "ABCD".index(stu_val.strip().upper())
+            if isinstance(stu_val, int) and 0 <= stu_val < len(opts):
+                answered_cnt += 1
+                is_ok = stu_val == ref_idx
+                if is_ok:
+                    correct_cnt += 1
+                stu_text = f"{'ABCD'[stu_val]}. {opts[stu_val]}"
+                mark = "正确" if is_ok else "错误"
+            else:
+                stu_text = "未作答"
+                mark = "未答"
+            ref_text = f"{'ABCD'[ref_idx]}. {opts[ref_idx]}" if (isinstance(ref_idx, int) and 0 <= ref_idx < len(opts)) else "—"
+            val_lines = [f"学生选择：{stu_text}（{mark}）", f"参考答案：{ref_text}"]
+            if q.get("why"):
+                val_lines.append(f"解析：{q['why']}")
+            items.append({"label": f"第 {idx + 1} 题 · {q.get('title') or ''}", "value": "\n".join(val_lines), "kind": "text"})
+
+        score_num = int(pts // 2) if pts is not None else (
+            int(gate_obj["serverScore"]) if isinstance(gate_obj.get("serverScore"), int)
+            else (int(last_attempt["score"]) if isinstance(last_attempt.get("score"), int) else (correct_cnt if answered_cnt else None))
+        )
+        passed = bool(gate_obj.get("passed")) if "passed" in gate_obj else (score_num is not None and score_num >= 3)
+        if score_num is not None:
+            badge = f"{score_num} / 5 题（计 {score_num * 2} / 10 分）· {'已通过' if passed else '未达3题线'}"
+        else:
+            badge = "暂无核验成绩"
+    else:
+        bank = _load_gate_quiz_bank()
+        ch_entry = next((c for c in (bank.get("chapters") or []) if int(c.get("chapterId") or 0) == int(chapter_id)), None)
+        questions = list((ch_entry or {}).get("questions") or [])
+        ans_map = (
+            gate_obj.get("lastSubmittedAnswers")
+            if isinstance(gate_obj.get("lastSubmittedAnswers"), dict) and gate_obj.get("lastSubmittedAnswers")
+            else (
+                gate_obj.get("answers")
+                if isinstance(gate_obj.get("answers"), dict) and gate_obj.get("answers")
+                else (gate_obj.get("lastAnswers") if isinstance(gate_obj.get("lastAnswers"), dict) else {})
+            )
+        )
+        correct_cnt = 0
+        answered_cnt = 0
+        for idx, q in enumerate(questions):
+            opts_raw = q.get("options") if isinstance(q.get("options"), list) else []
+            opt_map: Dict[str, str] = {}
+            for oi, opt in enumerate(opts_raw):
+                if isinstance(opt, dict):
+                    k = str(opt.get("key") or ("ABCD"[oi] if oi < 4 else str(oi))).strip().upper()
+                    opt_map[k] = str(opt.get("text") or "").strip()
+                elif oi < 4:
+                    opt_map["ABCD"[oi]] = str(opt).strip()
+            ref_key = str(q.get("answer") or "").strip().upper()
+            raw_stu = ans_map.get(str(idx))
+            if raw_stu is None and idx in ans_map:
+                raw_stu = ans_map.get(idx)
+            if isinstance(raw_stu, int) and 0 <= raw_stu < 4:
+                raw_stu = "ABCD"[raw_stu]
+            stu_key = str(raw_stu or "").strip().upper()
+            if stu_key in ("A", "B", "C", "D"):
+                answered_cnt += 1
+                is_ok = stu_key == ref_key
+                if is_ok:
+                    correct_cnt += 1
+                stu_text = f"{stu_key}. {opt_map.get(stu_key, '')}".strip()
+                mark = "正确" if is_ok else "错误"
+            else:
+                stu_text = "未作答"
+                mark = "未答"
+            ref_text = f"{ref_key}. {opt_map.get(ref_key, '')}".strip() if ref_key else "—"
+            val_lines = [f"学生选择：{stu_text}（{mark}）", f"参考答案：{ref_text}"]
+            if q.get("explanation"):
+                val_lines.append(f"解析：{q['explanation']}")
+            items.append({"label": f"第 {idx + 1} 题 · {q.get('stem') or ''}", "value": "\n".join(val_lines), "kind": "text"})
+
+        score_num = int(pts // 2) if pts is not None else (
+            int(gate_obj["serverScore"]) if isinstance(gate_obj.get("serverScore"), int)
+            else (int(gate_obj["lastScore"]) if isinstance(gate_obj.get("lastScore"), int) else (correct_cnt if answered_cnt else None))
+        )
+        passed = bool(gate_obj.get("passed")) if "passed" in gate_obj else (score_num is not None and score_num >= 3)
+        if score_num is not None:
+            badge = f"{score_num} / 5 题（计 {score_num * 2} / 10 分）· {'已通过' if passed else '未达3题线'}"
+        else:
+            badge = "暂无核验成绩"
+
+    if gate_obj.get("gateGradedAt"):
+        graded_bj = format_beijing_time(gate_obj.get("gateGradedAt"))
+        if graded_bj:
+            items.insert(0, {"label": "服务端核验时间", "value": f"{graded_bj}（北京时间）", "kind": "kv"})
+
+    return {
+        "id": "qualification",
+        "title": "一、入关资质门槛（5 题）",
+        "badge": badge,
+        "items": items or [{"label": "门槛记录", "value": "暂无可还原的门槛答题明细", "kind": "text"}],
+    }
+
+
+def _meditation_meta_items(
+    server_progress: Optional[ChapterProgress],
+    client_started: Any = None,
+    client_sealed: Any = None,
+    process_server_med: Any = None,
+) -> tuple[List[Dict[str, Any]], Dict[str, Any]]:
+    """Build clean Beijing-time meditation KV items & extract authoritative sealed notes."""
+    srv_med = process_server_med if isinstance(process_server_med, dict) else {}
+    info = _extract_server_meditation_info(
+        server_progress,
+        client_started=srv_med.get("startedAt") or srv_med.get("started") or client_started,
+        client_sealed=srv_med.get("sealedAt") or srv_med.get("sealed") or client_sealed,
+    )
+    srv_notes = info.pop("_sealedNotes", None) or {}
+    if not srv_notes and isinstance(srv_med.get("notes"), dict):
+        srv_notes = srv_med["notes"]
+    elif not srv_notes and isinstance(srv_med.get("answers"), dict):
+        srv_notes = srv_med["answers"]
+
+    items: List[Dict[str, Any]] = []
+    start_str = format_beijing_time(srv_med.get("startedAt") or srv_med.get("started")) or info.get("打坐开始时间(北京时间)")
+    seal_str = format_beijing_time(srv_med.get("sealedAt") or srv_med.get("sealed")) or info.get("封签完成时间(北京时间)")
+    elapsed = srv_med.get("serverElapsedSeconds")
+    if elapsed is None:
+        elapsed = info.get("服务端实际耗时(秒)")
+    if start_str:
+        items.append({"label": "打坐开始时间", "value": f"{start_str}（北京时间）", "kind": "kv"})
+    if seal_str:
+        items.append({"label": "火漆封签时间", "value": f"{seal_str}（北京时间）", "kind": "kv"})
+    if isinstance(elapsed, (int, float)) and not isinstance(elapsed, bool):
+        sec = max(0, int(elapsed))
+        items.append({"label": "静思耗时", "value": f"{sec // 60} 分 {sec % 60:02d} 秒（仅作时序参考，不按时长扣分）", "kind": "kv"})
+    return items, srv_notes
+
+
+def build_readable_submission(
+    chapter_id: int,
+    process: Dict[str, Any],
+    *,
+    server_progress: Optional[ChapterProgress] = None,
+    server_reading: Optional[Dict[str, Any]] = None,
+    ai_audit_summary: Optional[Dict[str, Any]] = None,
+    file_count: int = 0,
+) -> Dict[str, Any]:
+    """Build structured Chinese teaching view sections for ALL 6 chapters (used by teacher modal & eval card)."""
+    proc = process if isinstance(process, dict) else {}
+    audit = ai_audit_summary or {
+        "observedSuccessfulInvocations": 0,
+        "summaryText": "本平台观测到老猴子成功调用 0 次",
+    }
+    sections: List[Dict[str, Any]] = [_build_gate_readable_section(chapter_id, proc)]
+    summary_parts: List[str] = [f"门槛 {sections[0]['badge']}"]
+
+    if chapter_id == 1:
+        country_names = _load_ch1_country_names()
+        own_id = str(proc.get("id") or "").strip().lower()
+        own_name = country_names.get(own_id, own_id or "未领签")
+        notes = proc.get("notes") if isinstance(proc.get("notes"), dict) else {}
+        med_items, srv_notes = _meditation_meta_items(
+            server_progress,
+            client_started=proc.get("started"),
+            client_sealed=proc.get("sealed"),
+            process_server_med=proc.get("serverMeditation"),
+        )
+        pred_key = str(proc.get("prediction") or "").strip()
+        pred_label = CH1_PREDICTION_LABELS.get(pred_key.lower(), pred_key or "未选择")
+        med_sealed = bool(proc.get("sealed") or (server_progress and server_progress.meditation_sealed_at) or (proc.get("serverMeditation") or {}).get("serverVerified"))
+        sections.append({
+            "id": "meditation",
+            "title": "二、独立打坐首判笔记",
+            "badge": "已封签" if med_sealed else "未封签",
+            "items": [
+                *med_items,
+                {"label": "每十万人口死亡率最低梯队洲域预判", "value": pred_label, "kind": "kv"},
+                {"label": "国家事故特点（封签原答）", "value": _clip(srv_notes.get("what") or notes.get("what"), 2000) or "未填写", "kind": "text"},
+                {"label": "成因分析（封签原答）", "value": _clip(srv_notes.get("why") or notes.get("why"), 2000) or "未填写", "kind": "text"},
+                {"label": "预判依据（封签原答）", "value": _clip(srv_notes.get("reason") or notes.get("reason"), 2000) or "未填写", "kind": "text"},
+            ],
+        })
+
+        proof_work = proc.get("proofWork") if isinstance(proc.get("proofWork"), dict) else {}
+        own_pw = proof_work.get(own_id) if isinstance(proof_work.get(own_id), dict) else {}
+        cleared_ids = [str(x).strip().lower() for x in (proc.get("cleared") or []) if str(x).strip()]
+        cleared_names = [country_names.get(cid, cid) for cid in cleared_ids]
+        compare_items: List[Dict[str, Any]] = [
+            {"label": "本局研读国家", "value": own_name, "kind": "kv"},
+            {"label": "星图已点亮国家", "value": f"共 {len(cleared_names)} 国：" + ("、".join(cleared_names[:30]) if cleared_names else "尚未点亮"), "kind": "kv"},
+        ]
+        if own_pw:
+            raw_dir = str(own_pw.get("trendDir") or "").strip()
+            dir_label = CH1_TREND_DIR_LABELS.get(raw_dir.lower(), raw_dir or "未选")
+            compare_items.extend([
+                {"label": "近十年走势摘录", "value": f"{own_pw.get('trendStart') or '未填'} → {own_pw.get('trendEnd') or '未填'}（趋势：{dir_label}）", "kind": "kv"},
+                {"label": "查证来源注记", "value": _clip(own_pw.get("trendSource"), 600) or "未填写", "kind": "text"},
+                {"label": "统计口径与定义笔记", "value": _clip(own_pw.get("scopeNote"), 1200) or "未填写", "kind": "text"},
+                {"label": "突出事故特点归纳", "value": _clip(own_pw.get("featuresNote"), 1200) or "未填写", "kind": "text"},
+            ])
+        sections.append({
+            "id": "ch1-compare",
+            "title": "三、43 国档案比对与译云查证",
+            "badge": f"{own_name} · 点亮 {len(cleared_names)} 国",
+            "items": compare_items,
+        })
+
+        scale_work = proc.get("scaleWork") if isinstance(proc.get("scaleWork"), dict) else {}
+        weighings = proc.get("weighings") if isinstance(proc.get("weighings"), list) else []
+        last_w = weighings[-1] if (weighings and isinstance(weighings[-1], dict)) else {}
+        raw_metric = str(last_w.get("metric") or scale_work.get("selectedMetric") or scale_work.get("metric") or "").strip()
+        metric_lbl = str(last_w.get("selectedMetricTitle") or "").strip() or CH1_METRIC_LABELS.get(raw_metric.lower(), raw_metric) or "每十万人口死亡率"
+        num_v = last_w.get("numInput") if last_w.get("numInput") not in (None, "") else scale_work.get("numInput")
+        den_v = last_w.get("denInput") if last_w.get("denInput") not in (None, "") else scale_work.get("denInput")
+        fac_v = last_w.get("factorInput") if last_w.get("factorInput") not in (None, "") else scale_work.get("factorInput")
+        calc_v = last_w.get("calcInput") if last_w.get("calcInput") not in (None, "") else (
+            last_w.get("calcValue") if last_w.get("calcValue") not in (None, "") else (scale_work.get("calcInput") or scale_work.get("result"))
+        )
+        scale_items: List[Dict[str, Any]] = [
+            {"label": "正式称衡次数", "value": f"{len(weighings)} 次", "kind": "kv"},
+            {"label": "换算指标", "value": metric_lbl, "kind": "kv"},
+            {"label": "换算参数", "value": f"分子：{num_v if num_v not in (None, '') else '未填'} · 分母：{den_v if den_v not in (None, '') else '未填'} · 倍率：{fac_v if fac_v not in (None, '') else '未填'}", "kind": "kv"},
+            {"label": "学生手算结果", "value": f"{calc_v} {last_w.get('unit') or ''}".strip() if calc_v not in (None, "") else "未填写", "kind": "kv"},
+        ]
+        if last_w.get("summary"):
+            scale_items.append({"label": "称衡摘要", "value": _clip(last_w.get("summary"), 500), "kind": "text"})
+        sections.append({
+            "id": "ch1-scale",
+            "title": "四、归一换算称衡记录",
+            "badge": f"称衡 {len(weighings)} 次",
+            "items": scale_items,
+        })
+
+        sections.append({
+            "id": "ch1-conclusion",
+            "title": "五、论证结论、反思与 AI 声明",
+            "badge": f"{file_count} 份附件",
+            "items": [
+                {"label": "报告核心摘要 / 论证结论", "value": _clip(notes.get("analysis"), 3000) or "未在网页栏填写（请查看专题报告附件）", "kind": "quote"},
+                {"label": "呈卷反思", "value": _clip(notes.get("reflection"), 2000) or "未填写", "kind": "text"},
+                {"label": "AI 使用声明", "value": _student_ai_declaration_text(proc), "kind": "kv"},
+                {"label": "平台老猴子观测", "value": audit["summaryText"], "kind": "kv"},
+            ],
+        })
+        summary_parts.extend([f"研读 {own_name}", f"点亮 {len(cleared_names)} 国", f"称衡 {len(weighings)} 次"])
+
+    elif chapter_id == 2:
+        med_items, srv_notes = _meditation_meta_items(
+            server_progress,
+            client_started=proc.get("meditationStartedAt"),
+            client_sealed=proc.get("meditationSealedAt"),
+            process_server_med=proc.get("serverMeditation") or proc.get("meditation"),
+        )
+        sections.append({
+            "id": "ch2-meditation",
+            "title": "二、无 AI 独立首判",
+            "badge": "已完成" if proc.get("thoughtDone") else "未记录完成",
+            "items": [
+                *med_items,
+                {"label": "独立首判结论", "value": _clip(srv_notes.get("what") or proc.get("judgment"), 2000) or "未填写", "kind": "quote"},
+                {"label": "判断依据与理由", "value": _clip(srv_notes.get("why") or proc.get("rationale"), 2000) or "未填写", "kind": "text"},
+                {"label": "补充待核边界", "value": _clip(proc.get("boundary"), 1000) or "已并入判断依据或未单列", "kind": "text"},
+            ],
+        })
+
+        decisions = proc.get("decisions") if isinstance(proc.get("decisions"), dict) else {}
+        dec_lines = []
+        for cid, meta in CH2_CARDS.items():
+            choice = CH2_DECISION_LABELS.get(str(decisions.get(cid) or ""), "未辨认")
+            dec_lines.append(f"{meta['title']} → 学生判定：{choice}（参考：{meta['ref']}）")
+
+        assignments = proc.get("assignments") if isinstance(proc.get("assignments"), dict) else {}
+        role_lines = []
+        for r_idx, r_name in CH2_ROLES.items():
+            cids = assignments.get(r_idx) or assignments.get(int(r_idx)) or []
+            labeled = [CH2_CARDS[cid]["title"] if cid in CH2_CARDS else str(cid) for cid in cids]
+            role_lines.append(f"{r_name}：{' / '.join(labeled) if labeled else '未关联'}")
+
+        chain = proc.get("chain") if isinstance(proc.get("chain"), dict) else {}
+        sections.append({
+            "id": "ch2-evidence",
+            "title": "三、四类线索辨析与五方证据链",
+            "badge": f"已辨认 {len(decisions)} / {len(CH2_CARDS)} 张线索卡",
+            "items": [
+                {"label": "线索卡辨析明细", "value": "\n".join(dec_lines), "kind": "list"},
+                {"label": "五方视角线索关联", "value": "\n".join(role_lines), "kind": "list"},
+                {"label": "经过链（已知事实）", "value": _clip(chain.get("event"), 2000) or "未填写", "kind": "text"},
+                {"label": "待核链（缺失待查信息）", "value": _clip(chain.get("gap"), 2000) or "未填写", "kind": "text"},
+            ],
+        })
+
+        person_analysis = proc.get("personAnalysis") if isinstance(proc.get("personAnalysis"), dict) else {}
+        matrix = proc.get("matrix") if isinstance(proc.get("matrix"), dict) else {}
+        pa_items: List[Dict[str, Any]] = []
+        dims = ("生理", "心理", "行为")
+        for idx_str in ("0", "1", "2"):
+            r_name = CH2_ROLES[idx_str]
+            if idx_str in person_analysis or int(idx_str) in person_analysis:
+                txt = person_analysis.get(idx_str) if idx_str in person_analysis else person_analysis.get(int(idx_str))
+                pa_items.append({"label": r_name, "value": _clip(txt, 2000) or "未填写", "kind": "text"})
+            else:
+                lines = [f"{d}：{_clip(matrix.get(f'{idx_str}-{j}'), 600) or '未填写'}" for j, d in enumerate(dims)]
+                pa_items.append({"label": r_name, "value": "\n".join(lines), "kind": "text"})
+        pa_items.append({"label": "平台老猴子观测", "value": audit["summaryText"], "kind": "kv"})
+        sections.append({
+            "id": "ch2-analysis",
+            "title": "四、三维人因综合分析",
+            "badge": f"3 类参与者 · {file_count} 份附件",
+            "items": pa_items,
+        })
+        summary_parts.extend([f"线索卡 {len(decisions)}/{len(CH2_CARDS)}", f"附件 {file_count} 份"])
+
+    elif chapter_id == 3:
+        sub_obj = proc.get("submission") if isinstance(proc.get("submission"), dict) else {}
+        raw_log = proc.get("log") if isinstance(proc.get("log"), list) else []
+        log_preview = []
+        for entry in raw_log[-10:]:
+            if isinstance(entry, dict):
+                t_str = format_beijing_time(entry.get("at") or entry.get("ts"))
+                msg = str(entry.get("text") or entry.get("action") or entry.get("event") or "").strip()
+                if msg:
+                    log_preview.append(f"{t_str + ' · ' if t_str else ''}{msg}")
+            elif isinstance(entry, str) and entry.strip():
+                log_preview.append(entry.strip())
+
+        ch3_items: List[Dict[str, Any]] = [
+            {"label": "调研反思与导图组织说明", "value": _clip(proc.get("reflection"), 3500) or "未填写", "kind": "quote"},
+            {"label": "已提交成果文件清单", "value": "、".join(str(x) for x in (sub_obj.get("fileNames") or [])) or f"共 {file_count} 份附件（请见上方附件区）", "kind": "kv"},
+        ]
+        if log_preview:
+            ch3_items.append({"label": "近期过程留痕", "value": "\n".join(log_preview), "kind": "list"})
+        ch3_items.extend([
+            {"label": "AI 使用声明", "value": _student_ai_declaration_text(proc), "kind": "kv"},
+            {"label": "平台老猴子观测", "value": audit["summaryText"], "kind": "kv"},
+        ])
+        sections.append({
+            "id": "ch3-reflection",
+            "title": "二、智行合一 · 调研反思与过程记录",
+            "badge": f"{file_count} 份导图/报告附件",
+            "items": ch3_items,
+        })
+        summary_parts.extend([f"导图/报告附件 {file_count} 份", "含调研反思" if str(proc.get("reflection") or "").strip() else "未填反思"])
+
+    elif chapter_id == 4:
+        rs = server_reading if isinstance(server_reading, dict) else (proc.get("readStandard") if isinstance(proc.get("readStandard"), dict) else {})
+        if rs.get("accumulatedSeconds") is not None:
+            read_sec = max(0, int(rs.get("accumulatedSeconds") or 0))
+        else:
+            read_sec = max(0, int((rs.get("accumulatedMs") or 0) // 1000))
+        rs_ok = bool(rs.get("completed")) and read_sec >= 300
+        sections.append({
+            "id": "ch4-reading",
+            "title": "二、JTG B05—2015 规范研读核验",
+            "badge": f"{read_sec // 60} 分 {read_sec % 60:02d} 秒 · {'已达标（计 2 分）' if rs_ok else '未达 5 分钟或未确认（0 分）'}",
+            "items": [
+                {"label": "累计有效阅读时长", "value": f"{read_sec // 60} 分 {read_sec % 60:02d} 秒", "kind": "kv"},
+                {"label": "确认达标状态", "value": "已完成规范研读确认（服务端权威计 2 分）" if rs_ok else "未满 5 分钟或未完成确认（服务端权威计 0 分）", "kind": "kv"},
+            ],
+        })
+
+        site = proc.get("site") if isinstance(proc.get("site"), dict) else {}
+        prescription = proc.get("prescription") if isinstance(proc.get("prescription"), dict) else {}
+        sections.append({
+            "id": "ch4-diagnosis",
+            "title": "三、交叉口选点、规范依据与隐患诊断",
+            "badge": _clip(site.get("location"), 28) or "选点记录",
+            "items": [
+                {"label": "交叉口具体位置", "value": _clip(site.get("location"), 600) or "未填写", "kind": "kv"},
+                {"label": "参考国家标准与条款", "value": _clip(site.get("standards"), 2000) or "未填写", "kind": "text"},
+                {"label": "隐患、知识点、规范与机理分析", "value": _clip(site.get("survey"), 4000) or "未填写", "kind": "text"},
+            ],
+        })
+
+        findings = proc.get("findings") if isinstance(proc.get("findings"), dict) else {}
+        senses_map = {"wang": "望（现场观察）", "wen": "闻（听取反馈）", "ask": "问（访谈追问）", "qie": "切（数据实测）"}
+        finding_lines = []
+        for k, v in findings.items():
+            if v is not None and str(v).strip():
+                finding_lines.append(f"{senses_map.get(str(k), str(k))}：{_clip(v, 800)}")
+        quiz_obj = proc.get("quiz") if isinstance(proc.get("quiz"), dict) else {}
+        extra_items: List[Dict[str, Any]] = [
+            {"label": "整改处方（建议 / 实施主体 / 复核办法）", "value": _clip(prescription.get("measures"), 4000) or "未填写", "kind": "quote"},
+        ]
+        if finding_lines:
+            extra_items.insert(0, {"label": "望闻问切四诊记录", "value": "\n".join(finding_lines), "kind": "list"})
+        if quiz_obj:
+            extra_items.append({"label": "规范自测记录", "value": f"已提交 {len(quiz_obj)} 项自测作答" if proc.get("quizSubmitted") else f"记录 {len(quiz_obj)} 项", "kind": "kv"})
+        extra_items.extend([
+            {"label": "AI 使用声明", "value": _student_ai_declaration_text(proc), "kind": "kv"},
+            {"label": "平台老猴子观测", "value": audit["summaryText"], "kind": "kv"},
+        ])
+        sections.append({
+            "id": "ch4-prescription",
+            "title": "四、整改处方与过程留痕",
+            "badge": f"{file_count} 份报告附件",
+            "items": extra_items,
+        })
+        summary_parts.extend([f"规范阅读 {read_sec // 60}分{read_sec % 60:02d}秒", f"附件 {file_count} 份"])
+
+    elif chapter_id == 5:
+        meta = _load_ch5_real_meta()
+        table_titles = meta.get("tables") or {}
+        sealed_sub = proc.get("submission") if isinstance(proc.get("submission"), dict) else {}
+        src = sealed_sub if sealed_sub else proc
+
+        pred_obj = src.get("prediction") if isinstance(src.get("prediction"), dict) else (proc.get("initialSeal") if isinstance(proc.get("initialSeal"), dict) else {})
+        pred_ans = pred_obj.get("answers") if isinstance(pred_obj.get("answers"), dict) else pred_obj
+        med_items, _ = _meditation_meta_items(
+            server_progress,
+            client_started=proc.get("started"),
+            client_sealed=pred_obj.get("at") or (proc.get("initialSeal") or {}).get("at"),
+            process_server_med=proc.get("serverMeditation"),
+        )
+        raw_angle = str(pred_ans.get("angle") or "").strip()
+        angle_lbl = CH5_ANGLE_LABELS.get(raw_angle.lower(), raw_angle or "未选择")
+        causes = pred_ans.get("causes") if isinstance(pred_ans.get("causes"), list) else []
+        sections.append({
+            "id": "ch5-prediction",
+            "title": "二、案前独立预判（初始封签）",
+            "badge": "已拆封复盘" if (proc.get("torn") or src.get("reflection")) else "已封签",
+            "items": [
+                *med_items,
+                {"label": "主因预判维度", "value": angle_lbl, "kind": "kv"},
+                {"label": "案前选定主因", "value": "、".join(str(c) for c in causes) if causes else "未选择", "kind": "kv"},
+                {"label": "预判理由原答", "value": _clip(pred_ans.get("text"), 2000) or "未填写", "kind": "text"},
+            ],
+        })
+
+        audits = src.get("audits") if isinstance(src.get("audits"), dict) else {}
+        in_chain = sum(1 for a in audits.values() if isinstance(a, dict) and a.get("status") == "入链")
+        charts_dict = src.get("charts") if isinstance(src.get("charts"), dict) else {}
+        chart_lines = []
+        for tid, cobj in charts_dict.items():
+            if not isinstance(cobj, dict):
+                continue
+            t_key = str(tid).zfill(2)
+            t_title = (table_titles.get(t_key) or {}).get("title") or tid
+            cname = _clip(cobj.get("title") or cobj.get("filename"), 120) or "Excel 图证"
+            cnote = _clip(cobj.get("note") or cobj.get("caption"), 300)
+            chart_lines.append(f"表{t_key}·{t_title}：{cname}" + (f"（备注：{cnote}）" if cnote else ""))
+
+        raw_links = src.get("links") if isinstance(src.get("links"), list) else []
+        link_lines = []
+        for lk in raw_links[:30]:
+            if not isinstance(lk, dict):
+                continue
+            a_id = str(lk.get("a") or "").replace("chart:", "").zfill(2)
+            b_id = str(lk.get("b") or "").replace("chart:", "").zfill(2)
+            a_lbl = f"表{a_id}·{(table_titles.get(a_id) or {}).get('title', a_id)}"
+            b_lbl = f"表{b_id}·{(table_titles.get(b_id) or {}).get('title', b_id)}"
+            clue_lbl = CH5_CLUE_LABELS.get(str(lk.get("clue") or ""), str(lk.get("clue") or "跨表连线"))
+            link_lines.append(f"{clue_lbl}：{a_lbl} ↔ {b_lbl}")
+
+        case_boards = src.get("caseBoards") if isinstance(src.get("caseBoards"), dict) else {}
+        board_items: List[Dict[str, Any]] = [
+            {"label": "21 表验卷入链", "value": f"已核验 {len(audits)} / 21 张原表（确认入链 {in_chain} 张）", "kind": "kv"},
+            {"label": "有效 Excel 图证清单", "value": "\n".join(chart_lines) if chart_lines else "无图证明细（请见上方附件区）", "kind": "list"},
+            {"label": "有效跨表串联", "value": "\n".join(link_lines) if link_lines else "未记录跨表连线", "kind": "list"},
+        ]
+        has_board_reason = False
+        for cid, bobj in case_boards.items():
+            if isinstance(bobj, dict) and str(bobj.get("reasoning") or "").strip():
+                has_board_reason = True
+                board_items.append({"label": f"{CH5_CLUE_LABELS.get(cid, cid)} · 推论", "value": _clip(bobj.get("reasoning"), 1500), "kind": "text"})
+        if not has_board_reason and str(src.get("reasoning") or "").strip():
+            board_items.append({"label": "综合推论", "value": _clip(src.get("reasoning"), 1500), "kind": "text"})
+        sections.append({
+            "id": "ch5-boards",
+            "title": "三、21 表验印、图证与白板推理",
+            "badge": f"验卷 {len(audits)}/21 · 图证 {len(chart_lines) or file_count} 份",
+            "items": board_items,
+        })
+
+        yoy_check = verify_ch5_yoy(src.get("yoy"))
+        yoy_lines = []
+        for row in yoy_check.get("逐项复算明细") or []:
+            err_txt = f"，误差 {row['相对误差(%)']}%" if row.get("相对误差(%)") is not None else ""
+            yoy_lines.append(
+                f"{row['指标']}：2025现期 {row['2025现期']}，同比 {row['同比增减幅(%)']}% → 权威2024基期 {row['服务端权威2024基期']}｜学生填报：{row['学生填报值']}（{row['服务端0.5%误差复算']}{err_txt}）"
+            )
+        sections.append({
+            "id": "ch5-yoy",
+            "title": "四、表 13 同比反算与趋势解读",
+            "badge": f"服务端复算通过 {yoy_check.get('复算通过项数', '0/4')}",
+            "items": [
+                {"label": "四项指标同比反算复核", "value": "\n".join(yoy_lines) if yoy_lines else "暂无反算记录", "kind": "list"},
+                {"label": "表 13 趋势解读原答", "value": _clip(src.get("interpretation"), 2000) or "未填写", "kind": "text"},
+            ],
+        })
+
+        sections.append({
+            "id": "ch5-final",
+            "title": "五、撕封定案复盘与改善建议",
+            "badge": f"{file_count} 份附件",
+            "items": [
+                {"label": "定案复盘反思", "value": _clip(src.get("reflection"), 2500) or "未填写", "kind": "quote"},
+                {"label": "改善与调查建议", "value": _clip(src.get("suggestion"), 2500) or "未填写", "kind": "text"},
+                {"label": "平台老猴子观测", "value": audit["summaryText"], "kind": "kv"},
+            ],
+        })
+        summary_parts.extend([f"验卷 {len(audits)}/21", f"表13复算 {yoy_check.get('复算通过项数', '0/4')}", f"图证 {file_count} 份"])
+
+    elif chapter_id == 6:
+        packet_labels = _load_ch6_packet_labels()
+        card_meta = dict(_load_ch6_card_meta())
+        question_meta = _load_ch6_questions()
+        measure_titles = dict(_load_ch6_measures())
+        audit_elements = _load_ch6_audit_elements()
+        band_labels = _load_ch6_bands()
+        color_whitelist = _load_ch6_color_card_ids()
+
+        med = proc.get("meditation") if isinstance(proc.get("meditation"), dict) else {}
+        med_notes = med.get("notes") if isinstance(med.get("notes"), dict) else {}
+        med_items, srv_notes = _meditation_meta_items(
+            server_progress,
+            client_started=med.get("started"),
+            client_sealed=med.get("sealed"),
+            process_server_med=proc.get("serverMeditation") or med,
+        )
+        sections.append({
+            "id": "ch6-meditation",
+            "title": "二、无 AI 独立首判（打坐封签）",
+            "badge": "已封签" if (med.get("sealed") or (server_progress and server_progress.meditation_sealed_at) or (proc.get("serverMeditation") or {}).get("serverVerified")) else "未封签",
+            "items": [
+                *med_items,
+                {"label": "优先排查对象", "value": _clip(srv_notes.get("what") or med_notes.get("what"), 1500) or "未填写", "kind": "text"},
+                {"label": "判断依据", "value": _clip(srv_notes.get("why") or med_notes.get("why"), 1500) or "未填写", "kind": "text"},
+                {"label": "待核缺口资料", "value": _clip(srv_notes.get("reason") or med_notes.get("reason"), 1500) or "未填写", "kind": "text"},
+            ],
+        })
+
+        evidence_raw = proc.get("evidence") if isinstance(proc.get("evidence"), dict) else {}
+        ev_items: List[Dict[str, Any]] = []
+        sealed_colors = 0
+        for pid in ("red", "blue", "green", "yellow"):
+            plabel = packet_labels.get(pid, CH6_PACKET_LABELS[pid])
+            ev = evidence_raw.get(pid) if isinstance(evidence_raw.get(pid), dict) else {}
+            raw_cids = ev.get("cards") if isinstance(ev.get("cards"), list) else []
+            allowed_set = set(color_whitelist.get(pid) or [])
+            seen: set[str] = set()
+            card_lines = []
+            for raw_cid in raw_cids:
+                cid_str = str(raw_cid or "").strip()
+                if not cid_str or cid_str in seen:
+                    continue
+                if allowed_set and cid_str not in allowed_set:
+                    continue
+                seen.add(cid_str)
+                cm = card_meta.get(cid_str) or {}
+                title = cm.get("title") or cid_str
+                src_str = f"（出处：{cm['source']}）" if cm.get("source") else ""
+                card_lines.append(f"• {title}{src_str}")
+            saved_bj = format_beijing_time(ev.get("savedAt"))
+            if card_lines and saved_bj:
+                sealed_colors += 1
+            note_txt = _clip(ev.get("note"), 800)
+            parts = []
+            parts.append("已核对卡片：\n" + "\n".join(card_lines) if card_lines else "已核对卡片：未勾选")
+            if note_txt:
+                parts.append(f"取证笔记：{note_txt}")
+            parts.append(f"封存时间：{saved_bj + '（北京时间）' if saved_bj else '未封存'}")
+            ev_items.append({"label": plabel, "value": "\n".join(parts), "kind": "text"})
+        sections.append({
+            "id": "ch6-evidence",
+            "title": "三、四色取证卷宗",
+            "badge": f"已封存 {sealed_colors} / 4 色",
+            "items": ev_items,
+        })
+
+        citations = proc.get("citations") if isinstance(proc.get("citations"), list) else []
+        hearings_raw = proc.get("hearings") if isinstance(proc.get("hearings"), list) else []
+        ch_items: List[Dict[str, Any]] = []
+        if citations:
+            cit_lines = []
+            for c in citations[:10]:
+                if not isinstance(c, dict):
+                    continue
+                title = str(c.get("title") or "规范查证").strip()
+                src_lbl = str(c.get("source") or "外部学习通平台").strip()
+                detail = "外部学习通平台参与确认" if c.get("selfReported") else (_clip(c.get("text"), 300) or "已核验")
+                cit_lines.append(f"• {title}（{src_lbl}）：{detail}")
+            ch_items.append({"label": "查规核验记录", "value": "\n".join(cit_lines), "kind": "list"})
+        else:
+            ch_items.append({"label": "查规核验记录", "value": "未记录", "kind": "kv"})
+
+        for h in hearings_raw[:8]:
+            if not isinstance(h, dict):
+                continue
+            role_lbl = str(h.get("role") or h.get("id") or "听证参与方").strip()
+            lines = [
+                f"回应要点：{_clip(h.get('claim'), 800) or '未填写'}",
+                f"支撑证据：{_clip(h.get('evidence'), 600) or '未填写'}",
+                f"引用条款：{_clip(h.get('clause'), 400) or '未填写'}",
+            ]
+            ch_items.append({"label": f"三方听证 · {role_lbl}", "value": "\n".join(lines), "kind": "text"})
+        sections.append({
+            "id": "ch6-hearings",
+            "title": "四、查规核验与三方听证质证",
+            "badge": f"查规 {len(citations)} 条 · 听证 {len(hearings_raw)} 轮",
+            "items": ch_items,
+        })
+
+        verdicts_raw = proc.get("verdicts") if isinstance(proc.get("verdicts"), dict) else {}
+        verdict_items: List[Dict[str, Any]] = []
+        for mid in ("M1", "M2", "M3"):
+            vobj = verdicts_raw.get(mid) if isinstance(verdicts_raw.get(mid), dict) else None
+            if not vobj:
+                continue
+            scheme_name = measure_titles.get(mid, mid)
+            raw_band = str(vobj.get("band") or "").strip().upper()
+            raw_cat = str(vobj.get("category") or "").strip()
+            band_txt = band_labels.get(raw_band, raw_band or "未选")
+            cat_txt = audit_elements.get(raw_cat, raw_cat or "未选")
+            reason_txt = _clip(vobj.get("reason"), 1200) or "未填写"
+            verdict_items.append({
+                "label": f"{mid} · {scheme_name}",
+                "value": f"裁决档位：{band_txt}\n典型审计问题类别：{cat_txt}\n裁决依据：{reason_txt}",
+                "kind": "text",
+            })
+        sections.append({
+            "id": "ch6-verdicts",
+            "title": "五、四档裁决与整改方案判定",
+            "badge": f"已落判 {len(verdict_items)} / 3 项",
+            "items": verdict_items or [{"label": "裁决记录", "value": "未填写", "kind": "text"}],
+        })
+
+        chain_ans = proc.get("chainAnswers") if isinstance(proc.get("chainAnswers"), dict) else {}
+        ordered_qids = (
+            ("现象层", ("p1", "p2", "p3", "p4")),
+            ("本质层", ("e1", "e2", "e3")),
+            ("方法层", ("m1", "m2", "m3", "m4")),
+            ("价值层", ("v1", "v2", "v3")),
+        )
+        qa_items: List[Dict[str, Any]] = []
+        answered_q = 0
+        for layer_name, qids in ordered_qids:
+            for qid in qids:
+                qm = question_meta.get(qid) or {}
+                qtext = qm.get("text") or f"随关问题 {qid}"
+                ans = _clip(chain_ans.get(qid), 1200)
+                if ans:
+                    answered_q += 1
+                qa_items.append({
+                    "label": f"[{layer_name}] {qtext}",
+                    "value": ans or "未作答",
+                    "kind": "text",
+                })
+        sections.append({
+            "id": "ch6-questions",
+            "title": "六、全部 14 道随关问题原答",
+            "badge": f"已作答 {answered_q} / 14 题",
+            "items": qa_items,
+        })
+
+        solemn = proc.get("solemn") if isinstance(proc.get("solemn"), dict) else {}
+        sections.append({
+            "id": "ch6-soul",
+            "title": "七、三十秒肃穆与《个人生命判决书》",
+            "badge": "已完成 30 秒肃穆" if solemn.get("completed") else "未完成肃穆",
+            "items": [
+                {"label": "三十秒肃穆仪式", "value": "已完成 30 秒肃穆（不计入打坐次数）" if solemn.get("completed") else "未完成", "kind": "kv"},
+                {"label": "《个人生命判决书》全文", "value": _clip(proc.get("soul"), 3500) or "未填写", "kind": "quote"},
+                {"label": "平台老猴子观测", "value": audit["summaryText"], "kind": "kv"},
+            ],
+        })
+        summary_parts.extend([f"四色取证 {sealed_colors}/4", f"听证 {len(hearings_raw)} 轮", f"随关题 {answered_q}/14"])
+
+    return {
+        "summary": " · ".join(summary_parts),
+        "sections": sections,
+    }

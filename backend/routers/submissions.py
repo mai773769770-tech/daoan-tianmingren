@@ -2,15 +2,23 @@
 from __future__ import annotations
 
 import logging
+import os
+import re
+import shutil
+import tempfile
 import uuid
+import zipfile
 from datetime import timezone
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
+from starlette.background import BackgroundTask
 
 from backend.ai_service import AiConfigCache, resolve_ai_config
 from backend.assessment_engine import (
@@ -20,12 +28,14 @@ from backend.assessment_engine import (
     load_rubric_schema,
 )
 from backend.config import Settings
-from backend.deps import get_ai_cache, get_app_settings, get_current_user, get_db, require_roles
+from backend.deps import get_ai_cache, get_app_settings, get_current_user, get_db, get_storage, require_roles
+from backend.evidence_builder import build_readable_submission, summarize_platform_ai_audit
 from backend.models import Assessment, ChapterProgress, ReadingRecord, Submission, SubmissionFile, User, utcnow
 from backend.routers.ai import run_auto_ai_evaluation
+from backend.storage import LocalDiskStorage, StorageBackend
 
 logger = logging.getLogger(__name__)
-from backend.routers.files import _detect_api_prefix, serialize_file
+from backend.routers.files import _detect_api_prefix, build_content_disposition, serialize_file
 from backend.routers.progress import (
     CH4_STANDARD_CODE,
     GATE_AUTHORITY_SOURCE,
@@ -640,3 +650,171 @@ def mark_submission_viewed(
     viewed_iso = _iso_utc(sub.viewed_at)
     db.commit()
     return {"ok": True, "viewedAt": viewed_iso}
+
+
+_ZIP_STORED_EXTS = {
+    ".png", ".jpg", ".jpeg", ".webp", ".gif",
+    ".mp3", ".m4a", ".ogg", ".aac", ".mp4", ".webm",
+    ".pdf", ".docx", ".pptx", ".xlsx", ".zip", ".xmind",
+}
+
+
+def _safe_zip_member_name(original_name: str, seen_lower: set[str], fallback_index: int) -> str:
+    """Strictly sanitize archive entry filename against ZIP Slip, path traversal, and collisions."""
+    raw = str(original_name or "").replace("\\", "/")
+    base = raw.rsplit("/", 1)[-1]
+    # Remove NUL, control chars, path separators, leading dots/spaces, and traversal tokens
+    base = re.sub(r"[\x00-\x1f\x7f:/\\*?\"<>|]+", "_", base).strip().lstrip(".")
+    while ".." in base:
+        base = base.replace("..", "_")
+    p = Path(base)
+    ext = p.suffix[:16]
+    stem = p.stem.strip(" ._")[:120]
+    if not stem:
+        stem = f"file_{fallback_index}"
+    candidate = f"{stem}{ext}"
+    if candidate.lower() not in seen_lower:
+        seen_lower.add(candidate.lower())
+        return candidate
+    suffix_num = 2
+    while True:
+        cand = f"{stem}_{suffix_num}{ext}"
+        if cand.lower() not in seen_lower:
+            seen_lower.add(cand.lower())
+            return cand
+        suffix_num += 1
+
+
+def _safe_unlink(path: str) -> None:
+    try:
+        os.unlink(path)
+    except OSError:
+        pass
+
+
+@router.get("/{submission_id}/readable")
+def get_readable_submission(
+    submission_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Return structured Chinese teaching sections for all 6 chapters (reusing evidence_builder dictionaries)."""
+    sub = db.scalar(
+        select(Submission)
+        .options(joinedload(Submission.user), joinedload(Submission.files))
+        .where(Submission.id == submission_id)
+    )
+    if not sub:
+        raise HTTPException(status_code=404, detail={"ok": False, "error": "NOT_FOUND", "message": "呈卷记录不存在。"})
+    if user.role == "student" and sub.user_id != user.id:
+        raise HTTPException(status_code=403, detail={"ok": False, "error": "FORBIDDEN", "message": "无权查看他人成果。"})
+
+    prog = db.scalar(
+        select(ChapterProgress).where(
+            ChapterProgress.user_id == sub.user_id,
+            ChapterProgress.chapter_id == sub.chapter_id,
+        )
+    )
+    reading_dict = None
+    if sub.chapter_id == 4:
+        proc_rs = (sub.process_snapshot or {}).get("readStandard") if isinstance(sub.process_snapshot, dict) else None
+        if isinstance(proc_rs, dict):
+            reading_dict = proc_rs
+        else:
+            rec = db.scalar(
+                select(ReadingRecord).where(
+                    ReadingRecord.user_id == sub.user_id,
+                    ReadingRecord.chapter_id == 4,
+                    ReadingRecord.standard_code == CH4_STANDARD_CODE,
+                )
+            )
+            reading_dict = _serialize_reading(rec) if rec is not None else None
+
+    audit_summary = summarize_platform_ai_audit(
+        db,
+        user_id=sub.user_id,
+        chapter_id=sub.chapter_id,
+        until_dt=sub.submitted_at,
+    )
+    readable = build_readable_submission(
+        sub.chapter_id,
+        sub.process_snapshot or {},
+        server_progress=prog,
+        server_reading=reading_dict,
+        ai_audit_summary=audit_summary,
+        file_count=len(sub.files or []),
+    )
+    return {
+        "ok": True,
+        "submissionId": sub.id,
+        "chapterId": sub.chapter_id,
+        "chapterTitle": sub.chapter_title or CHAPTER_TITLES.get(sub.chapter_id, f"卷{sub.chapter_id}"),
+        "version": sub.version,
+        "studentAccount": sub.user.account if sub.user else "",
+        "studentName": sub.user.name if sub.user else "",
+        "submittedAt": _iso_utc(sub.submitted_at),
+        "viewedAt": _iso_utc(sub.viewed_at),
+        "fileCount": len(sub.files or []),
+        "summary": readable["summary"],
+        "sections": readable["sections"],
+    }
+
+
+@router.get("/{submission_id}/files.zip")
+def download_submission_files_zip(
+    submission_id: str,
+    _staff: User = Depends(require_roles("teacher", "industry")),
+    db: Session = Depends(get_db),
+    storage: StorageBackend = Depends(get_storage),
+):
+    """Stream all bound submission attachments into a temp ZIP (ZIP Slip safe, BackgroundTask cleanup)."""
+    sub = db.scalar(
+        select(Submission)
+        .options(joinedload(Submission.user), joinedload(Submission.files))
+        .where(Submission.id == submission_id)
+    )
+    if not sub:
+        raise HTTPException(status_code=404, detail={"ok": False, "error": "NOT_FOUND", "message": "呈卷记录不存在。"})
+
+    valid_files = [f for f in (sub.files or []) if storage.exists(f.storage_key)]
+    if not valid_files:
+        raise HTTPException(
+            status_code=400,
+            detail={"ok": False, "error": "NO_FILES", "message": "该呈卷暂无可打包下载的有效附件。"},
+        )
+
+    tmp_fd, tmp_path = tempfile.mkstemp(prefix="daoan-zip-", suffix=".zip")
+    os.close(tmp_fd)
+    try:
+        seen_names: set[str] = set()
+        with zipfile.ZipFile(tmp_path, mode="w", allowZip64=True) as zf:
+            for idx, f in enumerate(valid_files, start=1):
+                arcname = _safe_zip_member_name(f.original_name, seen_names, idx)
+                ext = Path(arcname).suffix.lower()
+                ctype = zipfile.ZIP_STORED if ext in _ZIP_STORED_EXTS else zipfile.ZIP_DEFLATED
+                if isinstance(storage, LocalDiskStorage):
+                    disk_path = storage.resolve_path(f.storage_key)
+                    zf.write(str(disk_path), arcname=arcname, compress_type=ctype)
+                else:
+                    info = zipfile.ZipInfo(arcname)
+                    info.compress_type = ctype
+                    with storage.open_file(f.storage_key) as src, zf.open(info, "w") as dst:
+                        shutil.copyfileobj(src, dst, length=128 * 1024)
+    except Exception:
+        _safe_unlink(tmp_path)
+        raise
+
+    stu_name = (sub.user.name if sub.user and sub.user.name else (sub.user.account if sub.user else "学生")).strip()
+    vol_char = "一二三四五六"[sub.chapter_id - 1] if 1 <= sub.chapter_id <= 6 else str(sub.chapter_id)
+    zip_filename = f"{stu_name}_卷{vol_char}_附件合集.zip"
+    headers = {
+        "Content-Disposition": build_content_disposition(zip_filename, inline=False),
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "no-store",
+    }
+    return FileResponse(
+        path=tmp_path,
+        media_type="application/zip",
+        headers=headers,
+        background=BackgroundTask(_safe_unlink, tmp_path),
+    )

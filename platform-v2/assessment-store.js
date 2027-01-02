@@ -199,6 +199,7 @@
         studentAccount: r.studentAccount || r.studentNo || String(r.studentId || '').replace(/^stu_/, ''),
         studentName: r.studentName || r.studentAccount || r.studentId,
         chapterId: Number(r.chapterId),
+        chapterTitle: r.chapterTitle || '',
         submissionId: r.id || r.submissionId,
         version: r.version || 1,
         submittedAt: r.submittedAt,

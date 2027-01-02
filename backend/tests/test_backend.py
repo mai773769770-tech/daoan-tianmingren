@@ -7646,3 +7646,282 @@ def test_ux29_huge_finite_int_scores_return_400_and_zero_overflow_500(app_ctx):
         )
         assert r_inf.status_code == 422, f"{seat} 1e309 must return 422, got {r_inf.status_code}: {r_inf.text}"
         assert r_inf.json().get("ok") is False
+
+
+def test_ux30_readable_all_six_chapters_and_rbac(app_ctx):
+    """Item 141: GET /api/submissions/{id}/readable renders complete Chinese sections for Ch1-Ch6 (incl. Ch6 4-color/hearings/14 Qs & Ch2/4/6 gate without snapshot.questions) with strict RBAC."""
+    app, client, _settings = app_ctx
+    stu1 = _login_student(client, "2023080412", "陆青川", default_student_password("2023080412"))
+    stu2 = _login_student(client, "2023080419", "周牧野", default_student_password("2023080419"))
+    hs1 = {"Authorization": f"Bearer {stu1['token']}"}
+    hs2 = {"Authorization": f"Bearer {stu2['token']}"}
+    ht = {"Authorization": f"Bearer {_login_staff(client, 'T202601')['token']}"}
+    hi = {"Authorization": f"Bearer {_login_staff(client, 'E202608')['token']}"}
+
+    for ch in range(1, 7):
+        assert _submit_gate(client, hs1, ch).status_code == 200
+
+    # Complete Ch6 meditation + solemn on server so Ch6 formal submission succeeds
+    assert client.post("/api/progress/chapters/6/meditation/start", headers=hs1, json={}).status_code == 200
+    assert client.post(
+        "/api/progress/chapters/6/meditation/complete",
+        headers=hs1,
+        json={"notes": {"what": "优先排查花村互通A匝道线形与标志", "why": "弯道半径与限速提示不足", "reason": "待核原设计纵断面图"}},
+    ).status_code == 200
+    _mark_ch6_solemn_completed_on_server(app, "2023080412")
+
+    # Seed Ch4 reading record
+    from backend.models import ReadingRecord, User
+    from sqlalchemy import select
+    with app.state.session_factory() as db:
+        u1 = db.scalar(select(User).where(User.account == "2023080412"))
+        db.add(ReadingRecord(user_id=u1.id, chapter_id=4, standard_code="JTG-B05-2015", accumulated_seconds=320, completed=True, confirmed_at=utcnow()))
+        db.commit()
+
+    ch_payloads = {
+        1: {
+            "id": "de",
+            "prediction": "europe",
+            "notes": {"what": "德国高速死亡率持续下降", "why": "执法与车况协同", "reason": "欧洲历史数据领先", "analysis": "中外对比核心结论文本", "reflection": "卷一反思总结"},
+            "cleared": ["de", "uk"],
+            "proofWork": {"de": {"trendStart": "2015年3459人", "trendEnd": "2024年2780人", "trendDir": "down", "trendSource": "IRTAD年报", "scopeNote": "30天死亡口径", "featuresNote": "乡村道路占比高"}},
+            "weighings": [{"metric": "pop100k", "numInput": "2780", "denInput": "84000000", "factorInput": "100000", "calcInput": "3.31", "unit": "人/10万人", "summary": "德国人口死亡率3.31"}],
+        },
+        2: {
+            "thoughtDone": True,
+            "judgment": "多方交互引发碰撞",
+            "rationale": "视线遮挡叠加未降速",
+            "boundary": "缺少监控完整视频",
+            "decisions": {"P1": "fact", "P2": "fact", "W1": "verify", "W2": "exclude", "A1": "verify", "A2": "verify", "E1": "fact"},
+            "assignments": {"0": ["P1", "A1"], "1": ["P2", "A2"], "2": ["P2"], "3": ["E1"], "4": ["W1"]},
+            "chain": {"event": "早高峰护学路段发生刮擦", "gap": "待核头盔佩戴与车速"},
+            "personAnalysis": {"0": "驾驶员未提前减速观察", "1": "骑乘者借道穿行", "2": "行人过街视线受阻"},
+        },
+        3: {"reflection": "卷三ADAS智驾思维导图梳理与调研反思"},
+        4: {
+            "site": {"location": "重庆市学府大道信号交叉口", "standards": "GB 5768 / JTG B05-2015", "survey": "右转视距受绿化遮挡导致冲突"},
+            "findings": {"wang": "绿化带遮挡", "wen": "居民反馈早高峰拥堵"},
+            "prescription": {"measures": "修剪绿化并增设右转危险区警示标线，交管部门一月内复核"},
+        },
+        5: {
+            "torn": True,
+            "submission": {
+                "prediction": {"answers": {"angle": "frequency", "causes": ["未按规定让行"], "text": "预判交叉口冲突频发"}},
+                "audits": {"01": {"status": "入链"}, "13": {"status": "入链"}},
+                "charts": {"13": {"title": "事故形态同比图", "note": "侧面碰撞占比最高"}},
+                "links": [{"clue": "collision", "a": "01", "b": "13"}],
+                "caseBoards": {"collision": {"reasoning": "频数高与致死率高的事故形态存在明显背离"}},
+                "yoy": {"accidents": {"value": "100"}, "deaths": {"value": "20"}},
+                "interpretation": "表13同比显示事故起数小幅回落",
+                "reflection": "卷五撕封复盘与原先预判形成对比",
+                "suggestion": "重点整治无信号交叉口让行秩序",
+            },
+        },
+        6: {
+            "meditation": {"sealed": 1735689600000, "notes": {"what": "优先排查花村互通A匝道线形与标志", "why": "弯道半径与限速提示不足", "reason": "待核原设计纵断面图"}},
+            "evidence": {
+                "red": {"cards": ["R1"], "note": "朱砂卷事故多发段笔记", "savedAt": "2027-01-02T01:00:00Z"},
+                "blue": {"cards": ["B1"], "note": "青黛卷匝道半径笔记", "savedAt": "2027-01-02T01:02:00Z"},
+                "green": {"cards": ["G1"], "note": "松绿卷标志前置笔记", "savedAt": "2027-01-02T01:04:00Z"},
+                "yellow": {"cards": ["Y1"], "note": "赭金卷标线防撞笔记", "savedAt": "2027-01-02T01:06:00Z"},
+            },
+            "citations": [{"title": "JTG B05-2015 第4章", "source": "学习通查规", "text": "互通立交匝道视距与标志连续性要求"}],
+            "hearings": [
+                {"id": "design", "role": "设计方代表", "claim": "既有线形受地形约束", "evidence": "施工图纵断面", "clause": "JTG D20"},
+                {"id": "public", "role": "公众与货运代表", "claim": "夜间出口辨识不清", "evidence": "行车记录反馈", "clause": "GB 5768"},
+            ],
+            "verdicts": {
+                "M1": {"band": "A", "category": "speed", "reason": "立即增设前置逐级限速与反光轮廓标"},
+                "M2": {"band": "B", "category": "geometry", "reason": "同步优化匝道护栏与渐变段诱导"},
+                "M3": {"band": "C", "category": "tolerance", "reason": "后期结合大修提升路侧容错空间"},
+            },
+            "chainAnswers": {
+                qid: f"学生第{qid}题完整原答内容"
+                for qid in ("p1", "p2", "p3", "p4", "e1", "e2", "e3", "m1", "m2", "m3", "m4", "v1", "v2", "v3")
+            },
+            "solemn": {"completed": True},
+            "soul": "以零死亡愿景守住每一处匝道安全底线。",
+        },
+    }
+
+    sub_ids = {}
+    for ch, snap in ch_payloads.items():
+        r = client.post(
+            "/api/submissions",
+            headers=hs1,
+            json={"chapter_id": ch, "submission_kind": "chapter-process", "process_snapshot": snap},
+        )
+        assert r.status_code == 200, f"ch{ch} submit failed: {r.text}"
+        sub_ids[ch] = r.json()["submission"]["id"]
+
+    # RBAC checks: student2 forbidden (403), owner student1 allowed (200), teacher & industry allowed (200), missing (404)
+    assert client.get(f"/api/submissions/{sub_ids[6]}/readable", headers=hs2).status_code == 403
+    assert client.get(f"/api/submissions/{sub_ids[6]}/readable", headers=hs1).status_code == 200
+    assert client.get(f"/api/submissions/{sub_ids[6]}/readable", headers=hi).status_code == 200
+    assert client.get("/api/submissions/nonexistent-id/readable", headers=ht).status_code == 404
+
+    for ch in range(1, 7):
+        resp = client.get(f"/api/submissions/{sub_ids[ch]}/readable", headers=ht)
+        assert resp.status_code == 200, resp.text
+        data = resp.json()
+        assert data["ok"] is True
+        assert data["chapterId"] == ch
+        sec_ids = [s["id"] for s in data["sections"]]
+        assert "qualification" in sec_ids
+        # Gate review must reconstruct all 5 questions even though snapshot omitted questions
+        qual_sec = next(s for s in data["sections"] if s["id"] == "qualification")
+        q_items = [it for it in qual_sec["items"] if it["label"].startswith("第 ")]
+        assert len(q_items) == 5, f"ch{ch} expected 5 gate questions, got {len(q_items)}"
+
+    # Verify Ch6 complete sections: four-color evidence, citations+hearings, verdicts, all 14 chainAnswers, soul
+    ch6_data = client.get(f"/api/submissions/{sub_ids[6]}/readable", headers=ht).json()
+    ch6_by_id = {s["id"]: s for s in ch6_data["sections"]}
+    assert set(["qualification", "ch6-meditation", "ch6-evidence", "ch6-hearings", "ch6-verdicts", "ch6-questions", "ch6-soul"]).issubset(ch6_by_id.keys())
+    assert len(ch6_by_id["ch6-evidence"]["items"]) == 4
+    assert "已封存 4 / 4 色" in ch6_by_id["ch6-evidence"]["badge"]
+    assert len(ch6_by_id["ch6-questions"]["items"]) == 14
+    assert all("学生第" in it["value"] for it in ch6_by_id["ch6-questions"]["items"])
+    assert "以零死亡愿景守住每一处匝道安全底线" in json.dumps(ch6_by_id["ch6-soul"], ensure_ascii=False)
+    assert "设计方代表" in json.dumps(ch6_by_id["ch6-hearings"], ensure_ascii=False)
+    ch4_data = client.get(f"/api/submissions/{sub_ids[4]}/readable", headers=ht).json()
+    ch4_reading = next(s for s in ch4_data["sections"] if s["id"] == "ch4-reading")
+    assert "5 分 20 秒" in ch4_reading["badge"] and "已达标" in ch4_reading["badge"]
+
+
+def test_ux30_files_zip_download_and_security(app_ctx):
+    """Item 141: GET /api/submissions/{id}/files.zip streams valid ZIP with ZIP-Slip & collision protection, 400 when empty, 403 for student."""
+    import zipfile
+
+    _app, client, _settings = app_ctx
+    stu = _login_student(client, "2023080412", "陆青川", default_student_password("2023080412"))
+    hs = {"Authorization": f"Bearer {stu['token']}"}
+    ht = {"Authorization": f"Bearer {_login_staff(client, 'T202601')['token']}"}
+    hi = {"Authorization": f"Bearer {_login_staff(client, 'E202608')['token']}"}
+
+    assert _submit_gate(client, hs, 5).status_code == 200
+    png1 = _make_minimal_valid_png(4, 4)
+    png2 = _make_minimal_valid_png(6, 6)
+    pdf_bytes = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
+
+    # Upload duplicate filenames + path-traversal filename
+    u1 = client.post("/api/files/upload", headers=hs, data={"chapter_id": "5", "kind": "chart_01"}, files={"file": ("图表.png", png1, "image/png")})
+    u2 = client.post("/api/files/upload", headers=hs, data={"chapter_id": "5", "kind": "chart_02"}, files={"file": ("图表.png", png2, "image/png")})
+    u3 = client.post("/api/files/upload", headers=hs, data={"chapter_id": "5", "kind": "chart_03"}, files={"file": ("../../evil/说明文档.pdf", pdf_bytes, "application/pdf")})
+    assert u1.status_code == 200 and u2.status_code == 200 and u3.status_code == 200
+    fids = [u1.json()["file"]["id"], u2.json()["file"]["id"], u3.json()["file"]["id"]]
+
+    sub_r = client.post("/api/submissions", headers=hs, json={"chapter_id": 5, "file_ids": fids, "process_snapshot": {"submission": {"reflection": "zip测试"}}})
+    assert sub_r.status_code == 200, sub_r.text
+    sub_id = sub_r.json()["submission"]["id"]
+
+    # Student -> 403
+    assert client.get(f"/api/submissions/{sub_id}/files.zip", headers=hs).status_code == 403
+    # Unknown -> 404
+    assert client.get("/api/submissions/missing-sub/files.zip", headers=ht).status_code == 404
+
+    # Teacher & industry -> 200 valid ZIP
+    for hdr in (ht, hi):
+        rz = client.get(f"/api/submissions/{sub_id}/files.zip", headers=hdr)
+        assert rz.status_code == 200
+        assert "application/zip" in rz.headers.get("content-type", "")
+        cd = rz.headers.get("content-disposition", "")
+        assert "attachment;" in cd and 'filename="' in cd and "filename*=UTF-8''" in cd
+        with zipfile.ZipFile(io.BytesIO(rz.content), "r") as zf:
+            names = zf.namelist()
+            assert len(names) == 3
+            assert len(set(n.lower() for n in names)) == 3
+            for n in names:
+                assert ".." not in n and not n.startswith("/") and "\\" not in n
+            contents = sorted(zf.read(n) for n in names)
+            assert contents == sorted([png1, png2, pdf_bytes])
+
+    # Submission with 0 attachments -> 400 NO_FILES
+    assert _submit_gate(client, hs, 3).status_code == 200
+    sub_empty = client.post("/api/submissions", headers=hs, json={"chapter_id": 3, "submission_kind": "chapter-process", "process_snapshot": {"reflection": "无附件"}})
+    assert sub_empty.status_code == 200
+    r_empty = client.get(f"/api/submissions/{sub_empty.json()['submission']['id']}/files.zip", headers=ht)
+    assert r_empty.status_code == 400
+    assert r_empty.json().get("error") == "NO_FILES"
+
+
+def test_ux30_assessments_export_csv_bom_and_formula_escape(app_ctx):
+    """Item 141: GET /api/assessments/export.csv returns UTF-8 BOM CSV, escapes CSV formula injection, enforces staff RBAC, and supports chapterId filter."""
+    import csv as _csv
+
+    _app, client, _settings = app_ctx
+    ht = {"Authorization": f"Bearer {_login_staff(client, 'T202601')['token']}"}
+    hi = {"Authorization": f"Bearer {_login_staff(client, 'E202608')['token']}"}
+
+    # Create a student with a CSV formula-injection payload name
+    create_r = client.post(
+        "/api/admin/students",
+        headers=ht,
+        json={"account": "2026990001", "name": "=CMD|' /C calc'!A0", "password": "SafePassword123"},
+    )
+    assert create_r.status_code == 200, create_r.text
+
+    stu = _login_student(client, "2023080412", "陆青川", default_student_password("2023080412"))
+    hs = {"Authorization": f"Bearer {stu['token']}"}
+    assert _submit_gate(client, hs, 1).status_code == 200
+    sub_r = client.post("/api/submissions", headers=hs, json={"chapter_id": 1, "submission_kind": "chapter-process", "process_snapshot": {"id": "de"}})
+    assert sub_r.status_code == 200
+    sub_id = sub_r.json()["submission"]["id"]
+
+    # Teacher submits full 90% review
+    t_rev = _make_review(1, "teacher", 0.9, status="submitted")
+    assert client.put(f"/api/assessments/{sub_id}/seat/teacher", headers=ht, json=t_rev).status_code == 200
+
+    # Student -> 403
+    assert client.get("/api/assessments/export.csv", headers=hs).status_code == 403
+
+    # Teacher & Industry -> 200 UTF-8 BOM CSV
+    for hdr in (ht, hi):
+        rc = client.get("/api/assessments/export.csv", headers=hdr)
+        assert rc.status_code == 200
+        assert rc.content.startswith(b"\xef\xbb\xbf")
+        cd = rc.headers.get("content-disposition", "")
+        assert "attachment;" in cd and 'filename="' in cd and "filename*=UTF-8''" in cd
+        rows = list(_csv.reader(io.StringIO(rc.content.decode("utf-8-sig"))))
+        assert rows[0][0] == "学号" and rows[0][1] == "姓名" and "教师评分" in rows[0][7]
+        formula_rows = [r for r in rows[1:] if r[0] == "2026990001"]
+        assert len(formula_rows) == 6
+        assert all(r[1].startswith("'=CMD") for r in formula_rows)
+        stu_ch1 = [r for r in rows[1:] if r[0] == "2023080412" and r[2].startswith("卷一")]
+        assert len(stu_ch1) == 1
+        assert stu_ch1[0][3] == "已呈卷"
+        assert stu_ch1[0][7] == "90.0"
+
+    # Chapter filter
+    rc1 = client.get("/api/assessments/export.csv?chapterId=1", headers=ht)
+    assert rc1.status_code == 200
+    rows1 = list(_csv.reader(io.StringIO(rc1.content.decode("utf-8-sig"))))
+    assert all(r[2].startswith("卷一") for r in rows1[1:])
+
+
+def test_ux30_single_file_download_disposition_headers(app_ctx):
+    """Item 141: GET /api/files/{id}/download includes both safe ASCII filename and RFC 5987 UTF-8 filename*, and honors ?download=1."""
+    _app, client, _settings = app_ctx
+    stu = _login_student(client, "2023080412", "陆青川", default_student_password("2023080412"))
+    hs = {"Authorization": f"Bearer {stu['token']}"}
+    ht = {"Authorization": f"Bearer {_login_staff(client, 'T202601')['token']}"}
+
+    png_bytes = _make_minimal_valid_png(4, 4)
+    up = client.post("/api/files/upload", headers=hs, data={"chapter_id": "3", "kind": "mindmap"}, files={"file": ("中文导图 预览.png", png_bytes, "image/png")})
+    assert up.status_code == 200
+    fid = up.json()["file"]["id"]
+
+    # Default PNG -> inline with ASCII + UTF-8 filename*
+    r_inline = client.get(f"/api/files/{fid}/download", headers=ht)
+    assert r_inline.status_code == 200
+    cd_inline = r_inline.headers.get("content-disposition", "")
+    assert cd_inline.startswith("inline;")
+    assert 'filename="download.png"' in cd_inline
+    assert "filename*=UTF-8''" in cd_inline
+
+    # ?download=1 -> forced attachment with ASCII + UTF-8 filename*
+    r_att = client.get(f"/api/files/{fid}/download?download=1", headers=ht)
+    assert r_att.status_code == 200
+    cd_att = r_att.headers.get("content-disposition", "")
+    assert cd_att.startswith("attachment;")
+    assert 'filename="download.png"' in cd_att
+    assert "filename*=UTF-8''" in cd_att

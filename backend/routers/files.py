@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import threading
 import uuid
+from pathlib import Path
 from typing import AsyncIterator, Dict, Optional
 from urllib.parse import quote
 
@@ -236,10 +238,26 @@ async def upload_file(
     return {"ok": True, "file": file_payload}
 
 
+def build_content_disposition(original_name: str, *, inline: bool = False) -> str:
+    """Build RFC 6266 / RFC 5987 Content-Disposition with both safe ASCII fallback and UTF-8 filename*."""
+    raw = re.sub(r"[\r\n\x00-\x1f\x7f]+", " ", str(original_name or "download")).strip()
+    raw = raw.replace("/", "_").replace("\\", "_") or "download"
+    p = Path(raw)
+    ext = re.sub(r"[^A-Za-z0-9]", "", p.suffix.lstrip("."))[:10]
+    stem_ascii = re.sub(r"[^A-Za-z0-9._-]+", "_", p.stem).strip("._-")
+    if not stem_ascii:
+        stem_ascii = "download"
+    ascii_fallback = f"{stem_ascii[:80]}.{ext}" if ext else stem_ascii[:80]
+    encoded_name = quote(raw, safe="")
+    disp_type = "inline" if inline else "attachment"
+    return f'{disp_type}; filename="{ascii_fallback}"; filename*=UTF-8\'\'{encoded_name}'
+
+
 @router.get("/{file_id}/download")
 def download_file(
     file_id: str,
     download: bool = Query(False),
+    inline: bool = Query(False),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
     storage: StorageBackend = Depends(get_storage),
@@ -257,12 +275,10 @@ def download_file(
     if not storage.exists(rec.storage_key):
         raise HTTPException(status_code=404, detail={"ok": False, "error": "FILE_MISSING", "message": "存储文件已丢失。"})
 
-    encoded_name = quote(rec.original_name)
     is_safe_raster = rec.mime_type in SAFE_INLINE_IMAGE_MIMES
-    if is_safe_raster and not download:
-        disposition = f"inline; filename*=UTF-8''{encoded_name}"
-    else:
-        disposition = f"attachment; filename*=UTF-8''{encoded_name}"
+    is_safe_audio = str(rec.mime_type or "").startswith("audio/")
+    use_inline = (not download) and (is_safe_raster or (inline and is_safe_audio))
+    disposition = build_content_disposition(rec.original_name, inline=use_inline)
 
     headers = {
         "Content-Disposition": disposition,

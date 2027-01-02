@@ -168,6 +168,30 @@
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.as-pending-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.as-pending-count {
+  font-size: 12px;
+  color: var(--as-accent);
+  padding: 4px 8px;
+  background: var(--as-accent-soft);
+  border: 1px solid var(--as-border);
+  white-space: nowrap;
+}
+.as-light .as-pending-count {
+  border-radius: 2px;
+}
+
+.as-work-preview-layer {
+  min-width: 0;
 }
 
 .as-chapter-strip {
