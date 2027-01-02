@@ -119,7 +119,10 @@ def as_utc(dt: Optional[datetime]) -> Optional[datetime]:
         return None
     if dt.tzinfo is None:
         return dt.replace(tzinfo=timezone.utc)
-    return dt.astimezone(timezone.utc)
+    try:
+        return dt.astimezone(timezone.utc)
+    except (OverflowError, ValueError, OSError, TypeError):
+        return None
 
 
 def iso_utc(dt: Optional[datetime]) -> Optional[str]:
@@ -128,33 +131,45 @@ def iso_utc(dt: Optional[datetime]) -> Optional[str]:
 
 
 def format_beijing_time(value: Any) -> Optional[str]:
-    """Convert datetime, ISO string, or epoch seconds/milliseconds to Beijing time YYYY-MM-DD HH:MM:SS."""
+    """Convert datetime, ISO string, or epoch seconds/milliseconds to Beijing time YYYY-MM-DD HH:MM:SS.
+
+    Safely guards against extreme out-of-range timestamps (e.g. 9999-12-31T23:59:59Z or 0001-01-01T00:00:00Z)
+    whose timezone conversion overflows Python's datetime bounds.
+    """
     if value is None or value == "":
         return None
+    raw_str = value.strip() if isinstance(value, str) else ""
     dt: Optional[datetime] = None
-    if isinstance(value, datetime):
-        dt = as_utc(value)
-    elif isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
-        ts = float(value)
-        if ts > 1e11:  # milliseconds
-            ts = ts / 1000.0
-        if 946684800 <= ts <= 4102444800:  # 2000..2100
-            dt = datetime.fromtimestamp(ts, tz=timezone.utc)
-    elif isinstance(value, str):
-        s = value.strip()
-        if re.fullmatch(r"\d{13}", s):
-            dt = datetime.fromtimestamp(int(s) / 1000.0, tz=timezone.utc)
-        elif re.fullmatch(r"\d{10}", s):
-            dt = datetime.fromtimestamp(int(s), tz=timezone.utc)
-        else:
-            try:
+    try:
+        if isinstance(value, datetime):
+            dt = as_utc(value)
+            if dt is None:
+                return "时间记录异常"
+        elif isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
+            ts = float(value)
+            if ts > 1e11:  # milliseconds
+                ts = ts / 1000.0
+            if 946684800 <= ts <= 4102444800:  # 2000..2100
+                dt = datetime.fromtimestamp(ts, tz=timezone.utc)
+        elif isinstance(value, str):
+            s = raw_str
+            if re.fullmatch(r"\d{13}", s):
+                dt = datetime.fromtimestamp(int(s) / 1000.0, tz=timezone.utc)
+            elif re.fullmatch(r"\d{10}", s):
+                dt = datetime.fromtimestamp(int(s), tz=timezone.utc)
+            else:
                 parsed = datetime.fromisoformat(s.replace("Z", "+00:00"))
                 dt = as_utc(parsed)
-            except ValueError:
-                return None
+                if dt is None:
+                    return s[:64] if s else "时间记录异常"
+    except (OverflowError, ValueError, OSError, TypeError):
+        return None
     if dt is None:
         return None
-    return dt.astimezone(BEIJING_TZ).strftime("%Y-%m-%d %H:%M:%S")
+    try:
+        return dt.astimezone(BEIJING_TZ).strftime("%Y-%m-%d %H:%M:%S")
+    except (OverflowError, ValueError, OSError, TypeError):
+        return raw_str[:64] if raw_str else "时间记录异常"
 
 
 @lru_cache(maxsize=1)

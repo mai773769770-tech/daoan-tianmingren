@@ -330,7 +330,24 @@
     });
   }
 
-  const BEARER_BLOB_MAX_BYTES = 100 * 1024 * 1024; // 100 MiB JS memory safety cap for Bearer-only fallback
+  const BEARER_BLOB_MAX_BYTES = 100 * 1024 * 1024; // 104,857,600 bytes hard JS memory cap for Bearer-only fallback
+
+  function parseMaxDeclaredBytes(headers) {
+    if (!headers || typeof headers.get !== 'function') return 0;
+    const candidates = [
+      Number(headers.get('content-length')) || 0,
+      Number(headers.get('x-zip-estimated-bytes')) || 0,
+      Number(headers.get('x-zip-total-bytes')) || 0
+    ];
+    return Math.max(0, ...candidates);
+  }
+
+  function makeBearerLimitError(maxBytes) {
+    const maxMb = Math.round(maxBytes / (1024 * 1024));
+    const err = new Error(`文件体积超过 ${maxMb} MB，当前令牌模式暂不支持浏览器内存缓冲下载，请使用正常登录态直接流式下载。`);
+    err.status = 413;
+    return err;
+  }
 
   async function fetchBlob(url, portal, options) {
     const opts = options || {};
@@ -355,13 +372,33 @@
       throw err;
     }
     if (maxBytes > 0) {
-      const declaredTotal = Number(resp.headers.get('x-zip-total-bytes')) || Number(resp.headers.get('content-length')) || 0;
-      if (declaredTotal > maxBytes) {
+      const declaredMax = parseMaxDeclaredBytes(resp.headers);
+      if (declaredMax > maxBytes) {
         try { await resp.body?.cancel?.(); } catch (_) {}
-        const maxMb = Math.round(maxBytes / (1024 * 1024));
-        const err = new Error(`文件体积超过 ${maxMb} MB，当前令牌模式暂不支持浏览器内存缓冲下载，请使用正常登录态直接流式下载。`);
-        err.status = 413;
-        throw err;
+        throw makeBearerLimitError(maxBytes);
+      }
+      if (resp.body && typeof resp.body.getReader === 'function') {
+        const reader = resp.body.getReader();
+        const chunks = [];
+        let received = 0;
+        try {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (value && value.byteLength) {
+              received += value.byteLength;
+              if (received > maxBytes) {
+                try { await reader.cancel(); } catch (_) {}
+                throw makeBearerLimitError(maxBytes);
+              }
+              chunks.push(value);
+            }
+          }
+        } catch (readErr) {
+          try { await reader.cancel(); } catch (_) {}
+          throw readErr;
+        }
+        return new Blob(chunks, { type: resp.headers.get('content-type') || 'application/octet-stream' });
       }
     }
     return resp.blob();
@@ -382,6 +419,57 @@
     (document.body || document.documentElement).appendChild(a);
     a.click();
     setTimeout(() => { try { a.remove(); } catch (_) {} }, 150);
+  }
+
+  /**
+   * Native browser streaming download via hidden same-origin <iframe>:
+   * - 0 Response.blob() calls / 0 JS heap buffering for attachment streams (ZIP / CSV / single files)
+   * - If the actual GET encounters a TOCTOU error (e.g. 409 MISSING_FILES / 503 / 507 JSON after HEAD 200),
+   *   the browser loads the JSON response into the hidden same-origin iframe, triggering onload so we surface
+   *   the exact error message via portal Toast instead of failing silently.
+   */
+  function triggerIframeDownload(href, portal, fallbackLabel) {
+    const iframe = document.createElement('iframe');
+    iframe.style.display = 'none';
+    iframe.setAttribute('aria-hidden', 'true');
+    iframe.tabIndex = -1;
+    let cleaned = false;
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      try { iframe.onload = null; iframe.onerror = null; } catch (_) {}
+      try { iframe.remove(); } catch (_) {}
+    };
+    iframe.onload = () => {
+      try {
+        const doc = iframe.contentDocument;
+        const rawText = (doc && doc.body ? doc.body.textContent : '') || '';
+        const trimmed = rawText.trim();
+        if (trimmed) {
+          let parsed = null;
+          if (trimmed.startsWith('{')) {
+            try { parsed = JSON.parse(trimmed); } catch (_) {}
+          }
+          if (parsed && (parsed.ok === false || parsed.error || parsed.message || parsed.detail)) {
+            const msg = humanizeHttpError(parsed.status || 409, parsed, fallbackLabel || '下载失败', false);
+            notifyDownloadError(portal, msg);
+          } else if (/MISSING_FILES|NO_FILES|ZIP_BUSY|INSUFFICIENT_STORAGE|ZIP_TOO_LARGE|NOT_FOUND|FORBIDDEN/i.test(trimmed)) {
+            notifyDownloadError(portal, (fallbackLabel || '下载失败') + '，请稍后重试。');
+          }
+        }
+      } catch (_) {
+        // Ignore cross-origin / empty attachment navigation
+      } finally {
+        setTimeout(cleanup, 300);
+      }
+    };
+    iframe.onerror = () => {
+      notifyDownloadError(portal, (fallbackLabel || '下载失败') + '，请检查网络后重试。');
+      cleanup();
+    };
+    (document.body || document.documentElement).appendChild(iframe);
+    iframe.src = href;
+    setTimeout(cleanup, 120000);
   }
 
   function notifyDownloadError(portal, message) {
@@ -492,7 +580,7 @@
             if (probe.status === 206 || probe.ok) {
               try { controller?.abort(); } catch (_) {}
               try { await probe.body?.cancel?.(); } catch (_) {}
-              triggerAnchorDownload(targetUrl, safeName);
+              triggerIframeDownload(targetUrl, which, '文件下载失败');
               return true;
             }
             if (probe.status !== 401) {
@@ -518,7 +606,7 @@
               cache: 'no-store'
             });
             if (probe.ok) {
-              triggerAnchorDownload(targetUrl, safeName);
+              triggerIframeDownload(targetUrl, which, fallbackLabel);
               return true;
             }
             if (probe.status !== 401) {
@@ -550,12 +638,9 @@
           err.status = headResp.status;
           throw err;
         }
-        const totalBytes = Number(headResp.headers.get('x-zip-total-bytes')) || Number(headResp.headers.get('content-length')) || 0;
-        if (totalBytes > BEARER_BLOB_MAX_BYTES) {
-          const maxMb = Math.round(BEARER_BLOB_MAX_BYTES / (1024 * 1024));
-          const err = new Error(`附件总大小超过 ${maxMb} MB，当前令牌模式暂不支持浏览器内存打包下载，请使用正常登录态直接流式下载。`);
-          err.status = 413;
-          throw err;
+        const declaredMax = parseMaxDeclaredBytes(headResp.headers);
+        if (declaredMax > BEARER_BLOB_MAX_BYTES) {
+          throw makeBearerLimitError(BEARER_BLOB_MAX_BYTES);
         }
       }
 

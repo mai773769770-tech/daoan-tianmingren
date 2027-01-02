@@ -8291,14 +8291,20 @@ def test_ux31_p1_6_zip_temp_cleanup_normal_abort_exception_and_stale_sweep(app_c
     gc.collect()
     assert list(zip_tmp.glob("daoan-zip-*.zip")) == []
 
-    # Case 3: Simulated I/O error mid-stream in _TempZipStream -> finally unlinks temp file
+    # Case 3: Simulated mid-stream I/O error in async _TempZipFileResponse -> finally unlinks temp file & closes FD
     err_zip = zip_tmp / "daoan-zip-ioerr.zip"
     err_zip.write_bytes(b"PK\x03\x04" + b"x" * 1024)
-    stream = sub_mod._TempZipStream(str(err_zip), chunk_size=64)
-    gen = iter(stream)
-    assert len(next(gen)) == 64
-    with pytest.raises(RuntimeError):
-        gen.throw(RuntimeError("simulated stream failure"))
+
+    async def _run_async_io_err():
+        resp_obj = sub_mod._TempZipFileResponse(str(err_zip), chunk_size=64)
+        agen = resp_obj.body_iterator
+        chunk = await agen.__anext__()
+        assert len(chunk) == 64
+        with pytest.raises(RuntimeError):
+            await agen.athrow(RuntimeError("simulated stream failure"))
+        assert resp_obj._fh is None
+
+    asyncio.run(_run_async_io_err())
     assert not err_zip.exists()
     assert list(zip_tmp.glob("daoan-zip-*.zip")) == []
 
@@ -8473,3 +8479,139 @@ def test_ux31_p2_malformed_snapshots_zip_names_and_ch4_structured_findings():
     assert len(n_long2.encode("utf-8")) <= 180 and n_long2.endswith(".png")
     assert n_long1 != n_long2
 
+
+def test_ux32_p1_6_async_temp_zip_response_cleanup_on_cancel_and_disconnect(tmp_path):
+    """P1-6 ux32: _TempZipFileResponse closes FD and unlinks temp ZIP immediately on ASGI http.disconnect and asyncio.CancelledError."""
+    from backend.routers import submissions as sub_mod
+
+    # Scenario A: ASGI http.disconnect immediately after receiving first 64 KiB body chunk
+    zip_a = tmp_path / "daoan-zip-disconnect.zip"
+    zip_a.write_bytes(b"PK\x03\x04" + b"A" * (512 * 1024))
+
+    async def _run_disconnect():
+        resp = sub_mod._TempZipFileResponse(str(zip_a), chunk_size=64 * 1024)
+        first_body_sent = asyncio.Event()
+        sent_chunks = 0
+
+        async def _receive():
+            await first_body_sent.wait()
+            return {"type": "http.disconnect"}
+
+        async def _send(msg):
+            nonlocal sent_chunks
+            if msg.get("type") == "http.response.body" and msg.get("body"):
+                sent_chunks += 1
+                first_body_sent.set()
+                await asyncio.sleep(0.05)
+
+        await resp({"type": "http"}, _receive, _send)
+        assert sent_chunks >= 1
+        assert resp._fh is None
+        assert resp._cleaned is True
+
+    asyncio.run(_run_disconnect())
+    assert not zip_a.exists()
+
+    # Scenario B: External asyncio.CancelledError mid-stream
+    zip_b = tmp_path / "daoan-zip-cancelled.zip"
+    zip_b.write_bytes(b"PK\x03\x04" + b"B" * (512 * 1024))
+
+    async def _run_cancelled():
+        resp = sub_mod._TempZipFileResponse(str(zip_b), chunk_size=64 * 1024)
+        started = asyncio.Event()
+        never = asyncio.Event()
+
+        async def _receive():
+            await never.wait()
+            return {"type": "http.disconnect"}
+
+        async def _send(msg):
+            if msg.get("type") == "http.response.body" and msg.get("body"):
+                started.set()
+                await asyncio.sleep(10)
+
+        task = asyncio.create_task(resp({"type": "http"}, _receive, _send))
+        await started.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert resp._fh is None
+        assert resp._cleaned is True
+
+    asyncio.run(_run_cancelled())
+    assert not zip_b.exists()
+
+
+def test_ux32_p1_5_zip_estimated_bytes_header_covers_archive_overhead(app_ctx):
+    """P1-5 ux32: HEAD and GET /files.zip expose X-Zip-Estimated-Bytes >= Content-Length > X-Zip-Total-Bytes so exact 100 MiB raw files cannot slip past Bearer memory cap."""
+    _app, client, _settings = app_ctx
+    stu = _login_student(client, "2023080412", "陆青川", default_student_password("2023080412"))
+    hs = {"Authorization": f"Bearer {stu['token']}"}
+    ht = {"Authorization": f"Bearer {_login_staff(client, 'T202601')['token']}"}
+    assert _submit_gate(client, hs, 5).status_code == 200
+
+    png1 = _make_minimal_valid_png(4, 4)
+    png2 = _make_minimal_valid_png(6, 6)
+    u1 = client.post("/api/files/upload", headers=hs, data={"chapter_id": "5", "kind": "chart_01"}, files={"file": ("图一.png", png1, "image/png")})
+    u2 = client.post("/api/files/upload", headers=hs, data={"chapter_id": "5", "kind": "chart_02"}, files={"file": ("图二.png", png2, "image/png")})
+    assert u1.status_code == 200 and u2.status_code == 200
+    sub_id = client.post(
+        "/api/submissions",
+        headers=hs,
+        json={"chapter_id": 5, "file_ids": [u1.json()["file"]["id"], u2.json()["file"]["id"]], "process_snapshot": {}},
+    ).json()["submission"]["id"]
+
+    rh = client.head(f"/api/submissions/{sub_id}/files.zip", headers=ht)
+    assert rh.status_code == 200
+    raw_total = int(rh.headers["x-zip-total-bytes"])
+    est_total = int(rh.headers["x-zip-estimated-bytes"])
+    assert raw_total == len(png1) + len(png2)
+    assert est_total > raw_total
+
+    rg = client.get(f"/api/submissions/{sub_id}/files.zip", headers=ht)
+    assert rg.status_code == 200
+    actual_len = int(rg.headers["content-length"])
+    assert actual_len == len(rg.content)
+    assert est_total >= actual_len > raw_total
+
+
+def test_ux32_p2_1_extreme_historical_timestamps_never_500(app_ctx):
+    """P2-1 ux32: Extreme out-of-range timestamps (9999-12-31T23:59:59Z / 0001-01-01T00:00:00Z) in frozen snapshots return 200, never OverflowError 500."""
+    from backend.models import Submission, User
+    from sqlalchemy import select
+
+    app, client, _settings = app_ctx
+    ht = {"Authorization": f"Bearer {_login_staff(client, 'T202601')['token']}"}
+
+    with app.state.session_factory() as db:
+        u = db.scalar(select(User).where(User.account == "2023080412"))
+        s_max = Submission(
+            id="ux32-bad-ts-9999",
+            user_id=u.id,
+            chapter_id=1,
+            version=90,
+            chapter_title="卷一",
+            submission_kind="chapter-process",
+            process_snapshot={"serverMeditation": {"serverVerified": True, "sealedAt": "9999-12-31T23:59:59Z", "startedAt": "9999-12-31T23:58:00Z"}},
+            submitted_at=utcnow(),
+        )
+        s_min = Submission(
+            id="ux32-bad-ts-0001",
+            user_id=u.id,
+            chapter_id=1,
+            version=91,
+            chapter_title="卷一",
+            submission_kind="chapter-process",
+            process_snapshot={"serverMeditation": {"serverVerified": True, "sealedAt": "0001-01-01T00:00:00Z", "startedAt": "0001-01-01T00:00:00+08:00"}},
+            submitted_at=utcnow(),
+        )
+        db.add_all([s_max, s_min])
+        db.commit()
+
+    for sid in ("ux32-bad-ts-9999", "ux32-bad-ts-0001"):
+        resp = client.get(f"/api/submissions/{sid}/readable", headers=ht)
+        assert resp.status_code == 200, f"{sid} failed: {resp.status_code} {resp.text}"
+        data = resp.json()
+        assert data["ok"] is True
+        med_sec = next(s for s in data["sections"] if s["id"] == "meditation")
+        assert med_sec["badge"] == "已封签"

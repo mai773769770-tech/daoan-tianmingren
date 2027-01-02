@@ -1,6 +1,8 @@
 """Formal versioned chapter submission endpoints (Chapters 1-6, no class isolation)."""
 from __future__ import annotations
 
+import asyncio
+from contextlib import suppress
 import logging
 import os
 import re
@@ -15,6 +17,7 @@ from datetime import timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+import anyio
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
@@ -790,39 +793,93 @@ def _maybe_sweep_stale_zip_files() -> None:
     cleanup_stale_zip_temp_files(max_age_seconds=3600)
 
 
-class _TempZipStream:
-    """Chunked StreamingResponse iterator that guarantees temp ZIP cleanup on ALL exit paths
-    (normal EOF, client disconnect / GeneratorExit / CancelledError, I/O exception, or GC without iteration)."""
+class _TempZipFileResponse(StreamingResponse):
+    """StreamingResponse subclass that streams a temporary ZIP via an async generator
+    and guarantees idempotent fh.close() + os.unlink(tmp_path) on ALL exit paths:
+    normal EOF, real TCP RST / ClientDisconnect, asyncio.CancelledError, I/O errors, or GC."""
 
-    def __init__(self, path: str, chunk_size: int = _ZIP_STREAM_CHUNK_BYTES) -> None:
+    def __init__(
+        self,
+        path: str,
+        *,
+        media_type: str = "application/zip",
+        headers: Optional[Dict[str, str]] = None,
+        chunk_size: int = _ZIP_STREAM_CHUNK_BYTES,
+    ) -> None:
         self._path = path
         self._chunk_size = chunk_size
+        self._fh: Optional[Any] = None
         self._cleaned = False
+        self._lock = threading.Lock()
+        super().__init__(
+            self._stream_chunks(),
+            media_type=media_type,
+            headers=headers,
+        )
 
     def _cleanup(self) -> None:
-        if not self._cleaned:
+        with self._lock:
+            fh = self._fh
+            self._fh = None
+            already = self._cleaned
             self._cleaned = True
+        if fh is not None:
+            try:
+                fh.close()
+            except OSError:
+                pass
+        if not already:
             _safe_unlink(self._path)
 
-    def __iter__(self):
-        fp = None
+    async def _stream_chunks(self):
+        fh = None
         try:
-            fp = open(self._path, "rb")
+            fh = await asyncio.to_thread(open, self._path, "rb")
+            with self._lock:
+                if self._cleaned:
+                    return
+                self._fh = fh
             while True:
-                chunk = fp.read(self._chunk_size)
+                chunk = await asyncio.to_thread(fh.read, self._chunk_size)
                 if not chunk:
                     break
                 yield chunk
         finally:
-            if fp is not None:
+            if fh is not None:
+                with self._lock:
+                    if self._fh is fh:
+                        self._fh = None
                 try:
-                    fp.close()
+                    fh.close()
                 except OSError:
                     pass
             self._cleanup()
 
+    async def __call__(self, scope, receive, send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            with anyio.CancelScope(shield=True):
+                with suppress(BaseException):
+                    aclose = getattr(self.body_iterator, "aclose", None)
+                    if callable(aclose):
+                        await aclose()
+            self._cleanup()
+
     def __del__(self) -> None:
         self._cleanup()
+
+
+def _estimate_zip_archive_bytes(entries: List[tuple[SubmissionFile, Optional[Path], int]]) -> int:
+    """Compute a conservative upper bound of the final ZIP archive byte size (including headers & Zip64 overhead)."""
+    seen: set[str] = set()
+    est = 98  # EOCD (22) + Zip64 EOCD (56) + Zip64 EOCD Locator (20)
+    for idx, (f, _disk_path, sz) in enumerate(entries, start=1):
+        arcname = _safe_zip_member_name(f.original_name, seen, idx)
+        name_len = len(arcname.encode("utf-8"))
+        # Local file header (30 + name) + Central directory entry (46 + name) + Zip64 extra headroom (48) + payload
+        est += 76 + 2 * name_len + 48 + max(0, int(sz))
+    return est
 
 
 def _raise_missing_files_409(missing_files: List[Dict[str, str]]) -> None:
@@ -910,12 +967,14 @@ def _prepare_submission_zip(
     stu_name = (sub.user.name if sub.user and sub.user.name else (sub.user.account if sub.user else "学生")).strip()
     vol_char = "一二三四五六"[sub.chapter_id - 1] if 1 <= sub.chapter_id <= 6 else str(sub.chapter_id)
     zip_filename = f"{stu_name}_卷{vol_char}_附件合集.zip"
+    estimated_bytes = _estimate_zip_archive_bytes(resolved_entries)
     headers = {
         "Content-Disposition": build_content_disposition(zip_filename, inline=False),
         "X-Content-Type-Options": "nosniff",
         "Cache-Control": "no-store",
         "X-Zip-File-Count": str(len(resolved_entries)),
         "X-Zip-Total-Bytes": str(total_bytes),
+        "X-Zip-Estimated-Bytes": str(estimated_bytes),
     }
     return sub, resolved_entries, total_bytes, headers
 
@@ -1042,11 +1101,11 @@ def download_submission_files_zip(
 
     headers["Content-Length"] = str(zip_size)
     try:
-        stream = _TempZipStream(tmp_path, chunk_size=_ZIP_STREAM_CHUNK_BYTES)
-        return StreamingResponse(
-            stream,
+        return _TempZipFileResponse(
+            tmp_path,
             media_type="application/zip",
             headers=headers,
+            chunk_size=_ZIP_STREAM_CHUNK_BYTES,
         )
     except BaseException:
         _safe_unlink(tmp_path)
