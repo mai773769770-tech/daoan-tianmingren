@@ -11,7 +11,7 @@
   function script(name) {
     return new Promise((resolve, reject) => {
       const el = document.createElement('script');
-      el.src = `ch5-jianwang/${name}.js?v=20261218-atlas`;
+      el.src = `ch5-jianwang/${name}.js?v=20270102-ux33`;
       el.onload = resolve;
       el.onerror = () => { el.remove(); reject(new Error('原表载入失败')); };
       document.head.append(el);

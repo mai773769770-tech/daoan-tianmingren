@@ -4,7 +4,7 @@
   legacyFoot.hidden=true;document.querySelector('#monkeyDock').hidden=true;
   const titles=['案前预判','验图绘卷','线索串联','残卷拨雾','定案复盘'];
   const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const script=f=>new Promise((resolve,reject)=>{const x=document.createElement('script');x.src='first-version/'+f+'.js?v=7';x.onload=resolve;x.onerror=reject;document.body.append(x)});
+  const script=f=>new Promise((resolve,reject)=>{const x=document.createElement('script');x.src='first-version/'+f+'.js?v=20270102-ux33';x.onload=resolve;x.onerror=reject;document.body.append(x)});
   let s=H.loadForStage(),D,paused=false,failed=false,tab='总览',opened=null,returning=false,selected=null,drag=null,calcText='',calcResult='',noticeTimer;
   let stageKey=H.storageKey();
   async function loadData(){if(!D){await script('five-data');D=window.JW5Data;}return D;}

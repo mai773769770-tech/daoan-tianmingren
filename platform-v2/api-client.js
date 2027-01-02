@@ -331,6 +331,8 @@
   }
 
   const BEARER_BLOB_MAX_BYTES = 100 * 1024 * 1024; // 104,857,600 bytes hard JS memory cap for Bearer-only fallback
+  const BEARER_BYOB_CHUNK_CAP = 65536; // 64 KiB BYOB read window
+  const BEARER_DEFAULT_READER_MARGIN = 1024 * 1024; // 1 MiB safety margin for non-BYOB fallback on chunked responses
 
   function parseMaxDeclaredBytes(headers) {
     if (!headers || typeof headers.get !== 'function') return 0;
@@ -347,6 +349,112 @@
     const err = new Error(`文件体积超过 ${maxMb} MB，当前令牌模式暂不支持浏览器内存缓冲下载，请使用正常登录态直接流式下载。`);
     err.status = 413;
     return err;
+  }
+
+  async function readResponseBoundedBlob(resp, maxBytes, declaredMax) {
+    const mime = resp.headers.get('content-type') || 'application/octet-stream';
+    const hasDeclaredSize = declaredMax > 0;
+
+    // 1. Prefer BYOB byte-stream reader so JS NEVER holds > maxBytes bytes (even 1 byte over) on chunked streams
+    let byobReader = null;
+    try {
+      byobReader = resp.body.getReader({ mode: 'byob' });
+    } catch (_) {
+      byobReader = null;
+    }
+
+    if (byobReader) {
+      const chunks = [];
+      let received = 0;
+      let scratchBuf = null;
+      try {
+        while (true) {
+          const remaining = maxBytes - received;
+          if (remaining <= 0) {
+            if (!hasDeclaredSize) {
+              chunks.length = 0;
+              scratchBuf = null;
+              try { await byobReader.cancel(); } catch (_) {}
+              throw makeBearerLimitError(maxBytes);
+            }
+            // Declared length <= maxBytes and we have read all maxBytes bytes: stop without reading past cap
+            try { await byobReader.cancel(); } catch (_) {}
+            break;
+          }
+          const readLen = Math.min(BEARER_BYOB_CHUNK_CAP, remaining);
+          let view;
+          if (scratchBuf && scratchBuf.byteLength === readLen) {
+            view = new Uint8Array(scratchBuf, 0, readLen);
+          } else {
+            view = new Uint8Array(new ArrayBuffer(readLen));
+          }
+          scratchBuf = null;
+          const { done, value } = await byobReader.read(view);
+          if (done) break;
+          if (value && value.byteLength > 0) {
+            received += value.byteLength;
+            if (value.byteLength === value.buffer.byteLength && value.byteOffset === 0) {
+              chunks.push(value);
+            } else {
+              chunks.push(value.slice());
+              const nextRem = maxBytes - received;
+              if (value.buffer.byteLength <= nextRem && value.buffer.byteLength === Math.min(BEARER_BYOB_CHUNK_CAP, nextRem)) {
+                scratchBuf = value.buffer;
+              }
+            }
+          } else if (value && value.buffer) {
+            const nextRem = maxBytes - received;
+            if (value.buffer.byteLength === Math.min(BEARER_BYOB_CHUNK_CAP, nextRem)) {
+              scratchBuf = value.buffer;
+            }
+          }
+        }
+        return new Blob(chunks, { type: mime });
+      } catch (readErr) {
+        chunks.length = 0;
+        scratchBuf = null;
+        try { await byobReader.cancel(); } catch (_) {}
+        throw readErr;
+      } finally {
+        scratchBuf = null;
+        try { byobReader.releaseLock(); } catch (_) {}
+      }
+    }
+
+    // 2. Fallback for legacy environments without BYOB streams: reserve 1 MiB margin on undeclared streams
+    const reader = resp.body.getReader();
+    const chunks = [];
+    let received = 0;
+    const preReadLimit = hasDeclaredSize ? maxBytes : Math.max(0, maxBytes - BEARER_DEFAULT_READER_MARGIN);
+    try {
+      while (true) {
+        if (received >= preReadLimit) {
+          if (!hasDeclaredSize || received >= maxBytes) {
+            chunks.length = 0;
+            try { await reader.cancel(); } catch (_) {}
+            throw makeBearerLimitError(maxBytes);
+          }
+        }
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value && value.byteLength > 0) {
+          if (received + value.byteLength > maxBytes) {
+            chunks.length = 0;
+            try { await reader.cancel(); } catch (_) {}
+            throw makeBearerLimitError(maxBytes);
+          }
+          received += value.byteLength;
+          chunks.push(value);
+        }
+      }
+      return new Blob(chunks, { type: mime });
+    } catch (readErr) {
+      chunks.length = 0;
+      try { await reader.cancel(); } catch (_) {}
+      throw readErr;
+    } finally {
+      try { reader.releaseLock(); } catch (_) {}
+    }
   }
 
   async function fetchBlob(url, portal, options) {
@@ -378,27 +486,7 @@
         throw makeBearerLimitError(maxBytes);
       }
       if (resp.body && typeof resp.body.getReader === 'function') {
-        const reader = resp.body.getReader();
-        const chunks = [];
-        let received = 0;
-        try {
-          while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            if (value && value.byteLength) {
-              received += value.byteLength;
-              if (received > maxBytes) {
-                try { await reader.cancel(); } catch (_) {}
-                throw makeBearerLimitError(maxBytes);
-              }
-              chunks.push(value);
-            }
-          }
-        } catch (readErr) {
-          try { await reader.cancel(); } catch (_) {}
-          throw readErr;
-        }
-        return new Blob(chunks, { type: resp.headers.get('content-type') || 'application/octet-stream' });
+        return readResponseBoundedBlob(resp, maxBytes, declaredMax);
       }
     }
     return resp.blob();
