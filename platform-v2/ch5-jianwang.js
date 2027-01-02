@@ -335,9 +335,9 @@
   }
   function safeTools(id, host) {
     if (id === 'faqi') return mountChat(host);
-    if (!['cailiao', 'zhuangbei'].includes(id)) return false;
+    if (id !== 'cailiao') return false;
     const locked = !read().initialSeal;
-    host.innerHTML = `<article style="max-width:800px;margin:36px auto;line-height:1.9;color:#eee0c5"><h2>${id === 'cailiao' ? '二十一份真实交警报表' : id === 'zhuangbei' ? '勘数尺 · 统计边界' : '个人调查留痕'}</h2>${locked ? '<p>开局预判尚未封存，所有数据材料暂封。请合卷返回案前预判；可提前提交原答。</p>' : '<p>真实交警报表 · 五步探案。原始.xls完整接入，统计期2025年1月至12月。</p><p>事故起数、死亡人数、受伤人数、直接财产损失各有单位。回到本关正中古卷可逐图验印、下载真表并在本地Excel作图、上传后串联。表13跨年残卷在第四步反算后解锁。</p><p>老猴子与Excel教官通过同源服务端代理提供方法答疑；实时连通状态以对话界面为准。边际表不证明个案关联或因果。</p>'}</article>`;
+    host.innerHTML = `<article style="max-width:800px;margin:36px auto;line-height:1.9;color:#eee0c5"><h2>二十一份真实交警报表</h2>${locked ? '<p>开局预判尚未封存，所有数据材料暂封。请合卷返回案前预判；可提前提交原答。</p>' : '<p>真实交警报表 · 五步探案。原始.xls完整接入，统计期2025年1月至12月。</p><p>事故起数、死亡人数、受伤人数、直接财产损失各有单位。回到本关正中古卷可逐图验印、下载真表并在本地Excel作图、上传后串联。表13跨年残卷在第四步反算后解锁。</p><p>老猴子与Excel教官通过同源服务端代理提供方法答疑；实时连通状态以对话界面为准。边际表不证明个案关联或因果。</p>'}</article>`;
     return true;
   }
   g.DaoanCh5 = {

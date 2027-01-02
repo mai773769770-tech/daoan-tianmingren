@@ -540,7 +540,7 @@ input:disabled {
 .hud-bl .tabular, .hud-br .tabular { color: #ddd2be !important; }
 
 /* ==================== 5. 拍平结构（去套娃：最多 1 层主工作面） ==================== */
-/* 顶栏六大模块（修养/法器/装备/材料/影神图/设置）：统一清晰 Layer 1 + 提亮文字 */
+/* 顶栏五大模块（修养/法器/材料/影神图/设置）：统一清晰 Layer 1 + 提亮文字 */
 .ink-veil,
 .shezhi-stage,
 .yst-detail {
@@ -577,28 +577,6 @@ input:disabled {
 }
 .yst-table tbody tr:nth-child(even) { background: #27221c; }
 .yst-table th small { color: #b5aa96; }
-.parchment-sheet {
-  background: #221e19 !important;
-  border: 1px solid var(--line) !important;
-  border-radius: var(--radius-lg);
-  color: #ddd2be;
-}
-.parchment-title { color: #f6f0e4 !important; }
-.standard-meta {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--sp-3);
-  margin-bottom: var(--sp-2);
-  color: #b5aa96;
-  font: 12px/1.5 var(--sans);
-}
-.standard-excerpt {
-  border-top: 1px solid var(--line);
-  padding-top: var(--sp-4);
-  margin: var(--sp-3) 0 var(--sp-6);
-  font-size: 16px;
-  line-height: 1.8;
-}
 
 /* 材料 · 典籍库：无外盒套内盒，直接开放双栏 + 细分割线 */
 .ch1r-nav-btn {
@@ -628,7 +606,6 @@ input:disabled {
 .chapter-upload .chapter-upload-icon { color: #ecc87d; }
 .yst-list .ink-list-btn > .yst-number,
 .yst-pager span { color: #b8ad99; }
-.parchment-sheet .seal-round { color: #f4b2a6; }
 .brand-home .seal-v,
 .roots-stage .seal-h { color: #fff; }
 
@@ -1047,7 +1024,8 @@ input:disabled {
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
-    justify-content: flex-start !important;
+    justify-content: space-between !important;
+    width: 100%;
     max-width: 100%;
     padding-bottom: 2px;
   }
@@ -1077,6 +1055,11 @@ input:disabled {
   .dcp-top-right { gap: var(--sp-1) !important; flex-wrap: nowrap; }
   .dcp-sound, .dcp-pouch, .dcp-home { height: 30px !important; padding: 0 var(--sp-2) !important; font-size: 12px !important; }
   .dcp-pouch kbd { display: none; }
+  .dcp-curtain { padding: 12px !important; }
+  .dcp-tools { justify-content: center; gap: 6px !important; }
+  .dcp-tool { flex: 0 0 calc(25% - 6px); min-width: 0 !important; padding: 8px 4px !important; }
+  .dcp-tool-name { font-size: 14.5px !important; }
+  .dcp-tool-sub { font-size: 11px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 }
 
 /* ==================== ux11 全局输入框内边距兜底（彻底消灭 padding-left < 12px 贴边） ==================== */

@@ -222,13 +222,6 @@ window.DAOAN_DATA = {
       desc: "全站唯一 AI 法器，由「老猴子 · DeepSeek」承接：可助你翻译外文长难句、解释交通专业术语与统计口径、指引原件 PDF 检索与换算公式；严禁代写作业报告或直接替你下结论，打坐（禁字诀）期间全站封缄。"
     }
   ],
-  standards: [
-    { code: "JTG B05-2015", name: "公路项目安全性评价规范", version: "2015 现行有效版", type: "国家行业标准", chapter: "卷三 / 卷四 / 卷六", recommended: true, excerpt: "第 5.3.2 条：互通式立体交叉分流鼻端前识别视距不应小于设计速度对应的决策视距，交织区长度应结合设计小时交通量与运行速度差综合核验。" },
-    { code: "GB/T 39901-2021", name: "乘用车自动紧急制动系统（AEBS）性能要求及试验方法", version: "2021 现行有效版", type: "推荐性国家标准", chapter: "卷三", recommended: true, excerpt: "第 4.2 条：试验须在干燥平整沥青路面、良好能见度条件下进行；企业面向消费者说明时应明示系统运行边界（ODD）与局限工况。" },
-    { code: "GB 5768.2-2022", name: "道路交通标志和标线 第2部分：道路交通标志", version: "2022 现行有效版", type: "强制性国家标准", chapter: "卷四 / 卷六", recommended: false, excerpt: "第 6.1 条：指路标志信息量单块版面不宜超过 6 组地名，确保驾驶人在设计车速下 2.5 秒内完成识读。" },
-    { code: "TPL-RSA-04", name: "道路交通安全审计报告与证据索引模板", version: "v2.2 教学模板", type: "分析模板", chapter: "全六卷通用", recommended: true, excerpt: "包含「问题陈述—规范条款引用—数据与现场证据索引—改善建议」结构化栏位与附件清单，按各关流程配合平台内操作记录提交。" },
-    { code: "TPL-AEB-03", name: "智驾宣传话术“照妖镜”核查表", version: "v1.4 教学模板", type: "分析模板", chapter: "卷三", recommended: true, excerpt: "对照「宣传宣称—实测工况—免责小字—国标阈值」四栏拆解主动安全系统认知风险。" }
-  ],
   materials: [
     { id: "CH1-REPORTS", name: "五洲观澜：真实国际交通事故报告", type: "46 份 PDF", chapter: "卷一", scope: "卷一正式原典资料库", version: "原始资料", size: "192.66 MiB" },
     { id: "M-301", name: "卷三项目任务书：最新电动汽车 ADAS 智驾技术思维导图要求.pdf", type: "任务书", chapter: "卷三", scope: "全班教学包可见", version: "v2.1", size: "1.8 MB", artifactImg: "assets/artifact_blueprint_tube.png", artifactCap: "古铜乌木卷筒 · 项目3任务书与玉印" },

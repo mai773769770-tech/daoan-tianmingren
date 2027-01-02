@@ -2407,22 +2407,12 @@
     font-weight: 600;
   }
   .ink-h2 { font-family: var(--kaiti); font-size: 24px; color: var(--gold-bright); font-weight: 500; letter-spacing: 0.1em; }
-  .parchment-title {
-    font-family: var(--display-zh);
-    font-size: 27px;
-    font-weight: 700;
-    font-synthesis: none;
-    line-height: 1.35;
-    letter-spacing: 0.05em;
-    color: #1d140d;
-    margin-bottom: 14px;
-  }
 
   .split-2 { display: grid; grid-template-columns: 265px 1fr; gap: 44px; align-items: start; }
   .split-3 { display: grid; grid-template-columns: 265px 1fr 410px; gap: 40px; align-items: start; }
   .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 36px; align-items: start; }
 
-  /* 全站统一左侧目录导航组件（修养 / 装备 / 材料 / 影神图 / 设置共用） */
+  /* 全站统一左侧目录导航组件（修养 / 材料 / 影神图 / 设置共用） */
   .ink-list {
     display: flex;
     flex-direction: column;
@@ -2554,14 +2544,6 @@
     width: 100%; max-width: 380px; border-radius: 2px;
     mask-image: radial-gradient(ellipse at center, black 54%, transparent 94%);
     filter: drop-shadow(0 24px 44px rgba(0,0,0,0.85));
-  }
-
-  /* 宣纸展卷（装备） */
-  .parchment-sheet {
-    background: linear-gradient(135deg, #ecdec2 0%, #dfcda8 58%, #ccb68a 100%);
-    color: #241b13; padding: 32px 36px;
-    border-left: 14px solid #4e3824; border-right: 18px solid #694c31;
-    box-shadow: -14px 22px 48px rgba(0,0,0,0.78);
   }
 
   .sub-nav { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 24px; }
@@ -2882,9 +2864,9 @@
     .cert-stage { gap: 16px; }
   }
 </style>
-<link rel="stylesheet" href="chapter-pack.css?v=20270101-ux28" />
+<link rel="stylesheet" href="chapter-pack.css?v=20270102-ux30" />
 <link rel="stylesheet" href="assessment.css?v=20270101-ux28" />
-<link rel="stylesheet" href="student-ux-clarity.css?v=20270101-ux28" />
+<link rel="stylesheet" href="student-ux-clarity.css?v=20270102-ux30" />
 <link rel="stylesheet" href="ui-select.css?v=20270101-ux28">
 <link rel="stylesheet" href="ui-kit.css?v=20270101-ux28" />
 <script src="ui-select.js?v=20270101-ux28" defer></script>
@@ -2905,12 +2887,10 @@
     <span class="brand-wordmark"><span class="brand-title">道安天命人</span><span class="brand-subtitle">游戏化项目式教学智能体</span></span>
   </button>
 
-  <nav class="nav-six" aria-label="六大固定模块">
+  <nav class="nav-six" aria-label="五大固定模块">
     <button class="nav-tab" data-tab="xiuyang" onclick="openView('xiuyang')">修养</button>
     <span class="nav-sep"></span>
     <button class="nav-tab" data-tab="faqi" onclick="openView('faqi')">法器<span class="nav-seal-strip" hidden aria-hidden="true">禁</span></button>
-    <span class="nav-sep"></span>
-    <button class="nav-tab" data-tab="zhuangbei" onclick="openView('zhuangbei')">装备</button>
     <span class="nav-sep"></span>
     <button class="nav-tab" data-tab="cailiao" onclick="openView('cailiao')">材料</button>
     <span class="nav-sep"></span>
@@ -3008,7 +2988,7 @@
   </div>
 </section>
 
-<!-- ========== 3~8. 六大固定顶栏模块 ========== -->
+<!-- ========== 3~7. 五大固定顶栏模块 ========== -->
 <section id="view-xiuyang" class="page mural-page">
   <div class="mural-bg" style="background-image:url('../wukong-ui-refs/06_six_chapters_scrolls/scroll_ch1_火照黑云.jpg');"></div>
   <div class="mural-vignette"></div>
@@ -3021,13 +3001,6 @@
   <div class="mural-vignette"></div>
   <div class="giant-calligraphy" aria-hidden="true">神通</div>
   <div class="mural-content" id="faqiBody"></div>
-</section>
-
-<section id="view-zhuangbei" class="page mural-page">
-  <div class="mural-bg" style="background-image:url('../wukong-ui-refs/06_six_chapters_scrolls/scroll_ch2_风起黄昏.jpg');"></div>
-  <div class="mural-vignette"></div>
-  <div class="giant-calligraphy" aria-hidden="true">披掛</div>
-  <div class="mural-content" id="zhuangbeiBody"></div>
 </section>
 
 <section id="view-cailiao" class="page mural-page">
@@ -3060,7 +3033,7 @@
     </div>
     <div class="wukong-divider"><img src="../wukong-ui-refs/08_ui_ornaments_icons/ui_divider_circle.png" alt=""/></div>
     <div class="sans" style="font-size:13.5px;color:var(--ink-2);display:flex;flex-direction:column;gap:10px;line-height:1.72;">
-      <div><strong style="color:var(--gold-bright);">独立课程账号与全程个人项目：</strong>采用后台统一配置发放的独立课程账号（全程个人独立推进，按班级与个人账号隔离）；顶栏常驻「修养（成长与评价）、法器（单一 DeepSeek 思辨推演）、装备（国标与模板）、材料（个人证据包）、影神图（卷五21张事故数据表）、设置」，点击「← 返回主页」或左上标识可随时回到六境地图。</div>
+      <div><strong style="color:var(--gold-bright);">独立课程账号与全程个人项目：</strong>采用后台统一配置发放的独立课程账号（全程个人独立推进，按班级与个人账号隔离）；顶栏常驻「修养（成长与评价）、法器（单一 DeepSeek 思辨推演）、材料（个人证据包）、影神图（卷五21张事故数据表）、设置」，点击「← 返回主页」或左上标识可随时回到六境地图。</div>
       <div><strong style="color:var(--gold-bright);">入关门槛、上传与打坐：</strong>每卷入关先答 <strong>5 道资质门槛题</strong>（答对 3/5 解锁老猴子 AI，随时可补考）；成果上传单文件最大支持 <strong>200 MB</strong>；打坐（禁字诀）环节跨页禁用 AI，完成必答即可火漆封签恢复。</div>
       <div><strong style="color:var(--gold-bright);">呈卷后务必完成自评（占 15%）：</strong>提交即解锁下一章、不等评分且不退回锁关；<strong>每卷呈卷后请前往「修养 → 四方评价与画像」完成本卷自评</strong>。四方总评严格执行 <strong>AI 40% + 教师 30% + 行业 15% + 自评 15%</strong>（自评提交后锁定，各席位独立留痕），缺项保持「待评价」绝不计 0 分。</div>
       <div><strong style="color:var(--gold-bright);">摘箍自动达标与卷一实证：</strong>全部六卷关卡提交完成且章节配置的全部必做打坐点均完成独立作答并封签即自动达标摘箍（按各卷实际配置逐点动态计算，单卷可为 0，不设总分门槛或教师人工审批）。卷一「五洲观澜 · 散云图鉴」已全量接入 46 份真实国际原典提取的 43 国近十年实证数据与五洲星图（原件存材料典籍库，国内对照待定，客户正式评分量表待配置）。</div>
@@ -3071,7 +3044,7 @@
 <div class="toast" id="toastBox"></div>
 
 <script src="api-client.js?v=20270101-ux28"></script>
-<script src="data.js?v=20270101-ux28"></script>
+<script src="data.js?v=20270102-ux30"></script>
 <script src="ch1-reports-data.js?v=01331ee73d2e"></script>
 <script src="ch1-country-archives-data.js?v=2de340618359"></script>
 <script src="ch1-reports.js?v=20270101-ux28"></script>
@@ -3079,12 +3052,12 @@
 <script src="gate-quiz-bank.js?v=57dc8b275719"></script>
 <script src="monkey-agent.js?v=20270101-ux28"></script>
 <script src="monkey-dialog.js?v=20270101-ux28"></script>
-<script src="student-ux-clarity.js?v=20270101-ux28"></script>
+<script src="student-ux-clarity.js?v=20270102-ux30"></script>
 <script src="ch1-wuzhou.js?v=20270101-ux28"></script>
 <script src="ch3-zhixing.js?v=20270101-ux28"></script>
-<script src="ch5-jianwang.js?v=20270101-ux28"></script>
+<script src="ch5-jianwang.js?v=20270102-ux30"></script>
 <script src="yingshentu.js?v=20270101-ux28"></script>
-<script src="chapter-pack.js?v=20270101-ux28"></script>
+<script src="chapter-pack.js?v=20270102-ux30"></script>
 <script src="submission-store.js?v=20270101-ux28"></script>
 <script src="assessment-data.js?v=20261221-rubric-v3"></script>
 <script src="assessment-core.js?v=20270101-ux28"></script>
@@ -3100,7 +3073,7 @@
 <script src="ch4-bamai.js?v=20270101-ux28"></script>
 <script src="ch6-shenhuan-legacy-data.js?v=cf0f78153e98"></script>
 <script src="ch6-shenhuan-data.js?v=6b737b16c164"></script>
-<script src="ch6-shenhuan.js?v=20270101-ux28"></script>
+<script src="ch6-shenhuan.js?v=20270102-ux30"></script>
 <script>
 const D = window.DAOAN_DATA;
 const SFX = window.DaoanSFX;
@@ -3176,7 +3149,6 @@ const state = {
     { ver: '呈卷记录', time: '2026-12-09 16:40', chapter: '卷三', status: '待评价（等待双师评阅与 AI 自动评分）' }
   ],
   evalChapterId: 3,
-  selectedStdCode: 'JTG B05-2015',
   xiuyangTab: 'roots',
   selectedRootId: 3,
   selectedRankIdx: 1,
@@ -3634,7 +3606,42 @@ async function retryDraftSync() {
   if (isPlatformModuleVisible('shezhi')) renderShezhi();
 }
 
+function sanitizeLegacyViewLocation() {
+  try {
+    const url = new URL(location.href);
+    let changed = false;
+    const isLegacyEquip = raw => {
+      let val = String(raw || '').trim();
+      try { val = decodeURIComponent(val); } catch (_) {}
+      val = val.trim().toLowerCase();
+      return val === 'zhuangbei' || val === 'equip' || val === 'view-zhuangbei' || val === '装备';
+    };
+    for (const key of ['view', 'tab']) {
+      if (isLegacyEquip(url.searchParams.get(key))) {
+        url.searchParams.delete(key);
+        changed = true;
+      }
+    }
+    const hashVal = (url.hash || '').replace(/^#/, '');
+    if (isLegacyEquip(hashVal)) {
+      url.hash = '';
+      changed = true;
+    }
+    if (changed) history.replaceState(null, '', url);
+    return changed;
+  } catch (_) {
+    return false;
+  }
+}
+
 function openView(name, opts) {
+  const viewRenderers = {
+    home: renderHome, project: renderProject, xiuyang: renderXiuyang, faqi: renderFaqi,
+    cailiao: renderCailiao, yingshentu: renderYingshentu, shezhi: renderShezhi
+  };
+  if (!name || !Object.prototype.hasOwnProperty.call(viewRenderers, name)) {
+    name = 'home';
+  }
   if (name === 'faqi' && state.noAiActive) {
     playSfx('playSeal');
     toast('打坐（禁字诀）无 AI 环节 · 封禁中', '打坐静思期间老猴子法器已覆朱砂封缄，不可打开或绕过。');
@@ -3684,8 +3691,7 @@ function openView(name, opts) {
   document.querySelectorAll('.page').forEach(p => p.classList.toggle('active', p.id === 'view-' + name));
   window.scrollTo({ top: 0, behavior: 'instant' });
   updateChrome();
-  ({ home: renderHome, project: renderProject, xiuyang: renderXiuyang, faqi: renderFaqi,
-     zhuangbei: renderZhuangbei, cailiao: renderCailiao, yingshentu: renderYingshentu, shezhi: renderShezhi })[name]();
+  viewRenderers[name]();
 }
 
 /* ======== 1. 主页：精准贴合 6 座手绘土地庙 + 国风飞白书法英雄 ======== */
@@ -3976,7 +3982,7 @@ function renderProject() {
           <div class="wukong-divider"><img src="../wukong-ui-refs/08_ui_ornaments_icons/ui_divider_circle.png" alt=""/></div>
           <p style="font-size:15.5px;color:var(--ink);margin-bottom:20px;">${ch.personalTask}</p>
           <p class="sans" style="font-size:13px;color:var(--muted);padding-left:14px;border-left:2px solid var(--gold-dim);margin-bottom:26px;">
-            全程个人独立推进，个人课程包与草稿按账号严格隔离；查阅国标与材料请切换顶栏「装备」「材料」。
+            全程个人独立推进，个人课程包与草稿按账号严格隔离；查阅文献与材料请切换顶栏「材料」。
           </p>
           <button class="brush-gold-cta" style="padding:10px 36px;font-size:19px;" onclick="switchProjTab('qual')">进入门槛资质</button>
         </div>
@@ -4033,7 +4039,7 @@ function renderProject() {
             <span class="kaiti" style="color:var(--gold-bright);font-size:14px;letter-spacing:0.2em;">打坐即禁字诀 · 封禁神通，只凭真本事</span>
           </div>
           <div class="kaiti" style="font-size:25px;color:var(--ink);margin-bottom:12px;">「${ch.meditationPrompt}」</div>
-          <p class="sans" style="font-size:12.5px;color:var(--ink-3);margin-bottom:14px;">建议静思五分钟，完成必答内容即可提前交答。只要涉及打坐环节均属无 AI 环节；开启后服务端跨页锁禁 DeepSeek 法器（切页与刷新均不可解除），仍可往「装备」查阅原版国标与图纸。</p>
+          <p class="sans" style="font-size:12.5px;color:var(--ink-3);margin-bottom:14px;">建议静思五分钟，完成必答内容即可提前交答。只要涉及打坐环节均属无 AI 环节；开启后服务端跨页锁禁 DeepSeek 法器（切页与刷新均不可解除），仍可往「材料」查阅原版文献与图纸。</p>
           <textarea id="medInput" class="ink-textarea" placeholder="屏息静思，独立写下你的核心判断与规范依据……">${escapeAttr(ch.meditationAnswer || '')}</textarea>
           <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px;">
             <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
@@ -4081,7 +4087,7 @@ function submitQual() {
   const q2 = document.querySelector('input[name="q2"]:checked')?.value;
   const ch = getChapter(state.activeChapterId);
   if (q1 === 'b' && q2 === 'a') { ch.qualPassed = true; playSfx('playConfirm'); toast('门槛资质通过', `已开放「${ch.vol}」AI 协同权限。`); }
-  else { playSfx('playSeal'); toast('尚未达标', '请往「装备」复核规范后补测。'); }
+  else { playSfx('playSeal'); toast('尚未达标', '请复核本卷学习材料后补测。'); }
   updateChrome(); renderProject();
 }
 function submitMeditation() {
@@ -5331,36 +5337,7 @@ function invokeTool(id) {
   if (input) input.focus();
 }
 
-/* ======== 5. 装备（左典籍目录 + 右泛黄宣纸展卷） ======== */
-function renderZhuangbei() {
-  const sel = D.standards.find(s => s.code === state.selectedStdCode) || D.standards[0];
-  document.getElementById('zhuangbeiBody').innerHTML = `
-    <div class="sec-head">
-      <div><h1 class="ink-h1">装备</h1></div>
-      <button class="back-home-btn" onclick="openView('home')">← 返回主页</button>
-    </div>
-    <div class="split-2">
-      <aside class="ink-list">
-        ${D.standards.map(s => `<button class="ink-list-btn ${s.code===sel.code?'active':''}" onclick="playSfx('playScrollTurn');state.selectedStdCode='${s.code}';renderZhuangbei()">
-          <span class="ink-list-text"><span class="ink-list-main">${s.code}</span><span class="ink-list-sub">${s.name}</span></span>
-          <span class="ink-list-meta">${s.recommended?'推荐':'国标'}</span>
-        </button>`).join('')}
-      </aside>
-      <div class="parchment-sheet">
-        <div class="standard-meta">
-          <span>${sel.version}</span><span>适用 ${sel.chapter}</span>
-        </div>
-        <h2 class="parchment-title">${sel.code}《${sel.name}》</h2>
-        <p class="standard-excerpt">${sel.excerpt}</p>
-        <div style="display:flex;justify-content:space-between;align-items:center;">
-          <button class="brush-gold-cta" style="padding:9px 30px;font-size:18px;" onclick="playSfx('playConfirm');toast('已引用至本卷','已将「${sel.code}」纳入本卷规范依据。')">引用入本卷</button>
-          <span class="seal-round">现行<br/>有效</span>
-        </div>
-      </div>
-    </div>`;
-}
-
-/* ======== 6. 材料 · 典籍库（直接展示 46 份五洲原典原件 PDF 藏卷） ======== */
+/* ======== 5. 材料 · 典籍库（直接展示 46 份五洲原典原件 PDF 藏卷） ======== */
 function renderCailiao() {
   window.DaoanCh1Reports.render(document.getElementById('cailiaoBody'));
 }
@@ -5621,7 +5598,7 @@ document.addEventListener('pointerover', (e) => {
  * chapter's DOM, draft fields, scroll and running timers remain untouched. */
 let chapterPack = null;
 const chapterModuleRenderers = {
-  faqi: renderFaqi, cailiao: renderCailiao, zhuangbei: renderZhuangbei,
+  faqi: renderFaqi, cailiao: renderCailiao,
   yingshentu: renderYingshentu, xiuyang: renderXiuyang, shezhi: renderShezhi
 };
 function isPlatformModuleVisible(name) {
@@ -5735,14 +5712,16 @@ chapterPack = window.DaoanChapterPack.mount({
     }
     if (id === 'map') return renderPackMap(host);
     if (id === 'faqi' && [2,4,6].includes(state.activeChapterId) && !DaoanQualification.passed(state.activeChapterId)) { host.innerHTML='<p class="ch2-note">请先通过本关门槛资质测试。</p>'; return; }
-    if (state.activeChapterId === 6 && ['cailiao','zhuangbei'].includes(id)) return DaoanCh6.renderTool(id,host);
+    if (state.activeChapterId === 6 && id === 'cailiao') return DaoanCh6.renderTool(id,host);
     if (state.activeChapterId === 3) {
       const handled = window.DaoanCh3.safeTools(id, host);
       if (handled) return typeof handled === 'function' ? handled : undefined;
     }
     if (id === 'xiuyang') { state.xiuyangTab = 'roots'; state.selectedRootId = state.activeChapterId; }
     if (id === 'gongji') { id = 'xiuyang'; state.xiuyangTab = 'eval'; state.evalChapterId = state.activeChapterId; }
+    if (!chapterModuleRenderers[id]) return;
     const body = document.getElementById(id + 'Body');
+    if (!body) return;
     const anchor = document.createComment('chapter-pack: module return anchor');
     body.before(anchor);
     host.append(body);
@@ -5817,6 +5796,11 @@ if (window.__DAOAN_AUTH__) {
   window.addEventListener('focus', () => {
     refreshStudentAuthAccess({ force: false, reason: 'focus' });
   });
+  window.addEventListener('hashchange', () => {
+    if (sanitizeLegacyViewLocation() && state.view !== 'home') {
+      openView('home', { leaveProject: true, silent: true });
+    }
+  });
   window.addEventListener('pagehide', clearTrailingAuthRefresh);
 
   (async function bootStudentPortal() {
@@ -5864,6 +5848,7 @@ if (window.__DAOAN_AUTH__) {
     const initialMainId = initialRecovery || pickMainlineId();
     state.selectedChapterId = initialMainId;
     state.activeChapterId = initialMainId;
+    sanitizeLegacyViewLocation();
     openView('home', { silent: true });
     DaoanQualification.init().then(() => DaoanCh2.init()).then(() => DaoanCh4.init()).then(() => DaoanCh6.init()).then(() => {
       reconcileServerNoAiState();

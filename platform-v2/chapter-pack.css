@@ -376,6 +376,10 @@ body:not(.has-guanlan-stage) .dcp-demo { display: none; }
   body.has-chapter-pack .dcp-home { white-space: nowrap; padding: 0 8px; height: 30px; font-size: 12px; }
   .dcp-curtain { max-height: 100vh; overflow-y: auto; padding-inline: 12px; }
   .dcp-curtain-head { display: none; }
+  .dcp-tools { justify-content: center; gap: 6px !important; }
+  .dcp-tool { flex: 0 0 calc(25% - 6px); min-width: 0 !important; padding: 8px 4px !important; }
+  .dcp-tool-name { font-size: 14.5px; }
+  .dcp-tool-sub { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
   .dcp-curtain-right { width: 100%; justify-content: space-between; }
   .dcp-map-stop { font-size: 15px; gap: 9px; }
   .dcp-map-stop img { width: 32px; height: 32px; }
