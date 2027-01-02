@@ -334,10 +334,20 @@
   const BEARER_BYOB_CHUNK_CAP = 65536; // 64 KiB BYOB read window
   const BEARER_DEFAULT_READER_MARGIN = 1024 * 1024; // 1 MiB safety margin for non-BYOB fallback on chunked responses
 
-  function parseMaxDeclaredBytes(headers) {
+  function parseExactContentLength(headers) {
+    if (!headers || typeof headers.get !== 'function') return 0;
+    const raw = headers.get('content-length');
+    if (raw === null || raw === undefined) return 0;
+    const s = String(raw).trim();
+    if (!/^\d+$/.test(s)) return 0;
+    const n = Number(s);
+    return Number.isSafeInteger(n) && n > 0 ? n : 0;
+  }
+
+  function parseGuardMaxBytes(headers) {
     if (!headers || typeof headers.get !== 'function') return 0;
     const candidates = [
-      Number(headers.get('content-length')) || 0,
+      parseExactContentLength(headers),
       Number(headers.get('x-zip-estimated-bytes')) || 0,
       Number(headers.get('x-zip-total-bytes')) || 0
     ];
@@ -351,11 +361,12 @@
     return err;
   }
 
-  async function readResponseBoundedBlob(resp, maxBytes, declaredMax) {
+  async function readResponseBoundedBlob(resp, maxBytes, exactContentLength) {
     const mime = resp.headers.get('content-type') || 'application/octet-stream';
-    const hasDeclaredSize = declaredMax > 0;
+    const hasExactContentLength = exactContentLength > 0 && exactContentLength <= maxBytes;
 
-    // 1. Prefer BYOB byte-stream reader so JS NEVER holds > maxBytes bytes (even 1 byte over) on chunked streams
+    // 1. Prefer BYOB byte-stream reader with zero-copy same-buffer continuation:
+    //    NEVER calls value.slice(); sum of all live ArrayBuffers is ALWAYS === totalAllocated <= maxBytes!
     let byobReader = null;
     try {
       byobReader = resp.body.getReader({ mode: 'byob' });
@@ -365,58 +376,71 @@
 
     if (byobReader) {
       const chunks = [];
+      let totalAllocated = 0;
       let received = 0;
-      let scratchBuf = null;
+      let buf = null;
+      let bufOffset = 0;
       try {
         while (true) {
-          const remaining = maxBytes - received;
-          if (remaining <= 0) {
-            if (!hasDeclaredSize) {
+          if (buf === null) {
+            if (hasExactContentLength && received >= exactContentLength) {
+              try { await byobReader.cancel(); } catch (_) {}
+              break;
+            }
+            const allocBudget = maxBytes - totalAllocated;
+            if (allocBudget <= 0) {
+              // Filled maxBytes (104,857,600) bytes without seeing EOF and without matching exact Content-Length:
+              // NEVER construct a truncated/corrupted Blob, NEVER allocate or read past maxBytes!
               chunks.length = 0;
-              scratchBuf = null;
+              buf = null;
+              bufOffset = 0;
               try { await byobReader.cancel(); } catch (_) {}
               throw makeBearerLimitError(maxBytes);
             }
-            // Declared length <= maxBytes and we have read all maxBytes bytes: stop without reading past cap
-            try { await byobReader.cancel(); } catch (_) {}
+            const targetRemaining = hasExactContentLength
+              ? Math.min(allocBudget, Math.max(1, exactContentLength - totalAllocated))
+              : allocBudget;
+            const blockSize = Math.min(BEARER_BYOB_CHUNK_CAP, targetRemaining);
+            buf = new ArrayBuffer(blockSize);
+            bufOffset = 0;
+            totalAllocated += blockSize;
+          }
+
+          const view = new Uint8Array(buf, bufOffset, buf.byteLength - bufOffset);
+          buf = null; // buffer ownership transfers to BYOB read() until resolved
+          const { done, value } = await byobReader.read(view);
+          if (done) {
+            if (bufOffset > 0 && value && value.buffer && value.buffer.byteLength >= bufOffset) {
+              chunks.push(new Uint8Array(value.buffer, 0, bufOffset));
+            }
+            bufOffset = 0;
             break;
           }
-          const readLen = Math.min(BEARER_BYOB_CHUNK_CAP, remaining);
-          let view;
-          if (scratchBuf && scratchBuf.byteLength === readLen) {
-            view = new Uint8Array(scratchBuf, 0, readLen);
-          } else {
-            view = new Uint8Array(new ArrayBuffer(readLen));
-          }
-          scratchBuf = null;
-          const { done, value } = await byobReader.read(view);
-          if (done) break;
-          if (value && value.byteLength > 0) {
-            received += value.byteLength;
-            if (value.byteLength === value.buffer.byteLength && value.byteOffset === 0) {
-              chunks.push(value);
+          if (value && value.buffer) {
+            const retBuf = value.buffer;
+            const n = value.byteLength || 0;
+            bufOffset += n;
+            received += n;
+            if (bufOffset >= retBuf.byteLength) {
+              chunks.push(new Uint8Array(retBuf, 0, bufOffset));
+              buf = null;
+              bufOffset = 0;
             } else {
-              chunks.push(value.slice());
-              const nextRem = maxBytes - received;
-              if (value.buffer.byteLength <= nextRem && value.buffer.byteLength === Math.min(BEARER_BYOB_CHUNK_CAP, nextRem)) {
-                scratchBuf = value.buffer;
-              }
-            }
-          } else if (value && value.buffer) {
-            const nextRem = maxBytes - received;
-            if (value.buffer.byteLength === Math.min(BEARER_BYOB_CHUNK_CAP, nextRem)) {
-              scratchBuf = value.buffer;
+              // Same-buffer continuation: ZERO slice(), ZERO extra allocation!
+              buf = retBuf;
             }
           }
         }
         return new Blob(chunks, { type: mime });
       } catch (readErr) {
         chunks.length = 0;
-        scratchBuf = null;
+        buf = null;
+        bufOffset = 0;
         try { await byobReader.cancel(); } catch (_) {}
         throw readErr;
       } finally {
-        scratchBuf = null;
+        buf = null;
+        bufOffset = 0;
         try { byobReader.releaseLock(); } catch (_) {}
       }
     }
@@ -425,15 +449,17 @@
     const reader = resp.body.getReader();
     const chunks = [];
     let received = 0;
-    const preReadLimit = hasDeclaredSize ? maxBytes : Math.max(0, maxBytes - BEARER_DEFAULT_READER_MARGIN);
+    const preReadLimit = hasExactContentLength ? exactContentLength : Math.max(0, maxBytes - BEARER_DEFAULT_READER_MARGIN);
     try {
       while (true) {
+        if (hasExactContentLength && received >= exactContentLength) {
+          try { await reader.cancel(); } catch (_) {}
+          break;
+        }
         if (received >= preReadLimit) {
-          if (!hasDeclaredSize || received >= maxBytes) {
-            chunks.length = 0;
-            try { await reader.cancel(); } catch (_) {}
-            throw makeBearerLimitError(maxBytes);
-          }
+          chunks.length = 0;
+          try { await reader.cancel(); } catch (_) {}
+          throw makeBearerLimitError(maxBytes);
         }
         const { done, value } = await reader.read();
         if (done) break;
@@ -480,13 +506,14 @@
       throw err;
     }
     if (maxBytes > 0) {
-      const declaredMax = parseMaxDeclaredBytes(resp.headers);
-      if (declaredMax > maxBytes) {
+      const guardMax = parseGuardMaxBytes(resp.headers);
+      if (guardMax > maxBytes) {
         try { await resp.body?.cancel?.(); } catch (_) {}
         throw makeBearerLimitError(maxBytes);
       }
       if (resp.body && typeof resp.body.getReader === 'function') {
-        return readResponseBoundedBlob(resp, maxBytes, declaredMax);
+        const exactContentLength = parseExactContentLength(resp.headers);
+        return readResponseBoundedBlob(resp, maxBytes, exactContentLength);
       }
     }
     return resp.blob();
@@ -726,8 +753,8 @@
           err.status = headResp.status;
           throw err;
         }
-        const declaredMax = parseMaxDeclaredBytes(headResp.headers);
-        if (declaredMax > BEARER_BLOB_MAX_BYTES) {
+        const guardMax = parseGuardMaxBytes(headResp.headers);
+        if (guardMax > BEARER_BLOB_MAX_BYTES) {
           throw makeBearerLimitError(BEARER_BLOB_MAX_BYTES);
         }
       }
